@@ -243,7 +243,8 @@ final class Builder
         bool $is_var,
         int $i
     ): Parameter {
-        $matched = \preg_match(self::PARAM_COMMENT_REGEX, $line, $match);
+        $match = [];
+        $matched = Type::pregMatch(self::PARAM_COMMENT_REGEX, $line, $match);
         // Parse https://docs.phpdoc.org/references/phpdoc/tags/param.html
         // Exceptions: Deliberately allow "&" in "@param int &$x" when documenting references.
         // Warn if there is neither a union type nor a variable
@@ -350,7 +351,8 @@ final class Builder
     ): UnionType {
         $union_type_string = '';
 
-        if (\preg_match(self::RETURN_OR_THROWS_COMMENT_REGEX, $line, $match)) {
+        $match = [];
+        if (Type::pregMatch(self::RETURN_OR_THROWS_COMMENT_REGEX, $line, $match)) {
             $union_type_string = $match[2];
             $raw_match = $match[0];
             $end_offset = (int)\strpos($line, $raw_match) + \strlen($raw_match);
@@ -467,7 +469,8 @@ final class Builder
      */
     private function parseConditionalAt(string $line, int &$offset, int $lineno): ?ConditionalReturnType
     {
-        if (!\preg_match(self::CONDITIONAL_HEAD_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_HEAD_REGEX, $line, $match, $offset)) {
             return null;
         }
         $param_name = $match[1];
@@ -486,7 +489,8 @@ final class Builder
         if ($if_true === null) {
             return null;
         }
-        if (!\preg_match(self::CONDITIONAL_SEPARATOR_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_SEPARATOR_REGEX, $line, $match, $offset)) {
             return null;
         }
         $offset += \strlen($match[0]);
@@ -494,7 +498,8 @@ final class Builder
         if ($if_false === null) {
             return null;
         }
-        if (!\preg_match(self::CONDITIONAL_END_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_END_REGEX, $line, $match, $offset)) {
             return null;
         }
         $offset += \strlen($match[0]);
@@ -507,10 +512,12 @@ final class Builder
      */
     private function parseConditionalBranchAt(string $line, int &$offset, int $lineno): UnionType|ConditionalReturnType|null
     {
-        if (\preg_match(self::CONDITIONAL_NESTED_LOOKAHEAD_REGEX, $line, $unused_match, 0, $offset)) {
+        $unused_match = [];
+        if (Type::pregMatch(self::CONDITIONAL_NESTED_LOOKAHEAD_REGEX, $line, $unused_match, $offset)) {
             return $this->parseConditionalAt($line, $offset, $lineno);
         }
-        if (!\preg_match(self::CONDITIONAL_LEAF_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_LEAF_REGEX, $line, $match, $offset)) {
             return null;
         }
         $offset += \strlen($match[0]);
@@ -679,7 +686,8 @@ final class Builder
             return $this->has_class_constant_in_conditional_branch;
         }
         // (As it is parsed: with the types of `phpdoc_type_mapping` replaced)
-        return \preg_match(self::RETURN_COMMENT_REGEX, $line, $match)
+        $match = [];
+        return Type::pregMatch(self::RETURN_COMMENT_REGEX, $line, $match)
             && self::hasTopLevelClassConstant(self::rewritePHPDocType($match[2] ?? ''));
     }
 
@@ -1016,7 +1024,8 @@ final class Builder
     private function parsePhanType(int $i, string $line): void
     {
         $lineno = $this->guessActualLineLocation($i);
-        if (!\preg_match(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) && !\preg_match(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
+        $matches = [];
+        if (!Type::pregMatch(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) && !Type::pregMatch(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
             $this->emitIssue(
                 Issue::CommentUnextractableTypeAlias,
                 $lineno,
@@ -1064,7 +1073,8 @@ final class Builder
      */
     private static function importTypeAlias(CodeBase $code_base, Context $context, string $line): ?string
     {
-        if (!\preg_match(self::IMPORT_TYPE_ALIAS_REGEX, $line, $parts)) {
+        $parts = [];
+        if (!Type::pregMatch(self::IMPORT_TYPE_ALIAS_REGEX, $line, $parts)) {
             return null;
         }
         $alias_name = $parts[1];
@@ -1119,7 +1129,8 @@ final class Builder
             if ((\preg_replace('/^\/?[*\s]+/', '', \trim($line))[0] ?? '') !== '@') {
                 continue;
             }
-            if (\preg_match(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) || \preg_match(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
+            $matches = [];
+            if (Type::pregMatch(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) || Type::pregMatch(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
                 self::addTypeAliasMapping($code_base, $context, $matches[1], $matches[2], $line);
                 $type = $context->getTypeAlias($matches[1]);
                 if ($type !== null) {
@@ -1159,7 +1170,8 @@ final class Builder
         if (!$this->checkCompatible('@unused-param', Comment::FUNCTION_LIKE, $i)) {
             return;
         }
-        if (\preg_match(self::UNUSED_PARAM_COMMENT_REGEX, $line, $match)) {
+        $match = [];
+        if (Type::pregMatch(self::UNUSED_PARAM_COMMENT_REGEX, $line, $match)) {
             // Currently only used in VariableTrackerPlugin
             $name = $match[16];
             $this->phan_overrides['unused-param'][$name] = $name;
@@ -1331,7 +1343,8 @@ final class Builder
     private function requiredTypeFromCommentLine(int $i, string $line): ?Type
     {
         // `self` and `parent` are checked before the type is resolved: in a class or interface, they are resolved to its name or the name of its parent.
-        if (\preg_match('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)
+        $match = [];
+        if (Type::pregMatch('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)
             && !\in_array(\strtolower(\ltrim($match[1], '\\')), ['self', 'static', 'parent'], true)
         ) {
             $type = Type::fromStringInContext($match[1], $this->context, Type::FROM_PHPDOC, $this->code_base);
@@ -1374,7 +1387,8 @@ final class Builder
      */
     private function assertFromCommentLine(string $line): ?Assertion
     {
-        if (!\preg_match(self::ASSERT_REGEX, $line, $match)) {
+        $match = [];
+        if (!Type::pregMatch(self::ASSERT_REGEX, $line, $match)) {
             return null;
         }
         $param_name = $match['assert_name'];
@@ -1437,7 +1451,8 @@ final class Builder
      */
     private function typeFromCommentLine(string $line): ?Type
     {
-        if (\preg_match('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)) {
             return Type::fromStringInContext(
                 $match[1],
                 $this->context,
@@ -1485,7 +1500,8 @@ final class Builder
     private function maybeParseConditionalAssert(int $i, string $line): void
     {
         // (`$param->method()`, `$this->a->b` etc. are not matched)
-        if (!\preg_match(self::CONDITIONAL_ASSERT_REGEX, $line, $match)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_ASSERT_REGEX, $line, $match)) {
             $this->checkCompatible('@phan-assert-if-true', Comment::FUNCTION_LIKE, $i);
             return;
         }
@@ -1733,10 +1749,12 @@ final class Builder
      */
     private static function isTypeFollowedByWhitespace(string $regex, string $line): bool
     {
-        if (!\preg_match($regex, $line, $match, \PREG_OFFSET_CAPTURE)) {
+        $match = [];
+        if (!Type::pregMatch($regex, $line, $match)) {
             return false;
         }
-        $rest = \substr($line, $match[0][1] + \strlen($match[0][0]));
+        // (The annotation is the first thing in the line that the pattern matches)
+        $rest = \substr($line, (int)\strpos($line, $match[0]) + \strlen($match[0]));
         if (\preg_match('/^\s*[|&]/', $rest)) {
             // The type goes on: `int | ($x is null ? null : string)`
             return false;
@@ -2480,7 +2498,8 @@ final class Builder
         string $line
     ): ?array {
         // Backslashes or nested templates wouldn't make sense, so use WORD_REGEX.
-        if (\preg_match('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
             $constraint = $match['constraint'] ?? null;
             $variance = TemplateType::VARIANCE_INVARIANT;
             $variance_keyword = strtolower($match['variance'] ?? '');
@@ -2578,7 +2597,8 @@ final class Builder
         // https://github.com/phpDocumentor/phpDocumentor2/pull/1271/files - phpdoc allows passing an default value.
         // Phan allows `=.*`, to indicate that a parameter is optional
         // TODO: in another PR, check that optional parameters aren't before required parameters.
-        if (\preg_match(self::MAGIC_PARAM_REGEX, $param_string, $param_match)) {
+        $param_match = [];
+        if (Type::pregMatch(self::MAGIC_PARAM_REGEX, $param_string, $param_match)) {
             // Note: a magic method parameter can be variadic, but it can't be pass-by-reference? (No support in __call)
             $union_type_string = $param_match[1];
             $union_type = UnionType::fromStringInContext(
@@ -2628,7 +2648,8 @@ final class Builder
         //    Assumes the parameters end at the first ")" after "("
         //    As an exception, allows one level of matching brackets
         //    to support old style arrays such as $x = array(), $x = array(2) (Default values are ignored)
-        if (\preg_match('/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
             $is_static = $match[1] === 'static';
             $is_returns_ref = ($match[22] ?? '') === '&';
             $return_union_type_string = $match[2];
@@ -2765,7 +2786,8 @@ final class Builder
     ): ?Property {
         // Note that the type of a property can be left out (@property $myVar) - This is equivalent to @property mixed $myVar
         // TODO: properly handle duplicates...
-        if (\preg_match('/@(?:phan-)?(property|property-read|property-write)(?:\s+(' . UnionType::union_type_regex . '))?(?:\s+(?:\\$' . self::WORD_REGEX . '))/', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@(?:phan-)?(property|property-read|property-write)(?:\s+(' . UnionType::union_type_regex . '))?(?:\s+(?:\\$' . self::WORD_REGEX . '))/', $line, $match)) {
             $category = $match[1];
             if ($category === 'property-read') {
                 $flags = Flags::IS_READ_ONLY;

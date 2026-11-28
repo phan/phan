@@ -2046,7 +2046,8 @@ class Type implements Stringable
                 // TODO: warn
                 continue;
             }
-            if (preg_match('/^(' . UnionType::union_type_regex . ')?\s*(&\s*)?(?:(\.\.\.)\s*)?(?:\$' . Builder::WORD_REGEX . ')?((?:\s*=.*)?)$/', $param_string, $param_match)) {
+            $param_match = [];
+            if (self::pregMatch('/^(' . UnionType::union_type_regex . ')?\s*(&\s*)?(?:(\.\.\.)\s*)?(?:\$' . Builder::WORD_REGEX . ')?((?:\s*=.*)?)$/', $param_string, $param_match)) {
                 // Note: a closure declaration can be by reference, unlike (at)method
                 $union_type_string = $param_match[1] ?: 'mixed';
                 $union_type = UnionType::fromStringInContext(
@@ -4028,6 +4029,27 @@ class Type implements Stringable
     }
 
     /**
+     * preg_match() for a pattern with a type in it, which is applied to the text of a doc comment.
+     *
+     * The stack of the JIT compiler of PCRE is too small for a very long type with nested parts, such as the array shapes
+     * and object shapes of several thousand characters in the doc comments that are generated for an API (stripe/stripe-php).
+     * preg_match() returns false then. The interpreter of PCRE has no such limit, so the match is tried again with it.
+     *
+     * @param string $pattern a pattern with `/` or `@` as its delimiter
+     * @param array<int|string,string> $match the groups of the match, as for preg_match()
+     * @param int $offset where in $subject the match starts, as for preg_match()
+     * @internal
+     */
+    public static function pregMatch(string $pattern, string $subject, array &$match, int $offset = 0): int|false
+    {
+        $result = \preg_match($pattern, $subject, $match, 0, $offset);
+        if ($result === false && \preg_last_error() === \PREG_JIT_STACKLIMIT_ERROR) {
+            $result = \preg_match($pattern[0] . '(*NO_JIT)' . \substr($pattern, 1), $subject, $match, 0, $offset);
+        }
+        return $result;
+    }
+
+    /**
      * @return Tuple5<string,string,list<string>,bool,?array<string|int,string>>
      * A 5-tuple with the following types (for a type string that may contain array shape, closure, or template uses):
      * 0: the namespace
@@ -4045,7 +4067,13 @@ class Type implements Stringable
 
         $match = [];
         $is_nullable = false;
-        if (\preg_match('/^' . self::type_regex_or_this . '$/', $type_string, $match)) {
+        $match_result = self::pregMatch('/^' . self::type_regex_or_this . '$/', $type_string, $match);
+        if (!$match_result && \strpbrk($type_string, '<>{}()&| ') !== false) {
+            // Not a type that can be read, and not the name of a class: a class name is not made of this text.
+            // (`mixed`, like other types that Phan does not understand)
+            return new Tuple5('', 'mixed', [], false, null);
+        }
+        if ($match_result) {
             $closure_components = $match[3] ?? '';
             if ($closure_components !== '') {
                 return self::closureTypeStringComponents($type_string, $closure_components);
@@ -4060,7 +4088,7 @@ class Type implements Stringable
                 } else {
                     return new Tuple5(
                         '',
-                        $match[0],
+                        (string)$match[0],
                         [],
                         false,
                         null
