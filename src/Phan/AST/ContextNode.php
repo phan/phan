@@ -2461,8 +2461,9 @@ class ContextNode
         return new GlobalConstant(
             $this->context,
             $fqsen->getName(),
-            // This can't be an object.
-            UnionType::fromFullyQualifiedRealString('?array|?bool|?float|?int|?resource|?string'),
+            // The value is unknown. A nullable union here would make every use of the constant
+            // look nullable, e.g. `intdiv(\SOME_CONST, 2)` after `if (defined('SOME_CONST'))`.
+            UnionType::fromFullyQualifiedRealString('mixed'),
             0,
             $fqsen
         );

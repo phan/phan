@@ -267,7 +267,6 @@ final class StringFunctionPlugin extends PluginV3 implements
             'strip_tags'                => $var_1_const_2,
             'str_ireplace'              => $var_3_const_1,
             'stristr'                   => $var_1_const_2,
-            'str_pad'                   => $var_1_const_2,
             'strpbrk'                   => $var_1_const_2,
             'strpos'                    => $var_1_const_2,
             'str_replace'               => $var_3_const_1,

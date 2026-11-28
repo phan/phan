@@ -1,0 +1,4 @@
+%s:17 PhanImpossibleTypeComparison Impossible attempt to check if $this of type static is identical to elements of ['a','b'] of type 'a'|'b'
+%s:31 PhanUndeclaredConstant Reference to undeclared constant \SOME_CONST_6020. This would throw an Error.
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $item - it has union type (empty union type)
+%s:40 PhanTypeArraySuspicious Suspicious array access to $o of type \stdClass

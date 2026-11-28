@@ -363,6 +363,10 @@ class DuplicateArrayKeyVisitor extends PluginAwarePostAnalysisVisitor
             if (!($entry instanceof Node)) {
                 continue;  // Triggered by code such as `list(, $a) = $expr`
             }
+            if ($entry->kind === ast\AST_UNPACK) {
+                // `[...$values, 'k' => 'v']` is not a mix of keyed and unkeyed entries.
+                continue;
+            }
             $key = $entry->children['key'] ?? null;
             // Skip array entries without literal keys. (Do it before resolving the key value)
             if (is_null($key)) {

@@ -103,6 +103,8 @@ final class MiscParamPlugin extends PluginV3 implements
         if (!$needle_type->hasRealTypeSet()) {
             return false;
         }
+        // Resolve `static` (e.g. `$this` in an enum) so that it overlaps with `self::A` or `self::cases()`.
+        $needle_type = $needle_type->withStaticResolvedInContext($context);
         $is_strict = self::isInArrayCheckStrict($code_base, $context, $args);
         $has_iterable_type = false;
         foreach ($haystack_type->getRealTypeSet() as $type) {
@@ -118,6 +120,7 @@ final class MiscParamPlugin extends PluginV3 implements
                 return false;
             }
             $has_iterable_type = true;
+            $element_type = $element_type->withStaticResolvedInContext($context);
             if ($needle_type->hasAnyTypeOverlap($code_base, $element_type)) {
                 return false;
             }

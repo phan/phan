@@ -234,7 +234,7 @@ PHP;
             LazyInheritedMethodsEligibility::countParentImportEntry($code_base, $class, $parent, null, 'typed', $root);
         };
         $count();
-        $count();  // @phan-suppress-current-line PhanPluginDuplicateAdjacentStatement unchanged: not a recapture
+        $count();  // unchanged: not a recapture
         $counts = LazyInheritedMethodsEligibility::getCounts();
         $this->assertSame(2, $counts['lazy_would_be_eligible']);
         $this->assertSame(1, $counts['lazy_would_be_templates']);
@@ -243,7 +243,7 @@ PHP;
         // A change of the root's owned state since the last would-be lazy import is a recapture.
         $root->setHasReturn(!$root->hasReturn());
         $count();
-        $count();  // @phan-suppress-current-line PhanPluginDuplicateAdjacentStatement unchanged since the last one
+        $count();  // unchanged since the last one
         // So is a change of a variable in its scope.
         $variable = new Variable(new Context(), 'v', UnionType::empty(), 0);
         $root->getInternalScope()->addVariable($variable);

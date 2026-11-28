@@ -339,7 +339,7 @@ class RedundantNodePostAnalysisVisitor extends PluginAwarePostAnalysisVisitor
         $prev_hash = null;
         foreach ($children as $child) {
             $hash = ASTHasher::hash($child);
-            if ($hash === $prev_hash) {
+            if ($hash === $prev_hash && !self::isRepeatableStatement($child)) {
                 $this->emitPluginIssue(
                     $this->code_base,
                     (clone $this->context)->withLineNumberStart($child->lineno ?? $node->lineno),
@@ -349,6 +349,31 @@ class RedundantNodePostAnalysisVisitor extends PluginAwarePostAnalysisVisitor
                 );
             }
             $prev_hash = $hash;
+        }
+    }
+
+    /**
+     * Statements that are commonly repeated on purpose: increments, decrements,
+     * compound assignments, and calls whose result is discarded (e.g. `$writer->endElement();`).
+     */
+    private static function isRepeatableStatement(Node|string|int|float|null $node): bool
+    {
+        if (!$node instanceof Node) {
+            return false;
+        }
+        switch ($node->kind) {
+            case ast\AST_PRE_INC:
+            case ast\AST_PRE_DEC:
+            case ast\AST_POST_INC:
+            case ast\AST_POST_DEC:
+            case ast\AST_ASSIGN_OP:
+            case ast\AST_CALL:
+            case ast\AST_METHOD_CALL:
+            case ast\AST_NULLSAFE_METHOD_CALL:
+            case ast\AST_STATIC_CALL:
+                return true;
+            default:
+                return false;
         }
     }
 
