@@ -3015,28 +3015,36 @@ final class Builder
                 $comment
             ) ?? $comment;
         }
-        if (\str_contains($comment, '*>') || \str_contains($comment, '*,') || \str_contains($comment, '* >') || \str_contains($comment, '* ,')) {
+        if (\str_contains($comment, '<') && (\str_contains($comment, '$this') || \preg_match('/\*[ \t]*[,>]/', $comment))) {
             // `Builder<*>`, `Relation<*, *, *>`: any type, which Phan writes as `mixed`.
-            // (A string literal is matched first and kept. Not `self::MODE_*`, which is not a type argument by itself.)
-            // (Without the spaces around it, which Phan does not read in a list of type arguments: `Relation< *, * >`)
-            $comment = \preg_replace_callback(
-                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,])[ \t]*\*[ \t]*(?=[,>])/',
-                /** @param array<int,string> $match */
-                static function (array $match): string {
-                    return isset($match[1]) ? $match[1] . 'mixed' : $match[0];
-                },
-                $comment
-            ) ?? $comment;
-        }
-        if (\str_contains($comment, '$this') && \str_contains($comment, '<')) {
             // `Builder<$this>`: the class of the object, which Phan writes as `static` in a type argument.
+            //
+            // A `*` or `$this` that is a whole type argument: after `<` or `,` and before `,` or `>`.
+            // After `,` only in a list of type arguments, which is open in that line (not `a, *, b` in a description).
+            // A string literal is matched first and kept. Not `self::MODE_*`, which is not a type argument by itself.
+            // The spaces around it are dropped: Phan does not read them in a list of type arguments (`Relation< *, * >`).
             $comment = \preg_replace_callback(
-                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,])[ \t]*\$this[ \t]*(?=[,>])/',
-                /** @param array<int,string> $match */
-                static function (array $match): string {
-                    return isset($match[1]) ? $match[1] . 'static' : $match[0];
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,])[ \t]*(\*|\$this)[ \t]*(?=[,>])/',
+                /** @param array<int,array{0:string,1:int}> $match */
+                static function (array $match) use ($comment): string {
+                    if (($match[1][1] ?? -1) < 0) {
+                        // A string literal
+                        return $match[0][0];
+                    }
+                    if ($match[1][0] === ',') {
+                        $offset = $match[0][1];
+                        $line_start = \strrpos($comment, "\n", $offset - \strlen($comment));
+                        $before = \str_replace(['->', '=>'], '', \substr($comment, (int)$line_start, $offset - (int)$line_start));
+                        if (\substr_count($before, '<') <= \substr_count($before, '>')) {
+                            return $match[0][0];
+                        }
+                    }
+                    return $match[1][0] . ($match[2][0] === '*' ? 'mixed' : 'static');
                 },
-                $comment
+                $comment,
+                -1,
+                $count,
+                \PREG_OFFSET_CAPTURE
             ) ?? $comment;
         }
         if (\str_contains($comment, 'Closure(') || \str_contains($comment, 'callable(')) {

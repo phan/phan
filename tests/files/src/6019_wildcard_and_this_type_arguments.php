@@ -10,7 +10,7 @@ class Builder {
         '@phan-debug-var $column';
         return $this;
     }
-    /** @param Relation< * , * >|string $relation */
+    /** @param Relation< *  ,	*	>|string $relation with more than one space, and a tab */
     public function whereHas($relation): static {
         var_dump($relation);
         return $this;
@@ -40,7 +40,7 @@ class Model {
     }
     /**
      * Not a type argument: the value of one of several class constants, and text
-     * @param self::MODE_* $mode a, *b*, c
+     * @param self::MODE_* $mode a, *b*, c or x, *, y and $this, too
      * @param '*'|'a, *, b' $literal
      */
     public function other(int $mode, string $literal): void {
