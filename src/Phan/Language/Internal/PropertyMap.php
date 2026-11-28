@@ -131,6 +131,7 @@ return [
     'dateinterval' => [
         'd' => 'int',
         'days' => 'mixed',
+        'f' => 'float',
         'h' => 'int',
         'i' => 'int',
         'invert' => 'int',
@@ -355,7 +356,7 @@ return [
     'recursivearrayiterator' => [],
     'recursivecachingiterator' => [],
     'recursivedirectoryiterator' => [],
-    'recursiveregexiterator' => ['replacement' => 'mixed'], // TODO: is 'replacement' documented
+    'recursiveregexiterator' => ['replacement' => '?string'],
     'reflectionclass' => ['name' => 'string'],
     'reflectionclassconstant' => ['class' => 'string', 'name' => 'string'],
     'reflectionextension' => ['name' => 'string'],
@@ -366,7 +367,7 @@ return [
     'reflectionparameter' => ['name' => 'string'],
     'reflectionproperty' => ['class' => 'string', 'name' => 'string'],
     'reflectionzendextension' => ['name' => 'string'],
-    'regexiterator' => ['replacement' => 'mixed'],
+    'regexiterator' => ['replacement' => '?string'],
     'simplexmliterator' => [],
     'snmp' => [
         'enum_print' => 'bool',

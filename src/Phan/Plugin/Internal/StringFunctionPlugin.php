@@ -185,6 +185,10 @@ final class StringFunctionPlugin extends PluginV3 implements
                     return;
                 }
                 if (!self::isSimpleExpression($args[$expected_const_pos])) {
+                    if ($args[$expected_variable_pos] === '' && \strcasecmp($function->getName(), 'preg_match') === 0) {
+                        // `preg_match($pattern, '') === false`: a check of whether the pattern is valid
+                        return;
+                    }
                     if (self::isSimpleExpression($args[$expected_variable_pos], true) && !(isset(self::SUBSTRING_SEARCH_FUNCTIONS[\strtolower($function->getName())]) && self::isCharacterSet($args[$expected_variable_pos]))) {
                         Issue::maybeEmit(
                             $code_base,

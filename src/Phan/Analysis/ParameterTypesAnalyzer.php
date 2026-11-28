@@ -1664,7 +1664,12 @@ class ParameterTypesAnalyzer
                     $resolved_real_param_type,
                     $context,
                     $code_base
-                )
+                ) && !($phpdoc_type->isNullable() && $phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo(
+                    // `?int` for `int|string|null`, which is `?int|?string`
+                    $normalized_real,
+                    $context,
+                    $code_base
+                ))
                 ) {
                     $is_exclusively_narrowed = false;
                     Issue::maybeEmit(

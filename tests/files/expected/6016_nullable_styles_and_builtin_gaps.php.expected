@@ -1,0 +1,6 @@
+%s:7 PhanTypeMismatchDeclaredReturn Doc-block of otherType contains declared return type ?float which is incompatible with the return type int|null|string declared in the signature
+%s:9 PhanTypeMismatchDeclaredReturn Doc-block of notNullable contains declared return type ?int which is incompatible with the return type int|string declared in the signature
+%s:11 PhanTypeMismatchDeclaredParam Doc-block of $m in otherParam contains phpdoc param type ?float which is incompatible with the param type int|null|string declared in the signature
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $replacement - it has union type ?string(real=?string)
+%s:20 PhanUnusedVariable Unused definition of variable $replacement
+%s:30 PhanParamSuspiciousOrder Argument #1 of this call to \preg_match is typically a literal or constant but isn't, but argument #2 (which is typically a variable) is a literal or constant. The arguments may be in the wrong order.
