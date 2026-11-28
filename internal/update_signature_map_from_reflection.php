@@ -17,7 +17,13 @@ declare(strict_types=1);
  *
  * Run it with each PHP version in order (8.1, 8.2, ..., 8.6), since each version's map is based on the previous one.
  *
- * Usage: php internal/update_signature_map_from_reflection.php [--dry-run]
+ * Usage: php internal/update_signature_map_from_reflection.php [--dry-run] [--extension=name[,name] [--add-missing] [--remove-extra]]
+ *
+ * With --extension, the entries of those extensions are updated instead (e.g. `--extension=mongodb`, for an extension
+ * that is not bundled with php-src). The map has one signature for such an extension, for the version of it that is installed:
+ * run this with PHP 8.1 only, which updates the base map.
+ * - --add-missing also adds the functions and methods that Reflection knows and the map does not, with the types of Reflection.
+ * - --remove-extra also removes the methods that the map has for the classes of the extension and that Reflection does not know.
  *
  * @phan-file-suppress PhanPluginRemoveDebugAny
  */
@@ -362,6 +368,88 @@ final class SignatureMapUpdater
     }
 
     /**
+     * Adds entries to the base signature map, and removes entries from it.
+     * An entry is added before the first entry with a key that sorts after its key (the map is in the order of sort()).
+     *
+     * @param array<string,array<int|string,string>> $added the entries to add, by the key as it is written in the map
+     * @param list<string> $removed_keys the lowercase keys of the entries to remove
+     */
+    public static function addAndRemoveInBaseMap(array $added, array $removed_keys): void
+    {
+        $path = self::INTERNAL_DIR . '/FunctionSignatureMap.php';
+        $lines = file($path);
+        if ($lines === false) {
+            throw new RuntimeException("Could not read $path");
+        }
+        $removed = array_fill_keys($removed_keys, true);
+        // The lines that stay, and for the lines of entries their keys (null for a comment or an empty line between entries)
+        $kept_lines = [];
+        $keys = [];
+        foreach ($lines as $line) {
+            $key = null;
+            if (preg_match("/^'((?:[^'\\\\]|\\\\.)+)' => \\[/", $line, $m)) {
+                // (In the file, only `\'` is an escape: `'abs\'1'`, `'MongoDB\BSON\Binary::getData'`)
+                $key = str_replace("\\'", "'", $m[1]);
+                if (isset($removed[strtolower($key)])) {
+                    continue;
+                }
+            }
+            $kept_lines[] = $line;
+            $keys[] = $key;
+        }
+        ksort($added, SORT_STRING);
+        foreach ($added as $key => $entry) {
+            $key = (string)$key;
+            $line = "'" . str_replace("'", "\\'", $key) . "' => " . self::serializeEntry($entry) . ",\n";
+            $position = null;
+            $last_entry_position = null;
+            foreach ($keys as $n => $other_key) {
+                if ($other_key === null) {
+                    continue;
+                }
+                $last_entry_position = $n;
+                if (strcmp($other_key, $key) > 0) {
+                    $position = $n;
+                    break;
+                }
+            }
+            if ($last_entry_position === null) {
+                throw new RuntimeException("Found no entries in $path");
+            }
+            $position ??= $last_entry_position + 1;
+            array_splice($kept_lines, $position, 0, [$line]);
+            array_splice($keys, $position, 0, [$key]);
+        }
+        file_put_contents($path, implode('', $kept_lines));
+    }
+
+    /**
+     * @return array<string,array<int|string,string>> the entries for the functions and methods that Reflection knows and the map does not,
+     * by the key as it is written in the map (`Class::method`, with the case of the declaration)
+     */
+    public static function computeMissingEntries(): array
+    {
+        $map = UnionType::internalFunctionSignatureMap(PHP_VERSION_ID);
+        $entries = [];
+        foreach (SignatureMapReflectionChecker::collectReflection() as $key => $reflection) {
+            if (isset($map[$key])) {
+                continue;
+            }
+            $spec = SignatureMapReflectionChecker::reflectionSpec($reflection);
+            if ($reflection instanceof ReflectionMethod) {
+                $name = $reflection->getDeclaringClass()->getName() . '::' . $reflection->getName();
+                if ($reflection->isConstructor()) {
+                    $spec[0] = 'void';
+                }
+            } else {
+                $name = $reflection->getName();
+            }
+            $entries[$name] = $spec;
+        }
+        return $entries;
+    }
+
+    /**
      * Updates the base signature map (PHP 8.1)
      * @param array<string,array{old:array<int|string,string>,new:array<int|string,string>}> $updates
      */
@@ -492,16 +580,39 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) !== __FILE__) {
     return;
 }
 $dry_run = in_array('--dry-run', $argv, true);
+$options = getopt('', ['dry-run', 'extension:', 'add-missing', 'remove-extra']);
+SignatureMapReflectionChecker::setExtensionsFromOption($options['extension'] ?? null);
+$has_extension_option = SignatureMapReflectionChecker::$extensions !== null;
+if ((isset($options['add-missing']) || isset($options['remove-extra'])) && (!$has_extension_option || PHP_VERSION_ID >= 80200)) {
+    fwrite(STDERR, "--add-missing and --remove-extra need --extension, and PHP 8.1 (they change the base map)\n");
+    exit(1);
+}
 $updates = SignatureMapUpdater::computeUpdates();
 foreach ($updates as $key => ['old' => $old, 'new' => $new]) {
     printf("%s\n  old: %s\n  new: %s\n", $key, SignatureMapUpdater::serializeEntry($old), SignatureMapUpdater::serializeEntry($new));
 }
 printf("%d entries to update for PHP %d.%d\n", count($updates), PHP_MAJOR_VERSION, PHP_MINOR_VERSION);
+$added = isset($options['add-missing']) ? SignatureMapUpdater::computeMissingEntries() : [];
+$removed = isset($options['remove-extra'])
+    ? SignatureMapReflectionChecker::extraMethods(SignatureMapReflectionChecker::collectReflection(), UnionType::internalFunctionSignatureMap(PHP_VERSION_ID))
+    : [];
+if (isset($options['add-missing']) || isset($options['remove-extra'])) {
+    foreach ($added as $key => $entry) {
+        printf("%s\n  add: %s\n", $key, SignatureMapUpdater::serializeEntry($entry));
+    }
+    foreach ($removed as $key) {
+        printf("%s\n  remove\n", $key);
+    }
+    printf("%d entries to add, %d entries to remove\n", count($added), count($removed));
+}
 if ($dry_run) {
     exit(0);
 }
 if (PHP_VERSION_ID < 80200) {
     SignatureMapUpdater::updateBaseMap($updates);
+    if ($added || $removed) {
+        SignatureMapUpdater::addAndRemoveInBaseMap($added, $removed);
+    }
 } else {
     SignatureMapUpdater::updateDelta(PHP_MAJOR_VERSION . PHP_MINOR_VERSION, $updates);
 }
