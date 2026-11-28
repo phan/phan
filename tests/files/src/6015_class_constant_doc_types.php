@@ -55,3 +55,46 @@ final class Formatter {
     }
 }
 (new Formatter())->mode('not an int');
+
+// A class constant in a part of a type: the rest of the type is checked and used.
+final class Shapes {
+    public const MODE = 1;
+    /** @param array{mode: self::MODE, id: int} $options */
+    public function shape(array $options): int {
+        '@phan-debug-var $options';
+        return $options['id'];
+    }
+    /** @return array{mode: self::MODE, name: string} */
+    public function returnsShape(): array {
+        return ['mode' => self::MODE, 'name' => 'x'];
+    }
+    /**
+     * A type on several lines.
+     * @phpstan-param self::MODE
+     *                |int $mode
+     */
+    public function continued(int $mode): int {
+        return $mode;
+    }
+    /**
+     * The name of the parameter is $callback, and not $v.
+     * @param callable(self::MODE $v): int $callback
+     * @param string $v still reported
+     */
+    public function callableParam(callable $callback, int $v): int {
+        return $callback($v);
+    }
+    /**
+     * The annotation that is used is the one of Phan, which does not fit: still reported.
+     * @phpstan-param self::MODE $mode
+     * @phan-param string $mode
+     * @phpstan-return self::MODE
+     * @phan-return string
+     */
+    public function overridden(int $mode): int {
+        return $mode;
+    }
+}
+(new Shapes())->shape(['mode' => 1, 'id' => 'not an int']);
+$shape = (new Shapes())->returnsShape();
+'@phan-debug-var $shape';

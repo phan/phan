@@ -6,3 +6,9 @@
 %s:50 PhanTypeMismatchDeclaredParam Doc-block of $mode in wrong contains phpdoc param type string which is incompatible with the param type int declared in the signature
 %s:51 PhanTypeMismatchDeclaredReturn Doc-block of wrong contains declared return type string which is incompatible with the return type int declared in the signature
 %s:57 PhanTypeMismatchArgumentReal Argument 1 ($mode) is 'not an int' of type string but \NS6015\Formatter::mode() takes int defined at %s:21
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $options - it has union type array{mode:mixed,id:int}(real=array)
+%s:82 PhanTypeMismatchDeclaredParam Doc-block of $v in callableParam contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:90 PhanTypeMismatchDeclaredParam Doc-block of $mode in overridden contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:92 PhanTypeMismatchDeclaredReturn Doc-block of overridden contains declared return type string which is incompatible with the return type int declared in the signature
+%s:98 PhanTypeMismatchArgument Argument 1 ($options) is ['mode'=>1,'id'=>'not an int'] of type array{mode:1,id:'not an int'} but \NS6015\Shapes::shape() takes array{mode:mixed,id:int} defined at %s:63
+%s:99 PhanDebugAnnotation @phan-debug-var requested for variable $shape - it has union type array{mode:mixed,name:string}(real=array)

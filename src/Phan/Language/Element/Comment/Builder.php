@@ -592,27 +592,84 @@ final class Builder
     /**
      * Records the parameters and the return type that are documented with the value of a class constant
      * (`(at)param self::MODE_* $mode`, `(at)return value-of<self::NAMES>`): see Comment::setElementsWithClassConstantTypes().
+     *
+     * Only a class constant that is a member of the union type itself, which makes the whole type `mixed`:
+     * `array{mode: self::MODE_A, id: int}` is an array shape that is checked and used like any other.
+     * Of the annotations for the same parameter (or for the return type), the one that is used counts:
+     * `(at)phan-param` before `(at)phpstan-param` and `(at)psalm-param`, and those before `(at)param`.
      */
     private function recordClassConstantTypes(Comment $comment): void
     {
-        $param_names = [];
-        $is_return = false;
-        foreach ($this->lines as $line) {
-            if (!\str_contains($line, '::') || !\str_contains($line, '@')) {
+        // For each parameter (and '' for the return type): the precedence of the annotation, and whether it has a class constant
+        $found = [];
+        foreach ($this->lines as $i => $line) {
+            if (!\str_contains($line, '@')) {
                 continue;
             }
-            if (\preg_match(self::PARAM_COMMENT_REGEX, $line, $match) && ($match[1] ?? '') === 'param'
-                && \str_contains(self::withoutQuotedLiterals($match[2] ?? ''), '::')
-                && \preg_match('/\$(' . self::WORD_REGEX . ')/', \substr($line, (int)\strpos($line, $match[0]) + \strlen($match[2] ?? '')), $name_match)
-            ) {
-                $param_names[$name_match[1]] = true;
-            } elseif (\preg_match(self::RETURN_COMMENT_REGEX, $line, $match) && \str_contains(self::withoutQuotedLiterals($match[2] ?? ''), '::')) {
-                $is_return = true;
+            // (A type can go on in the next lines: `(at)phpstan-param self::MODE_*` and then `|int $mode`)
+            $line = $this->withTypeContinuationLines($i, $line);
+            if (\preg_match(self::PARAM_COMMENT_REGEX, $line, $match) && ($match[1] ?? '') === 'param') {
+                $name = $match[17] ?? '';
+                if ($name === '') {
+                    continue;
+                }
+            } elseif (\preg_match(self::RETURN_COMMENT_REGEX, $line, $match)) {
+                $name = '';
+            } else {
+                continue;
+            }
+            $precedence = \str_contains($match[0], '@phan-') ? 3 : (\preg_match('/^@(?:phpstan|psalm)-/i', $match[0]) ? 2 : 1);
+            if ($precedence < ($found[$name][0] ?? 0)) {
+                continue;
+            }
+            $found[$name] = [$precedence, self::hasTopLevelClassConstant($match[2] ?? '')];
+        }
+        $param_names = [];
+        foreach ($found as $name => [, $has_class_constant]) {
+            if ($has_class_constant && $name !== '') {
+                $param_names[(string)$name] = true;
             }
         }
+        $is_return = $found[''][1] ?? false;
         if ($param_names || $is_return) {
             $comment->setElementsWithClassConstantTypes($param_names, $is_return);
         }
+    }
+
+    /**
+     * @return bool whether a member of this union type is the value of a class constant (`Foo::BAR`, `self::MODE_*`),
+     * or the keys or values of one (`value-of<self::NAMES>`). Not one that is a part of another type.
+     */
+    private static function hasTopLevelClassConstant(string $type_string): bool
+    {
+        $type_string = self::withoutQuotedLiterals($type_string);
+        if (!\str_contains($type_string, '::')) {
+            return false;
+        }
+        // The members of the union type: split at the `|` and `&` that are not in brackets
+        $depth = 0;
+        $member = '';
+        $members = [];
+        foreach (\str_split($type_string) as $c) {
+            if ($c === '<' || $c === '{' || $c === '(' || $c === '[') {
+                $depth++;
+            } elseif ($c === '>' || $c === '}' || $c === ')' || $c === ']') {
+                $depth--;
+            } elseif (($c === '|' || $c === '&') && $depth === 0) {
+                $members[] = $member;
+                $member = '';
+                continue;
+            }
+            $member .= $c;
+        }
+        $members[] = $member;
+        foreach ($members as $member) {
+            $member = \ltrim(\trim($member), '?');
+            if (\preg_match('/^(?:(?:key|value)-of\s*<\s*)?\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*>?$/D', $member)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function buildInner(): Comment
