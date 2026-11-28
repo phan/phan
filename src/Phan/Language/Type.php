@@ -122,17 +122,17 @@ class Type implements Stringable
      * A legal type identifier (e.g. 'int' or 'DateTime')
      */
     public const simple_type_regex =
-        '(\??)(?:callable-(?:string|object|array)|array-key|associative-array|class-string|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
+        '(\??)(?:callable-(?:string|object|array)|array-key|associative-array|class-string|interface-string|trait-string|enum-string|closed-resource|finite-float|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
 
     public const simple_noncapturing_type_regex =
-        '\\\\?(?:callable-(?:string|object|array)|array-key|associative-array|class-string|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
+        '\\\\?(?:callable-(?:string|object|array)|array-key|associative-array|class-string|interface-string|trait-string|enum-string|closed-resource|finite-float|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
 
     /**
      * @var string
      * A legal type identifier (e.g. 'int' or 'DateTime')
      */
     public const simple_type_regex_or_this =
-        '(\??)(callable-(?:string|object|array)|array-key|associative-array|class-string|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?|\$this)';
+        '(\??)(callable-(?:string|object|array)|array-key|associative-array|class-string|interface-string|trait-string|enum-string|closed-resource|finite-float|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?|\$this)';
 
     public const shape_key_regex =
         '(?:(?:[-.\/^;$%*+_a-zA-Z0-9\x7f-\xff]|\\\\(?:[nrt\\\\]|x[0-9a-fA-F]{2}))+|' . self::quoted_shape_key_regex . ')\??';
@@ -1280,6 +1280,13 @@ class Type implements Stringable
             }
             return GenericMultiType::fromTypeSet($types);
         }
+        $type_arguments_offset = \strpos($type_string, '<');
+        if ($type_arguments_offset !== false
+            && \in_array(\strtolower(\substr($type_string, 0, $type_arguments_offset)), ['interface-string', 'trait-string', 'enum-string'], true)
+        ) {
+            // `interface-string<Countable>`
+            return 'class-string' . \substr($type_string, $type_arguments_offset);
+        }
         switch (\strtolower($type_string)) {
             case 'non-negative-int':
                 $types = [LiteralIntType::instanceForValue(0, false), PositiveIntType::instance(false)];
@@ -1293,6 +1300,17 @@ class Type implements Stringable
                 return 'string';
             case 'non-empty-literal-string':
                 return 'non-empty-string';
+            case 'interface-string':
+            case 'trait-string':
+            case 'enum-string':
+                // The name of an interface, a trait or an enum, of PHPStan and Psalm
+                return 'class-string';
+            case 'closed-resource':
+                // A resource that was closed, of PHPStan and Psalm (`is_resource()` is false for it, which Phan does not know)
+                return 'resource';
+            case 'finite-float':
+                // A float that is not INF, -INF or NAN, of PHPStan
+                return 'float';
             default:
                 return null;
         }
@@ -4222,6 +4240,16 @@ class Type implements Stringable
     }
 
     /**
+     * @return int the number of single quotes that start or end a string literal in this part of a type: not the `\'` in `'it\'s'`.
+     */
+    private static function countUnescapedQuotes(string $part): int
+    {
+        return \str_contains($part, "\\'")
+            ? (int)\preg_match_all('/\\\\.|(\')/', $part, $matches, \PREG_UNMATCHED_AS_NULL) - \count(\array_filter($matches[1], '\is_null'))
+            : \substr_count($part, "'");
+    }
+
+    /**
      * Heuristic to handle literal commas in single quoted strings inside of templates/array shapes.
      *
      * @param list<string> $results
@@ -4234,7 +4262,7 @@ class Type implements Stringable
         // Iterate by offset (manually) to avoid unexpected behavior of unset of subsequent elements in foreach
         for ($i = 0; $i < $N;) {
             $part = $results[$i];
-            if (\substr_count($part, "'") % 2 === 0) {
+            if (self::countUnescapedQuotes($part) % 2 === 0) {
                 $i++;
                 continue;
             }
@@ -4243,7 +4271,7 @@ class Type implements Stringable
                 $other = $results[$j];
                 unset($results[$j]);
                 $results[$i] .= ",$other";
-                if (\substr_count($other, "'") % 2 !== 0) {
+                if (self::countUnescapedQuotes($other) % 2 !== 0) {
                     $i = $j + 1;
                     continue 2;
                 }

@@ -1,0 +1,40 @@
+%s:10 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type Closure():\NS6012\Gen<int>
+%s:12 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type Closure():\NS6012\Gen<int>
+%s:14 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type Closure():int
+%s:16 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type Closure():?string
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type Closure():list<string>
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type Closure():\NS6012\Gen<mixed>|non-empty-string
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type ?Closure():iterable<string>
+%s:24 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type array<string,Closure():\NS6012\Gen<mixed>>|array<string,\NS6012\Gen<mixed>>|array<string,int>
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type Closure(\NS6012\Gen<mixed>):\NS6012\Gen<mixed>
+%s:28 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type callable(int):array<string,int>
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type class-string
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type class-string
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type resource
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type array<string,float>|array<string,int>
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type \ArrayAccess<int|string,mixed>|mixed[]
+%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type '-\x3e'|'::'
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $q - it has union type '!='|'='|'=='|'\x3c'|'\x3c='|'\x3c\x3e'|'\x3e'|'\x3e='|'eq'
+%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type list<array{function:string,type?:'-\x3e'|'::',args?:list<mixed>}>
+%s:46 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type 'a\x7cb'|'c'
+%s:48 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type array<string,int>
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type Closure():Closure():\NS6012\Gen<int>
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type Closure():(array{a:int,b?:\NS6012\Gen<string>}[])
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (Closure():int)[]
+%s:57 PhanTypeMismatchArgumentProbablyReal Argument 1 ($p) is '=>' of type string but \NS6012\p() takes string|string (no real type) defined at %s:40 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:57 PhanTypeMismatchArgumentProbablyReal Argument 1 ($q) is 'lt' of type string but \NS6012\q() takes string|string|string|string|string|string|string|string|string (no real type) defined at %s:42 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:59 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '/** @param '<'|what<is this $y */': after '\x3c'|what, did not see an element name (will guess based on comment order)
+%s:59 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '/** @param '<'|what<is this $y */': after '\x3c'|what, saw '<'
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type '\x3c'|\NS6012\what
+%s:60 PhanUndeclaredTypeParameter Parameter $y has undeclared type \NS6012\what
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type class-string<\Countable>
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type class-string<\NS6012\Foo>|class-string<\UnitEnum>
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type Closure():?mixed
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type Closure():array{a:'it\'s \x3e 0'}
+%s:74 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type ?'\x3c'
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \ArrayAccess<int,mixed>
+%s:78 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type 'a\x2c covariant b'
+%s:84 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type float|string(real=float|string)
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $arrow - it has union type '-\x3e'|'::'
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $comparison - it has union type '\x3c'|'\x3e'
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type Closure():Closure():mixed

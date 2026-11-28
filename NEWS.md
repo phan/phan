@@ -13,6 +13,11 @@ Backwards incompatible changes:
   - **To keep the old meaning**, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 
 New features:
+- Read more of the type syntax of PHPStan and Psalm in doc comments:
+  - The return type of a closure or callable type with type arguments, `?` or an array shape, without parentheses: `Closure(): Generator<int>`, `callable(int): array<string, int>`, `Closure(): ?string`. As for PHPStan, a `|` after it is not part of the return type: `Closure(): Gen<int>|string` is a closure or a string. (`Closure(): int[]` is still an array of closures.)
+  - `interface-string`, `trait-string` and `enum-string` (read as `class-string`), `closed-resource` (as `resource`) and `finite-float` (as `float`).
+  - `covariant` and `contravariant` before a type argument: `ArrayAccess<array-key, covariant mixed>`.
+  - `<`, `>` and `|` in a string literal: `'->'|'::'`, `'<'|'<='|'>'|'>='`. Phan shows such a literal with the character escaped (`'-\x3e'`), as it does for the other characters that it cannot write in a literal.
 - `@phpstan-assert-if-true`, `@phpstan-assert-if-false` and the `phan-` and `psalm-` forms can be about `$this` and about a property of `$this`, for a method that is not static:
   - `@phpstan-assert-if-true TestMethod $this` on `isTestMethod()` narrows the object that the method is called on: `$test` in `if ($test->isTestMethod())`, also `$this`, and a property (`$this->test->isTestMethod()`).
   - `@phpstan-assert-if-true !null $this->file` on `hasFile()` narrows that property of the object: `$this->file` after `if (!$this->hasFile()) { throw ...; }`, and `$config->file` for `$config->hasFile()`. A property that the code with the call cannot read (a private property of another class) is left alone.
