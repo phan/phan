@@ -2954,6 +2954,8 @@ final class Builder
      *
      * - `<`, `>` and `|` in a string literal (`'->'|'::'`, `'<='`) are written as `\x3c`, `\x3e` and `\x7c`.
      * - `covariant` and `contravariant` before a type argument (`ArrayAccess<array-key, covariant mixed>`) are removed.
+     * - `*` as a type argument (`Builder<*>`, `Relation<*, *, *>`) is written as `mixed`.
+     * - `$this` as a type argument (`Builder<$this>`) is written as `static`.
      * - The return type of a closure or callable type that is nullable, generic or an array shape is put in parentheses:
      *   `Closure(): Gen<int>|string` is `Closure():(Gen<int>)|string`, a closure or a string, as for PHPStan.
      *
@@ -2987,6 +2989,30 @@ final class Builder
                 /** @param array<int,string> $match */
                 static function (array $match): string {
                     return $match[1] ?? $match[0];
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '*>') || \str_contains($comment, '*,') || \str_contains($comment, '* >') || \str_contains($comment, '* ,')) {
+            // `Builder<*>`, `Relation<*, *, *>`: any type, which Phan writes as `mixed`.
+            // (A string literal is matched first and kept. Not `self::MODE_*`, which is not a type argument by itself.)
+            // (Without the spaces around it, which Phan does not read in a list of type arguments: `Relation< *, * >`)
+            $comment = \preg_replace_callback(
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,])[ \t]*\*[ \t]*(?=[,>])/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return isset($match[1]) ? $match[1] . 'mixed' : $match[0];
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '$this') && \str_contains($comment, '<')) {
+            // `Builder<$this>`: the class of the object, which Phan writes as `static` in a type argument.
+            $comment = \preg_replace_callback(
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,])[ \t]*\$this[ \t]*(?=[,>])/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return isset($match[1]) ? $match[1] . 'static' : $match[0];
                 },
                 $comment
             ) ?? $comment;
