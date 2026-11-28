@@ -2211,7 +2211,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                     $expanded_types = $class->getUnionType()->asExpandedTypes($code_base);
                     if ($expanded_types->hasType($dom_node_list_type) || $expanded_types->hasType($dom_named_node_map_type)) {
                         // DOMNodeList and DOMNamedNodeMap don't `implement` ArrayAccess, but `$list[0]` is `$list->item(0)`.
-                        return UnionType::fromFullyQualifiedRealString('?\DOMNode');
+                        // The type is left unknown, as for SimpleXMLElement: the node is often a DOMElement
+                        // (`$doc->getElementsByTagName('a')[0]?->getAttribute('href')`), and the variable can have other types.
+                        return $element_types;
                     }
                     if ($expanded_types->hasType($array_access_type) ||
                             $expanded_types->hasType($simple_xml_element_type)
