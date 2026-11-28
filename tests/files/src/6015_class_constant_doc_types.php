@@ -187,6 +187,28 @@ abstract class Generic {
         return $flag;
     }
 }
+final class Conditionals {
+    public const MODE = 1;
+    public const NAMES = ['a'];
+    /** @return ($flag is array{mode: self::MODE|int} ? string : string) still reported: the class constant is in the condition */
+    public function shapeInCondition($flag): int {
+        return (int)$flag;
+    }
+    /** @return ($flag is true ? int|self::MODE : value-of<self::NAMES>) one of several types of a branch */
+    public function unionInBranch(bool $flag): int|string {
+        return $flag ? self::MODE : 'a';
+    }
+    /** @phpstan-return ($flag is true ? self::MODE : int) */
+    public function phpstanConditional(bool $flag): int {
+        return $flag ? self::MODE : 0;
+    }
+    /** @return ($flag is true ? array{mode: self::MODE} : array{id: int}) the array shapes are used */
+    public function shapesInBranches(bool $flag): array {
+        return $flag ? ['mode' => self::MODE] : ['id' => 1];
+    }
+}
+$shapes = (new Conditionals())->shapesInBranches(true);
+'@phan-debug-var $shapes';
 /** @extends Generic<int> */
 final class Specialized extends Generic {
 }

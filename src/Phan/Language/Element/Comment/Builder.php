@@ -148,6 +148,9 @@ final class Builder
     /** @var array<string,Assertion> assertions about each parameter */
     public $param_assertion_map = [];
 
+    /** @var bool whether a branch of the conditional return type that was parsed last has the value of a class constant as a member of its type */
+    private $has_class_constant_in_conditional_branch = false;
+
     /** @var array<string,true> the names of the parameters with an (at)phan-assert annotation (and not only (at)phpstan-assert or (at)psalm-assert) */
     private $params_with_phan_assertion = [];
 
@@ -404,6 +407,7 @@ final class Builder
      */
     private function parseConditionalReturnFromCommentLine(string $line, int $i): ?ConditionalReturnType
     {
+        $this->has_class_constant_in_conditional_branch = false;
         if (!\preg_match(self::CONDITIONAL_RETURN_START_REGEX, $line, $match, \PREG_OFFSET_CAPTURE)) {
             return null;
         }
@@ -510,6 +514,10 @@ final class Builder
             return null;
         }
         $offset += \strlen($match[0]);
+        if (self::hasTopLevelClassConstant(self::rewritePHPDocType($match[1]))) {
+            // (See hasClassConstantReturnTypeInLine(): the type of a branch, and not the type of the condition)
+            $this->has_class_constant_in_conditional_branch = true;
+        }
         return $this->unionTypeFromConditionalPart($match[1]);
     }
 
@@ -657,21 +665,18 @@ final class Builder
     }
 
     /**
-     * @param string $line the line of a return annotation (with the lines that continue its type)
-     * @return bool whether the return type that it documents has the value of a class constant as a member (see hasTopLevelClassConstant())
+     * @param string $line the line of a return annotation (with the lines that continue its type), which was just parsed
+     * @return bool whether the return type that it documents has the value of a class constant as a member (see hasTopLevelClassConstant()).
+     * For a conditional return type (`(at)return ($flag is true ? self::MODE_A : int)`): as the type of one of its branches,
+     * which is recorded while the branches are parsed.
      */
-    private static function hasClassConstantReturnTypeInLine(string $line): bool
+    private function hasClassConstantReturnTypeInLine(string $line): bool
     {
         if (!\str_contains($line, '::')) {
             return false;
         }
         if (\preg_match(self::CONDITIONAL_RETURN_START_REGEX, $line)) {
-            // `(at)return ($flag is true ? self::MODE_A : int)`: the type of a branch, after `?` or `:`.
-            // (Not the type of the condition, and not a part of the type of a branch)
-            return \preg_match(
-                '/[?:]\s*\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*(?:[:)|]|$)/D',
-                self::conditionalTypeTextOf($line)
-            ) > 0;
+            return $this->has_class_constant_in_conditional_branch;
         }
         // (As it is parsed: with the types of `phpdoc_type_mapping` replaced)
         return \preg_match(self::RETURN_COMMENT_REGEX, $line, $match)
@@ -1556,7 +1561,7 @@ final class Builder
             // the flattened type is the union of both, and `false` is possible for every call of the conditional.
             $old_type = $return_comment->getType();
             $return_comment->setType($old_type->withUnionType($new_type));
-            if (self::hasClassConstantReturnTypeInLine($line)) {
+            if ($this->hasClassConstantReturnTypeInLine($line)) {
                 $return_comment->setHasClassConstantType(true);
             }
             $old_conditional = $return_comment->getConditional();
@@ -1574,7 +1579,7 @@ final class Builder
             }
         } else {
             $this->return_comment = new ReturnComment($new_type, $this->guessActualLineLocation($i), $conditional);
-            $this->return_comment->setHasClassConstantType(self::hasClassConstantReturnTypeInLine($line));
+            $this->return_comment->setHasClassConstantType($this->hasClassConstantReturnTypeInLine($line));
         }
     }
 
@@ -1599,7 +1604,7 @@ final class Builder
             }, $line);
             if ($type instanceof UnionType && !$type->isEmpty() && self::isTypeFollowedByWhitespace(self::RETURN_OR_THROWS_COMMENT_REGEX, $line)) {
                 $this->phpstan_return_comment = new ReturnComment($type, $this->guessActualLineLocation($i));
-                $this->phpstan_return_comment->setHasClassConstantType(self::hasClassConstantReturnTypeInLine($line));
+                $this->phpstan_return_comment->setHasClassConstantType($this->hasClassConstantReturnTypeInLine($line));
             } else {
                 $this->has_ignored_phpstan_annotation = true;
             }
@@ -2050,7 +2055,7 @@ final class Builder
                     $conditional = $this->parseConditionalReturnFromCommentLine($line, $i);
                     $type = $conditional ? $conditional->asFlattenedUnionType() : $this->returnOrThrowsTypeFromCommentLine($line, $i);
                     $return_override = new ReturnComment($type, $this->guessActualLineLocation($i), $conditional);
-                    $return_override->setHasClassConstantType(self::hasClassConstantReturnTypeInLine($line));
+                    $return_override->setHasClassConstantType($this->hasClassConstantReturnTypeInLine($line));
                     $this->phan_overrides['return'] = $return_override;
                 }
                 return;

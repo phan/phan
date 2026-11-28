@@ -20,3 +20,5 @@
 %s:154 PhanTypeMismatchDeclaredReturn Doc-block of rejected contains declared return type string which is incompatible with the return type int declared in the signature
 %s:164 PhanDebugAnnotation @phan-debug-var requested for variable $options - it has union type array{count:int}(real=array)
 %s:185 PhanTypeMismatchDeclaredReturn Doc-block of conditionOnly contains declared return type string which is incompatible with the return type int declared in the signature
+%s:193 PhanTypeMismatchDeclaredReturn Doc-block of shapeInCondition contains declared return type string which is incompatible with the return type int declared in the signature
+%s:210 PhanDebugAnnotation @phan-debug-var requested for variable $shapes - it has union type array{mode:mixed}(real=array)
