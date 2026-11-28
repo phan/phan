@@ -13,6 +13,7 @@ Backwards incompatible changes:
   - **To keep the old meaning**, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 
 New features:
+- A call of a method that `method_exists($variable, 'name')` guards is not reported as `PhanUndeclaredMethod` (or `PhanPossiblyUndeclaredMethod`): `method_exists($e, 'getResponse') ? $e->getResponse() : null`, `if (method_exists($e, 'isHtmlMessage') && $e->isHtmlMessage())`, and the code after `if (!method_exists($this, 'setUp')) { return; }`. This is for a variable, `$this`, a property of `$this` (`method_exists($this->driver, 'name')`) and a class (`method_exists(self::class, 'name')` for `self::name()`, also `static::class` and `Foo::class`), with a method name that is a string literal, until the variable or the property is assigned another value.
 - `$x instanceof $class` narrows `$x` when `$class` is a `class-string<T>`: to the class, or for a template type to `T` and what `$x` already was (`T&Stub` after `assert($stub instanceof $type)`).
 - Read more of the type syntax of PHPStan and Psalm in doc comments:
   - The return type of a closure or callable type with type arguments, `?` or an array shape, without parentheses: `Closure(): Generator<int>`, `callable(int): array<string, int>`, `Closure(): ?string`. As for PHPStan, a `|` after it is not part of the return type: `Closure(): Gen<int>|string` is a closure or a string. (`Closure(): int[]` is still an array of closures.)
