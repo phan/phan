@@ -122,3 +122,19 @@ class ThisEntry6021 {
         }
     }
 }
+
+class OffsetWrite6021 {
+    /** @var array{label?:?string,after:string} */
+    public array $example = ['after' => ''];
+}
+function consume_string_6021(string $s): void {
+    echo $s;
+}
+function test_isset_offset_write_6021(OffsetWrite6021 $entry): void {
+    if (isset($entry->example['label'])) {
+        consume_string_6021($entry->example['label']);
+        // Not after a write to the offset: the declared type is used again
+        $entry->example['label'] = null;
+        consume_string_6021($entry->example['label']);
+    }
+}

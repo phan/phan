@@ -1284,7 +1284,7 @@ class AssignmentVisitor extends AnalysisVisitor
                 $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $property_name);
             }
             $this->handleThisPropertyAssignmentInLocalScopeByName($node, $property_name);
-        } elseif ($this->dim_depth === 0 && !$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR) {
+        } elseif (!$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR) {
             $this->updateNarrowedTypeOfVariableProperty($expr_node->children['name'], $property_name);
         }
 
@@ -1846,7 +1846,9 @@ class AssignmentVisitor extends AnalysisVisitor
         if (!\in_array($property_name, $this->context->getVariablePropertyOverrideNames($variable_name), true)) {
             return;
         }
-        if ($this->right_type->isEmpty()) {
+        if ($this->dim_depth > 0 || $this->right_type->isEmpty()) {
+            // `$x->prop['key'] = expr;` changes a part of the value: what was narrowed is forgotten,
+            // and the declared type of the property is used again.
             $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
             return;
         }

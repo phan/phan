@@ -7,3 +7,4 @@
 %s:89 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'label' of $entry->example of array type array{label?:string,after:string}
 %s:106 PhanTypeInvalidDimOffset Invalid offset "label" of $entry->example of array type array{after:'x'}
 %s:106 PhanTypeSuspiciousEcho Suspicious argument $entry->example['label'] of type null for an echo/print statement
+%s:138 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $entry->example['label'] of type ?string but \consume_string_6021() takes string defined at %s:130 (expected type to be non-nullable)
