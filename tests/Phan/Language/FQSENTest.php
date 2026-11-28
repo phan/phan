@@ -85,6 +85,15 @@ final class FQSENTest extends TestBase
         );
     }
 
+    public function testAlternateClassNameAsType(): void
+    {
+        // The name of another declaration of the same class (`\\Name\\Space\\A,1`) is not text that the pattern for a doc type matches.
+        // It is the name of a class, and not `mixed` like text that cannot be read as a type.
+        $fqsen = FullyQualifiedClassName::fromFullyQualifiedString('\\Name\\Space\\A,1');
+        $this->assertSame(1, $fqsen->getAlternateId());
+        $this->assertSame('\\Name\\Space\\A,1', (string)$fqsen->asType());
+    }
+
     public function testFullyQualifiedMethodName(): void
     {
         $this->assertFQSENEqual(

@@ -4068,7 +4068,7 @@ class Type implements Stringable
         $match = [];
         $is_nullable = false;
         $match_result = self::pregMatch('/^' . self::type_regex_or_this . '$/', $type_string, $match);
-        if (!$match_result && \strpbrk($type_string, '<>{}()&|,: ') !== false) {
+        if (!$match_result && \strpbrk($type_string, '<>{}()&| ') !== false) {
             // Not a type that can be read, and not the name of a class: a class name is not made of this text.
             // (`mixed`, like other types that Phan does not understand)
             return new Tuple5('', 'mixed', [], false, null);
