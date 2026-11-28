@@ -178,3 +178,40 @@ function assigned6017(Other6017 $o, bool $c): void {
     $o->m1();
     echo $has ? $o->m1() : '';
 }
+function replaceDriver6017(?Offsets6017 &$driver): void {
+    $driver = null;
+}
+class Properties6017 {
+    private ?Offsets6017 $driver = null;
+    /** @var class-string<Other6017> */
+    private string $name = Other6017::class;
+    private function swap(): void {
+        $this->driver = new Offsets6017();
+    }
+    public function narrowed(): void {
+        // A property that is also narrowed, and a method that assigns it
+        if ($this->driver !== null && method_exists($this->driver, 'a')) {
+            $this->swap();
+            $this->driver->a();
+        }
+    }
+    public function replaced(Offsets6017 $new): void {
+        if (method_exists($this->driver, 'b')) {
+            [$this->driver] = [$new];
+            $this->driver->b();
+        }
+        if (method_exists($this->driver, 'c')) {
+            replaceDriver6017($this->driver);
+            $this->driver->c();
+        }
+        if (method_exists($this->name, 'd')) {
+            $this->name[0] = 'B';
+            $this->name::d();
+        }
+        // The same object
+        if (method_exists($this->driver, 'e')) {
+            $this->driver['key'] = 1;
+            $this->driver->e();
+        }
+    }
+}

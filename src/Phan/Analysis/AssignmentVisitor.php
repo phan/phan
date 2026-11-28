@@ -675,6 +675,7 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Set the element type on each element of
                 // the list
                 $this->analyzeSetUnionType($property, $element_type, $value_node);
+                $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
             } catch (UnanalyzableException | NodeException) {
                 // Ignore it. There's nothing we can do.
             } catch (IssueException $exception) {
@@ -952,6 +953,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     // Set the element type on each element of
                     // the list
                     $this->analyzeSetUnionType($property, $element_type, $value_node);
+                    $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
                 } catch (UnanalyzableException | NodeException) {
                     // Ignore it. There's nothing we can do.
                 } catch (IssueException $exception) {
@@ -1269,8 +1271,11 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($expr_node instanceof Node &&
                 $expr_node->kind === \ast\AST_VAR &&
                 $expr_node->children['name'] === 'this') {
-            if ($this->dim_depth === 0) {
-                // (What `method_exists($this->name, 'method')` showed was about the value before)
+            if ($this->context->getScope()->hasVariableWithName(Context::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)
+                && ($this->dim_depth === 0 || !UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node)->isObject())
+            ) {
+                // What `method_exists($this->name, 'method')` showed was about the value before.
+                // (`$this->name['key'] = 1` is the same object, and `$this->name[0] = 'B'` is the name of another class)
                 $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $property_name);
             }
             $this->handleThisPropertyAssignmentInLocalScopeByName($node, $property_name);

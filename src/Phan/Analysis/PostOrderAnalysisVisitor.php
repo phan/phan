@@ -6413,6 +6413,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($variable instanceof Variable && $kind === ast\AST_VAR && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
             // (What `method_exists($variable, 'name')` showed was about the value before)
             $context->forgetVariableMethodsKnownToExist($variable->getName());
+        } elseif ($variable && $kind === ast\AST_PROP && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
+            $context->forgetMethodsKnownToExistOfThisPropertyNode($argument);
         }
         if ($variable) {
             $set_variable_type = static function (UnionType $new_type) use ($code_base, $context, $variable, $argument): void {

@@ -1244,18 +1244,17 @@ class Context extends FileRef
     public function withoutThisPropertyOverrides(array $property_names): Context
     {
         $context = $this;
-        foreach ($property_names as $property_name) {
-            // (What `method_exists($this->name, 'method')` showed was about the value before)
-            $context = $context->withoutVariableMethodsKnownToExist('this->' . $property_name);
+        if ($this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            foreach ($property_names as $property_name) {
+                // (What `method_exists($this->name, 'method')` showed was about the value before)
+                $context = $context->withoutVariableMethodsKnownToExist('this->' . $property_name);
+            }
         }
-        if ($context !== $this) {
-            return $context->withoutThisPropertyOverrides($property_names);
-        }
-        if (!$property_names || !$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES)) {
-            return $this;
+        if (!$property_names || !$context->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES)) {
+            return $context;
         }
         // (The variable is replaced in this scope, and not removed: it can be a variable of a parent scope of a branch)
-        $variable = clone($this->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES));
+        $variable = clone($context->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES));
         $type = $variable->getUnionType();
         foreach ($property_names as $property_name) {
             $type = $type->withoutArrayShapeField($property_name);
@@ -1441,7 +1440,7 @@ class Context extends FileRef
     public function withoutVariableMethodsKnownToExist(string $variable_name): Context
     {
         $known_var_name = "phan\0\$" . $variable_name . "->methods";
-        if (!$this->scope->hasVariableWithName($known_var_name)) {
+        if (!$this->scope->hasVariableWithName($known_var_name) || $this->hasNoMethodsKnownToExist($known_var_name)) {
             return $this;
         }
         return $this->withScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
@@ -1455,9 +1454,39 @@ class Context extends FileRef
     public function forgetVariableMethodsKnownToExist(string $variable_name): void
     {
         $known_var_name = "phan\0\$" . $variable_name . "->methods";
-        if ($this->scope->hasVariableWithName($known_var_name)) {
+        if ($this->scope->hasVariableWithName($known_var_name) && !$this->hasNoMethodsKnownToExist($known_var_name)) {
             $this->addScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
         }
+    }
+
+    /**
+     * Forget what is known about the methods of a property of `$this`, in the scope of this context
+     * (an element of `[$this->a, $b] = ...`, an argument that is passed by reference).
+     * @param Node $node a node for a property
+     */
+    public function forgetMethodsKnownToExistOfThisPropertyNode(Node $node): void
+    {
+        if (!$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            return;
+        }
+        $expr = $node->children['expr'] ?? null;
+        $name = $node->children['prop'] ?? null;
+        if ($node->kind === \ast\AST_PROP && $expr instanceof Node && $expr->kind === \ast\AST_VAR && $expr->children['name'] === 'this' && \is_string($name)) {
+            $this->forgetVariableMethodsKnownToExist('this->' . $name);
+        }
+    }
+
+    /**
+     * @return bool whether what was known about the methods is already forgotten in this scope (see variableForNoMethodsKnownToExist())
+     */
+    private function hasNoMethodsKnownToExist(string $known_var_name): bool
+    {
+        $types = $this->scope->getVariableByName($known_var_name)->getUnionType()->getTypeSet();
+        if (\count($types) !== 1) {
+            return false;
+        }
+        $type = \reset($types);
+        return $type instanceof ArrayShapeType && !$type->getFieldTypes();
     }
 
     /**

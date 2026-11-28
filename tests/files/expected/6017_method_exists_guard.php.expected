@@ -22,3 +22,7 @@
 %s:158 PhanUndeclaredStaticMethod Static call to undeclared method \Receivers6017::m1
 %s:172 PhanUndeclaredStaticMethod Static call to undeclared method \Other6017::optional
 %s:178 PhanUndeclaredMethod Call to undeclared method \Other6017::m1
+%s:195 PhanUndeclaredMethod Call to undeclared method \Offsets6017::a (Did you mean expr->append() or expr->asort())
+%s:201 PhanUndeclaredMethod Call to undeclared method \Offsets6017::b
+%s:205 PhanUndeclaredMethod Call to undeclared method \Offsets6017::c (Did you mean expr->count())
+%s:209 PhanUndeclaredStaticMethod Static call to undeclared method \Other6017::d
