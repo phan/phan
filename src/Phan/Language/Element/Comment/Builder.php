@@ -243,7 +243,8 @@ final class Builder
         bool $is_var,
         int $i
     ): Parameter {
-        $matched = \preg_match(self::PARAM_COMMENT_REGEX, $line, $match);
+        $match = [];
+        $matched = Type::pregMatch(self::PARAM_COMMENT_REGEX, $line, $match);
         // Parse https://docs.phpdoc.org/references/phpdoc/tags/param.html
         // Exceptions: Deliberately allow "&" in "@param int &$x" when documenting references.
         // Warn if there is neither a union type nor a variable
@@ -350,7 +351,8 @@ final class Builder
     ): UnionType {
         $union_type_string = '';
 
-        if (\preg_match(self::RETURN_OR_THROWS_COMMENT_REGEX, $line, $match)) {
+        $match = [];
+        if (Type::pregMatch(self::RETURN_OR_THROWS_COMMENT_REGEX, $line, $match)) {
             $union_type_string = $match[2];
             $raw_match = $match[0];
             $end_offset = (int)\strpos($line, $raw_match) + \strlen($raw_match);
@@ -1331,7 +1333,8 @@ final class Builder
     private function requiredTypeFromCommentLine(int $i, string $line): ?Type
     {
         // `self` and `parent` are checked before the type is resolved: in a class or interface, they are resolved to its name or the name of its parent.
-        if (\preg_match('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)
+        $match = [];
+        if (Type::pregMatch('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)
             && !\in_array(\strtolower(\ltrim($match[1], '\\')), ['self', 'static', 'parent'], true)
         ) {
             $type = Type::fromStringInContext($match[1], $this->context, Type::FROM_PHPDOC, $this->code_base);
@@ -1437,7 +1440,8 @@ final class Builder
      */
     private function typeFromCommentLine(string $line): ?Type
     {
-        if (\preg_match('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@[\w-]+\s+(' . Type::type_regex . ')/', $line, $match)) {
             return Type::fromStringInContext(
                 $match[1],
                 $this->context,
@@ -2628,7 +2632,8 @@ final class Builder
         //    Assumes the parameters end at the first ")" after "("
         //    As an exception, allows one level of matching brackets
         //    to support old style arrays such as $x = array(), $x = array(2) (Default values are ignored)
-        if (\preg_match('/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
             $is_static = $match[1] === 'static';
             $is_returns_ref = ($match[22] ?? '') === '&';
             $return_union_type_string = $match[2];
@@ -2765,7 +2770,8 @@ final class Builder
     ): ?Property {
         // Note that the type of a property can be left out (@property $myVar) - This is equivalent to @property mixed $myVar
         // TODO: properly handle duplicates...
-        if (\preg_match('/@(?:phan-)?(property|property-read|property-write)(?:\s+(' . UnionType::union_type_regex . '))?(?:\s+(?:\\$' . self::WORD_REGEX . '))/', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@(?:phan-)?(property|property-read|property-write)(?:\s+(' . UnionType::union_type_regex . '))?(?:\s+(?:\\$' . self::WORD_REGEX . '))/', $line, $match)) {
             $category = $match[1];
             if ($category === 'property-read') {
                 $flags = Flags::IS_READ_ONLY;
