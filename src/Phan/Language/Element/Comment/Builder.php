@@ -45,6 +45,10 @@ final class Builder
     public $comment;
     /** @var list<string> the list of lines of the doc comment */
     public $lines;
+    /** @var array<int,string> for the lines that withForeignTypeSyntaxNormalized() changed: the line before that, by the index of the line */
+    private $source_text_of_lines = [];
+    /** @var array<string,string> the same lines without the whitespace around them, by the changed line without the whitespace around it */
+    private $source_text_of_trimmed_lines = [];
     /** @var int count($this->lines) */
     public $comment_lines_count;
     /** @var CodeBase The code base within which we're operating. */
@@ -185,8 +189,19 @@ final class Builder
         bool $did_add_template_types = false
     ) {
         $this->comment = $comment;
-        $this->lines = \explode("\n", self::reduceMultiline($comment));
+        $joined_comment = self::joinMultilineTypes($comment);
+        $normalized_comment = self::withForeignTypeSyntaxNormalized($joined_comment);
+        $this->lines = \explode("\n", $normalized_comment);
         $this->comment_lines_count = \count($this->lines);
+        if ($normalized_comment !== $joined_comment) {
+            // The lines as they are in the file, to find them there and to show them in issues.
+            foreach (\explode("\n", $joined_comment) as $i => $source_line) {
+                if ($source_line !== ($this->lines[$i] ?? null)) {
+                    $this->source_text_of_lines[$i] = $source_line;
+                    $this->source_text_of_trimmed_lines[\trim($this->lines[$i] ?? '')] = \trim($source_line);
+                }
+            }
+        }
         $this->code_base = $code_base;
         $this->context = $context;
         $this->lineno = $lineno;
@@ -2231,7 +2246,7 @@ final class Builder
         // which end in "\n", and for these lines, which are much faster to compute.
         $lines_array = $entry->getLinesWithoutNewlines();
 
-        $line = $this->lines[$i];
+        $line = $this->source_text_of_lines[$i] ?? $this->lines[$i];
         $trimmed_line = \trim($line);
         for ($check_lineno = $lineno_search; $check_lineno >= $lineno_stop; $check_lineno--) {
             $cur_line = $lines_array[$check_lineno];
@@ -2277,7 +2292,7 @@ final class Builder
             return $guess;
         }
         $source_line = $entry->getLinesWithoutNewlines()[$lineno] ?? null;
-        if ($source_line === null || \trim($source_line) !== \trim($this->lines[$i])) {
+        if ($source_line === null || \trim($source_line) !== \trim($this->source_text_of_lines[$i] ?? $this->lines[$i])) {
             return $guess;
         }
         return $lineno;
@@ -2734,6 +2749,14 @@ final class Builder
         int $issue_lineno,
         FQSEN|Type|UnionType|int|string ...$parameters
     ): void {
+        if ($this->source_text_of_trimmed_lines) {
+            // Show a line of the comment as it is written, and not as it was rewritten for parsing (see withForeignTypeSyntaxNormalized()).
+            foreach ($parameters as $i => $parameter) {
+                if (\is_string($parameter) && isset($this->source_text_of_trimmed_lines[$parameter])) {
+                    $parameters[$i] = $this->source_text_of_trimmed_lines[$parameter];
+                }
+            }
+        }
         $this->issues[] = [
             $issue_type,
             $issue_lineno,
@@ -2815,6 +2838,148 @@ final class Builder
      * whether the line ends with the bracket or with something else (`array{id: int,` and then `name: string}`).
      */
     private static function reduceMultiline(string $comment): string
+    {
+        return self::withForeignTypeSyntaxNormalized(self::joinMultilineTypes($comment));
+    }
+
+    /**
+     * Rewrites what PHPStan and Psalm accept in a type and the regular expressions of Phan for types do not match,
+     * in the text of a doc comment, to a spelling that they do match:
+     *
+     * - `<`, `>` and `|` in a string literal (`'->'|'::'`, `'<='`) are written as `\x3c`, `\x3e` and `\x7c`.
+     * - `covariant` and `contravariant` before a type argument (`ArrayAccess<array-key, covariant mixed>`) are removed.
+     * - The return type of a closure or callable type that is nullable, generic or an array shape is put in parentheses:
+     *   `Closure(): Gen<int>|string` is `Closure():(Gen<int>)|string`, a closure or a string, as for PHPStan.
+     *
+     * The number of lines stays the same.
+     */
+    private static function withForeignTypeSyntaxNormalized(string $comment): string
+    {
+        if (!\str_contains($comment, '@')) {
+            return $comment;
+        }
+        if (\str_contains($comment, "'") && \strpbrk($comment, '<>|') !== false) {
+            // A literal after a tag, after the start of a part of a type, or before `|`. (Not `the '<' character` in a description.)
+            $comment = \preg_replace_callback(
+                '/((?:[|<,:({]|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\')|(\'(?:[^\'\\\\\n]|\\\\.)*\')(?=[ \t]*\|)/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    $literal = $match[3] ?? $match[2];
+                    if (\strpbrk($literal, '<>|') === false) {
+                        return $match[0];
+                    }
+                    return ($match[3] ?? '') !== '' ? self::escapeLiteral($literal) : $match[1] . self::escapeLiteral($literal);
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, 'variant ')) {
+            $comment = \preg_replace('/([<,][ \t]*)(?:covariant|contravariant)[ \t]+(?=[?\\\\a-zA-Z_\x7f-\xff(\'"])/', '$1', $comment) ?? $comment;
+        }
+        if (\str_contains($comment, 'Closure(') || \str_contains($comment, 'callable(')) {
+            $comment = self::withClosureReturnTypesInParentheses($comment);
+        }
+        return $comment;
+    }
+
+    /**
+     * @param string $literal a string literal in single quotes
+     */
+    private static function escapeLiteral(string $literal): string
+    {
+        return \str_replace(['<', '>', '|'], ['\\x3c', '\\x3e', '\\x7c'], $literal);
+    }
+
+    /**
+     * Puts the return type of a closure or callable type in parentheses when it is not a plain name
+     * (see withForeignTypeSyntaxNormalized()). The types are handled from the last one to the first one,
+     * so that a closure type in the return type of another one is done before it.
+     */
+    private static function withClosureReturnTypesInParentheses(string $comment): string
+    {
+        if (!\preg_match_all('/(?<![a-zA-Z0-9_\x7f-\xff])(?:Closure|callable)\(/', $comment, $matches, \PREG_OFFSET_CAPTURE)) {
+            return $comment;
+        }
+        foreach (\array_reverse($matches[0]) as [$text, $offset]) {
+            // The `)` of the parameters
+            $end = self::endOfBracketed($comment, $offset + \strlen($text) - 1);
+            if ($end === null || !\preg_match('/\G[ \t]*:[ \t]*/', $comment, $colon, 0, $end)) {
+                continue;
+            }
+            $start = $end + \strlen($colon[0]);
+            // `?`, a name, and its type arguments or the fields of an array shape, with `[]` after it
+            if (!\preg_match('/\G\??[\\\\a-zA-Z_\x7f-\xff][-\\\\a-zA-Z0-9_\x7f-\xff]*/', $comment, $name, 0, $start)) {
+                continue;
+            }
+            $type_end = $start + \strlen($name[0]);
+            $next = $comment[$type_end] ?? '';
+            if ($next === '<' || $next === '{') {
+                $type_end = self::endOfBracketed($comment, $type_end);
+                if ($type_end === null) {
+                    continue;
+                }
+            } elseif ($next === '(' && \preg_match('/(?:Closure|callable)$/D', $name[0])) {
+                // A closure type as the return type: its parameters, and its return type, which is a name or already in parentheses.
+                $type_end = self::endOfBracketed($comment, $type_end);
+                if ($type_end === null) {
+                    continue;
+                }
+                if (\preg_match('/\G[ \t]*:[ \t]*/', $comment, $colon, 0, $type_end)) {
+                    $return_start = $type_end + \strlen($colon[0]);
+                    if (($comment[$return_start] ?? '') === '(') {
+                        $return_end = self::endOfBracketed($comment, $return_start);
+                    } elseif (\preg_match('/\G[\\\\a-zA-Z_\x7f-\xff][-\\\\a-zA-Z0-9_\x7f-\xff]*/', $comment, $return_name, 0, $return_start)) {
+                        $return_end = $return_start + \strlen($return_name[0]);
+                    } else {
+                        $return_end = null;
+                    }
+                    if ($return_end === null) {
+                        continue;
+                    }
+                    $type_end = $return_end;
+                }
+            } elseif ($name[0][0] !== '?') {
+                // A plain name is matched as it is.
+                continue;
+            }
+            while (\substr($comment, $type_end, 2) === '[]') {
+                $type_end += 2;
+            }
+            $comment = \substr($comment, 0, $end) . ':(' . \substr($comment, $start, $type_end - $start) . ')' . \substr($comment, $type_end);
+        }
+        return $comment;
+    }
+
+    /**
+     * @param int $offset the offset of `(`, `<` or `{` in $text
+     * @return ?int the offset after the bracket that closes it, or null if it is not closed on that line.
+     * (Brackets in a string literal are skipped)
+     */
+    private static function endOfBracketed(string $text, int $offset): ?int
+    {
+        $depth = 0;
+        for ($length = \strlen($text); $offset < $length; $offset++) {
+            $c = $text[$offset];
+            if ($c === '(' || $c === '<' || $c === '{' || $c === '[') {
+                $depth++;
+            } elseif ($c === ')' || $c === '>' || $c === '}' || $c === ']') {
+                if (--$depth === 0) {
+                    return $offset + 1;
+                }
+            } elseif ($c === "\n") {
+                return null;
+            } elseif ($c === "'" || $c === '"') {
+                $close = \strpos($text, $c, $offset + 1);
+                if ($close === false) {
+                    return null;
+                }
+                $offset = $close;
+            }
+        }
+        return null;
+    }
+
+    private static function joinMultilineTypes(string $comment): string
     {
         $comment = \str_replace("\r", '', $comment);
         // The closure below only changes an annotation that has an opening bracket and more than one line.
