@@ -1256,6 +1256,11 @@ class Type implements Stringable
      */
     private static function typeFromForeignDocSyntax(string $type_string, bool $is_nullable): Type|string|null
     {
+        if (str_contains($type_string, '::') && \preg_match('/^value-of\s*<\s*(?:\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*\|?\s*)+>$/D', $type_string)) {
+            // `value-of<self::NAMES>`, `value-of<self::A|self::B>`: one of the values of a class constant, which is not known here.
+            // (And not `mixed|null`, which `value-of<mixed>` is: null is not one of the values unless the constant has it)
+            return MixedType::instance($is_nullable);
+        }
         if (str_contains($type_string, '::')) {
             // `Foo::BAR`, `self::BAR`, `Foo::TYPE_*`: the value of a class constant, or of one of several.
             // The constants are not known while doc comments are parsed, so this is any value.
@@ -1644,12 +1649,14 @@ class Type implements Stringable
         if ($source === Type::FROM_PHPDOC) {
             $foreign_type = self::typeFromForeignDocSyntax($trim_string, str_starts_with($string, '?'));
             if ($foreign_type instanceof Type) {
-                $class_name_length = \strpos($trim_string, '::');
-                if ($class_name_length !== false && $trim_string[0] !== '\\') {
-                    // `LogLevel::*`: the class is referred to, which counts for its `use` statement.
-                    $class_name = \substr($trim_string, 0, $class_name_length);
-                    if ($context->hasNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name)) {
-                        $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
+                if (\str_contains($trim_string, '::')
+                    && \preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff])([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*)::/', $trim_string, $class_matches)
+                ) {
+                    // `LogLevel::*`, `value-of<Level::NAMES>`: the class is referred to, which counts for its `use` statement.
+                    foreach ($class_matches[1] as $class_name) {
+                        if ($context->hasNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name)) {
+                            $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
+                        }
                     }
                 }
                 return $foreign_type;

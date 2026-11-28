@@ -25,3 +25,6 @@
 %s:220 PhanTypeMismatchDeclaredParam Doc-block of $mode in wrongMember contains phpdoc param type string which is incompatible with the param type int declared in the signature
 %s:221 PhanTypeMismatchDeclaredReturn Doc-block of wrongMember contains declared return type string which is incompatible with the return type int declared in the signature
 %s:230 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int|string(real=int|string)
+%s:240 PhanTypeMismatchDeclaredParam Doc-block of $mode in explicitNull contains phpdoc param type null which is incompatible with the param type int declared in the signature
+%s:241 PhanTypeMismatchDeclaredReturn Doc-block of explicitNull contains declared return type null which is incompatible with the return type int declared in the signature
+%s:254 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type mixed

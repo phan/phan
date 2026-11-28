@@ -1950,7 +1950,7 @@ trait FunctionTrait
         if (Config::getValue('check_docblock_signature_return_type_match') && !$real_return_type->isEmpty() && ($phpdoc_return_type instanceof UnionType) && !$phpdoc_return_type->isEmpty()) {
             $resolved_real_return_type = $real_return_type->withStaticResolvedInContext($context);
             foreach ($phpdoc_return_type->getTypeSet() as $phpdoc_type) {
-                if ($has_class_constant_return_type && ($phpdoc_type instanceof MixedType || $phpdoc_type instanceof NullType)) {
+                if ($has_class_constant_return_type && $phpdoc_type instanceof MixedType) {
                     continue;
                 }
                 $is_exclusively_narrowed = $phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo(

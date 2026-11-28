@@ -232,3 +232,26 @@ final class OtherMembers {
         return $mode;
     }
 }
+
+final class Nulls {
+    public const MODE = 1;
+    public const NAMES = ['a'];
+    /**
+     * @param self::MODE|null $mode null does not fit: reported
+     * @return self::MODE|null
+     */
+    public function explicitNull(int $mode): int {
+        return $mode;
+    }
+    /**
+     * @param self::MODE|?int|?string $mode
+     * @return value-of<self::NAMES>|int
+     */
+    public function nullableStyles(int|string|null $mode): int|string|null {
+        return $mode;
+    }
+    /** @param value-of<self::NAMES> $name not null */
+    public function valueOf($name): void {
+        '@phan-debug-var $name';
+    }
+}

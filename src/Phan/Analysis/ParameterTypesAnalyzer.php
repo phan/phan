@@ -1620,14 +1620,17 @@ class ParameterTypesAnalyzer
         $context = $method->getContext();
         $resolved_real_param_type = $real_param_type->withStaticResolvedInContext($context);
         if ($has_class_constant_type) {
-            // The `mixed` (and the `null` of `value-of<...>`) that the class constant was read as is not what was written.
-            // The other types of the annotation are still checked (`self::MODE|string` for `int`).
+            // The `mixed` that the class constant was read as is not what was written.
+            // The other types of the annotation are still checked (`self::MODE|string` for `int`), as they are below:
+            // with `?int|?string` as `int|string|null`.
             // The real type stays the type of the parameter: the value of the constant is not one of the other types.
-            foreach ($phpdoc_param_union_type->getTypeSet() as $phpdoc_type) {
-                if ($phpdoc_type instanceof MixedType || $phpdoc_type instanceof NullType) {
-                    continue;
-                }
-                if (!$phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo($resolved_real_param_type, $context, $code_base)) {
+            $normalized_real_param_type = $resolved_real_param_type->asNormalizedTypes();
+            // (Without the `mixed` before the types are normalized: `mixed|null` is `mixed` then, and an explicit `null` is checked)
+            $other_phpdoc_types = $phpdoc_param_union_type->makeFromFilter(static function (Type $type): bool {
+                return !($type instanceof MixedType);
+            });
+            foreach ($other_phpdoc_types->asNormalizedTypes()->getTypeSet() as $phpdoc_type) {
+                if (!$phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo($normalized_real_param_type, $context, $code_base)) {
                     Issue::maybeEmit(
                         $code_base,
                         $context,
