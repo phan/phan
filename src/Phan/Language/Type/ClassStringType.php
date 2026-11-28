@@ -37,6 +37,27 @@ final class ClassStringType extends StringType
         return UnionType::fromFullyQualifiedPHPDocString('string');
     }
 
+    /**
+     * Replaces the template type of `class-string<T>`: for `T` => `Foo`, `class-string<Foo>`.
+     * (The other native types have no template types)
+     *
+     * @param array<string,UnionType> $template_parameter_type_map
+     * @override
+     */
+    public function withTemplateParameterTypeMap(
+        array $template_parameter_type_map
+    ): UnionType {
+        $template_union_type = $this->template_parameter_type_list[0] ?? null;
+        if (!$template_parameter_type_map || !$template_union_type) {
+            return $this->asPHPDocUnionType();
+        }
+        $new_union_type = $template_union_type->withTemplateParameterTypeMap($template_parameter_type_map);
+        if ($new_union_type === $template_union_type || $new_union_type->isEqualTo($template_union_type)) {
+            return $this->asPHPDocUnionType();
+        }
+        return Type::fromType($this, [$new_union_type])->asPHPDocUnionType();
+    }
+
     public function hasTemplateTypeRecursive(): bool
     {
         $template_union_type = $this->template_parameter_type_list[0] ?? null;

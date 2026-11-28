@@ -2153,7 +2153,7 @@ class AssignmentVisitor extends AnalysisVisitor
             }
 
             // Check if these assignments are in mutually exclusive branches
-            if (!self::areAssignmentsMutuallyExclusive($current_assignment, $other_assignment)) {
+            if (!$this->areAssignmentsMutuallyExclusive($current_assignment, $other_assignment)) {
                 // They're not mutually exclusive, so this is a potential error
                 $this->emitIssue(
                     Issue::AccessReadOnlyPropertyMultipleTimes,
@@ -2211,7 +2211,7 @@ class AssignmentVisitor extends AnalysisVisitor
      * @param array{line:int,node:Node,ancestors:list<Node>} $assignment1
      * @param array{line:int,node:Node,ancestors:list<Node>} $assignment2
      */
-    private static function areAssignmentsMutuallyExclusive(array $assignment1, array $assignment2): bool
+    private function areAssignmentsMutuallyExclusive(array $assignment1, array $assignment2): bool
     {
         $node1_ancestors = $assignment1['ancestors'];
         $node2_ancestors = $assignment2['ancestors'];
@@ -2232,6 +2232,71 @@ class AssignmentVisitor extends AnalysisVisitor
             return true;
         }
 
+        // The first one is in a branch that returns or throws: `if ($x === null) { $this->a = 1; return; } $this->a = 2;`
+        return $assignment1['line'] <= $assignment2['line']
+            ? $this->isInBranchThatExitsBefore($node1_ancestors, $node2_ancestors)
+            : $this->isInBranchThatExitsBefore($node2_ancestors, $node1_ancestors);
+    }
+
+    /**
+     * @param list<Node> $earlier_ancestors the ancestors of the assignment that comes first
+     * @param list<Node> $later_ancestors the ancestors of the other assignment
+     * @return bool whether the first assignment is in the statements of an `if`, `elseif`, `else`, `case` or `catch` that the other
+     * assignment is not in, and that always return or throw: the other assignment is then not reached after the first one.
+     *
+     * Not when the first assignment is in the statements of a `try` statement around that branch that the other assignment
+     * is not in: what is thrown in the branch (also by a call before its `return`) can be caught, and the code after it goes on.
+     * The `finally` block of such a `try` statement runs after a `return` as well.
+     */
+    private function isInBranchThatExitsBefore(array $earlier_ancestors, array $later_ancestors): bool
+    {
+        $common_count = 0;
+        $count = \min(\count($earlier_ancestors), \count($later_ancestors));
+        while ($common_count < $count && $earlier_ancestors[$common_count] === $later_ancestors[$common_count]) {
+            $common_count++;
+        }
+        foreach ($later_ancestors as $i => $ancestor) {
+            // The other assignment is in the label of a case: the labels are compared before the statements of a case run,
+            // also the ones after a `default` that comes first.
+            if ($ancestor->kind === \ast\AST_SWITCH_CASE && ($later_ancestors[$i + 1] ?? null) !== $ancestor->children['stmts']) {
+                return false;
+            }
+        }
+        for ($i = $common_count, $n = \count($earlier_ancestors); $i < $n; $i++) {
+            $ancestor = $earlier_ancestors[$i];
+            if (\in_array($ancestor->kind, [\ast\AST_CLOSURE, \ast\AST_ARROW_FUNC, \ast\AST_FUNC_DECL, \ast\AST_CLASS], true)) {
+                // The first assignment is in a closure: a `return` in it does not leave the method.
+                return false;
+            }
+            if (!\in_array($ancestor->kind, [\ast\AST_IF_ELEM, \ast\AST_SWITCH_CASE, \ast\AST_CATCH], true)) {
+                continue;
+            }
+            $stmts = $ancestor->children['stmts'] ?? null;
+            // (The assignment can also be in the condition: `if (($this->a = 1) && $flag) { return; }`)
+            if (!($stmts instanceof Node) || ($earlier_ancestors[$i + 1] ?? null) !== $stmts) {
+                continue;
+            }
+            if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($stmts, $this->code_base, $this->context)) {
+                continue;
+            }
+            // The `try` statements around the branch, with the first assignment in their statements and the other one not in them
+            for ($j = 0; $j < $i; $j++) {
+                $try_node = $earlier_ancestors[$j];
+                if ($try_node->kind !== \ast\AST_TRY) {
+                    continue;
+                }
+                $try_stmts = $try_node->children['try'];
+                if ($earlier_ancestors[$j + 1] === $try_stmts && !\in_array($try_stmts, $later_ancestors, true)) {
+                    return false;
+                }
+                // The `finally` block runs after a `return` or `throw` in the statements and in a `catch` block.
+                $finally = $try_node->children['finally'] ?? null;
+                if ($finally instanceof Node && \in_array($finally, $later_ancestors, true)) {
+                    return false;
+                }
+            }
+            return true;
+        }
         return false;
     }
 
@@ -2314,7 +2379,10 @@ class AssignmentVisitor extends AnalysisVisitor
         for ($i = 0; $i < count($ancestors1) - 1; $i++) {
             if ($ancestors1[$i]->kind === \ast\AST_SWITCH_LIST) {
                 // The next node should be a SWITCH_CASE
-                if ($ancestors1[$i + 1]->kind === \ast\AST_SWITCH_CASE) {
+                // (In the statements of the case: an assignment in `case ($this->a = 1):` runs while the cases are compared)
+                if ($ancestors1[$i + 1]->kind === \ast\AST_SWITCH_CASE
+                    && ($ancestors1[$i + 2] ?? null) === $ancestors1[$i + 1]->children['stmts']
+                ) {
                     $switch_cases1[] = ['list' => $ancestors1[$i], 'case' => $ancestors1[$i + 1]];
                 }
             }
@@ -2324,7 +2392,10 @@ class AssignmentVisitor extends AnalysisVisitor
         for ($i = 0; $i < count($ancestors2) - 1; $i++) {
             if ($ancestors2[$i]->kind === \ast\AST_SWITCH_LIST) {
                 // The next node should be a SWITCH_CASE
-                if ($ancestors2[$i + 1]->kind === \ast\AST_SWITCH_CASE) {
+                // (In the statements of the case: an assignment in `case ($this->a = 1):` runs while the cases are compared)
+                if ($ancestors2[$i + 1]->kind === \ast\AST_SWITCH_CASE
+                    && ($ancestors2[$i + 2] ?? null) === $ancestors2[$i + 1]->children['stmts']
+                ) {
                     $switch_cases2[] = ['list' => $ancestors2[$i], 'case' => $ancestors2[$i + 1]];
                 }
             }
@@ -2334,11 +2405,15 @@ class AssignmentVisitor extends AnalysisVisitor
         foreach ($switch_cases1 as $case1) {
             foreach ($switch_cases2 as $case2) {
                 if ($case1['list'] === $case2['list'] && $case1['case'] !== $case2['case']) {
-                    // Same switch statement, different cases
-                    // Only consider them mutually exclusive if both cases have unconditional terminators
-                    // (break, return, throw) to prevent false negatives on fallthrough cases
-                    if (self::switchCaseHasUnconditionalTerminator($case1['case']) &&
-                        self::switchCaseHasUnconditionalTerminator($case2['case'])) {
+                    // Same switch statement, different cases.
+                    // They are mutually exclusive if the case that comes first has an unconditional terminator
+                    // (break, return, throw), so that it does not fall through to the other one.
+                    // (The other one, such as a `default` at the end, does not need one)
+                    $cases = $case1['list']->children;
+                    $first_case = \array_search($case1['case'], $cases, true) < \array_search($case2['case'], $cases, true)
+                        ? $case1['case']
+                        : $case2['case'];
+                    if (self::switchCaseHasUnconditionalTerminator($first_case)) {
                         return true;
                     }
                 }

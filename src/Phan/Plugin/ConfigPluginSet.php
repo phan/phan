@@ -1682,7 +1682,6 @@ final class ConfigPluginSet extends PluginV3 implements
      * @param list<PluginV3> $plugin_set
      * @param class-string<T> $interface_name
      * @return list<PluginV3&T>
-     * @suppress PhanPartialTypeMismatchReturn unable to infer this
      */
     private static function filterByClass(array $plugin_set, string $interface_name): array
     {

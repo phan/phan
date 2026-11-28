@@ -1,0 +1,21 @@
+%s:30 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Twice->a after initialization
+%s:32 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Twice->b after initialization
+%s:57 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->c after initialization
+%s:60 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->b after initialization
+%s:62 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->c after initialization
+%s:65 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->d after initialization
+%s:92 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Fall->a after initialization
+%s:97 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Fall->b after initialization
+%s:116 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
+%s:117 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\TryCatchThrow->a after initialization
+%s:121 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
+%s:123 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\TryCatchThrow->b after initialization
+%s:124 PhanRedundantCondition Redundant attempt to cast $this->c of type 1 to truthy
+%s:125 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\TryCatchThrow->c after initialization
+%s:129 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
+%s:144 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
+%s:148 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Second->a after initialization
+%s:156 PhanAccessReadOnlyProperty Cannot modify read-only property \NS6013\Third->b defined at %s:153
+%s:157 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Third->b after initialization
+%s:162 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Third->c after initialization
+%s:175 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\DefaultFirst->a after initialization
