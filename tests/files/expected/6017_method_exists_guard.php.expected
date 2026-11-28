@@ -11,3 +11,14 @@
 %s:80 PhanUndeclaredMethod Call to undeclared method \Offsets6017::d
 %s:82 PhanTypeMismatchArgumentNullableInternal Argument 1 ($object_or_class) is $e of type ?\ArrayAccess|?\ArrayObject|?\Countable|?\IteratorAggregate|?\Offsets6017|?\Serializable|?\Traversable|?iterable but \method_exists() takes class-string|object (expected type to be non-nullable)
 %s:86 PhanUndeclaredMethod Call to undeclared method \Exception::e
+%s:120 PhanUndeclaredMethod Call to undeclared method \Driver6017::another
+%s:121 PhanUndeclaredMethod Call to undeclared method \Driver6017::capabilities
+%s:126 PhanUndeclaredMethod Call to undeclared method \Driver6017::b
+%s:130 PhanUndeclaredMethod Call to undeclared method \Driver6017::c
+%s:139 PhanUndeclaredStaticMethod Static call to undeclared method \Other6017::m1
+%s:145 PhanUndeclaredStaticMethod Static call to undeclared method \Receivers6017::m2
+%s:149 PhanUndeclaredStaticMethod Static call to undeclared method \Receivers6017::m3
+%s:154 PhanUndeclaredStaticMethod Static call to undeclared method \Receivers6017::m4
+%s:158 PhanUndeclaredStaticMethod Static call to undeclared method \Receivers6017::m1
+%s:172 PhanUndeclaredStaticMethod Static call to undeclared method \Other6017::optional
+%s:178 PhanUndeclaredMethod Call to undeclared method \Other6017::m1

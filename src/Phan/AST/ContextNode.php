@@ -1257,12 +1257,69 @@ class ContextNode
      */
     private function isMethodOfVariableKnownToExist(Node $node, string $method_name): bool
     {
-        $object_node = $node->children['expr'] ?? $node->children['class'] ?? null;
-        if (!($object_node instanceof Node) || $object_node->kind !== ast\AST_VAR) {
+        $receiver = self::receiverOfMethodExists($this->code_base, $this->context, $node->children['expr'] ?? $node->children['class'] ?? null);
+        if ($receiver === null) {
             return false;
         }
-        $variable_name = $object_node->children['name'];
-        return \is_string($variable_name) && $this->context->isVariableMethodKnownToExist($variable_name, $method_name);
+        if ($this->context->isVariableMethodKnownToExist($receiver, $method_name)) {
+            return true;
+        }
+        if ($receiver === 'this' || $receiver === '::static') {
+            // The class of the object has the methods of the class that it is called in:
+            // `method_exists(self::class, 'boot')` is also about `static::boot()` and `$this->boot()`.
+            // (And not the other way around: `self::boot()` is not a method of a subclass)
+            foreach (['this', '::static', '::self'] as $other_receiver) {
+                if ($other_receiver !== $receiver && $this->context->isVariableMethodKnownToExist($other_receiver, $method_name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node the object or class of `method_exists()`, or of a call of a method
+     * @return ?string what Context::withVariableMethodKnownToExist() records methods for:
+     * the name of a variable (`$e`, `$this`), `this->name` for a property of `$this`,
+     * and `::self`, `::static` or `::` and the name of the class for `self::class`, `static::class` and `Foo::class`.
+     * @internal
+     */
+    public static function receiverOfMethodExists(CodeBase $code_base, Context $context, Node|float|int|string|null $node): ?string
+    {
+        if (!($node instanceof Node)) {
+            return null;
+        }
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $name = $node->children['name'];
+                return \is_string($name) ? $name : null;
+            case ast\AST_PROP:
+                $expr = $node->children['expr'];
+                $name = $node->children['prop'];
+                if ($expr instanceof Node && $expr->kind === ast\AST_VAR && $expr->children['name'] === 'this' && \is_string($name)) {
+                    return 'this->' . $name;
+                }
+                return null;
+            case ast\AST_CLASS_NAME:
+                // `self::class`
+                return self::receiverOfMethodExists($code_base, $context, $node->children['class']);
+            case ast\AST_NAME:
+                $name = \strtolower((string)$node->children['name']);
+                if ($name === 'self' || $name === 'static') {
+                    return '::' . $name;
+                }
+                if ($name === 'parent') {
+                    return null;
+                }
+                try {
+                    foreach (UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $node)->asClassFQSENList($context) as $class_fqsen) {
+                        return '::' . \strtolower($class_fqsen->__toString());
+                    }
+                } catch (Exception) {
+                }
+                return null;
+        }
+        return null;
     }
 
     /**

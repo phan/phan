@@ -1269,6 +1269,10 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($expr_node instanceof Node &&
                 $expr_node->kind === \ast\AST_VAR &&
                 $expr_node->children['name'] === 'this') {
+            if ($this->dim_depth === 0) {
+                // (What `method_exists($this->name, 'method')` showed was about the value before)
+                $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $property_name);
+            }
             $this->handleThisPropertyAssignmentInLocalScopeByName($node, $property_name);
         }
 
@@ -2846,12 +2850,15 @@ class AssignmentVisitor extends AnalysisVisitor
         }
         if ($this->dim_depth === 0) {
             // What `method_exists($variable, 'name')` showed was about the value before.
-            // (`$variable['key'] = 1` is the same object)
             $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
         }
 
         if ($this->context->getScope()->hasVariableWithName($variable_name)) {
             $variable = $this->context->getScope()->getVariableByName($variable_name);
+            if ($this->dim_depth > 0 && !$variable->getUnionType()->isObject()) {
+                // `$variable['key'] = 1` is the same object, and `$class[0] = 'B'` is the name of another class
+                $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
+            }
         } else {
             $variable_type = Variable::getUnionTypeOfHardcodedVariableInScopeWithName(
                 $variable_name,

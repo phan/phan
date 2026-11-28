@@ -1123,6 +1123,9 @@ class Context extends FileRef
      */
     public const VAR_NAME_THIS_PROPERTIES = "phan\0\$this";
 
+    /** The name of the variable for the properties of `$this` that `method_exists($this->name, ...)` showed a method of */
+    public const VAR_NAME_THIS_PROPERTIES_WITH_METHODS = "phan\0\$this->properties with methods";
+
     /**
      * This name is internally used by Phan to track narrowed types of class constants (e.g., after `if (static::CONST !== null)`)
      */
@@ -1240,6 +1243,14 @@ class Context extends FileRef
      */
     public function withoutThisPropertyOverrides(array $property_names): Context
     {
+        $context = $this;
+        foreach ($property_names as $property_name) {
+            // (What `method_exists($this->name, 'method')` showed was about the value before)
+            $context = $context->withoutVariableMethodsKnownToExist('this->' . $property_name);
+        }
+        if ($context !== $this) {
+            return $context->withoutThisPropertyOverrides($property_names);
+        }
         if (!$property_names || !$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES)) {
             return $this;
         }
@@ -1326,7 +1337,8 @@ class Context extends FileRef
      * in the code that `method_exists($variable, 'name')` guards.
      * The method does not have to be declared by a class that Phan knows of: a call to it is not reported as undeclared.
      *
-     * @param string $variable_name the name of the variable (e.g. 'e')
+     * @param string $variable_name the name of the variable (e.g. 'e'), or what ContextNode::receiverOfMethodExists()
+     * returns for a property of `$this` or for a class (`method_exists($this->driver, 'name')`, `method_exists(self::class, 'name')`)
      * @param string $method_name the name of the method
      */
     public function withVariableMethodKnownToExist(string $variable_name, string $method_name): Context
@@ -1358,7 +1370,42 @@ class Context extends FileRef
         } else {
             $variable = new Variable($this, $known_var_name, $known_type->asPHPDocUnionType(), 0);
         }
-        return $this->withScopeVariable($variable);
+        $context = $this->withScopeVariable($variable);
+        if (\str_starts_with($variable_name, 'this->')) {
+            // The properties of `$this` that this is known for, for a call of a method that assigns them.
+            $names = [];
+            foreach ($this->getThisPropertyNamesWithMethodsKnownToExist() as $name) {
+                $names[$name] = TrueType::instance(false)->asPHPDocUnionType();
+            }
+            $names[\substr($variable_name, 6)] = TrueType::instance(false)->asPHPDocUnionType();
+            $context = $context->withScopeVariable(new Variable(
+                $this,
+                self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS,
+                ArrayShapeType::fromFieldTypes($names, false)->asPHPDocUnionType(),
+                0
+            ));
+        }
+        return $context;
+    }
+
+    /**
+     * @return list<string> the names of the properties of `$this` that a method may be known to exist for in this context
+     * (isVariableMethodKnownToExist() with `'this->' . $name` tells whether it is)
+     */
+    public function getThisPropertyNamesWithMethodsKnownToExist(): array
+    {
+        if (!$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)->getUnionType()->getTypeSet() as $type) {
+            if ($type instanceof ArrayShapeType) {
+                foreach ($type->getFieldTypes() as $name => $_) {
+                    $names[(string)$name] = (string)$name;
+                }
+            }
+        }
+        return \array_values($names);
     }
 
     /**

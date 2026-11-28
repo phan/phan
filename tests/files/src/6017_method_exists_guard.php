@@ -98,3 +98,83 @@ function replaced6017(Offsets6017 $e, Offsets6017 $f, bool $c): void {
         $f->g();
     }
 }
+class Driver6017 {}
+class Other6017 {}
+class Receivers6017 {
+    private Driver6017 $driver;
+    public function __construct() {
+        $this->driver = new Driver6017();
+    }
+    private function swap(): void {
+        $this->driver = new Driver6017();
+    }
+    private function log(): void {
+        echo 'log';
+    }
+    public function properties(Driver6017 $new, Receivers6017 $other): void {
+        // A property of $this
+        if (method_exists($this->driver, 'capabilities')) {
+            $this->log();
+            $this->driver->capabilities();
+            // Only that method, and only of that property of $this
+            $this->driver->another();
+            $other->driver->capabilities();
+        }
+        // Not after the property is assigned, here or by a method that is called
+        if (method_exists($this->driver, 'b')) {
+            $this->driver = $new;
+            $this->driver->b();
+        }
+        if (method_exists($this->driver, 'c')) {
+            $this->swap();
+            $this->driver->c();
+        }
+    }
+    public function classes(): void {
+        // The class: also for the object and for static
+        if (method_exists(self::class, 'm1')) {
+            self::m1();
+            static::m1();
+            $this->m1();
+            Other6017::m1();
+        }
+        // A subclass can have the method: not for self
+        if (method_exists(static::class, 'm2')) {
+            static::m2();
+            $this->m2();
+            self::m2();
+        }
+        if (method_exists($this, 'm3')) {
+            static::m3();
+            self::m3();
+        }
+        if (method_exists(Other6017::class, 'm4')) {
+            Other6017::m4();
+            \Other6017::m4();
+            self::m4();
+        }
+        $result = method_exists(self::class, 'm5') && (new ReflectionMethod(self::class, 'm5'))->isStatic() ? self::m5(1) : null;
+        var_dump($result);
+        self::m1();
+    }
+    public static function early(): void {
+        if (!method_exists(static::class, 'm6')) {
+            return;
+        }
+        static::m6();
+    }
+}
+/** @param class-string<Other6017> $class */
+function offsets6017(string $class): void {
+    // The name of another class after a write to an offset of the string
+    if (method_exists($class, 'optional')) {
+        $class[0] = 'B';
+        $class::optional();
+    }
+}
+function assigned6017(Other6017 $o, bool $c): void {
+    // Not after a statement with the check in it; the variable with its result is a guard
+    $has = method_exists($o, 'm1') && $c;
+    $o->m1();
+    echo $has ? $o->m1() : '';
+}
