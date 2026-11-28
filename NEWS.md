@@ -13,6 +13,7 @@ Backwards incompatible changes:
   - **To keep the old meaning**, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 
 New features:
+- `$x instanceof $class` narrows `$x` when `$class` is a `class-string<T>`: to the class, or for a template type to `T` and what `$x` already was (`T&Stub` after `assert($stub instanceof $type)`).
 - Read more of the type syntax of PHPStan and Psalm in doc comments:
   - The return type of a closure or callable type with type arguments, `?` or an array shape, without parentheses: `Closure(): Generator<int>`, `callable(int): array<string, int>`, `Closure(): ?string`. As for PHPStan, a `|` after it is not part of the return type: `Closure(): Gen<int>|string` is a closure or a string. (`Closure(): int[]` is still an array of closures.)
   - `interface-string`, `trait-string` and `enum-string` (read as `class-string`), `closed-resource` (as `resource`) and `finite-float` (as `float`).
@@ -112,6 +113,9 @@ Performance improvements:
 - Cache the hash of an AST node (`ASTHasher::hash()`) in a `WeakMap` instead of a dynamic property of the node. PHP allocates a property table of 376 bytes for the first dynamic property of an object, and the hash was the only dynamic property of most of the nodes that had one: in Phan's analysis of itself, 27 % of the nodes of an analyzed file had a dynamic property, and 5 % do now. The saving in peak memory is small (2 MB of 724 MB for that run), because few of those nodes are alive at the same time. A modified clone of a hashed node no longer keeps the hash of the original node ([#5638](https://github.com/phan/phan/issues/5638))
 
 Bug fixes:
+- Don't report `PhanAccessReadOnlyPropertyMultipleTimes` for an assignment to a readonly property after a branch that assigns it and then returns or throws (`if ($x === null) { $this->a = 1; return; } $this->a = 2;`), and for a `switch` statement of which the last case has no `break`. An assignment that is reached after another one is still reported, also from the `finally` block of a `try` statement, in a loop, and through a case that falls through.
+- The template type of `class-string<T>` in the type of a property that a class inherits is the one that the class gives with `@extends Parent<Foo>`: `class-string<Foo>`, as for the other types with a template type.
+- Don't report `PhanRedundantCondition` ("Redundant attempt to cast $x of type object to object") for `$x instanceof $class`, where the class is not known.
 - What was inferred about a property of a variable (`if ($db->error === null)`) is forgotten after a call of a method of that variable that assigns the property (`$db->connect()`), as for the properties of `$this`.
 - Don't report `PhanTypeInvalidThrowsIsInterface` for `@throws` with an interface that extends `Throwable`, such as the exception interface of a library. An interface that does not is still reported.
 - Don't report `PhanTypeMismatchDeclaredParamNullable` for a phpdoc type that narrows a parameter with the real type `mixed` to a type without null (`@param resource $stream` for `mixed $stream`): `mixed` is the only real type for what has none. The phpdoc type is now used for the parameter, in the function and for its callers: an argument that does not fit `@param string $s` of `mixed $s` is now reported (`PhanTypeMismatchArgument` and the like), where the parameter took anything before.

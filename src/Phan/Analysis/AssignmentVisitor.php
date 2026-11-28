@@ -2232,6 +2232,45 @@ class AssignmentVisitor extends AnalysisVisitor
             return true;
         }
 
+        // The first one is in a branch that returns or throws: `if ($x === null) { $this->a = 1; return; } $this->a = 2;`
+        return $assignment1['line'] <= $assignment2['line']
+            ? self::isInBranchThatExitsBefore($node1_ancestors, $node2_ancestors)
+            : self::isInBranchThatExitsBefore($node2_ancestors, $node1_ancestors);
+    }
+
+    /**
+     * @param list<Node> $earlier_ancestors the ancestors of the assignment that comes first
+     * @param list<Node> $later_ancestors the ancestors of the other assignment
+     * @return bool whether the first assignment is in the block of an `if`, `elseif`, `else`, `case` or `catch` that the other
+     * assignment is not in, and that always returns or throws: the other assignment is then not reached after the first one.
+     * (Not when the other assignment is in the `finally` block of a `try` statement that the first one is in, which runs after a `return`)
+     */
+    private static function isInBranchThatExitsBefore(array $earlier_ancestors, array $later_ancestors): bool
+    {
+        $common_count = 0;
+        $count = \min(\count($earlier_ancestors), \count($later_ancestors));
+        while ($common_count < $count && $earlier_ancestors[$common_count] === $later_ancestors[$common_count]) {
+            $common_count++;
+        }
+        foreach ($later_ancestors as $i => $ancestor) {
+            // (The statements of a `try` statement that both are in, or that only the first one is in, do not matter: its `finally` block does)
+            $parent = $later_ancestors[$i - 1] ?? null;
+            if ($parent !== null && $parent->kind === \ast\AST_TRY && $ancestor === ($parent->children['finally'] ?? null)
+                && \in_array($parent, $earlier_ancestors, true)
+            ) {
+                return false;
+            }
+        }
+        for ($i = $common_count, $n = \count($earlier_ancestors); $i < $n; $i++) {
+            $ancestor = $earlier_ancestors[$i];
+            if (!\in_array($ancestor->kind, [\ast\AST_IF_ELEM, \ast\AST_SWITCH_CASE, \ast\AST_CATCH], true)) {
+                continue;
+            }
+            $stmts = $ancestor->children['stmts'] ?? null;
+            if ($stmts instanceof Node && BlockExitStatusChecker::willUnconditionallyThrowOrReturn($stmts)) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -2334,11 +2373,15 @@ class AssignmentVisitor extends AnalysisVisitor
         foreach ($switch_cases1 as $case1) {
             foreach ($switch_cases2 as $case2) {
                 if ($case1['list'] === $case2['list'] && $case1['case'] !== $case2['case']) {
-                    // Same switch statement, different cases
-                    // Only consider them mutually exclusive if both cases have unconditional terminators
-                    // (break, return, throw) to prevent false negatives on fallthrough cases
-                    if (self::switchCaseHasUnconditionalTerminator($case1['case']) &&
-                        self::switchCaseHasUnconditionalTerminator($case2['case'])) {
+                    // Same switch statement, different cases.
+                    // They are mutually exclusive if the case that comes first has an unconditional terminator
+                    // (break, return, throw), so that it does not fall through to the other one.
+                    // (The other one, such as a `default` at the end, does not need one)
+                    $cases = $case1['list']->children;
+                    $first_case = \array_search($case1['case'], $cases, true) < \array_search($case2['case'], $cases, true)
+                        ? $case1['case']
+                        : $case2['case'];
+                    if (self::switchCaseHasUnconditionalTerminator($first_case)) {
                         return true;
                     }
                 }

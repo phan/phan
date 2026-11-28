@@ -33,6 +33,7 @@ use Phan\Language\Type\IntType;
 use Phan\Language\Type\MixedType;
 use Phan\Language\Type\ObjectType;
 use Phan\Language\Type\StringType;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 use Phan\Library\StringUtil;
 use ReflectionMethod;
@@ -890,6 +891,52 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
     }
 
     /**
+     * @return UnionType the classes that the strings of this type name, if all of them are `class-string<T>` with a T
+     * (a class, or a template type). Empty if the type has anything else, such as `string` or `class-string`.
+     */
+    private static function classTypesOfClassStrings(UnionType $type): UnionType
+    {
+        $result = UnionType::empty();
+        foreach ($type->getTypeSet() as $inner_type) {
+            if (!($inner_type instanceof ClassStringType)) {
+                return UnionType::empty();
+            }
+            $class_type = $inner_type->getClassUnionType();
+            if ($class_type->isEmpty()) {
+                return UnionType::empty();
+            }
+            $result = $result->withUnionType($class_type);
+        }
+        return $result;
+    }
+
+    /**
+     * @param UnionType $old_type the type of a value
+     * @param UnionType $template_type a template type that the value is an instance of
+     * @return UnionType the intersection of each class of $old_type with the template type,
+     * or the template type if $old_type has something that is not a class (`object`, `mixed`) or has no object types.
+     */
+    private function narrowedToTemplateType(UnionType $old_type, UnionType $template_type): UnionType
+    {
+        $template = $template_type->getTypeSet()[0];
+        $new_type_set = [];
+        foreach ($old_type->getTypeSet() as $type) {
+            if ($type === $template || $type->withIsNullable(false) === $template) {
+                $new_type_set[] = $template;
+                continue;
+            }
+            if (!$type->isPossiblyObject()) {
+                continue;
+            }
+            if (!$type->isObjectWithKnownFQSEN() || $type instanceof TemplateType) {
+                return $template_type;
+            }
+            $new_type_set[] = IntersectionType::createFromTypes([$type->withIsNullable(false), $template], $this->code_base, $this->context);
+        }
+        return $new_type_set ? UnionType::of($new_type_set, $old_type->getRealTypeSet()) : $template_type;
+    }
+
+    /**
      * Modifies the union type of $variable in place
      */
     private function setInstanceofVariableType(Variable $variable, Node $class_node): void
@@ -900,7 +947,16 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             $this->context,
             $class_node
         );
-        $object_types = $type->objectTypesStrict();
+        // `$x instanceof $class`, where $class is a `class-string<T>`: $x is a T.
+        // (For any other value of $class, $x is an object, or an instance of the class of an object in $class)
+        $object_types = $class_node->kind !== ast\AST_NAME ? self::classTypesOfClassStrings($type) : UnionType::empty();
+        if ($object_types->isEmpty()) {
+            $object_types = $type->objectTypesStrict();
+        } elseif ($object_types->typeCount() === 1 && $object_types->getTypeSet()[0] instanceof TemplateType) {
+            // A template type: $x is that, and what it already was (`T&Stub`).
+            $variable->setUnionType($this->narrowedToTemplateType($variable->getUnionType(), $object_types));
+            return;
+        }
         if (!$object_types->isEmpty()) {
             // We know that the variable is the provided object type (or a subclass)
             // See https://secure.php.net/instanceof -

@@ -660,8 +660,11 @@ class RedundantConditionVisitor extends PluginAwarePostAnalysisVisitor
         $real_type = $real_type_unresolved->withStaticResolvedInContext($this->context);
         // The isEqualTo check was added to check for `$this instanceof static`
         // The isExclusivelyStringTypes check warns about everything else, e.g. `$subclass instanceof BaseClass`
-        if ($real_type_unresolved->isEqualTo($class_type->asRealUnionType())
-            || $real_type->isExclusivelySubclassesOf($code_base, $class_type)
+        // (For `$x instanceof $class`, the class is not known: $x being an object does not make the check redundant.
+        // It is still impossible when $x cannot be an object.)
+        if ($class_node->kind === ast\AST_NAME
+            && ($real_type_unresolved->isEqualTo($class_type->asRealUnionType())
+                || $real_type->isExclusivelySubclassesOf($code_base, $class_type))
         ) {
             RedundantCondition::emitInstance(
                 $expr_node,

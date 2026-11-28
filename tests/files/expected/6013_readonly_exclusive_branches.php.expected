@@ -1,0 +1,8 @@
+%s:30 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Twice->a after initialization
+%s:32 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Twice->b after initialization
+%s:57 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->c after initialization
+%s:60 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->b after initialization
+%s:62 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->c after initialization
+%s:65 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\More->d after initialization
+%s:92 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Fall->a after initialization
+%s:97 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Fall->b after initialization

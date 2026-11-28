@@ -1,0 +1,13 @@
+%s:19 PhanDebugAnnotation @phan-debug-var requested for variable $stub - it has union type T&\NS6014\Stub(real=object)
+%s:29 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type T
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type \NS6014\Real
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type ?M
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type class-string<M>(real=string)
+%s:60 PhanUnusedVariable Unused definition of variable $l
+%s:60 PhanUnusedVariable Unused definition of variable $t
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type ?\NS6014\Other
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type class-string<\NS6014\Other>(real=string)
+%s:67 PhanUnusedVariable Unused definition of variable $l
+%s:67 PhanUnusedVariable Unused definition of variable $t
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type object(real=object)
+%s:79 PhanImpossibleCondition Impossible attempt to cast $i of type int to object
