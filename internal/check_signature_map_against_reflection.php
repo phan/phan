@@ -15,8 +15,13 @@ declare(strict_types=1);
  * - nullable: parameters that are nullable for Reflection (`?int`) and not in the map, so that Phan rejects a null that PHP accepts
  * - missing: functions and methods that Reflection knows but the map does not
  *
- * Usage: php internal/check_signature_map_against_reflection.php [--json=out.json]
+ * Usage: php internal/check_signature_map_against_reflection.php [--json=out.json] [--extension=name[,name]]
  * Run it with each supported PHP version; the result describes the map for that version.
+ *
+ * With --extension, the functions and methods of those extensions are checked instead (e.g. `--extension=mongodb`
+ * for an extension that is not bundled with php-src), and the report also has
+ * - extra: methods that the map has for a class of the extension (or in a namespace of its classes) that Reflection does not know
+ * The map has one signature for such an extension, for the version of it that is installed.
  *
  * @phan-file-suppress PhanPluginRemoveDebugAny
  */
@@ -104,14 +109,90 @@ final class SignatureMapReflectionChecker
     }
 
     /**
-     * Returns true if the extension is bundled with php-src
+     * @var ?list<string> the extensions to check instead of the ones bundled with php-src (lowercase Reflection extension names),
+     * from --extension
+     */
+    public static $extensions = null;
+
+    /**
+     * Returns true if the extension is bundled with php-src (or is one of self::$extensions, if that is set)
      */
     public static function isBundledExtension(string|false|null $extension_name): bool
     {
         if (!is_string($extension_name) || $extension_name === '') {
             return false;
         }
-        return in_array(strtolower($extension_name), self::BUNDLED_EXTENSIONS, true);
+        return in_array(strtolower($extension_name), self::$extensions ?? self::BUNDLED_EXTENSIONS, true);
+    }
+
+    /**
+     * Sets self::$extensions from the value of --extension
+     * @param mixed $option the value from getopt()
+     */
+    public static function setExtensionsFromOption($option): void
+    {
+        $names = [];
+        foreach ((array)$option as $value) {
+            foreach (explode(',', strtolower((string)$value)) as $name) {
+                if (trim($name) !== '') {
+                    $names[] = trim($name);
+                }
+            }
+        }
+        if (!$names) {
+            return;
+        }
+        foreach ($names as $name) {
+            if (!extension_loaded($name)) {
+                fwrite(STDERR, "The extension $name is not loaded\n");
+                exit(1);
+            }
+        }
+        self::$extensions = $names;
+    }
+
+    /**
+     * @param array<string,ReflectionFunctionAbstract> $reflection_map the result of collectReflection()
+     * @param array<string,array<int|string,string>> $map Phan's signature map
+     * @return list<string> the keys of methods in $map that belong to the checked extensions and that Reflection does not know:
+     * methods of a class of the extensions, or of a class in a namespace that only the extensions have classes in.
+     */
+    public static function extraMethods(array $reflection_map, array $map): array
+    {
+        $classes = [];
+        $namespaces = [];
+        foreach (array_merge(get_declared_classes(), get_declared_interfaces(), get_declared_traits()) as $class_name) {
+            $class = new ReflectionClass($class_name);
+            $namespace = strtolower(explode('\\', $class_name, 2)[0]) . '\\';
+            if ($class->isInternal() && self::isBundledExtension($class->getExtensionName())) {
+                $classes[strtolower($class_name)] = true;
+                if (str_contains($class_name, '\\')) {
+                    $namespaces[$namespace] ??= true;
+                }
+            } elseif (str_contains($class_name, '\\')) {
+                // Another extension, or user code, has classes in this namespace as well.
+                $namespaces[$namespace] = false;
+            }
+        }
+        $namespaces = array_filter($namespaces);
+        $extra = [];
+        foreach ($map as $key => $_) {
+            $key = (string)$key;
+            $class_name_length = strpos($key, '::');
+            if ($class_name_length === false || isset($reflection_map[preg_replace("/'\\d+$/", '', $key)])) {
+                continue;
+            }
+            $class_name = substr($key, 0, $class_name_length);
+            if (isset($classes[$class_name]) || isset($namespaces[explode('\\', $class_name, 2)[0] . '\\'])) {
+                // (An inherited method that the map has for the class is not extra)
+                [, $method_name] = explode('::', preg_replace("/'\\d+$/", '', $key), 2);
+                if (isset($classes[$class_name]) && method_exists($class_name, $method_name)) {
+                    continue;
+                }
+                $extra[] = $key;
+            }
+        }
+        return $extra;
     }
 
     /**
@@ -205,7 +286,7 @@ final class SignatureMapReflectionChecker
 
     /**
      * Compares the signature map for the running PHP version with Reflection
-     * @return array{php_version:string,differences:array<string,array{kinds:list<string>,map:array<int|string,string>,reflection:array<int|string,string>}>,missing:array<string,array<int|string,string>>,counts:array<string,int>}
+     * @return array{php_version:string,differences:array<string,array{kinds:list<string>,map:array<int|string,string>,reflection:array<int|string,string>}>,missing:array<string,array<int|string,string>>,extra?:list<string>,counts:array<string,int>}
      */
     public static function run(): array
     {
@@ -216,7 +297,12 @@ final class SignatureMapReflectionChecker
             'missing' => [],
             'counts' => ['checked' => 0, 'arity' => 0, 'name' => 0, 'by-ref' => 0, 'optional' => 0, 'nullable' => 0, 'missing' => 0, 'skipped_alternates' => 0],
         ];
-        foreach (self::collectReflection() as $key => $reflection) {
+        $reflection_map = self::collectReflection();
+        if (self::$extensions !== null) {
+            $report['extra'] = self::extraMethods($reflection_map, $map);
+            $report['counts']['extra'] = count($report['extra']);
+        }
+        foreach ($reflection_map as $key => $reflection) {
             $entry = $map[$key] ?? null;
             if ($entry === null) {
                 $report['missing'][$key] = self::reflectionSpec($reflection);
@@ -369,7 +455,8 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) !== __FILE__) {
     // Included as a library (e.g. by update_signature_map_from_reflection.php)
     return;
 }
-$options = getopt('', ['json:']);
+$options = getopt('', ['json:', 'extension:']);
+SignatureMapReflectionChecker::setExtensionsFromOption($options['extension'] ?? null);
 $report = SignatureMapReflectionChecker::run();
 foreach ($report['counts'] as $kind => $n) {
     printf("%-20s %d\n", $kind, $n);
