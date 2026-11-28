@@ -27,3 +27,11 @@
 %s:59 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '/** @param '<'|what<is this $y */': after '\x3c'|what, saw '<'
 %s:60 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type '\x3c'|\NS6012\what
 %s:60 PhanUndeclaredTypeParameter Parameter $y has undeclared type \NS6012\what
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type class-string<\Countable>
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type class-string<\NS6012\Foo>|class-string<\UnitEnum>
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type Closure():?mixed
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type Closure():array{a:'it\'s \x3e 0'}
+%s:74 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type ?'\x3c'
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \ArrayAccess<int,mixed>
+%s:78 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type 'a\x2c covariant b'
+%s:84 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type float|string(real=float|string)

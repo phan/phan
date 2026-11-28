@@ -58,3 +58,28 @@ p('->'); p('=>'); q('<='); q('lt');
 // Still reported, with the line as it is written: a type that is not understood.
 /** @param '<'|what<is this $y */
 function y($y): void { '@phan-debug-var $y'; }
+
+// With type arguments, the value of a class constant as the return type of a closure type, a quote that is escaped in a literal,
+// a nullable literal, a tab after covariant, and a literal with the word covariant.
+class Foo { const BAR = 1; }
+/** @param interface-string<\Countable> $a */
+function a2($a): void { '@phan-debug-var $a'; }
+/** @param enum-string<\UnitEnum>|trait-string<Foo> $b */
+function b2($b): void { '@phan-debug-var $b'; }
+/** @param \Closure(): ?Foo::BAR $c */
+function c2($c): void { '@phan-debug-var $c'; }
+/** @param \Closure(): array{a: 'it\'s > 0'} $d */
+function d2($d): void { '@phan-debug-var $d'; }
+/** @param ?'<' $f */
+function f2($f): void { '@phan-debug-var $f'; }
+/** @param \ArrayAccess<int, covariant	mixed> $g */
+function g2($g): void { '@phan-debug-var $g'; }
+/** @param 'a, covariant b' $h */
+function h2($h): void { '@phan-debug-var $h'; }
+/**
+ * @phpstan-assert-if-true finite-float $v
+ */
+function isFinite(mixed $v): bool { return is_float($v) && is_finite($v); }
+function i2(float|string $v): void {
+    if (!isFinite($v)) { '@phan-debug-var $v'; }
+}

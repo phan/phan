@@ -1280,6 +1280,13 @@ class Type implements Stringable
             }
             return GenericMultiType::fromTypeSet($types);
         }
+        $type_arguments_offset = \strpos($type_string, '<');
+        if ($type_arguments_offset !== false
+            && \in_array(\strtolower(\substr($type_string, 0, $type_arguments_offset)), ['interface-string', 'trait-string', 'enum-string'], true)
+        ) {
+            // `interface-string<Countable>`
+            return 'class-string' . \substr($type_string, $type_arguments_offset);
+        }
         switch (\strtolower($type_string)) {
             case 'non-negative-int':
                 $types = [LiteralIntType::instanceForValue(0, false), PositiveIntType::instance(false)];
@@ -4233,6 +4240,16 @@ class Type implements Stringable
     }
 
     /**
+     * @return int the number of single quotes that start or end a string literal in this part of a type: not the `\'` in `'it\'s'`.
+     */
+    private static function countUnescapedQuotes(string $part): int
+    {
+        return \str_contains($part, "\\'")
+            ? (int)\preg_match_all('/\\\\.|(\')/', $part, $matches, \PREG_UNMATCHED_AS_NULL) - \count(\array_filter($matches[1], '\is_null'))
+            : \substr_count($part, "'");
+    }
+
+    /**
      * Heuristic to handle literal commas in single quoted strings inside of templates/array shapes.
      *
      * @param list<string> $results
@@ -4245,7 +4262,7 @@ class Type implements Stringable
         // Iterate by offset (manually) to avoid unexpected behavior of unset of subsequent elements in foreach
         for ($i = 0; $i < $N;) {
             $part = $results[$i];
-            if (\substr_count($part, "'") % 2 === 0) {
+            if (self::countUnescapedQuotes($part) % 2 === 0) {
                 $i++;
                 continue;
             }
@@ -4254,7 +4271,7 @@ class Type implements Stringable
                 $other = $results[$j];
                 unset($results[$j]);
                 $results[$i] .= ",$other";
-                if (\substr_count($other, "'") % 2 !== 0) {
+                if (self::countUnescapedQuotes($other) % 2 !== 0) {
                     $i = $j + 1;
                     continue 2;
                 }

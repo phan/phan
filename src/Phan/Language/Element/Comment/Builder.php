@@ -450,7 +450,7 @@ final class Builder
      * `numeric` is read as `int|float|string`, which every string is.
      * @internal
      */
-    public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
+    public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|\b(?:closed-resource|finite-float)\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
 
     /**
      * Parses `($name is [not] Type ? Branch : Branch)` starting at $offset.
@@ -2861,7 +2861,7 @@ final class Builder
         if (\str_contains($comment, "'") && \strpbrk($comment, '<>|') !== false) {
             // A literal after a tag, after the start of a part of a type, or before `|`. (Not `the '<' character` in a description.)
             $comment = \preg_replace_callback(
-                '/((?:[|<,:({]|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\')|(\'(?:[^\'\\\\\n]|\\\\.)*\')(?=[ \t]*\|)/',
+                '/((?:[|<,:({?]|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\')|(\'(?:[^\'\\\\\n]|\\\\.)*\')(?=[ \t]*\|)/',
                 /** @param array<int,string> $match */
                 static function (array $match): string {
                     $literal = $match[3] ?? $match[2];
@@ -2873,8 +2873,16 @@ final class Builder
                 $comment
             ) ?? $comment;
         }
-        if (\str_contains($comment, 'variant ')) {
-            $comment = \preg_replace('/([<,][ \t]*)(?:covariant|contravariant)[ \t]+(?=[?\\\\a-zA-Z_\x7f-\xff(\'"])/', '$1', $comment) ?? $comment;
+        if (\str_contains($comment, 'variant')) {
+            // (A string literal is matched first and kept: `'a, covariant b'`)
+            $comment = \preg_replace_callback(
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,][ \t]*)(?:covariant|contravariant)[ \t]+(?=[?\\\\a-zA-Z_\x7f-\xff(\'"])/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return $match[1] ?? $match[0];
+                },
+                $comment
+            ) ?? $comment;
         }
         if (\str_contains($comment, 'Closure(') || \str_contains($comment, 'callable(')) {
             $comment = self::withClosureReturnTypesInParentheses($comment);
@@ -2908,7 +2916,8 @@ final class Builder
             }
             $start = $end + \strlen($colon[0]);
             // `?`, a name, and its type arguments or the fields of an array shape, with `[]` after it
-            if (!\preg_match('/\G\??[\\\\a-zA-Z_\x7f-\xff][-\\\\a-zA-Z0-9_\x7f-\xff]*/', $comment, $name, 0, $start)) {
+            // (Also `Foo::BAR`, the value of a class constant)
+            if (!\preg_match('/\G\??[\\\\a-zA-Z_\x7f-\xff][-\\\\a-zA-Z0-9_\x7f-\xff]*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?/', $comment, $name, 0, $start)) {
                 continue;
             }
             $type_end = $start + \strlen($name[0]);
@@ -2969,11 +2978,17 @@ final class Builder
             } elseif ($c === "\n") {
                 return null;
             } elseif ($c === "'" || $c === '"') {
-                $close = \strpos($text, $c, $offset + 1);
-                if ($close === false) {
+                // To the quote that closes the literal, over `\'`
+                $offset++;
+                while ($offset < $length && $text[$offset] !== $c) {
+                    if ($text[$offset] === "\n") {
+                        return null;
+                    }
+                    $offset += $text[$offset] === '\\' ? 2 : 1;
+                }
+                if ($offset >= $length) {
                     return null;
                 }
-                $offset = $close;
             }
         }
         return null;
