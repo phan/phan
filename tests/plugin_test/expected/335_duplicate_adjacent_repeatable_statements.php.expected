@@ -1,0 +1,2 @@
+src/335_duplicate_adjacent_repeatable_statements.php:26 PhanUnusedVariable Unused definition of variable $other
+src/335_duplicate_adjacent_repeatable_statements.php:27 PhanPluginDuplicateAdjacentStatement Statement ($other = ($pos * 2)) is a duplicate of the statement on the above line. Suppress this issue instance if there's a good reason for this.

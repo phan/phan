@@ -2067,6 +2067,8 @@ class UnionTypeVisitor extends AnalysisVisitor
         // then check for ArrayAccess
         static $array_access_type;
         static $simple_xml_element_type;  // SimpleXMLElement doesn't `implement` ArrayAccess, but can be accessed that way. See #542
+        static $dom_node_list_type;  // Same for DOMNodeList and DOMNamedNodeMap
+        static $dom_named_node_map_type;
         static $null_type;
         static $string_type;
         static $string_union_type;
@@ -2081,6 +2083,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                 Type::fromNamespaceAndName('\\', 'ArrayAccess', false);
             $simple_xml_element_type =
                 Type::fromNamespaceAndName('\\', 'SimpleXMLElement', false);
+            $dom_node_list_type =
+                Type::fromNamespaceAndName('\\', 'DOMNodeList', false);
+            $dom_named_node_map_type =
+                Type::fromNamespaceAndName('\\', 'DOMNamedNodeMap', false);
             $null_type = NullType::instance(false);
             $string_type = StringType::instance(false);
             $string_union_type = $string_type->asPHPDocUnionType();
@@ -2203,6 +2209,10 @@ class UnionTypeVisitor extends AnalysisVisitor
             try {
                 foreach ($union_type->asClassList($code_base, $context) as $class) {
                     $expanded_types = $class->getUnionType()->asExpandedTypes($code_base);
+                    if ($expanded_types->hasType($dom_node_list_type) || $expanded_types->hasType($dom_named_node_map_type)) {
+                        // DOMNodeList and DOMNamedNodeMap don't `implement` ArrayAccess, but `$list[0]` is `$list->item(0)`.
+                        return UnionType::fromFullyQualifiedRealString('?\DOMNode');
+                    }
                     if ($expanded_types->hasType($array_access_type) ||
                             $expanded_types->hasType($simple_xml_element_type)
                     ) {
