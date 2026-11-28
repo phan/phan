@@ -469,7 +469,8 @@ final class Builder
      */
     private function parseConditionalAt(string $line, int &$offset, int $lineno): ?ConditionalReturnType
     {
-        if (!\preg_match(self::CONDITIONAL_HEAD_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_HEAD_REGEX, $line, $match, $offset)) {
             return null;
         }
         $param_name = $match[1];
@@ -488,7 +489,8 @@ final class Builder
         if ($if_true === null) {
             return null;
         }
-        if (!\preg_match(self::CONDITIONAL_SEPARATOR_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_SEPARATOR_REGEX, $line, $match, $offset)) {
             return null;
         }
         $offset += \strlen($match[0]);
@@ -496,7 +498,8 @@ final class Builder
         if ($if_false === null) {
             return null;
         }
-        if (!\preg_match(self::CONDITIONAL_END_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_END_REGEX, $line, $match, $offset)) {
             return null;
         }
         $offset += \strlen($match[0]);
@@ -509,10 +512,12 @@ final class Builder
      */
     private function parseConditionalBranchAt(string $line, int &$offset, int $lineno): UnionType|ConditionalReturnType|null
     {
-        if (\preg_match(self::CONDITIONAL_NESTED_LOOKAHEAD_REGEX, $line, $unused_match, 0, $offset)) {
+        $unused_match = [];
+        if (Type::pregMatch(self::CONDITIONAL_NESTED_LOOKAHEAD_REGEX, $line, $unused_match, $offset)) {
             return $this->parseConditionalAt($line, $offset, $lineno);
         }
-        if (!\preg_match(self::CONDITIONAL_LEAF_REGEX, $line, $match, 0, $offset)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_LEAF_REGEX, $line, $match, $offset)) {
             return null;
         }
         $offset += \strlen($match[0]);
@@ -1737,10 +1742,12 @@ final class Builder
      */
     private static function isTypeFollowedByWhitespace(string $regex, string $line): bool
     {
-        if (!\preg_match($regex, $line, $match, \PREG_OFFSET_CAPTURE)) {
+        $match = [];
+        if (!Type::pregMatch($regex, $line, $match)) {
             return false;
         }
-        $rest = \substr($line, $match[0][1] + \strlen($match[0][0]));
+        // (The annotation is the first thing in the line that the pattern matches)
+        $rest = \substr($line, (int)\strpos($line, $match[0]) + \strlen($match[0]));
         if (\preg_match('/^\s*[|&]/', $rest)) {
             // The type goes on: `int | ($x is null ? null : string)`
             return false;

@@ -4037,13 +4037,14 @@ class Type implements Stringable
      *
      * @param string $pattern a pattern with `/` or `@` as its delimiter
      * @param array<int|string,string> $match the groups of the match, as for preg_match()
+     * @param int $offset where in $subject the match starts, as for preg_match()
      * @internal
      */
-    public static function pregMatch(string $pattern, string $subject, array &$match): int|false
+    public static function pregMatch(string $pattern, string $subject, array &$match, int $offset = 0): int|false
     {
-        $result = \preg_match($pattern, $subject, $match);
+        $result = \preg_match($pattern, $subject, $match, 0, $offset);
         if ($result === false && \preg_last_error() === \PREG_JIT_STACKLIMIT_ERROR) {
-            $result = \preg_match($pattern[0] . '(*NO_JIT)' . \substr($pattern, 1), $subject, $match);
+            $result = \preg_match($pattern[0] . '(*NO_JIT)' . \substr($pattern, 1), $subject, $match, 0, $offset);
         }
         return $result;
     }
