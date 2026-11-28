@@ -215,3 +215,21 @@ class Properties6017 {
         }
     }
 }
+class Conditions6017 {
+    /** @var class-string<Other6017> */
+    private string $name = Other6017::class;
+    /** @param class-string<Other6017> $class */
+    public function read(string $class): void {
+        // A condition about an offset is not a write to it
+        if (method_exists($class, 'a')) {
+            if ($class[0]) {
+                $class::a();
+            }
+        }
+        if (method_exists($this->name, 'b')) {
+            if (isset($this->name[0])) {
+                $this->name::b();
+            }
+        }
+    }
+}

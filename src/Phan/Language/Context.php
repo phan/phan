@@ -1260,7 +1260,7 @@ class Context extends FileRef
             $type = $type->withoutArrayShapeField($property_name);
         }
         $variable->setUnionType($type);
-        return $this->withScopeVariable($variable);
+        return $context->withScopeVariable($variable);
     }
 
     public function getThisPropertyIfOverridden(string $name): ?UnionType

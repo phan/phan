@@ -1271,7 +1271,8 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($expr_node instanceof Node &&
                 $expr_node->kind === \ast\AST_VAR &&
                 $expr_node->children['name'] === 'this') {
-            if ($this->context->getScope()->hasVariableWithName(Context::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)
+            if (!$this->is_conditional_check
+                && $this->context->getScope()->hasVariableWithName(Context::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)
                 && ($this->dim_depth === 0 || !UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node)->isObject())
             ) {
                 // What `method_exists($this->name, 'method')` showed was about the value before.
@@ -2853,14 +2854,15 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($variable_name === '') {
             return $this->context;
         }
-        if ($this->dim_depth === 0) {
+        if ($this->dim_depth === 0 && !$this->is_conditional_check) {
             // What `method_exists($variable, 'name')` showed was about the value before.
+            // (Not for a condition that narrows the variable, which is not an assignment)
             $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
         }
 
         if ($this->context->getScope()->hasVariableWithName($variable_name)) {
             $variable = $this->context->getScope()->getVariableByName($variable_name);
-            if ($this->dim_depth > 0 && !$variable->getUnionType()->isObject()) {
+            if ($this->dim_depth > 0 && !$this->is_conditional_check && !$variable->getUnionType()->isObject()) {
                 // `$variable['key'] = 1` is the same object, and `$class[0] = 'B'` is the name of another class
                 $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
             }
