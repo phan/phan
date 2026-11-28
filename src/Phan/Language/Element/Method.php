@@ -1629,6 +1629,8 @@ class Method extends ClassElement implements FunctionInterface
                     $old_return_comment->getLineno(),
                     $old_conditional
                 );
+                // (`(at)return T|self::MODE` is still documented with a class constant when T is known)
+                $new_return_comment->setHasClassConstantType($old_return_comment->hasClassConstantType());
                 $reflection->setValue($comment, $new_return_comment);
 
                 // Also update the method's actual return type to the resolved template type

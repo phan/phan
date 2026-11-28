@@ -170,3 +170,23 @@ final class Selected {
         return $name;
     }
 }
+
+/** @template T */
+abstract class Generic {
+    public const MODE = 1;
+    /** @return T|self::MODE */
+    public function either(): int {
+        return self::MODE;
+    }
+    /** @return ($flag is true ? self::MODE : int) the type of a branch of a conditional return type */
+    public function conditional(bool $flag): int {
+        return $flag ? self::MODE : 0;
+    }
+    /** @return ($flag is self::MODE ? string : string) still reported: the class constant is in the condition */
+    public function conditionOnly(int $flag): int {
+        return $flag;
+    }
+}
+/** @extends Generic<int> */
+final class Specialized extends Generic {
+}

@@ -662,9 +662,20 @@ final class Builder
      */
     private static function hasClassConstantReturnTypeInLine(string $line): bool
     {
-        return \str_contains($line, '::')
-            && \preg_match(self::RETURN_COMMENT_REGEX, $line, $match)
-            && self::hasTopLevelClassConstant($match[2] ?? '');
+        if (!\str_contains($line, '::')) {
+            return false;
+        }
+        if (\preg_match(self::CONDITIONAL_RETURN_START_REGEX, $line)) {
+            // `(at)return ($flag is true ? self::MODE_A : int)`: the type of a branch, after `?` or `:`.
+            // (Not the type of the condition, and not a part of the type of a branch)
+            return \preg_match(
+                '/[?:]\s*\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*(?:[:)|]|$)/D',
+                self::conditionalTypeTextOf($line)
+            ) > 0;
+        }
+        // (As it is parsed: with the types of `phpdoc_type_mapping` replaced)
+        return \preg_match(self::RETURN_COMMENT_REGEX, $line, $match)
+            && self::hasTopLevelClassConstant(self::rewritePHPDocType($match[2] ?? ''));
     }
 
     private function buildInner(): Comment

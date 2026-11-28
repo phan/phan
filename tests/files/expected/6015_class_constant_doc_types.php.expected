@@ -19,3 +19,4 @@
 %s:152 PhanTypeMismatchDeclaredParam Doc-block of $mode in rejected contains phpdoc param type string which is incompatible with the param type int declared in the signature
 %s:154 PhanTypeMismatchDeclaredReturn Doc-block of rejected contains declared return type string which is incompatible with the return type int declared in the signature
 %s:164 PhanDebugAnnotation @phan-debug-var requested for variable $options - it has union type array{count:int}(real=array)
+%s:185 PhanTypeMismatchDeclaredReturn Doc-block of conditionOnly contains declared return type string which is incompatible with the return type int declared in the signature
