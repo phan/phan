@@ -592,18 +592,26 @@ foreach ($updates as $key => ['old' => $old, 'new' => $new]) {
     printf("%s\n  old: %s\n  new: %s\n", $key, SignatureMapUpdater::serializeEntry($old), SignatureMapUpdater::serializeEntry($new));
 }
 printf("%d entries to update for PHP %d.%d\n", count($updates), PHP_MAJOR_VERSION, PHP_MINOR_VERSION);
+$added = isset($options['add-missing']) ? SignatureMapUpdater::computeMissingEntries() : [];
+$removed = isset($options['remove-extra'])
+    ? SignatureMapReflectionChecker::extraMethods(SignatureMapReflectionChecker::collectReflection(), UnionType::internalFunctionSignatureMap(PHP_VERSION_ID))
+    : [];
+if (isset($options['add-missing']) || isset($options['remove-extra'])) {
+    foreach ($added as $key => $entry) {
+        printf("%s\n  add: %s\n", $key, SignatureMapUpdater::serializeEntry($entry));
+    }
+    foreach ($removed as $key) {
+        printf("%s\n  remove\n", $key);
+    }
+    printf("%d entries to add, %d entries to remove\n", count($added), count($removed));
+}
 if ($dry_run) {
     exit(0);
 }
 if (PHP_VERSION_ID < 80200) {
     SignatureMapUpdater::updateBaseMap($updates);
-    $added = isset($options['add-missing']) ? SignatureMapUpdater::computeMissingEntries() : [];
-    $removed = isset($options['remove-extra'])
-        ? SignatureMapReflectionChecker::extraMethods(SignatureMapReflectionChecker::collectReflection(), UnionType::internalFunctionSignatureMap(PHP_VERSION_ID))
-        : [];
     if ($added || $removed) {
         SignatureMapUpdater::addAndRemoveInBaseMap($added, $removed);
-        printf("%d entries added, %d entries removed\n", count($added), count($removed));
     }
 } else {
     SignatureMapUpdater::updateDelta(PHP_MAJOR_VERSION . PHP_MINOR_VERSION, $updates);
