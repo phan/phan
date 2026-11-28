@@ -1238,8 +1238,9 @@ final class VariableTrackerVisitor extends AnalysisVisitor
             !((new BlockExitStatusChecker())($node->children['stmts']) & ~(BlockExitStatusChecker::STATUS_PROCEED | BlockExitStatusChecker::STATUS_CONTINUE)) &&
             InferPureSnippetVisitor::isSideEffectFreeSnippet($this->code_base, $this->context, $cond) &&
             !self::hasUnknownTypeLoopNodeKinds($cond)) {
-            if (!isset($node->children['loop']) ||
-                !((new BlockExitStatusChecker())($node->children['loop']) & ~(BlockExitStatusChecker::STATUS_PROCEED))) {
+            $loop = $node->children['loop'] ?? null;
+            if (!($loop instanceof Node) ||
+                !((new BlockExitStatusChecker())($loop) & ~(BlockExitStatusChecker::STATUS_PROCEED))) {
                 $this->possibly_infinite_loop_nodes[] = $node;
             }
         }

@@ -169,9 +169,9 @@ final class VariableTrackerElementVisitor extends PluginAwarePostAnalysisVisitor
                     }
                     $stmts_node = $loop_node->children['stmts'];
                     $id_set_of_stmts = $stmts_node instanceof Node ? self::extractNodeIdSet($stmts_node) : [];
-                    if (isset($loop_node->children['loop'])) {
-                        // @phan-suppress-next-line PhanTypeMismatchArgumentNullable
-                        $id_set_of_stmts += self::extractNodeIdSet($loop_node->children['loop']);
+                    $loop = $loop_node->children['loop'] ?? null;
+                    if ($loop instanceof Node) {
+                        $id_set_of_stmts += self::extractNodeIdSet($loop);
                     }
                     if ($id_set_of_stmts) {
                         foreach ($id_set_in_loop as $id => $_) {

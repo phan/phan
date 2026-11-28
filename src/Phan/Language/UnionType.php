@@ -6794,13 +6794,43 @@ class UnionType implements Serializable, Stringable
     public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type): ?Closure
     {
         $closure = null;
+        $accepts_any_string = null;
         foreach ($this->type_set as $type) {
-            $closure = TemplateType::combineParameterClosures(
-                $closure,
-                $type->getTemplateTypeExtractorClosure($code_base, $template_type)
-            );
+            if ($type instanceof ClassStringType) {
+                // For `class-string<T>|string`, a string literal that is not a declared class is only a string, not T.
+                $accepts_any_string ??= $this->hasTypeAcceptingAnyString();
+                $type_closure = $type->getTemplateTypeExtractorClosureForClassNames($code_base, $template_type, $accepts_any_string);
+            } else {
+                $type_closure = $type->getTemplateTypeExtractorClosure($code_base, $template_type);
+            }
+            $closure = TemplateType::combineParameterClosures($closure, $type_closure);
         }
         return $closure;
+    }
+
+    /**
+     * Whether this union type has a type that accepts any string, such as `string` or `non-empty-string`,
+     * or a template type bounded by such a type (`(at)template T of string|null`).
+     */
+    private function hasTypeAcceptingAnyString(): bool
+    {
+        foreach ($this->type_set as $type) {
+            if ($type instanceof TemplateType) {
+                $bound = $type->getBoundUnionType();
+                if ($bound && $bound->hasTypeMatchingCallback(self::typeAcceptsAnyString(...))) {
+                    return true;
+                }
+            } elseif (self::typeAcceptsAnyString($type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function typeAcceptsAnyString(Type $type): bool
+    {
+        return $type instanceof StringType &&
+            !($type instanceof ClassStringType || $type instanceof CallableStringType || $type instanceof LiteralStringType);
     }
 
     /**
