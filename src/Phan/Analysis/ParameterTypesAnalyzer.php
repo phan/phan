@@ -1599,6 +1599,11 @@ class ParameterTypesAnalyzer
             }
             $phpdoc_param_union_type = $phpdoc_parameter_map[$parameter->getName()] ?? null;
             if ($phpdoc_param_union_type && !$phpdoc_param_union_type->isEmpty()) {
+                $comment = $method->getComment();
+                if ($comment && $comment->hasClassConstantTypeForParameter($parameter->getName())) {
+                    // `(at)param self::MODE_* $mode`: read as `mixed`, which says nothing about the real type. The real type is used.
+                    continue;
+                }
                 self::tryToAssignPHPDocTypeToParameter($code_base, $method, $i, $parameter, $real_param_type, $phpdoc_param_union_type);
             }
         }

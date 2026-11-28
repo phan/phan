@@ -571,6 +571,9 @@ final class Builder
     public function build(): Comment
     {
         $comment = $this->buildInner();
+        if (\str_contains($this->comment, '::')) {
+            $this->recordClassConstantTypes($comment);
+        }
         // (Also when there are none: in the daemon, a file that changed must not keep the aliases it had)
         if ($this->comment_type === Comment::ON_CLASS && $this->context->isInClassScope() && ($this->declared_type_alias_names || $this->code_base->hasTypeAliasesOfClass($this->context->getClassFQSEN()))) {
             // For `@phpstan-import-type Name from ThisClass` in other files
@@ -584,6 +587,32 @@ final class Builder
             $this->code_base->setTypeAliasesOfClass($this->context->getClassFQSEN(), $type_alias_map);
         }
         return $comment;
+    }
+
+    /**
+     * Records the parameters and the return type that are documented with the value of a class constant
+     * (`(at)param self::MODE_* $mode`, `(at)return value-of<self::NAMES>`): see Comment::setElementsWithClassConstantTypes().
+     */
+    private function recordClassConstantTypes(Comment $comment): void
+    {
+        $param_names = [];
+        $is_return = false;
+        foreach ($this->lines as $line) {
+            if (!\str_contains($line, '::') || !\str_contains($line, '@')) {
+                continue;
+            }
+            if (\preg_match(self::PARAM_COMMENT_REGEX, $line, $match) && ($match[1] ?? '') === 'param'
+                && \str_contains(self::withoutQuotedLiterals($match[2] ?? ''), '::')
+                && \preg_match('/\$(' . self::WORD_REGEX . ')/', \substr($line, (int)\strpos($line, $match[0]) + \strlen($match[2] ?? '')), $name_match)
+            ) {
+                $param_names[$name_match[1]] = true;
+            } elseif (\preg_match(self::RETURN_COMMENT_REGEX, $line, $match) && \str_contains(self::withoutQuotedLiterals($match[2] ?? ''), '::')) {
+                $is_return = true;
+            }
+        }
+        if ($param_names || $is_return) {
+            $comment->setElementsWithClassConstantTypes($param_names, $is_return);
+        }
     }
 
     private function buildInner(): Comment

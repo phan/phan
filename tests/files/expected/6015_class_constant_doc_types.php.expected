@@ -1,0 +1,8 @@
+%s:6 PhanUnreferencedUseNormal Possibly zero references to use statement for classlike/namespace Unused (\NS6015\Levels\Unused)
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int(real=int)
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string(real=string)
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type mixed
+%s:45 PhanTypeMismatchDeclaredParam Doc-block of $mode in mixedParam contains phpdoc param type mixed which is incompatible with the param type int declared in the signature
+%s:50 PhanTypeMismatchDeclaredParam Doc-block of $mode in wrong contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:51 PhanTypeMismatchDeclaredReturn Doc-block of wrong contains declared return type string which is incompatible with the return type int declared in the signature
+%s:57 PhanTypeMismatchArgumentReal Argument 1 ($mode) is 'not an int' of type string but \NS6015\Formatter::mode() takes int defined at %s:21

@@ -1944,6 +1944,10 @@ trait FunctionTrait
             });
         }
         // This narrows the return type to the phpdoc return type (and emits issues if they're incompatible)
+        // (Not for `(at)return self::MODE_*`, which is read as `mixed`: the real return type is used)
+        if ($this->comment && $this->comment->hasClassConstantReturnType()) {
+            $phpdoc_return_type = null;
+        }
         if (Config::getValue('check_docblock_signature_return_type_match') && !$real_return_type->isEmpty() && ($phpdoc_return_type instanceof UnionType) && !$phpdoc_return_type->isEmpty()) {
             $resolved_real_return_type = $real_return_type->withStaticResolvedInContext($context);
             foreach ($phpdoc_return_type->getTypeSet() as $phpdoc_type) {

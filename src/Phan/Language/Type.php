@@ -1644,6 +1644,14 @@ class Type implements Stringable
         if ($source === Type::FROM_PHPDOC) {
             $foreign_type = self::typeFromForeignDocSyntax($trim_string, str_starts_with($string, '?'));
             if ($foreign_type instanceof Type) {
+                $class_name_length = \strpos($trim_string, '::');
+                if ($class_name_length !== false && $trim_string[0] !== '\\') {
+                    // `LogLevel::*`: the class is referred to, which counts for its `use` statement.
+                    $class_name = \substr($trim_string, 0, $class_name_length);
+                    if ($context->hasNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name)) {
+                        $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
+                    }
+                }
                 return $foreign_type;
             }
             if (\is_string($foreign_type)) {
