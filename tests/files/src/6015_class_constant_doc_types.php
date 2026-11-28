@@ -98,3 +98,46 @@ final class Shapes {
 (new Shapes())->shape(['mode' => 1, 'id' => 'not an int']);
 $shape = (new Shapes())->returnsShape();
 '@phan-debug-var $shape';
+
+final class More {
+    public const MODE = 1;
+    public const MAP = ['a' => 1];
+    /** @param (self::MODE|int) $mode in parentheses */
+    public function parenthesized(int $mode): int {
+        return $mode;
+    }
+    /**
+     * key-of is read as array-key|null, and is used.
+     * @param key-of<self::MAP> $key
+     */
+    public function keyOf(mixed $key): void {
+        '@phan-debug-var $key';
+    }
+    /**
+     * Example: @param self::MODE $mode is text, and the annotation below is the one that is reported.
+     * @param string $mode
+     */
+    public function prose(int $mode): int {
+        return $mode;
+    }
+    /**
+     * The real return type of the annotation does not change what the return type is documented with.
+     * @return self::MODE
+     * @phan-real-return int
+     */
+    public function realReturn() {
+        return self::MODE;
+    }
+    /**
+     * The annotations of PHPStan are not used when one of them is not read and there is a template type of PHPStan:
+     * the plain annotation is the one that is reported.
+     * @param string $mode
+     * @phpstan-template T
+     * @phpstan-param self::MODE $mode
+     * @phpstan-return (T is string ? string : T)
+     */
+    public function discarded(int $mode) {
+        return $mode;
+    }
+}
+(new More())->keyOf(new \stdClass());

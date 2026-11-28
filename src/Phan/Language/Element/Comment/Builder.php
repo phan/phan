@@ -602,8 +602,11 @@ final class Builder
     {
         // For each parameter (and '' for the return type): the precedence of the annotation, and whether it has a class constant
         $found = [];
+        // (See applyPHPStanAnnotations(): with a template type of PHPStan and an annotation that is not read, none of them is used)
+        $are_phpstan_annotations_used = !($this->phpstan_template_names && $this->has_ignored_phpstan_annotation);
         foreach ($this->lines as $i => $line) {
-            if (!\str_contains($line, '@')) {
+            // A tag at the start of a line. (Not `Example: (at)param self::MODE_* $mode` in the text. `(at)phan-real-return` is about the real type)
+            if (!\preg_match('/^[\s*\/]*@(?!phan-real-return\b)/', $line)) {
                 continue;
             }
             // (A type can go on in the next lines: `(at)phpstan-param self::MODE_*` and then `|int $mode`)
@@ -619,7 +622,7 @@ final class Builder
                 continue;
             }
             $precedence = \str_contains($match[0], '@phan-') ? 3 : (\preg_match('/^@(?:phpstan|psalm)-/i', $match[0]) ? 2 : 1);
-            if ($precedence < ($found[$name][0] ?? 0)) {
+            if ($precedence < ($found[$name][0] ?? 0) || ($precedence === 2 && !$are_phpstan_annotations_used)) {
                 continue;
             }
             $found[$name] = [$precedence, self::hasTopLevelClassConstant($match[2] ?? '')];
@@ -638,7 +641,8 @@ final class Builder
 
     /**
      * @return bool whether a member of this union type is the value of a class constant (`Foo::BAR`, `self::MODE_*`),
-     * or the keys or values of one (`value-of<self::NAMES>`). Not one that is a part of another type.
+     * or the values of one (`value-of<self::NAMES>`), also in parentheses. Not one that is a part of another type,
+     * and not `key-of<self::NAMES>`, which is read as `array-key|null` and not as `mixed`.
      */
     private static function hasTopLevelClassConstant(string $type_string): bool
     {
@@ -665,7 +669,14 @@ final class Builder
         $members[] = $member;
         foreach ($members as $member) {
             $member = \ltrim(\trim($member), '?');
-            if (\preg_match('/^(?:(?:key|value)-of\s*<\s*)?\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*>?$/D', $member)) {
+            if (\str_starts_with($member, '(') && \str_ends_with($member, ')')) {
+                // `(self::MODE_*|int)`
+                if (self::hasTopLevelClassConstant(\substr($member, 1, -1))) {
+                    return true;
+                }
+                continue;
+            }
+            if (\preg_match('/^(?:value-of\s*<\s*)?\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*>?$/D', $member)) {
                 return true;
             }
         }
