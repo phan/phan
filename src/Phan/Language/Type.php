@@ -1256,7 +1256,7 @@ class Type implements Stringable
      */
     private static function typeFromForeignDocSyntax(string $type_string, bool $is_nullable): Type|string|null
     {
-        if (str_contains($type_string, '::') && \preg_match('/^value-of\s*<\s*(?:\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*\|?\s*)+>$/D', $type_string)) {
+        if (str_contains($type_string, '::') && \preg_match('/^value-of\s*<\s*\(?\s*(?:\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*\|?\s*)+\)?\s*>$/D', $type_string)) {
             // `value-of<self::NAMES>`, `value-of<self::A|self::B>`: one of the values of a class constant, which is not known here.
             // (And not `mixed|null`, which `value-of<mixed>` is: null is not one of the values unless the constant has it)
             return MixedType::instance($is_nullable);

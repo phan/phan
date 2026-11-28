@@ -250,6 +250,13 @@ final class Nulls {
     public function nullableStyles(int|string|null $mode): int|string|null {
         return $mode;
     }
+    /**
+     * @param value-of<(self::NAMES)> $name
+     * @return value-of<(self::NAMES|self::NAMES)>
+     */
+    public function grouped(string $name): string {
+        return $name;
+    }
     /** @param value-of<self::NAMES> $name not null */
     public function valueOf($name): void {
         '@phan-debug-var $name';

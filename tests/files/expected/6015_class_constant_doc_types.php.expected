@@ -27,4 +27,4 @@
 %s:230 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int|string(real=int|string)
 %s:240 PhanTypeMismatchDeclaredParam Doc-block of $mode in explicitNull contains phpdoc param type null which is incompatible with the param type int declared in the signature
 %s:241 PhanTypeMismatchDeclaredReturn Doc-block of explicitNull contains declared return type null which is incompatible with the return type int declared in the signature
-%s:254 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type mixed
+%s:261 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type mixed
