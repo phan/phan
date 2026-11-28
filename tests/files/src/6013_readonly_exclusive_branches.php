@@ -98,3 +98,38 @@ final class Fall {
         }
     }
 }
+
+// What is thrown in a branch can be caught by a try statement around it: the assignment after it is reported.
+// An assignment in the condition of an if statement is not in its branch. A method that never returns ends a branch.
+final class TryCatchThrow {
+    public readonly int $a;
+    public readonly int $b;
+    public readonly int $c;
+    public readonly int $d;
+    public readonly int $e;
+    public function __construct(bool $cond, bool $flag) {
+        try {
+            if ($cond) {
+                $this->a = 1;
+                throw new \RuntimeException();
+            }
+        } catch (\RuntimeException $e) {
+            $this->a = 2; // reported
+        }
+        try {
+            if ($cond) { $this->b = 1; throw new \Exception(); }
+        } catch (\Exception $e) {
+        }
+        $this->b = 2; // reported
+        if (($this->c = 1) && $flag) { return; }
+        $this->c = 2; // reported
+        if ($cond) { $this->d = 1; $this->abort(); }
+        $this->d = 2; // not reported: abort() never returns
+        if ($flag) {
+            try { $this->e = 1; } catch (\Exception $e) {}
+            return;
+        }
+        $this->e = 2; // not reported: the try statement is in the branch
+    }
+    private function abort(): never { throw new \Exception(); }
+}

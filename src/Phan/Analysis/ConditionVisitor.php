@@ -928,12 +928,27 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             if (!$type->isPossiblyObject()) {
                 continue;
             }
-            if (!$type->isObjectWithKnownFQSEN() || $type instanceof TemplateType) {
+            // (An intersection type is a class as well: `Stub&Extra` is then `T&Stub&Extra`)
+            if ((!$type->isObjectWithKnownFQSEN() && !($type instanceof IntersectionType)) || $type instanceof TemplateType) {
                 return $template_type;
             }
             $new_type_set[] = IntersectionType::createFromTypes([$type->withIsNullable(false), $template], $this->code_base, $this->context);
         }
-        return $new_type_set ? UnionType::of($new_type_set, $old_type->getRealTypeSet()) : $template_type;
+        if (!$new_type_set) {
+            return $template_type;
+        }
+        // The real type is an object, and not null: what the real type could be of that.
+        $real_type_set = [];
+        foreach ($old_type->getRealTypeSet() as $type) {
+            if ($type instanceof MixedType) {
+                $real_type_set = [];
+                break;
+            }
+            if ($type->isPossiblyObject()) {
+                $real_type_set[] = $type->withIsNullable(false);
+            }
+        }
+        return UnionType::of($new_type_set, $real_type_set ?: [ObjectType::instance(false)]);
     }
 
     /**

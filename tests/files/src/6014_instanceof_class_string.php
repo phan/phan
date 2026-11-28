@@ -78,3 +78,18 @@ function plainString(string $class, object $o): void {
 function notAnObject(string $class, int $i): bool {
     return $i instanceof $class;
 }
+
+// An intersection type keeps its parts, and the real type is an object that is not null.
+interface Extra {}
+/**
+ * @template T of object
+ * @param Stub&Extra $x
+ * @param ?Stub $y
+ * @param Stub|string $z
+ * @param class-string<T> $type
+ */
+function narrow($x, ?Stub $y, Stub|string $z, string $type): void {
+    if ($x instanceof $type) { '@phan-debug-var $x'; }
+    if ($y instanceof $type) { '@phan-debug-var $y'; }
+    if ($z instanceof $type) { '@phan-debug-var $z'; }
+}

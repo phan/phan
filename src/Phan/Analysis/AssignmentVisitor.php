@@ -2153,7 +2153,7 @@ class AssignmentVisitor extends AnalysisVisitor
             }
 
             // Check if these assignments are in mutually exclusive branches
-            if (!self::areAssignmentsMutuallyExclusive($current_assignment, $other_assignment)) {
+            if (!$this->areAssignmentsMutuallyExclusive($current_assignment, $other_assignment)) {
                 // They're not mutually exclusive, so this is a potential error
                 $this->emitIssue(
                     Issue::AccessReadOnlyPropertyMultipleTimes,
@@ -2211,7 +2211,7 @@ class AssignmentVisitor extends AnalysisVisitor
      * @param array{line:int,node:Node,ancestors:list<Node>} $assignment1
      * @param array{line:int,node:Node,ancestors:list<Node>} $assignment2
      */
-    private static function areAssignmentsMutuallyExclusive(array $assignment1, array $assignment2): bool
+    private function areAssignmentsMutuallyExclusive(array $assignment1, array $assignment2): bool
     {
         $node1_ancestors = $assignment1['ancestors'];
         $node2_ancestors = $assignment2['ancestors'];
@@ -2234,32 +2234,26 @@ class AssignmentVisitor extends AnalysisVisitor
 
         // The first one is in a branch that returns or throws: `if ($x === null) { $this->a = 1; return; } $this->a = 2;`
         return $assignment1['line'] <= $assignment2['line']
-            ? self::isInBranchThatExitsBefore($node1_ancestors, $node2_ancestors)
-            : self::isInBranchThatExitsBefore($node2_ancestors, $node1_ancestors);
+            ? $this->isInBranchThatExitsBefore($node1_ancestors, $node2_ancestors)
+            : $this->isInBranchThatExitsBefore($node2_ancestors, $node1_ancestors);
     }
 
     /**
      * @param list<Node> $earlier_ancestors the ancestors of the assignment that comes first
      * @param list<Node> $later_ancestors the ancestors of the other assignment
-     * @return bool whether the first assignment is in the block of an `if`, `elseif`, `else`, `case` or `catch` that the other
-     * assignment is not in, and that always returns or throws: the other assignment is then not reached after the first one.
-     * (Not when the other assignment is in the `finally` block of a `try` statement that the first one is in, which runs after a `return`)
+     * @return bool whether the first assignment is in the statements of an `if`, `elseif`, `else`, `case` or `catch` that the other
+     * assignment is not in, and that always return or throw: the other assignment is then not reached after the first one.
+     *
+     * Not when the first assignment is in the statements of a `try` statement around that branch that the other assignment
+     * is not in: what is thrown in the branch (also by a call before its `return`) can be caught, and the code after it goes on.
+     * The `finally` block of such a `try` statement runs after a `return` as well.
      */
-    private static function isInBranchThatExitsBefore(array $earlier_ancestors, array $later_ancestors): bool
+    private function isInBranchThatExitsBefore(array $earlier_ancestors, array $later_ancestors): bool
     {
         $common_count = 0;
         $count = \min(\count($earlier_ancestors), \count($later_ancestors));
         while ($common_count < $count && $earlier_ancestors[$common_count] === $later_ancestors[$common_count]) {
             $common_count++;
-        }
-        foreach ($later_ancestors as $i => $ancestor) {
-            // (The statements of a `try` statement that both are in, or that only the first one is in, do not matter: its `finally` block does)
-            $parent = $later_ancestors[$i - 1] ?? null;
-            if ($parent !== null && $parent->kind === \ast\AST_TRY && $ancestor === ($parent->children['finally'] ?? null)
-                && \in_array($parent, $earlier_ancestors, true)
-            ) {
-                return false;
-            }
         }
         for ($i = $common_count, $n = \count($earlier_ancestors); $i < $n; $i++) {
             $ancestor = $earlier_ancestors[$i];
@@ -2267,9 +2261,25 @@ class AssignmentVisitor extends AnalysisVisitor
                 continue;
             }
             $stmts = $ancestor->children['stmts'] ?? null;
-            if ($stmts instanceof Node && BlockExitStatusChecker::willUnconditionallyThrowOrReturn($stmts)) {
-                return true;
+            // (The assignment can also be in the condition: `if (($this->a = 1) && $flag) { return; }`)
+            if (!($stmts instanceof Node) || ($earlier_ancestors[$i + 1] ?? null) !== $stmts) {
+                continue;
             }
+            if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($stmts, $this->code_base, $this->context)) {
+                continue;
+            }
+            // The `try` statements around the branch, with the first assignment in their statements and the other one not in them
+            for ($j = 0; $j < $i; $j++) {
+                $try_node = $earlier_ancestors[$j];
+                if ($try_node->kind !== \ast\AST_TRY) {
+                    continue;
+                }
+                $try_stmts = $try_node->children['try'];
+                if ($earlier_ancestors[$j + 1] === $try_stmts && !\in_array($try_stmts, $later_ancestors, true)) {
+                    return false;
+                }
+            }
+            return true;
         }
         return false;
     }

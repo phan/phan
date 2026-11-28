@@ -11,3 +11,7 @@
 %s:67 PhanUnusedVariable Unused definition of variable $t
 %s:73 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type object(real=object)
 %s:79 PhanImpossibleCondition Impossible attempt to cast $i of type int to object
+%s:91 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method narrow()
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T&\NS6014\Extra&\NS6014\Stub(real=object)
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type T&\NS6014\Stub(real=\NS6014\Stub)
+%s:94 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type T&\NS6014\Stub(real=\NS6014\Stub)
