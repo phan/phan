@@ -18,3 +18,4 @@
 %s:156 PhanAccessReadOnlyProperty Cannot modify read-only property \NS6013\Third->b defined at %s:153
 %s:157 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Third->b after initialization
 %s:162 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\Third->c after initialization
+%s:175 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS6013\DefaultFirst->a after initialization

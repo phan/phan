@@ -2255,6 +2255,13 @@ class AssignmentVisitor extends AnalysisVisitor
         while ($common_count < $count && $earlier_ancestors[$common_count] === $later_ancestors[$common_count]) {
             $common_count++;
         }
+        foreach ($later_ancestors as $i => $ancestor) {
+            // The other assignment is in the label of a case: the labels are compared before the statements of a case run,
+            // also the ones after a `default` that comes first.
+            if ($ancestor->kind === \ast\AST_SWITCH_CASE && ($later_ancestors[$i + 1] ?? null) !== $ancestor->children['stmts']) {
+                return false;
+            }
+        }
         for ($i = $common_count, $n = \count($earlier_ancestors); $i < $n; $i++) {
             $ancestor = $earlier_ancestors[$i];
             if (\in_array($ancestor->kind, [\ast\AST_CLOSURE, \ast\AST_ARROW_FUNC, \ast\AST_FUNC_DECL, \ast\AST_CLASS], true)) {

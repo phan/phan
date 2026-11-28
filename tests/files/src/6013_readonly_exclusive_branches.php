@@ -163,3 +163,17 @@ final class Third {
         }
     }
 }
+
+// The label of a case after a default that comes first is compared before the statements of the default run.
+final class DefaultFirst {
+    public readonly int $a;
+    public function __construct(int $k) {
+        switch ($k) {
+            default:
+                $this->a = 1; // the assignment in the label below ran before it, and is the one that is reported
+                return;
+            case ($this->a = 2):
+                break;
+        }
+    }
+}

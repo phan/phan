@@ -966,6 +966,10 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         // `$x instanceof $class`, where $class is a `class-string<T>`: $x is a T.
         // (For any other value of $class, $x is an object, or an instance of the class of an object in $class)
         $object_types = $class_node->kind !== ast\AST_NAME ? self::classTypesOfClassStrings($type) : UnionType::empty();
+        if ($object_types->typeCount() > 1 && $object_types->hasTemplateTypeRecursive()) {
+            // `class-string<T>|class-string<U>`: $x is one of them, which is not combined with what it already was. As for a plain string.
+            $object_types = UnionType::empty();
+        }
         if ($object_types->isEmpty()) {
             $object_types = $type->objectTypesStrict();
         } elseif ($object_types->typeCount() === 1 && $object_types->getTypeSet()[0] instanceof TemplateType) {

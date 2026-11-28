@@ -106,3 +106,14 @@ function bothTemplates($x, string $class) {
     if ($x instanceof $class) { '@phan-debug-var $x'; return $x; }
     return $x;
 }
+
+// One of two template types: as for a string, what $x was is not combined with them.
+/**
+ * @template T of Extra
+ * @template U of Extra
+ * @param class-string<T>|class-string<U> $class
+ */
+function oneOfTwo(Stub $x, string $class): Stub {
+    if ($x instanceof $class) { '@phan-debug-var $x'; return $x; }
+    return $x;
+}
