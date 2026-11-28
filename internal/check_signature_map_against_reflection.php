@@ -129,7 +129,7 @@ final class SignatureMapReflectionChecker
      * Sets self::$extensions from the value of --extension
      * @param mixed $option the value from getopt()
      */
-    public static function setExtensionsFromOption($option): void
+    public static function setExtensionsFromOption(mixed $option): void
     {
         $names = [];
         foreach ((array)$option as $value) {
@@ -179,13 +179,14 @@ final class SignatureMapReflectionChecker
         foreach ($map as $key => $_) {
             $key = (string)$key;
             $class_name_length = strpos($key, '::');
-            if ($class_name_length === false || isset($reflection_map[preg_replace("/'\\d+$/", '', $key)])) {
+            if ($class_name_length === false || isset($reflection_map[preg_replace("/'\\d+$/D", '', $key)])) {
                 continue;
             }
             $class_name = substr($key, 0, $class_name_length);
-            if (isset($classes[$class_name]) || isset($namespaces[explode('\\', $class_name, 2)[0] . '\\'])) {
+            // (A class without a namespace is not in the namespace with its name: `MongoDB` of the old mongo extension, and `MongoDB\\Driver\\Manager`)
+            if (isset($classes[$class_name]) || (str_contains($class_name, '\\') && isset($namespaces[explode('\\', $class_name, 2)[0] . '\\']))) {
                 // (An inherited method that the map has for the class is not extra)
-                [, $method_name] = explode('::', preg_replace("/'\\d+$/", '', $key), 2);
+                [, $method_name] = explode('::', preg_replace("/'\\d+$/D", '', $key), 2);
                 if (isset($classes[$class_name]) && method_exists($class_name, $method_name)) {
                     continue;
                 }
