@@ -18275,7 +18275,7 @@ return [
 'symbolObj::setPoints' => ['int', 'double'=>'array'],
 'symlink' => ['bool', 'target'=>'string', 'link'=>'string'],
 'sys_get_temp_dir' => ['string'],
-'sys_getloadavg' => ['array{0:float,1:float,2:float}'],
+'sys_getloadavg' => ['array{0:float,1:float,2:float}|false'],
 'syslog' => ['bool', 'priority'=>'int', 'message'=>'string'],
 'system' => ['string|false', 'command'=>'string', '&w_result_code='=>'int'],
 'taint' => ['bool', '&rw_string'=>'string', '&...w_other_strings='=>'string'],

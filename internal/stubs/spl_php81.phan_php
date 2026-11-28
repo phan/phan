@@ -493,7 +493,7 @@ class RecursiveRegexIterator extends \RegexIterator implements \RecursiveIterato
     const REPLACE = 4;
 
     // properties
-    public $replacement;
+    public ?string $replacement = null;
 
     // methods
     public function __construct(\RecursiveIterator $iterator, string $pattern, int $mode = \RecursiveRegexIterator::MATCH, int $flags = 0, int $pregFlags = 0) {}
@@ -541,7 +541,7 @@ class RegexIterator extends \FilterIterator {
     const REPLACE = 4;
 
     // properties
-    public $replacement;
+    public ?string $replacement = null;
 
     // methods
     public function __construct(\Iterator $iterator, string $pattern, int $mode = \RegexIterator::MATCH, int $flags = 0, int $pregFlags = 0) {}

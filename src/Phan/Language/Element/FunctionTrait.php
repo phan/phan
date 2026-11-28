@@ -1957,7 +1957,12 @@ trait FunctionTrait
                     $resolved_real_return_type,
                     $context,
                     $code_base
-                );
+                ) || ($phpdoc_type->isNullable() && $resolved_real_return_type->containsNullable() && $phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo(
+                    // `?int` for `int|string|null`, which is `?int|?string`
+                    $resolved_real_return_type->asNormalizedTypes(),
+                    $context,
+                    $code_base
+                ));
                 // Make sure that the commented type is a narrowed
                 // or equivalent form of the syntax-level declared
                 // return type.

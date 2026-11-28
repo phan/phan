@@ -464,7 +464,10 @@ class Clazz extends AddressableElement
             $property = new Property(
                 $property_context,
                 $name,
-                Type::fromObject($default_value)->asPHPDocUnionType()->withRealTypeSet($real_type->getTypeSet()),
+                // (A property with a type and no value yet is of its type: `?string $faultcode = null` is not only null)
+                $default_value === null && !$real_type->isEmpty()
+                    ? $real_type->asRealUnionType()
+                    : Type::fromObject($default_value)->asPHPDocUnionType()->withRealTypeSet($real_type->getTypeSet()),
                 $flags,
                 $property_fqsen,
                 $real_type
