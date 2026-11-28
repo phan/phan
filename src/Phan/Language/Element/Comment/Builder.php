@@ -686,7 +686,8 @@ final class Builder
             return $this->has_class_constant_in_conditional_branch;
         }
         // (As it is parsed: with the types of `phpdoc_type_mapping` replaced)
-        return \preg_match(self::RETURN_COMMENT_REGEX, $line, $match)
+        $match = [];
+        return Type::pregMatch(self::RETURN_COMMENT_REGEX, $line, $match)
             && self::hasTopLevelClassConstant(self::rewritePHPDocType($match[2] ?? ''));
     }
 
@@ -1023,7 +1024,8 @@ final class Builder
     private function parsePhanType(int $i, string $line): void
     {
         $lineno = $this->guessActualLineLocation($i);
-        if (!\preg_match(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) && !\preg_match(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
+        $matches = [];
+        if (!Type::pregMatch(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) && !Type::pregMatch(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
             $this->emitIssue(
                 Issue::CommentUnextractableTypeAlias,
                 $lineno,
@@ -1071,7 +1073,8 @@ final class Builder
      */
     private static function importTypeAlias(CodeBase $code_base, Context $context, string $line): ?string
     {
-        if (!\preg_match(self::IMPORT_TYPE_ALIAS_REGEX, $line, $parts)) {
+        $parts = [];
+        if (!Type::pregMatch(self::IMPORT_TYPE_ALIAS_REGEX, $line, $parts)) {
             return null;
         }
         $alias_name = $parts[1];
@@ -1126,7 +1129,8 @@ final class Builder
             if ((\preg_replace('/^\/?[*\s]+/', '', \trim($line))[0] ?? '') !== '@') {
                 continue;
             }
-            if (\preg_match(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) || \preg_match(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
+            $matches = [];
+            if (Type::pregMatch(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) || Type::pregMatch(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
                 self::addTypeAliasMapping($code_base, $context, $matches[1], $matches[2], $line);
                 $type = $context->getTypeAlias($matches[1]);
                 if ($type !== null) {
@@ -1166,7 +1170,8 @@ final class Builder
         if (!$this->checkCompatible('@unused-param', Comment::FUNCTION_LIKE, $i)) {
             return;
         }
-        if (\preg_match(self::UNUSED_PARAM_COMMENT_REGEX, $line, $match)) {
+        $match = [];
+        if (Type::pregMatch(self::UNUSED_PARAM_COMMENT_REGEX, $line, $match)) {
             // Currently only used in VariableTrackerPlugin
             $name = $match[16];
             $this->phan_overrides['unused-param'][$name] = $name;
@@ -1382,7 +1387,8 @@ final class Builder
      */
     private function assertFromCommentLine(string $line): ?Assertion
     {
-        if (!\preg_match(self::ASSERT_REGEX, $line, $match)) {
+        $match = [];
+        if (!Type::pregMatch(self::ASSERT_REGEX, $line, $match)) {
             return null;
         }
         $param_name = $match['assert_name'];
@@ -1494,7 +1500,8 @@ final class Builder
     private function maybeParseConditionalAssert(int $i, string $line): void
     {
         // (`$param->method()`, `$this->a->b` etc. are not matched)
-        if (!\preg_match(self::CONDITIONAL_ASSERT_REGEX, $line, $match)) {
+        $match = [];
+        if (!Type::pregMatch(self::CONDITIONAL_ASSERT_REGEX, $line, $match)) {
             $this->checkCompatible('@phan-assert-if-true', Comment::FUNCTION_LIKE, $i);
             return;
         }
@@ -2491,7 +2498,8 @@ final class Builder
         string $line
     ): ?array {
         // Backslashes or nested templates wouldn't make sense, so use WORD_REGEX.
-        if (\preg_match('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
+        $match = [];
+        if (Type::pregMatch('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
             $constraint = $match['constraint'] ?? null;
             $variance = TemplateType::VARIANCE_INVARIANT;
             $variance_keyword = strtolower($match['variance'] ?? '');
@@ -2589,7 +2597,8 @@ final class Builder
         // https://github.com/phpDocumentor/phpDocumentor2/pull/1271/files - phpdoc allows passing an default value.
         // Phan allows `=.*`, to indicate that a parameter is optional
         // TODO: in another PR, check that optional parameters aren't before required parameters.
-        if (\preg_match(self::MAGIC_PARAM_REGEX, $param_string, $param_match)) {
+        $param_match = [];
+        if (Type::pregMatch(self::MAGIC_PARAM_REGEX, $param_string, $param_match)) {
             // Note: a magic method parameter can be variadic, but it can't be pass-by-reference? (No support in __call)
             $union_type_string = $param_match[1];
             $union_type = UnionType::fromStringInContext(
