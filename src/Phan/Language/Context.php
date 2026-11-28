@@ -31,6 +31,7 @@ use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Scope\BranchScope;
 use Phan\Language\Scope\GlobalScope;
 use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\TrueType;
 use Phan\Library\StringUtil;
 use RuntimeException;
 
@@ -1317,6 +1318,73 @@ class Context extends FileRef
                 0
             );
         }
+        return $this->withScopeVariable($variable);
+    }
+
+    /**
+     * Record that the object (or class) in this variable is known to have a method, in this context:
+     * in the code that `method_exists($variable, 'name')` guards.
+     * The method does not have to be declared by a class that Phan knows of: a call to it is not reported as undeclared.
+     *
+     * @param string $variable_name the name of the variable (e.g. 'e')
+     * @param string $method_name the name of the method
+     */
+    public function withVariableMethodKnownToExist(string $variable_name, string $method_name): Context
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        $known_type = ArrayShapeType::fromFieldTypes([\strtolower($method_name) => TrueType::instance(false)->asPHPDocUnionType()], false);
+        if ($this->scope->hasVariableWithName($known_var_name)) {
+            $variable = clone($this->scope->getVariableByName($known_var_name));
+            $old_type = $variable->getUnionType();
+            if (!$old_type->isEmpty() && !$old_type->isPossiblyUndefined()) {
+                $known_type = self::addArrayShapeTypes($known_type, $old_type->getTypeSet());
+            }
+            $variable->setUnionType($known_type->asPHPDocUnionType());
+        } else {
+            $variable = new Variable($this, $known_var_name, $known_type->asPHPDocUnionType(), 0);
+        }
+        return $this->withScopeVariable($variable);
+    }
+
+    /**
+     * @return bool whether the object (or class) in this variable is known to have this method in this context
+     * (see withVariableMethodKnownToExist()). Not when that is only known for some of the branches that lead here.
+     */
+    public function isVariableMethodKnownToExist(string $variable_name, string $method_name): bool
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if (!$this->scope->hasVariableWithName($known_var_name)) {
+            return false;
+        }
+        $types = $this->scope->getVariableByName($known_var_name)->getUnionType();
+        if ($types->isEmpty() || $types->isPossiblyUndefined()) {
+            return false;
+        }
+        $method_name = \strtolower($method_name);
+        foreach ($types->getTypeSet() as $type) {
+            if (!$type instanceof ArrayShapeType) {
+                return false;
+            }
+            $field = $type->getFieldTypes()[$method_name] ?? null;
+            if (!$field || $field->isPossiblyUndefined()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return Context this context without what is known about the methods of the variable (it is assigned another value)
+     */
+    public function withoutVariableMethodsKnownToExist(string $variable_name): Context
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if (!$this->scope->hasVariableWithName($known_var_name)) {
+            return $this;
+        }
+        // (The variable is replaced in this scope, and not removed: it can be a variable of a parent scope of a branch)
+        $variable = clone($this->scope->getVariableByName($known_var_name));
+        $variable->setUnionType(UnionType::empty());
         return $this->withScopeVariable($variable);
     }
 

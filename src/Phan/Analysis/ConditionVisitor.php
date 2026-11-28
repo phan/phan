@@ -1448,6 +1448,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             $context = $context->withScopeVariable(
                 $variable
             );
+            if ($function_name === 'method_exists' && \count($args) === 2) {
+                $method_name = $args[1];
+                $variable_name = $first_arg->children['name'];
+                if (\is_string($method_name) && $method_name !== '' && \is_string($variable_name)) {
+                    // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`: the method does not have to be declared
+                    $context = $context->withVariableMethodKnownToExist($variable_name, $method_name);
+                }
+            }
         } catch (IssueException $exception) {
             Issue::maybeEmitInstance($this->code_base, $context, $exception->getIssueInstance());
         } catch (\Exception) {

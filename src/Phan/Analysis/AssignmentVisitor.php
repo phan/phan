@@ -2842,6 +2842,8 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($variable_name === '') {
             return $this->context;
         }
+        // (What `method_exists($variable, 'name')` showed was about the value before)
+        $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
 
         if ($this->context->getScope()->hasVariableWithName($variable_name)) {
             $variable = $this->context->getScope()->getVariableByName($variable_name);

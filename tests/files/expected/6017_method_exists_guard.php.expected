@@ -1,0 +1,7 @@
+%s:10 PhanUndeclaredMethod Call to undeclared method \Base6017::another
+%s:11 PhanUndeclaredMethod Call to undeclared method \Base6017::other
+%s:31 PhanUndeclaredMethod Call to undeclared method \Base6017::g (Did you mean expr->getCode() or expr->getFile() or expr->getLine() or expr->getMessage() or expr->getPrevious() or expr->getTrace() or expr->getTraceAsString())
+%s:33 PhanUndeclaredMethod Call to undeclared method \Base6017::h
+%s:39 PhanUndeclaredMethod Call to undeclared method \Base6017::k
+%s:43 PhanUndeclaredMethod Call to undeclared method \Base6017::c
+%s:55 PhanUndeclaredMethod Call to undeclared method \This6017::optional

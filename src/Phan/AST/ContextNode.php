@@ -1184,6 +1184,7 @@ class ContextNode
         if ($methods) {
             if (
                 $class_without_method && Config::get_strict_method_checking() &&
+                !$this->isMethodOfVariableKnownToExist($node, $method_name) &&
                 !$this->isDefinitelyPossiblyUndeclaredMethod($node, $method_name, $is_direct)
             ) {
                 $this->emitIssue(
@@ -1214,6 +1215,14 @@ class ContextNode
                 "Can't determine if the class implementing the interface declares $method_name"
             );
         }
+        if ($this->isMethodOfVariableKnownToExist($node, $method_name)) {
+            // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`:
+            // a method of a subclass, or of another version of the class than the one that is analyzed.
+            throw new NodeException(
+                $node,
+                "The method $method_name is not declared, and method_exists() showed that the object has it"
+            );
+        }
 
         // Figure out an FQSEN for the method we couldn't find
         $method_fqsen = FullyQualifiedMethodName::make(
@@ -1240,6 +1249,20 @@ class ContextNode
                 IssueFixSuggester::suggestSimilarMethod($this->code_base, $this->context, $first_class, $method_name, $is_static)
             )
         );
+    }
+
+    /**
+     * @param Node $node a call of a method
+     * @return bool whether the call is on a variable that `method_exists($variable, 'name')` showed to have the method, in this context
+     */
+    private function isMethodOfVariableKnownToExist(Node $node, string $method_name): bool
+    {
+        $object_node = $node->children['expr'] ?? $node->children['class'] ?? null;
+        if (!($object_node instanceof Node) || $object_node->kind !== ast\AST_VAR) {
+            return false;
+        }
+        $variable_name = $object_node->children['name'];
+        return \is_string($variable_name) && $this->context->isVariableMethodKnownToExist($variable_name, $method_name);
     }
 
     /**
