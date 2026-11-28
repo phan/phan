@@ -1337,7 +1337,22 @@ class Context extends FileRef
             $variable = clone($this->scope->getVariableByName($known_var_name));
             $old_type = $variable->getUnionType();
             if (!$old_type->isEmpty() && !$old_type->isPossiblyUndefined()) {
-                $known_type = self::addArrayShapeTypes($known_type, $old_type->getTypeSet());
+                // (Without the methods that are only known for some of the branches that lead here)
+                $certain_types = [];
+                foreach ($old_type->getTypeSet() as $old_shape) {
+                    if ($old_shape instanceof ArrayShapeType) {
+                        $certain_fields = [];
+                        foreach ($old_shape->getFieldTypes() as $key => $field) {
+                            if (!$field->isPossiblyUndefined()) {
+                                $certain_fields[$key] = $field;
+                            }
+                        }
+                        $certain_types[] = ArrayShapeType::fromFieldTypes($certain_fields, false);
+                    }
+                }
+                if (\count($certain_types) === 1) {
+                    $known_type = self::addArrayShapeTypes($known_type, $certain_types);
+                }
             }
             $variable->setUnionType($known_type->asPHPDocUnionType());
         } else {
@@ -1382,10 +1397,32 @@ class Context extends FileRef
         if (!$this->scope->hasVariableWithName($known_var_name)) {
             return $this;
         }
-        // (The variable is replaced in this scope, and not removed: it can be a variable of a parent scope of a branch)
+        return $this->withScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
+    }
+
+    /**
+     * Forget what is known about the methods of the variable, in the scope of this context:
+     * the variable is assigned another value by something that adds the variable to the scope
+     * (an element of `[$a, $b] = ...`, an argument that is passed by reference, the variable of a `catch`).
+     */
+    public function forgetVariableMethodsKnownToExist(string $variable_name): void
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if ($this->scope->hasVariableWithName($known_var_name)) {
+            $this->addScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
+        }
+    }
+
+    /**
+     * The variable is replaced in the scope, and not removed: it can be a variable of a parent scope of a branch.
+     * Its type is an array shape without fields, and not the empty union type:
+     * when a branch with it is merged with one where methods are known, their fields are possibly undefined after that.
+     */
+    private function variableForNoMethodsKnownToExist(string $known_var_name): Variable
+    {
         $variable = clone($this->scope->getVariableByName($known_var_name));
-        $variable->setUnionType(UnionType::empty());
-        return $this->withScopeVariable($variable);
+        $variable->setUnionType(ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType());
+        return $variable;
     }
 
     /**

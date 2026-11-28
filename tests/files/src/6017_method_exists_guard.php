@@ -55,3 +55,46 @@ class This6017 {
         $this->optional();
     }
 }
+class Offsets6017 extends ArrayObject {}
+function replace6017(?Offsets6017 &$x): void {
+    $x = null;
+}
+function replaced6017(Offsets6017 $e, Offsets6017 $f, bool $c): void {
+    // Not after the variable may have been assigned another value
+    if (method_exists($e, 'a')) {
+        if ($c) {
+            $e = $f;
+        }
+        $e->a();
+    }
+    if (method_exists($e, 'b')) {
+        [$e] = [$f];
+        $e->b();
+    }
+    if (method_exists($e, 'c')) {
+        ['k' => $e] = ['k' => $f];
+        $e->c();
+    }
+    if (method_exists($e, 'd')) {
+        replace6017($e);
+        $e->d();
+    }
+    if (method_exists($e, 'e')) {
+        try {
+            $e->e();
+        } catch (Exception $e) {
+            $e->e();
+        }
+    }
+    // The same object
+    if (method_exists($f, 'g')) {
+        $f['key'] = 1;
+        $f->g();
+        if ($c) {
+            echo 1;
+        } else {
+            echo 2;
+        }
+        $f->g();
+    }
+}

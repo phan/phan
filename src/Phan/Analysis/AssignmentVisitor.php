@@ -661,6 +661,7 @@ class AssignmentVisitor extends AnalysisVisitor
             // Note that we're not creating a new scope, just
             // adding variables to the existing scope
             $this->context->addScopeVariable($variable);
+            $this->context->forgetVariableMethodsKnownToExist($variable->getName());
         } elseif ($kind === \ast\AST_PROP) {
             try {
                 $property = (new ContextNode(
@@ -937,6 +938,7 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Note that we're not creating a new scope, just
                 // adding variables to the existing scope
                 $this->context->addScopeVariable($variable);
+                $this->context->forgetVariableMethodsKnownToExist($variable->getName());
             } elseif ($value_node->kind === \ast\AST_PROP) {
                 try {
                     $property = (new ContextNode(
@@ -2842,8 +2844,11 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($variable_name === '') {
             return $this->context;
         }
-        // (What `method_exists($variable, 'name')` showed was about the value before)
-        $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
+        if ($this->dim_depth === 0) {
+            // What `method_exists($variable, 'name')` showed was about the value before.
+            // (`$variable['key'] = 1` is the same object)
+            $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
+        }
 
         if ($this->context->getScope()->hasVariableWithName($variable_name)) {
             $variable = $this->context->getScope()->getVariableByName($variable_name);

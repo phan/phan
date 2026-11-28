@@ -826,6 +826,8 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 $this->code_base,
                 false
             );
+            // (What `method_exists($variable, 'name')` showed was about the value before)
+            $this->context->forgetVariableMethodsKnownToExist($variable_name);
 
             if (!$union_type->isEmpty()) {
                 $variable->setUnionType($union_type);
