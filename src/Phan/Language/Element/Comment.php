@@ -159,41 +159,24 @@ class Comment
      */
     protected $return_comment = null;
 
-    /** @var array<string,true> the names of the parameters that are documented with the value of a class constant */
-    private $params_with_class_constant_type = [];
-
-    /** @var bool whether the return type is documented with the value of a class constant */
-    private $has_return_with_class_constant_type = false;
-
-    /**
-     * Records what is documented with the value of a class constant: `(at)param self::MODE_* $mode`, `(at)return value-of<self::NAMES>`.
-     *
-     * The constants are not known when doc comments are parsed, so such a type is read as `mixed`. That is not
-     * a type that the author wrote: it is not reported as incompatible with the real type of the parameter or return value.
-     *
-     * @param array<string,true> $param_names
-     * @internal
-     */
-    public function setElementsWithClassConstantTypes(array $param_names, bool $is_return): void
-    {
-        $this->params_with_class_constant_type = $param_names;
-        $this->has_return_with_class_constant_type = $is_return;
-    }
-
     /**
      * @return bool whether the type of this parameter is documented with the value of a class constant
+     * (`(at)param self::MODE_* $mode`, as a member of the union type). The constants are not known when doc comments
+     * are parsed, so such a type is read as `mixed`. That is not a type that the author wrote: it is not reported
+     * as incompatible with the real type of the parameter.
      */
     public function hasClassConstantTypeForParameter(string $name): bool
     {
-        return isset($this->params_with_class_constant_type[$name]);
+        $parameter = $this->parameter_map[$name] ?? null;
+        return $parameter !== null && $parameter->hasClassConstantType();
     }
 
     /**
-     * @return bool whether the return type is documented with the value of a class constant
+     * @return bool whether the return type is documented with the value of a class constant (see hasClassConstantTypeForParameter())
      */
     public function hasClassConstantReturnType(): bool
     {
-        return $this->has_return_with_class_constant_type;
+        return $this->return_comment !== null && $this->return_comment->hasClassConstantType();
     }
 
     /**
@@ -344,8 +327,13 @@ class Comment
                         $parameter->getLineno(),
                         $name
                     );
-                    // @phan-suppress-next-line PhanPluginUnknownObjectMethodCall
-                    $parameter->addUnionType($this->parameter_map[$name]->getUnionType());
+                    $previous_parameter = $this->parameter_map[$name];
+                    if ($previous_parameter instanceof CommentParameter) {
+                        $parameter->addUnionType($previous_parameter->getUnionType());
+                        if ($previous_parameter->hasClassConstantType()) {
+                            $parameter->setHasClassConstantType(true);
+                        }
+                    }
                 }
                 // Add it to the named map
                 $this->parameter_map[$name] = $parameter;

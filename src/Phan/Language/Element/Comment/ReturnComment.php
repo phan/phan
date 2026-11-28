@@ -23,6 +23,29 @@ class ReturnComment
     /** @var ?ConditionalReturnType the conditional return type, if the annotation was one */
     private $conditional;
 
+    /**
+     * @var bool whether a member of the union type that is documented is the value of a class constant (`self::MODE_*`).
+     * The constants are not known when doc comments are parsed, so the type is `mixed` then, which is not what was written.
+     */
+    private $has_class_constant_type = false;
+
+    /**
+     * Records whether the type is documented with the value of a class constant
+     * @internal
+     */
+    public function setHasClassConstantType(bool $has_class_constant_type): void
+    {
+        $this->has_class_constant_type = $has_class_constant_type;
+    }
+
+    /**
+     * @return bool whether a member of the union type that is documented is the value of a class constant
+     */
+    public function hasClassConstantType(): bool
+    {
+        return $this->has_class_constant_type;
+    }
+
     public function __construct(UnionType $type, int $lineno, ?ConditionalReturnType $conditional = null)
     {
         $this->type = $type;
@@ -67,7 +90,9 @@ class ReturnComment
      */
     public function withType(UnionType $type): ReturnComment
     {
-        return new ReturnComment($type, $this->lineno, $this->conditional);
+        $result = new ReturnComment($type, $this->lineno, $this->conditional);
+        $result->has_class_constant_type = $this->has_class_constant_type;
+        return $result;
     }
 
     /**

@@ -298,7 +298,7 @@ final class Builder
                 $this->code_base->recordSawMandatoryParamAnnotation();
             }
 
-            return new Parameter(
+            $parameter = new Parameter(
                 $variable_name,
                 $union_type,
                 $this->guessActualLineLocation($i),
@@ -308,6 +308,10 @@ final class Builder
                 $is_ignored_parameter,
                 $is_mandatory_in_phpdoc
             );
+            if (!$is_var && self::hasTopLevelClassConstant($type)) {
+                $parameter->setHasClassConstantType(true);
+            }
+            return $parameter;
         }
 
         // Don't warn about @param $x Description of $x goes here
@@ -571,9 +575,6 @@ final class Builder
     public function build(): Comment
     {
         $comment = $this->buildInner();
-        if (\str_contains($this->comment, '::')) {
-            $this->recordClassConstantTypes($comment);
-        }
         // (Also when there are none: in the daemon, a file that changed must not keep the aliases it had)
         if ($this->comment_type === Comment::ON_CLASS && $this->context->isInClassScope() && ($this->declared_type_alias_names || $this->code_base->hasTypeAliasesOfClass($this->context->getClassFQSEN()))) {
             // For `@phpstan-import-type Name from ThisClass` in other files
@@ -590,83 +591,48 @@ final class Builder
     }
 
     /**
-     * Records the parameters and the return type that are documented with the value of a class constant
-     * (`(at)param self::MODE_* $mode`, `(at)return value-of<self::NAMES>`): see Comment::setElementsWithClassConstantTypes().
-     *
-     * Only a class constant that is a member of the union type itself, which makes the whole type `mixed`:
-     * `array{mode: self::MODE_A, id: int}` is an array shape that is checked and used like any other.
-     * Of the annotations for the same parameter (or for the return type), the one that is used counts:
-     * `(at)phan-param` before `(at)phpstan-param` and `(at)psalm-param`, and those before `(at)param`.
-     */
-    private function recordClassConstantTypes(Comment $comment): void
-    {
-        // For each parameter (and '' for the return type): the precedence of the annotation, and whether it has a class constant
-        $found = [];
-        // (See applyPHPStanAnnotations(): with a template type of PHPStan and an annotation that is not read, none of them is used)
-        $are_phpstan_annotations_used = !($this->phpstan_template_names && $this->has_ignored_phpstan_annotation);
-        foreach ($this->lines as $i => $line) {
-            // A tag at the start of a line. (Not `Example: (at)param self::MODE_* $mode` in the text. `(at)phan-real-return` is about the real type)
-            if (!\preg_match('/^[\s*\/]*@(?!phan-real-return\b)/', $line)) {
-                continue;
-            }
-            // (A type can go on in the next lines: `(at)phpstan-param self::MODE_*` and then `|int $mode`)
-            $line = $this->withTypeContinuationLines($i, $line);
-            if (\preg_match(self::PARAM_COMMENT_REGEX, $line, $match) && ($match[1] ?? '') === 'param') {
-                $name = $match[17] ?? '';
-                if ($name === '') {
-                    continue;
-                }
-            } elseif (\preg_match(self::RETURN_COMMENT_REGEX, $line, $match)) {
-                $name = '';
-            } else {
-                continue;
-            }
-            $precedence = \str_contains($match[0], '@phan-') ? 3 : (\preg_match('/^@(?:phpstan|psalm)-/i', $match[0]) ? 2 : 1);
-            if ($precedence < ($found[$name][0] ?? 0) || ($precedence === 2 && !$are_phpstan_annotations_used)) {
-                continue;
-            }
-            $found[$name] = [$precedence, self::hasTopLevelClassConstant($match[2] ?? '')];
-        }
-        $param_names = [];
-        foreach ($found as $name => [, $has_class_constant]) {
-            if ($has_class_constant && $name !== '') {
-                $param_names[(string)$name] = true;
-            }
-        }
-        $is_return = $found[''][1] ?? false;
-        if ($param_names || $is_return) {
-            $comment->setElementsWithClassConstantTypes($param_names, $is_return);
-        }
-    }
-
-    /**
      * @return bool whether a member of this union type is the value of a class constant (`Foo::BAR`, `self::MODE_*`),
-     * or the values of one (`value-of<self::NAMES>`), also in parentheses. Not one that is a part of another type,
-     * and not `key-of<self::NAMES>`, which is read as `array-key|null` and not as `mixed`.
+     * or the values of one (`value-of<self::NAMES>`), also in parentheses. The constants are not known when doc comments
+     * are parsed, so the whole type is `mixed` then.
+     *
+     * Not a class constant that is a part of another type (`array{mode: self::MODE_A, id: int}` is an array shape
+     * that is checked and used like any other), not one in an intersection type (`self::OPTIONS&array{count: int}`,
+     * of which the other part is used), and not `key-of<self::NAMES>`, which is read as `array-key|null`.
      */
     private static function hasTopLevelClassConstant(string $type_string): bool
     {
+        if (!\str_contains($type_string, '::')) {
+            return false;
+        }
         $type_string = self::withoutQuotedLiterals($type_string);
         if (!\str_contains($type_string, '::')) {
             return false;
         }
-        // The members of the union type: split at the `|` and `&` that are not in brackets
+        // The members of the union type: split at the `|` that are not in brackets
         $depth = 0;
         $member = '';
         $members = [];
+        $is_intersection = false;
         foreach (\str_split($type_string) as $c) {
             if ($c === '<' || $c === '{' || $c === '(' || $c === '[') {
                 $depth++;
             } elseif ($c === '>' || $c === '}' || $c === ')' || $c === ']') {
                 $depth--;
-            } elseif (($c === '|' || $c === '&') && $depth === 0) {
-                $members[] = $member;
+            } elseif ($depth === 0 && $c === '|') {
+                if (!$is_intersection) {
+                    $members[] = $member;
+                }
                 $member = '';
+                $is_intersection = false;
                 continue;
+            } elseif ($depth === 0 && $c === '&') {
+                $is_intersection = true;
             }
             $member .= $c;
         }
-        $members[] = $member;
+        if (!$is_intersection) {
+            $members[] = $member;
+        }
         foreach ($members as $member) {
             $member = \ltrim(\trim($member), '?');
             if (\str_starts_with($member, '(') && \str_ends_with($member, ')')) {
@@ -676,11 +642,29 @@ final class Builder
                 }
                 continue;
             }
-            if (\preg_match('/^(?:value-of\s*<\s*)?\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*>?$/D', $member)) {
+            if (\preg_match('/^value-of\s*<(.*)>$/D', $member, $match)) {
+                // `value-of<self::NAMES>`, `value-of<self::NAMES|self::OTHER>`
+                if (self::hasTopLevelClassConstant($match[1])) {
+                    return true;
+                }
+                continue;
+            }
+            if (\preg_match('/^\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*$/D', $member)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @param string $line the line of a return annotation (with the lines that continue its type)
+     * @return bool whether the return type that it documents has the value of a class constant as a member (see hasTopLevelClassConstant())
+     */
+    private static function hasClassConstantReturnTypeInLine(string $line): bool
+    {
+        return \str_contains($line, '::')
+            && \preg_match(self::RETURN_COMMENT_REGEX, $line, $match)
+            && self::hasTopLevelClassConstant($match[2] ?? '');
     }
 
     private function buildInner(): Comment
@@ -1561,6 +1545,9 @@ final class Builder
             // the flattened type is the union of both, and `false` is possible for every call of the conditional.
             $old_type = $return_comment->getType();
             $return_comment->setType($old_type->withUnionType($new_type));
+            if (self::hasClassConstantReturnTypeInLine($line)) {
+                $return_comment->setHasClassConstantType(true);
+            }
             $old_conditional = $return_comment->getConditional();
             if ($conditional && !$old_conditional) {
                 $return_comment->setConditional($conditional->withPlainAnnotationTypes($old_type));
@@ -1576,6 +1563,7 @@ final class Builder
             }
         } else {
             $this->return_comment = new ReturnComment($new_type, $this->guessActualLineLocation($i), $conditional);
+            $this->return_comment->setHasClassConstantType(self::hasClassConstantReturnTypeInLine($line));
         }
     }
 
@@ -1600,6 +1588,7 @@ final class Builder
             }, $line);
             if ($type instanceof UnionType && !$type->isEmpty() && self::isTypeFollowedByWhitespace(self::RETURN_OR_THROWS_COMMENT_REGEX, $line)) {
                 $this->phpstan_return_comment = new ReturnComment($type, $this->guessActualLineLocation($i));
+                $this->phpstan_return_comment->setHasClassConstantType(self::hasClassConstantReturnTypeInLine($line));
             } else {
                 $this->has_ignored_phpstan_annotation = true;
             }
@@ -1898,6 +1887,7 @@ final class Builder
             foreach ($this->phpstan_param_list as $param) {
                 $plain_param = $plain_params[$param->getName()] ?? null;
                 if ($plain_param && ($plain_param->isOutputReference() || $plain_param->isIgnoredReference() || $plain_param->isMandatoryInPHPDoc())) {
+                    $has_class_constant_type = $param->hasClassConstantType();
                     $param = new Parameter(
                         $param->getName(),
                         $param->getUnionType(),
@@ -1908,6 +1898,7 @@ final class Builder
                         $param->isIgnoredReference() || $plain_param->isIgnoredReference(),
                         $param->isMandatoryInPHPDoc() || $plain_param->isMandatoryInPHPDoc()
                     );
+                    $param->setHasClassConstantType($has_class_constant_type);
                 }
                 $params[] = $param;
             }
@@ -2047,7 +2038,9 @@ final class Builder
                 if ($this->checkCompatible('@phan-return', Comment::FUNCTION_LIKE, $i)) {
                     $conditional = $this->parseConditionalReturnFromCommentLine($line, $i);
                     $type = $conditional ? $conditional->asFlattenedUnionType() : $this->returnOrThrowsTypeFromCommentLine($line, $i);
-                    $this->phan_overrides['return'] = new ReturnComment($type, $this->guessActualLineLocation($i), $conditional);
+                    $return_override = new ReturnComment($type, $this->guessActualLineLocation($i), $conditional);
+                    $return_override->setHasClassConstantType(self::hasClassConstantReturnTypeInLine($line));
+                    $this->phan_overrides['return'] = $return_override;
                 }
                 return;
             case 'phan-override':

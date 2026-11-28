@@ -141,3 +141,32 @@ final class More {
     }
 }
 (new More())->keyOf(new \stdClass());
+
+final class Selected {
+    public const MODE = 1;
+    public const MAP = ['a' => 'x'];
+    public const NAMES = ['b'];
+    public const OPTIONS = ['count' => 1];
+    /**
+     * An annotation of PHPStan that is not read: the plain annotation is the one that is used, and it is reported.
+     * @param string $mode
+     * @phpstan-param self::MODE|NotAClassOrAlias6015 $mode
+     * @return string
+     * @phpstan-return self::MODE | ($mode is int ? int : string)
+     */
+    public function rejected(int $mode): int {
+        return $mode;
+    }
+    /**
+     * An intersection type: the array shape is used.
+     * @param self::OPTIONS&array{count: int} $options
+     */
+    public function intersection(array $options): int {
+        '@phan-debug-var $options';
+        return $options['count'];
+    }
+    /** @param value-of<self::MAP|self::NAMES> $name */
+    public function valueOfUnion(string $name): string {
+        return $name;
+    }
+}
