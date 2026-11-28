@@ -1944,9 +1944,15 @@ trait FunctionTrait
             });
         }
         // This narrows the return type to the phpdoc return type (and emits issues if they're incompatible)
+        // `(at)return self::MODE_*`: the class constant is read as `mixed`, which says nothing about the real return type.
+        // The other types of the annotation are still checked, and the real return type is the one that is used.
+        $has_class_constant_return_type = $this->comment !== null && $this->comment->hasClassConstantReturnType();
         if (Config::getValue('check_docblock_signature_return_type_match') && !$real_return_type->isEmpty() && ($phpdoc_return_type instanceof UnionType) && !$phpdoc_return_type->isEmpty()) {
             $resolved_real_return_type = $real_return_type->withStaticResolvedInContext($context);
             foreach ($phpdoc_return_type->getTypeSet() as $phpdoc_type) {
+                if ($has_class_constant_return_type && $phpdoc_type instanceof MixedType) {
+                    continue;
+                }
                 $is_exclusively_narrowed = $phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo(
                     $resolved_real_return_type,
                     $context,
@@ -1967,7 +1973,7 @@ trait FunctionTrait
                         $real_return_type->__toString()
                     );
                 }
-                if ($is_exclusively_narrowed && Config::getValue('prefer_narrowed_phpdoc_return_type') && !$phpdoc_return_type->isNeverType()) {
+                if ($is_exclusively_narrowed && !$has_class_constant_return_type && Config::getValue('prefer_narrowed_phpdoc_return_type') && !$phpdoc_return_type->isNeverType()) {
                     $normalized_phpdoc_return_type = ParameterTypesAnalyzer::normalizeNarrowedParamType($phpdoc_return_type, $real_return_type);
                     if ($normalized_phpdoc_return_type) {
                         // TODO: How does this currently work when there are multiple types in the union type that are compatible?

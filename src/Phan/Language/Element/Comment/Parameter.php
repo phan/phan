@@ -65,6 +65,29 @@ class Parameter
     private $default_value_representation;
 
     /**
+     * @var bool whether a member of the union type that is documented is the value of a class constant (`self::MODE_*`).
+     * The constants are not known when doc comments are parsed, so the type is `mixed` then, which is not what was written.
+     */
+    private $has_class_constant_type = false;
+
+    /**
+     * Records whether the type is documented with the value of a class constant
+     * @internal
+     */
+    public function setHasClassConstantType(bool $has_class_constant_type): void
+    {
+        $this->has_class_constant_type = $has_class_constant_type;
+    }
+
+    /**
+     * @return bool whether a member of the union type that is documented is the value of a class constant
+     */
+    public function hasClassConstantType(): bool
+    {
+        return $this->has_class_constant_type;
+    }
+
+    /**
      * @param string $name
      * The name of the parameter
      *

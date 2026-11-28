@@ -1,0 +1,30 @@
+%s:6 PhanUnreferencedUseNormal Possibly zero references to use statement for classlike/namespace Unused (\NS6015\Levels\Unused)
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int(real=int)
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string(real=string)
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type mixed
+%s:45 PhanTypeMismatchDeclaredParam Doc-block of $mode in mixedParam contains phpdoc param type mixed which is incompatible with the param type int declared in the signature
+%s:50 PhanTypeMismatchDeclaredParam Doc-block of $mode in wrong contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:51 PhanTypeMismatchDeclaredReturn Doc-block of wrong contains declared return type string which is incompatible with the return type int declared in the signature
+%s:57 PhanTypeMismatchArgumentReal Argument 1 ($mode) is 'not an int' of type string but \NS6015\Formatter::mode() takes int defined at %s:21
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $options - it has union type array{mode:mixed,id:int}(real=array)
+%s:82 PhanTypeMismatchDeclaredParam Doc-block of $v in callableParam contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:90 PhanTypeMismatchDeclaredParam Doc-block of $mode in overridden contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:92 PhanTypeMismatchDeclaredReturn Doc-block of overridden contains declared return type string which is incompatible with the return type int declared in the signature
+%s:98 PhanTypeMismatchArgument Argument 1 ($options) is ['mode'=>1,'id'=>'not an int'] of type array{mode:1,id:'not an int'} but \NS6015\Shapes::shape() takes array{mode:mixed,id:int} defined at %s:63
+%s:99 PhanDebugAnnotation @phan-debug-var requested for variable $shape - it has union type array{mode:mixed,name:string}(real=array)
+%s:113 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type array-key|null(real=mixed)
+%s:118 PhanTypeMismatchDeclaredParam Doc-block of $mode in prose contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:134 PhanTypeMismatchDeclaredParam Doc-block of $mode in discarded contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:143 PhanTypeMismatchArgumentProbablyReal Argument 1 ($key) is new \stdClass() of type \stdClass but \NS6015\More::keyOf() takes array-key|null (real type mixed) defined at %s:113 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:152 PhanTypeMismatchDeclaredParam Doc-block of $mode in rejected contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:154 PhanTypeMismatchDeclaredReturn Doc-block of rejected contains declared return type string which is incompatible with the return type int declared in the signature
+%s:164 PhanDebugAnnotation @phan-debug-var requested for variable $options - it has union type array{count:int}(real=array)
+%s:185 PhanTypeMismatchDeclaredReturn Doc-block of conditionOnly contains declared return type string which is incompatible with the return type int declared in the signature
+%s:193 PhanTypeMismatchDeclaredReturn Doc-block of shapeInCondition contains declared return type string which is incompatible with the return type int declared in the signature
+%s:210 PhanDebugAnnotation @phan-debug-var requested for variable $shapes - it has union type array{mode:mixed}(real=array)
+%s:220 PhanTypeMismatchDeclaredParam Doc-block of $mode in wrongMember contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:221 PhanTypeMismatchDeclaredReturn Doc-block of wrongMember contains declared return type string which is incompatible with the return type int declared in the signature
+%s:230 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int|string(real=int|string)
+%s:240 PhanTypeMismatchDeclaredParam Doc-block of $mode in explicitNull contains phpdoc param type null which is incompatible with the param type int declared in the signature
+%s:241 PhanTypeMismatchDeclaredReturn Doc-block of explicitNull contains declared return type null which is incompatible with the return type int declared in the signature
+%s:261 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type mixed

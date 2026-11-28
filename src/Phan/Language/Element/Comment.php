@@ -160,6 +160,26 @@ class Comment
     protected $return_comment = null;
 
     /**
+     * @return bool whether the type of this parameter is documented with the value of a class constant
+     * (`(at)param self::MODE_* $mode`, as a member of the union type). The constants are not known when doc comments
+     * are parsed, so such a type is read as `mixed`. That is not a type that the author wrote: it is not reported
+     * as incompatible with the real type of the parameter.
+     */
+    public function hasClassConstantTypeForParameter(string $name): bool
+    {
+        $parameter = $this->parameter_map[$name] ?? null;
+        return $parameter !== null && $parameter->hasClassConstantType();
+    }
+
+    /**
+     * @return bool whether the return type is documented with the value of a class constant (see hasClassConstantTypeForParameter())
+     */
+    public function hasClassConstantReturnType(): bool
+    {
+        return $this->return_comment !== null && $this->return_comment->hasClassConstantType();
+    }
+
+    /**
      * @var array<string,int>
      * A set of issue types to be suppressed
      */
@@ -307,8 +327,13 @@ class Comment
                         $parameter->getLineno(),
                         $name
                     );
-                    // @phan-suppress-next-line PhanPluginUnknownObjectMethodCall
-                    $parameter->addUnionType($this->parameter_map[$name]->getUnionType());
+                    $previous_parameter = $this->parameter_map[$name];
+                    if ($previous_parameter instanceof CommentParameter) {
+                        $parameter->addUnionType($previous_parameter->getUnionType());
+                        if ($previous_parameter->hasClassConstantType()) {
+                            $parameter->setHasClassConstantType(true);
+                        }
+                    }
                 }
                 // Add it to the named map
                 $this->parameter_map[$name] = $parameter;
