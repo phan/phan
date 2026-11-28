@@ -15,3 +15,5 @@
 %s:92 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T&\NS6014\Extra&\NS6014\Stub(real=object)
 %s:93 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type T&\NS6014\Stub(real=\NS6014\Stub)
 %s:94 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type T&\NS6014\Stub(real=\NS6014\Stub)
+%s:105 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method bothTemplates()
+%s:106 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T&U(real=object)

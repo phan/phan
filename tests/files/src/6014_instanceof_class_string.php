@@ -93,3 +93,16 @@ function narrow($x, ?Stub $y, Stub|string $z, string $type): void {
     if ($y instanceof $type) { '@phan-debug-var $y'; }
     if ($z instanceof $type) { '@phan-debug-var $z'; }
 }
+
+// Another template type is kept as well.
+/**
+ * @template U of Stub
+ * @template T of Extra
+ * @param U $x
+ * @param class-string<T> $class
+ * @return U
+ */
+function bothTemplates($x, string $class) {
+    if ($x instanceof $class) { '@phan-debug-var $x'; return $x; }
+    return $x;
+}

@@ -133,3 +133,33 @@ final class TryCatchThrow {
     }
     private function abort(): never { throw new \Exception(); }
 }
+
+// A finally block runs after a catch block that returns. A return in a closure does not leave the method.
+// An assignment in the label of a case runs while the cases are compared.
+final class Second {
+    public readonly int $a;
+    public function __construct() {
+        try {
+            throw new \Exception();
+        } catch (\Exception $e) {
+            $this->a = 1;
+            return;
+        } finally {
+            $this->a = 2; // reported
+        }
+    }
+}
+final class Third {
+    public readonly int $b;
+    public readonly int $c;
+    public function __construct(bool $flag, int $k) {
+        (function () use ($flag): void { if ($flag) { $this->b = 1; return; } })();
+        $this->b = 2; // reported
+        switch ($k) {
+            case ($this->c = 1):
+                break;
+            default:
+                $this->c = 2; // reported
+        }
+    }
+}

@@ -929,7 +929,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 continue;
             }
             // (An intersection type is a class as well: `Stub&Extra` is then `T&Stub&Extra`)
-            if ((!$type->isObjectWithKnownFQSEN() && !($type instanceof IntersectionType)) || $type instanceof TemplateType) {
+            // (And another template type: `U` is then `U&T`)
+            if (!$type->isObjectWithKnownFQSEN() && !($type instanceof IntersectionType) && !($type instanceof TemplateType)) {
                 return $template_type;
             }
             $new_type_set[] = IntersectionType::createFromTypes([$type->withIsNullable(false), $template], $this->code_base, $this->context);

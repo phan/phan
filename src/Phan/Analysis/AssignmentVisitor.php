@@ -2257,6 +2257,10 @@ class AssignmentVisitor extends AnalysisVisitor
         }
         for ($i = $common_count, $n = \count($earlier_ancestors); $i < $n; $i++) {
             $ancestor = $earlier_ancestors[$i];
+            if (\in_array($ancestor->kind, [\ast\AST_CLOSURE, \ast\AST_ARROW_FUNC, \ast\AST_FUNC_DECL, \ast\AST_CLASS], true)) {
+                // The first assignment is in a closure: a `return` in it does not leave the method.
+                return false;
+            }
             if (!\in_array($ancestor->kind, [\ast\AST_IF_ELEM, \ast\AST_SWITCH_CASE, \ast\AST_CATCH], true)) {
                 continue;
             }
@@ -2276,6 +2280,11 @@ class AssignmentVisitor extends AnalysisVisitor
                 }
                 $try_stmts = $try_node->children['try'];
                 if ($earlier_ancestors[$j + 1] === $try_stmts && !\in_array($try_stmts, $later_ancestors, true)) {
+                    return false;
+                }
+                // The `finally` block runs after a `return` or `throw` in the statements and in a `catch` block.
+                $finally = $try_node->children['finally'] ?? null;
+                if ($finally instanceof Node && \in_array($finally, $later_ancestors, true)) {
                     return false;
                 }
             }
@@ -2363,7 +2372,10 @@ class AssignmentVisitor extends AnalysisVisitor
         for ($i = 0; $i < count($ancestors1) - 1; $i++) {
             if ($ancestors1[$i]->kind === \ast\AST_SWITCH_LIST) {
                 // The next node should be a SWITCH_CASE
-                if ($ancestors1[$i + 1]->kind === \ast\AST_SWITCH_CASE) {
+                // (In the statements of the case: an assignment in `case ($this->a = 1):` runs while the cases are compared)
+                if ($ancestors1[$i + 1]->kind === \ast\AST_SWITCH_CASE
+                    && ($ancestors1[$i + 2] ?? null) === $ancestors1[$i + 1]->children['stmts']
+                ) {
                     $switch_cases1[] = ['list' => $ancestors1[$i], 'case' => $ancestors1[$i + 1]];
                 }
             }
@@ -2373,7 +2385,10 @@ class AssignmentVisitor extends AnalysisVisitor
         for ($i = 0; $i < count($ancestors2) - 1; $i++) {
             if ($ancestors2[$i]->kind === \ast\AST_SWITCH_LIST) {
                 // The next node should be a SWITCH_CASE
-                if ($ancestors2[$i + 1]->kind === \ast\AST_SWITCH_CASE) {
+                // (In the statements of the case: an assignment in `case ($this->a = 1):` runs while the cases are compared)
+                if ($ancestors2[$i + 1]->kind === \ast\AST_SWITCH_CASE
+                    && ($ancestors2[$i + 2] ?? null) === $ancestors2[$i + 1]->children['stmts']
+                ) {
                     $switch_cases2[] = ['list' => $ancestors2[$i], 'case' => $ancestors2[$i + 1]];
                 }
             }
