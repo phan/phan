@@ -1600,11 +1600,9 @@ class ParameterTypesAnalyzer
             $phpdoc_param_union_type = $phpdoc_parameter_map[$parameter->getName()] ?? null;
             if ($phpdoc_param_union_type && !$phpdoc_param_union_type->isEmpty()) {
                 $comment = $method->getComment();
-                if ($comment && $comment->hasClassConstantTypeForParameter($parameter->getName())) {
-                    // `(at)param self::MODE_* $mode`: read as `mixed`, which says nothing about the real type. The real type is used.
-                    continue;
-                }
-                self::tryToAssignPHPDocTypeToParameter($code_base, $method, $i, $parameter, $real_param_type, $phpdoc_param_union_type);
+                // `(at)param self::MODE_* $mode`: the class constant is read as `mixed`, which says nothing about the real type.
+                $has_class_constant_type = $comment !== null && $comment->hasClassConstantTypeForParameter($parameter->getName());
+                self::tryToAssignPHPDocTypeToParameter($code_base, $method, $i, $parameter, $real_param_type, $phpdoc_param_union_type, $has_class_constant_type);
             }
         }
         self::recordOutputReferences($method);
@@ -1616,10 +1614,34 @@ class ParameterTypesAnalyzer
         int $i,
         Parameter $parameter,
         UnionType $real_param_type,
-        UnionType $phpdoc_param_union_type
+        UnionType $phpdoc_param_union_type,
+        bool $has_class_constant_type = false
     ): void {
         $context = $method->getContext();
         $resolved_real_param_type = $real_param_type->withStaticResolvedInContext($context);
+        if ($has_class_constant_type) {
+            // The `mixed` (and the `null` of `value-of<...>`) that the class constant was read as is not what was written.
+            // The other types of the annotation are still checked (`self::MODE|string` for `int`).
+            // The real type stays the type of the parameter: the value of the constant is not one of the other types.
+            foreach ($phpdoc_param_union_type->getTypeSet() as $phpdoc_type) {
+                if ($phpdoc_type instanceof MixedType || $phpdoc_type instanceof NullType) {
+                    continue;
+                }
+                if (!$phpdoc_type->isExclusivelyNarrowedFormOrEquivalentTo($resolved_real_param_type, $context, $code_base)) {
+                    Issue::maybeEmit(
+                        $code_base,
+                        $context,
+                        Issue::TypeMismatchDeclaredParam,
+                        self::guessCommentParamLineNumber($method, $parameter) ?: $context->getLineNumberStart(),
+                        $parameter->getName(),
+                        $method->getName(),
+                        $phpdoc_type->__toString(),
+                        $real_param_type->__toString()
+                    );
+                }
+            }
+            return;
+        }
 
         // Normalize both types to handle cases like ?string|?int vs string|int|null
         // This prevents false positives when different nullability styles represent the same type

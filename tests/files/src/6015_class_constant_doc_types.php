@@ -212,3 +212,23 @@ $shapes = (new Conditionals())->shapesInBranches(true);
 /** @extends Generic<int> */
 final class Specialized extends Generic {
 }
+
+// The other types of an annotation with a class constant are still checked.
+final class OtherMembers {
+    public const MODE = 1;
+    /**
+     * @param self::MODE|string $mode string does not fit: reported
+     * @return self::MODE|string
+     */
+    public function wrongMember(int $mode): int {
+        return $mode;
+    }
+    /**
+     * @param self::MODE|int $mode
+     * @return self::MODE|int
+     */
+    public function rightMember(int|string $mode): int|string {
+        '@phan-debug-var $mode';
+        return $mode;
+    }
+}

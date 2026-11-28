@@ -22,3 +22,6 @@
 %s:185 PhanTypeMismatchDeclaredReturn Doc-block of conditionOnly contains declared return type string which is incompatible with the return type int declared in the signature
 %s:193 PhanTypeMismatchDeclaredReturn Doc-block of shapeInCondition contains declared return type string which is incompatible with the return type int declared in the signature
 %s:210 PhanDebugAnnotation @phan-debug-var requested for variable $shapes - it has union type array{mode:mixed}(real=array)
+%s:220 PhanTypeMismatchDeclaredParam Doc-block of $mode in wrongMember contains phpdoc param type string which is incompatible with the param type int declared in the signature
+%s:221 PhanTypeMismatchDeclaredReturn Doc-block of wrongMember contains declared return type string which is incompatible with the return type int declared in the signature
+%s:230 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int|string(real=int|string)
