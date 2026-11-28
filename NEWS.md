@@ -19,6 +19,8 @@ New features:
   - The return type of a closure or callable type with type arguments, `?` or an array shape, without parentheses: `Closure(): Generator<int>`, `callable(int): array<string, int>`, `Closure(): ?string`. As for PHPStan, a `|` after it is not part of the return type: `Closure(): Gen<int>|string` is a closure or a string. (`Closure(): int[]` is still an array of closures.)
   - `interface-string`, `trait-string` and `enum-string` (read as `class-string`), `closed-resource` (as `resource`) and `finite-float` (as `float`).
   - `covariant` and `contravariant` before a type argument: `ArrayAccess<array-key, covariant mixed>`.
+  - `*` as a type argument, for any type: `Builder<*>`, `Relation<*, *, *>` (read as `mixed`). Before, the annotation was unextractable and the rest of a union type was dropped: with `@param \Closure|Builder<*>|Expression|string $column`, as Laravel 13 documents `orderBy()`, a string argument was reported as `PhanTypeMismatchArgumentProbablyReal` and looked up as a function (`PhanUndeclaredFunctionInCallable`).
+  - `$this` as a type argument: `@param Builder<$this> $query` (read as `static`).
   - `<`, `>` and `|` in a string literal: `'->'|'::'`, `'<'|'<='|'>'|'>='`. Phan shows such a literal with the character escaped (`'-\x3e'`), as it does for the other characters that it cannot write in a literal.
 - `@phpstan-assert-if-true`, `@phpstan-assert-if-false` and the `phan-` and `psalm-` forms can be about `$this` and about a property of `$this`, for a method that is not static:
   - `@phpstan-assert-if-true TestMethod $this` on `isTestMethod()` narrows the object that the method is called on: `$test` in `if ($test->isTestMethod())`, also `$this`, and a property (`$this->test->isTestMethod()`).

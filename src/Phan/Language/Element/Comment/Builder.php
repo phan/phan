@@ -2976,6 +2976,8 @@ final class Builder
      *
      * - `<`, `>` and `|` in a string literal (`'->'|'::'`, `'<='`) are written as `\x3c`, `\x3e` and `\x7c`.
      * - `covariant` and `contravariant` before a type argument (`ArrayAccess<array-key, covariant mixed>`) are removed.
+     * - `*` as a type argument (`Builder<*>`, `Relation<*, *, *>`) is written as `mixed`.
+     * - `$this` as a type argument (`Builder<$this>`) is written as `static`.
      * - The return type of a closure or callable type that is nullable, generic or an array shape is put in parentheses:
      *   `Closure(): Gen<int>|string` is `Closure():(Gen<int>)|string`, a closure or a string, as for PHPStan.
      *
@@ -3011,6 +3013,38 @@ final class Builder
                     return $match[1] ?? $match[0];
                 },
                 $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '<') && (\str_contains($comment, '$this') || \preg_match('/\*[ \t]*[,>]/', $comment))) {
+            // `Builder<*>`, `Relation<*, *, *>`: any type, which Phan writes as `mixed`.
+            // `Builder<$this>`: the class of the object, which Phan writes as `static` in a type argument.
+            //
+            // A `*` or `$this` that is a whole type argument: after `<` or `,` and before `,` or `>`.
+            // After `,` only in a list of type arguments, which is open in that line (not `a, *, b` in a description).
+            // A string literal is matched first and kept. Not `self::MODE_*`, which is not a type argument by itself.
+            // The spaces around it are dropped: Phan does not read them in a list of type arguments (`Relation< *, * >`).
+            $comment = \preg_replace_callback(
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|([<,])[ \t]*(\*|\$this)[ \t]*(?=[,>])/',
+                /** @param array<int,array{0:string,1:int}> $match */
+                static function (array $match) use ($comment): string {
+                    if (($match[1][1] ?? -1) < 0) {
+                        // A string literal
+                        return $match[0][0];
+                    }
+                    if ($match[1][0] === ',') {
+                        $offset = $match[0][1];
+                        $line_start = \strrpos($comment, "\n", $offset - \strlen($comment));
+                        $before = \str_replace(['->', '=>'], '', \substr($comment, (int)$line_start, $offset - (int)$line_start));
+                        if (\substr_count($before, '<') <= \substr_count($before, '>')) {
+                            return $match[0][0];
+                        }
+                    }
+                    return $match[1][0] . ($match[2][0] === '*' ? 'mixed' : 'static');
+                },
+                $comment,
+                -1,
+                $count,
+                \PREG_OFFSET_CAPTURE
             ) ?? $comment;
         }
         if (\str_contains($comment, 'Closure(') || \str_contains($comment, 'callable(')) {

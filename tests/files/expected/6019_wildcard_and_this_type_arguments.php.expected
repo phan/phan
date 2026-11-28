@@ -1,0 +1,10 @@
+%s:9 PhanDebugAnnotation @phan-debug-var requested for variable $column - it has union type \Closure|\NS6019\Builder<mixed>|\NS6019\Relation<mixed,mixed>|string
+%s:29 PhanDebugAnnotation @phan-debug-var requested for variable $query - it has union type \NS6019\Builder<static>(real=\NS6019\Builder)
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $queries - it has union type array<int,\NS6019\Builder<static>>(real=array)
+%s:46 PhanDebugAnnotation @phan-debug-var requested for variable $literal - it has union type '*'|'a\x2c *\x2c b'(real=string)
+%s:46 PhanDebugAnnotation @phan-debug-var requested for variable $mode - it has union type int(real=int)
+%s:51 PhanTypeMismatchArgument Argument 1 ($column) is 1 of type int (value: 1) but \NS6019\Builder::orderBy() takes \Closure|\NS6019\Builder<mixed>|\NS6019\Relation<mixed,mixed>|string defined at %s:9
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $relation - it has union type \NS6019\Relation<\NS6019\Model,mixed>(real=\NS6019\Relation)
+%s:52 PhanGenericConstructorTypes Missing template parameter for type TDeclaring on constructor for generic class \NS6019\Relation defined at %s:23
+%s:52 PhanGenericConstructorTypes Missing template parameter for type TRelated on constructor for generic class \NS6019\Relation defined at %s:23
+%s:52 PhanUnusedVariable Unused definition of variable $relation
