@@ -1328,7 +1328,20 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
     public function visitCall(Node $node): Context
     {
         // The closures of ConditionalCallCapability plugins run after Phan's own narrowing.
-        return ConditionalCallAnalyzer::analyze($this->code_base, $this->analyzeCall($node), $node, false, $this->is_operand_of_strict_inequality);
+        $context = ConditionalCallAnalyzer::analyze($this->code_base, $this->analyzeCall($node), $node, false, $this->is_operand_of_strict_inequality);
+        $name_node = $node->children['expr'];
+        if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'method_exists') === 0) {
+            $args = $node->children['args']->children ?? [];
+            $method_name = $args[1] ?? null;
+            if (\count($args) === 2 && \is_string($method_name) && $method_name !== '') {
+                // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`: the method does not have to be declared
+                $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $args[0]);
+                if ($receiver !== null) {
+                    $context = $context->withVariableMethodKnownToExist($receiver, $method_name);
+                }
+            }
+        }
+        return $context;
     }
 
     /**

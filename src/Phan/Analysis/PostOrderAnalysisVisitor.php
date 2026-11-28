@@ -4171,8 +4171,31 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * @param Method $method the method that is called on `$this` (also `parent::method()`), not a static method
      * @param bool $is_late_bound false for `parent::method()` and `self::method()`, which call that method and not one that overrides it
      */
+    /**
+     * What `method_exists($this->name, 'method')` showed is about the value that the property had:
+     * it is forgotten after a call of a method of `$this` that assigns the property.
+     */
+    private function forgetMethodsOfThisPropertiesAssignedByMethod(Method $method, bool $is_late_bound): void
+    {
+        $names = $this->context->getThisPropertyNamesWithMethodsKnownToExist();
+        if (!$names || !$this->context->isInClassScope() || $method->isPHPInternal()) {
+            return;
+        }
+        $has_unknown_body = false;
+        $writes = $this->getThisPropertyWritesOfMethod($method, $this->context->getClassInScope($this->code_base), $is_late_bound, $has_unknown_body);
+        foreach ($names as $name) {
+            // (`$this->$name = $v` may assign any of the properties)
+            if (isset($writes[$name]) || isset($writes[''])) {
+                $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $name);
+            }
+        }
+    }
+
     private function widenThisPropertyOverridesAssignedByMethod(Method $method, bool $is_late_bound): void
     {
+        if ($this->context->getScope()->hasVariableWithName(Context::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            $this->forgetMethodsOfThisPropertiesAssignedByMethod($method, $is_late_bound);
+        }
         if (!$this->context->getScope()->hasVariableWithName(Context::VAR_NAME_THIS_PROPERTIES)) {
             // Nothing was inferred about the properties of $this (the common case).
             return;
@@ -6387,6 +6410,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             }
         }
 
+        if ($variable instanceof Variable && $kind === ast\AST_VAR && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
+            // (What `method_exists($variable, 'name')` showed was about the value before)
+            $context->forgetVariableMethodsKnownToExist($variable->getName());
+        } elseif ($variable && $kind === ast\AST_PROP && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
+            $context->forgetMethodsKnownToExistOfThisPropertyNode($argument);
+        }
         if ($variable) {
             $set_variable_type = static function (UnionType $new_type) use ($code_base, $context, $variable, $argument): void {
                 if ($variable instanceof Variable) {

@@ -661,6 +661,9 @@ class AssignmentVisitor extends AnalysisVisitor
             // Note that we're not creating a new scope, just
             // adding variables to the existing scope
             $this->context->addScopeVariable($variable);
+            $this->context->forgetVariableMethodsKnownToExist($variable->getName());
+            // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`)
+            $this->invalidateStaleConditionExpressions($variable->getName());
         } elseif ($kind === \ast\AST_PROP) {
             try {
                 $property = (new ContextNode(
@@ -674,6 +677,7 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Set the element type on each element of
                 // the list
                 $this->analyzeSetUnionType($property, $element_type, $value_node);
+                $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
             } catch (UnanalyzableException | NodeException) {
                 // Ignore it. There's nothing we can do.
             } catch (IssueException $exception) {
@@ -937,6 +941,9 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Note that we're not creating a new scope, just
                 // adding variables to the existing scope
                 $this->context->addScopeVariable($variable);
+                $this->context->forgetVariableMethodsKnownToExist($variable->getName());
+                // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`)
+                $this->invalidateStaleConditionExpressions($variable->getName());
             } elseif ($value_node->kind === \ast\AST_PROP) {
                 try {
                     $property = (new ContextNode(
@@ -950,6 +957,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     // Set the element type on each element of
                     // the list
                     $this->analyzeSetUnionType($property, $element_type, $value_node);
+                    $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
                 } catch (UnanalyzableException | NodeException) {
                     // Ignore it. There's nothing we can do.
                 } catch (IssueException $exception) {
@@ -1267,6 +1275,14 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($expr_node instanceof Node &&
                 $expr_node->kind === \ast\AST_VAR &&
                 $expr_node->children['name'] === 'this') {
+            if (!$this->is_conditional_check
+                && $this->context->getScope()->hasVariableWithName(Context::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)
+                && ($this->dim_depth === 0 || !UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node)->isObject())
+            ) {
+                // What `method_exists($this->name, 'method')` showed was about the value before.
+                // (`$this->name['key'] = 1` is the same object, and `$this->name[0] = 'B'` is the name of another class)
+                $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $property_name);
+            }
             $this->handleThisPropertyAssignmentInLocalScopeByName($node, $property_name);
         }
 
@@ -2842,9 +2858,18 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($variable_name === '') {
             return $this->context;
         }
+        if ($this->dim_depth === 0 && !$this->is_conditional_check) {
+            // What `method_exists($variable, 'name')` showed was about the value before.
+            // (Not for a condition that narrows the variable, which is not an assignment)
+            $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
+        }
 
         if ($this->context->getScope()->hasVariableWithName($variable_name)) {
             $variable = $this->context->getScope()->getVariableByName($variable_name);
+            if ($this->dim_depth > 0 && !$this->is_conditional_check && !$variable->getUnionType()->isObject()) {
+                // `$variable['key'] = 1` is the same object, and `$class[0] = 'B'` is the name of another class
+                $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
+            }
         } else {
             $variable_type = Variable::getUnionTypeOfHardcodedVariableInScopeWithName(
                 $variable_name,

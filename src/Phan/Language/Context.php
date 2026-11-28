@@ -31,6 +31,7 @@ use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Scope\BranchScope;
 use Phan\Language\Scope\GlobalScope;
 use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\TrueType;
 use Phan\Library\StringUtil;
 use RuntimeException;
 
@@ -1122,6 +1123,9 @@ class Context extends FileRef
      */
     public const VAR_NAME_THIS_PROPERTIES = "phan\0\$this";
 
+    /** The name of the variable for the properties of `$this` that `method_exists($this->name, ...)` showed a method of */
+    public const VAR_NAME_THIS_PROPERTIES_WITH_METHODS = "phan\0\$this->properties with methods";
+
     /**
      * This name is internally used by Phan to track narrowed types of class constants (e.g., after `if (static::CONST !== null)`)
      */
@@ -1239,17 +1243,24 @@ class Context extends FileRef
      */
     public function withoutThisPropertyOverrides(array $property_names): Context
     {
-        if (!$property_names || !$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES)) {
-            return $this;
+        $context = $this;
+        if ($this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            foreach ($property_names as $property_name) {
+                // (What `method_exists($this->name, 'method')` showed was about the value before)
+                $context = $context->withoutVariableMethodsKnownToExist('this->' . $property_name);
+            }
+        }
+        if (!$property_names || !$context->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES)) {
+            return $context;
         }
         // (The variable is replaced in this scope, and not removed: it can be a variable of a parent scope of a branch)
-        $variable = clone($this->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES));
+        $variable = clone($context->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES));
         $type = $variable->getUnionType();
         foreach ($property_names as $property_name) {
             $type = $type->withoutArrayShapeField($property_name);
         }
         $variable->setUnionType($type);
-        return $this->withScopeVariable($variable);
+        return $context->withScopeVariable($variable);
     }
 
     public function getThisPropertyIfOverridden(string $name): ?UnionType
@@ -1318,6 +1329,176 @@ class Context extends FileRef
             );
         }
         return $this->withScopeVariable($variable);
+    }
+
+    /**
+     * Record that the object (or class) in this variable is known to have a method, in this context:
+     * in the code that `method_exists($variable, 'name')` guards.
+     * The method does not have to be declared by a class that Phan knows of: a call to it is not reported as undeclared.
+     *
+     * @param string $variable_name the name of the variable (e.g. 'e'), or what ContextNode::receiverOfMethodExists()
+     * returns for a property of `$this` or for a class (`method_exists($this->driver, 'name')`, `method_exists(self::class, 'name')`)
+     * @param string $method_name the name of the method
+     */
+    public function withVariableMethodKnownToExist(string $variable_name, string $method_name): Context
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        $known_type = ArrayShapeType::fromFieldTypes([\strtolower($method_name) => TrueType::instance(false)->asPHPDocUnionType()], false);
+        if ($this->scope->hasVariableWithName($known_var_name)) {
+            $variable = clone($this->scope->getVariableByName($known_var_name));
+            $old_type = $variable->getUnionType();
+            if (!$old_type->isEmpty() && !$old_type->isPossiblyUndefined()) {
+                // (Without the methods that are only known for some of the branches that lead here)
+                $certain_types = [];
+                foreach ($old_type->getTypeSet() as $old_shape) {
+                    if ($old_shape instanceof ArrayShapeType) {
+                        $certain_fields = [];
+                        foreach ($old_shape->getFieldTypes() as $key => $field) {
+                            if (!$field->isPossiblyUndefined()) {
+                                $certain_fields[$key] = $field;
+                            }
+                        }
+                        $certain_types[] = ArrayShapeType::fromFieldTypes($certain_fields, false);
+                    }
+                }
+                if (\count($certain_types) === 1) {
+                    $known_type = self::addArrayShapeTypes($known_type, $certain_types);
+                }
+            }
+            $variable->setUnionType($known_type->asPHPDocUnionType());
+        } else {
+            $variable = new Variable($this, $known_var_name, $known_type->asPHPDocUnionType(), 0);
+        }
+        $context = $this->withScopeVariable($variable);
+        if (\str_starts_with($variable_name, 'this->')) {
+            // The properties of `$this` that this is known for, for a call of a method that assigns them.
+            $names = [];
+            foreach ($this->getThisPropertyNamesWithMethodsKnownToExist() as $name) {
+                $names[$name] = TrueType::instance(false)->asPHPDocUnionType();
+            }
+            $names[\substr($variable_name, 6)] = TrueType::instance(false)->asPHPDocUnionType();
+            $context = $context->withScopeVariable(new Variable(
+                $this,
+                self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS,
+                ArrayShapeType::fromFieldTypes($names, false)->asPHPDocUnionType(),
+                0
+            ));
+        }
+        return $context;
+    }
+
+    /**
+     * @return list<string> the names of the properties of `$this` that a method may be known to exist for in this context
+     * (isVariableMethodKnownToExist() with `'this->' . $name` tells whether it is)
+     */
+    public function getThisPropertyNamesWithMethodsKnownToExist(): array
+    {
+        if (!$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)->getUnionType()->getTypeSet() as $type) {
+            if ($type instanceof ArrayShapeType) {
+                foreach ($type->getFieldTypes() as $name => $_) {
+                    $names[(string)$name] = (string)$name;
+                }
+            }
+        }
+        return \array_values($names);
+    }
+
+    /**
+     * @return bool whether the object (or class) in this variable is known to have this method in this context
+     * (see withVariableMethodKnownToExist()). Not when that is only known for some of the branches that lead here.
+     */
+    public function isVariableMethodKnownToExist(string $variable_name, string $method_name): bool
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if (!$this->scope->hasVariableWithName($known_var_name)) {
+            return false;
+        }
+        $types = $this->scope->getVariableByName($known_var_name)->getUnionType();
+        if ($types->isEmpty() || $types->isPossiblyUndefined()) {
+            return false;
+        }
+        $method_name = \strtolower($method_name);
+        foreach ($types->getTypeSet() as $type) {
+            if (!$type instanceof ArrayShapeType) {
+                return false;
+            }
+            $field = $type->getFieldTypes()[$method_name] ?? null;
+            if (!$field || $field->isPossiblyUndefined()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return Context this context without what is known about the methods of the variable (it is assigned another value)
+     */
+    public function withoutVariableMethodsKnownToExist(string $variable_name): Context
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if (!$this->scope->hasVariableWithName($known_var_name) || $this->hasNoMethodsKnownToExist($known_var_name)) {
+            return $this;
+        }
+        return $this->withScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
+    }
+
+    /**
+     * Forget what is known about the methods of the variable, in the scope of this context:
+     * the variable is assigned another value by something that adds the variable to the scope
+     * (an element of `[$a, $b] = ...`, an argument that is passed by reference, the variable of a `catch`).
+     */
+    public function forgetVariableMethodsKnownToExist(string $variable_name): void
+    {
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if ($this->scope->hasVariableWithName($known_var_name) && !$this->hasNoMethodsKnownToExist($known_var_name)) {
+            $this->addScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
+        }
+    }
+
+    /**
+     * Forget what is known about the methods of a property of `$this`, in the scope of this context
+     * (an element of `[$this->a, $b] = ...`, an argument that is passed by reference).
+     * @param Node $node a node for a property
+     */
+    public function forgetMethodsKnownToExistOfThisPropertyNode(Node $node): void
+    {
+        if (!$this->scope->hasVariableWithName(self::VAR_NAME_THIS_PROPERTIES_WITH_METHODS)) {
+            return;
+        }
+        $expr = $node->children['expr'] ?? null;
+        $name = $node->children['prop'] ?? null;
+        if ($node->kind === \ast\AST_PROP && $expr instanceof Node && $expr->kind === \ast\AST_VAR && $expr->children['name'] === 'this' && \is_string($name)) {
+            $this->forgetVariableMethodsKnownToExist('this->' . $name);
+        }
+    }
+
+    /**
+     * @return bool whether what was known about the methods is already forgotten in this scope (see variableForNoMethodsKnownToExist())
+     */
+    private function hasNoMethodsKnownToExist(string $known_var_name): bool
+    {
+        $types = $this->scope->getVariableByName($known_var_name)->getUnionType()->getTypeSet();
+        if (\count($types) !== 1) {
+            return false;
+        }
+        $type = \reset($types);
+        return $type instanceof ArrayShapeType && !$type->getFieldTypes();
+    }
+
+    /**
+     * The variable is replaced in the scope, and not removed: it can be a variable of a parent scope of a branch.
+     * Its type is an array shape without fields, and not the empty union type:
+     * when a branch with it is merged with one where methods are known, their fields are possibly undefined after that.
+     */
+    private function variableForNoMethodsKnownToExist(string $known_var_name): Variable
+    {
+        $variable = clone($this->scope->getVariableByName($known_var_name));
+        $variable->setUnionType(ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType());
+        return $variable;
     }
 
     /**
