@@ -233,3 +233,16 @@ class Conditions6017 {
         }
     }
 }
+function saved6017(Other6017 $e, Other6017 $f, Other6017 $g): void {
+    // The result in a variable is not a guard after the object is replaced
+    $has = method_exists($e, 'a');
+    $e = $f;
+    if ($has) {
+        $e->a();
+    }
+    $has = method_exists($g, 'b');
+    [$g] = [$f];
+    if ($has) {
+        $g->b();
+    }
+}

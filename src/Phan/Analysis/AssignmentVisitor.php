@@ -662,6 +662,8 @@ class AssignmentVisitor extends AnalysisVisitor
             // adding variables to the existing scope
             $this->context->addScopeVariable($variable);
             $this->context->forgetVariableMethodsKnownToExist($variable->getName());
+            // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`)
+            $this->invalidateStaleConditionExpressions($variable->getName());
         } elseif ($kind === \ast\AST_PROP) {
             try {
                 $property = (new ContextNode(
@@ -940,6 +942,8 @@ class AssignmentVisitor extends AnalysisVisitor
                 // adding variables to the existing scope
                 $this->context->addScopeVariable($variable);
                 $this->context->forgetVariableMethodsKnownToExist($variable->getName());
+                // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`)
+                $this->invalidateStaleConditionExpressions($variable->getName());
             } elseif ($value_node->kind === \ast\AST_PROP) {
                 try {
                     $property = (new ContextNode(
