@@ -83,3 +83,19 @@ function isFinite(mixed $v): bool { return is_float($v) && is_finite($v); }
 function i2(float|string $v): void {
     if (!isFinite($v)) { '@phan-debug-var $v'; }
 }
+
+// A literal in the declaration of a type alias, and the value of a class constant as the return type of a closure type in a closure type.
+/**
+ * @phpstan-type Arrow '->'|'::'
+ * @phan-type Comparison = '<'|'>'
+ */
+final class Aliases {
+    /**
+     * @param Arrow $arrow
+     * @param Comparison $comparison
+     * @param \Closure(): \Closure(): Foo::BAR $nested
+     */
+    public function types($arrow, $comparison, $nested): void {
+        '@phan-debug-var $arrow, $comparison, $nested';
+    }
+}

@@ -2859,9 +2859,10 @@ final class Builder
             return $comment;
         }
         if (\str_contains($comment, "'") && \strpbrk($comment, '<>|') !== false) {
-            // A literal after a tag, after the start of a part of a type, or before `|`. (Not `the '<' character` in a description.)
+            // A literal after a tag, after the name of a type alias (`(at)phpstan-type Arrow '->'`), after the start of a part of a type,
+            // or before `|`. (Not `the '<' character` in a description.)
             $comment = \preg_replace_callback(
-                '/((?:[|<,:({?]|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\')|(\'(?:[^\'\\\\\n]|\\\\.)*\')(?=[ \t]*\|)/',
+                '/((?:[|<,:({?]|@[a-zA-Z-]+-type[ \t]+[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*[ \t]*=?|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\')|(\'(?:[^\'\\\\\n]|\\\\.)*\')(?=[ \t]*\|)/',
                 /** @param array<int,string> $match */
                 static function (array $match): string {
                     $literal = $match[3] ?? $match[2];
@@ -2937,7 +2938,7 @@ final class Builder
                     $return_start = $type_end + \strlen($colon[0]);
                     if (($comment[$return_start] ?? '') === '(') {
                         $return_end = self::endOfBracketed($comment, $return_start);
-                    } elseif (\preg_match('/\G[\\\\a-zA-Z_\x7f-\xff][-\\\\a-zA-Z0-9_\x7f-\xff]*/', $comment, $return_name, 0, $return_start)) {
+                    } elseif (\preg_match('/\G[\\\\a-zA-Z_\x7f-\xff][-\\\\a-zA-Z0-9_\x7f-\xff]*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?/', $comment, $return_name, 0, $return_start)) {
                         $return_end = $return_start + \strlen($return_name[0]);
                     } else {
                         $return_end = null;

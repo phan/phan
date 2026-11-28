@@ -35,3 +35,6 @@
 %s:76 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \ArrayAccess<int,mixed>
 %s:78 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type 'a\x2c covariant b'
 %s:84 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type float|string(real=float|string)
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $arrow - it has union type '-\x3e'|'::'
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $comparison - it has union type '\x3c'|'\x3e'
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type Closure():Closure():mixed
