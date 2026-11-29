@@ -24,12 +24,14 @@ use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\FloatType;
 use Phan\Language\Type\IntType;
+use Phan\Language\Type\IterableType;
 use Phan\Language\Type\ListType;
 use Phan\Language\Type\LiteralFloatType;
 use Phan\Language\Type\LiteralIntType;
 use Phan\Language\Type\LiteralStringType;
 use Phan\Language\Type\MixedType;
 use Phan\Language\Type\StringType;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 
 use function is_int;
@@ -849,10 +851,12 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
         static $probably_int_or_float_type = null;
         static $probably_array_type = null;
         static $probably_unknown_type = null;
+        static $probably_int_or_float_or_array_type = null;
         static $array_type = null;
         if ($probably_float_type === null) {
             $probably_float_type = UnionType::fromFullyQualifiedPHPDocAndRealString('float', 'int|float|array');
             $probably_int_or_float_type = UnionType::fromFullyQualifiedPHPDocAndRealString('int|float', 'int|float|array');
+            $probably_int_or_float_or_array_type = UnionType::fromFullyQualifiedPHPDocAndRealString('int|float|array', 'int|float|array');
             $probably_array_type = UnionType::fromFullyQualifiedPHPDocAndRealString('array', 'int|float|array');
             $probably_unknown_type = UnionType::fromFullyQualifiedPHPDocAndRealString('', 'int|float|array');
             // TODO: More precise check for array
@@ -897,12 +901,12 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
         $left_is_array = (
             !$left->genericArrayElementTypes(false, $code_base)->isEmpty()
             && $left->nonArrayTypes()->isEmpty()
-        ) || $left->isType($array_type);
+        ) || $left->isType($array_type) || $left->isExclusivelyArray();
 
         $right_is_array = (
             !$right->genericArrayElementTypes(false, $code_base)->isEmpty()
             && $right->nonArrayTypes()->isEmpty()
-        ) || $right->isType($array_type);
+        ) || $right->isType($array_type) || $right->isExclusivelyArray();
 
         if ($left_is_array || $right_is_array) {
             if ($left_is_array && $right_is_array) {
@@ -931,8 +935,33 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
             // and the other is unknown, assume array
             return $probably_array_type;
         }
+        if (self::isPossiblyArrayOperandOfAdd($left) && self::isPossiblyArrayOperandOfAdd($right)) {
+            // e.g. `mixed + mixed`: both operands may be arrays.
+            return $probably_int_or_float_or_array_type;
+        }
 
         return $probably_int_or_float_type;
+    }
+
+    /**
+     * Returns true if an operand of `+` or `+=` with this type may be an array.
+     * (`+` yields a number only if at least one operand is known not to be an array,
+     * since adding an array and a non-array throws a TypeError)
+     * @internal
+     */
+    public static function isPossiblyArrayOperandOfAdd(UnionType $type, int $depth = 0): bool
+    {
+        return $type->isEmpty() || $type->hasTypeMatchingCallback(static function (Type $type) use ($depth): bool {
+            if ($type instanceof TemplateType) {
+                // A template type can be an array unless its bound (e.g. `@template T of int`) cannot be one.
+                $bound = $type->getBoundUnionType();
+                if ($bound === null || $bound->isEmpty() || $depth >= 5) {
+                    return true;
+                }
+                return self::isPossiblyArrayOperandOfAdd($bound, $depth + 1);
+            }
+            return $type instanceof ArrayType || $type instanceof IterableType || $type instanceof MixedType;
+        });
     }
 
     /**
@@ -1000,6 +1029,11 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
                     }
                 }
             }
+            if (self::isListOfUnknownLengthPlusShape($left, $right)) {
+                // e.g. `explode('@', $address, 2) + ['', '']`: adding a list with known keys to a list of unknown length
+                // fills in the missing elements with defaults.
+                return;
+            }
             Issue::maybeEmit(
                 $code_base,
                 $context,
@@ -1012,6 +1046,26 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
         }
     }
 
+
+    /**
+     * Returns true for `$list + [$default1, $default2]`, where the left side is a list of unknown length
+     * and the right side is a list of 2 or more known elements.
+     * (`$list + [$x]` is more likely to be a mistaken attempt to append an element)
+     */
+    private static function isListOfUnknownLengthPlusShape(UnionType $left, UnionType $right): bool
+    {
+        foreach ($left->getRealTypeSet() as $type) {
+            if (!$type instanceof ListType || $type instanceof ArrayShapeType) {
+                return false;
+            }
+        }
+        foreach ($right->getRealTypeSet() as $type) {
+            if (!$type instanceof ArrayShapeType || \count($type->getFieldTypes()) < 2) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /**
      * Analyzes the result of a floating-point or integer arithmetic operation.

@@ -22,6 +22,7 @@ use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\AssociativeArrayType;
 use Phan\Language\Type\FalseType;
+use Phan\Language\Type\GenericArrayInterface;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\ListType;
 use Phan\Language\Type\MixedType;
@@ -447,15 +448,138 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
         };
 
         /**
+         * For `array_merge($shape, ...$later)` (or array_replace() and the _recursive forms) where the later arguments are not shapes:
+         * the keys of the shape are still present, but each later argument can add other keys and overwrite the values of the shape.
+         * Returns the shape with each string-keyed field widened by the value types of the later arguments, combined with the later arguments,
+         * or null if the shape has no string keys.
+         *
+         * @param array<int,UnionType> $new_types_per_arg the array types of each argument
+         * @param string $function_name the lowercase name of the function
+         */
+        $widen_shape_with_later_arguments = static function (CodeBase $code_base, ArrayShapeType $shape, array $new_types_per_arg, string $function_name): ?UnionType {
+            // array_merge_recursive() combines two values for the same string key into an array.
+            // (array_replace_recursive() replaces a value unless both values are arrays, like array_replace())
+            $is_merge_recursive = $function_name === 'array_merge_recursive';
+            $is_recursive = \str_ends_with($function_name, '_recursive');
+            // array_merge() and array_merge_recursive() renumber integer keys, array_replace() keeps them.
+            $renumbers_int_keys = \str_starts_with($function_name, 'array_merge');
+            $later_types = UnionType::empty();
+            foreach ($new_types_per_arg as $i => $arg_types) {
+                if ($i > 0) {
+                    $later_types = $later_types->withUnionType($arg_types);
+                }
+            }
+            // Only the values of later arguments that may have string keys can overwrite the (string-keyed) fields of the shape:
+            // array_merge() appends the values of integer keys (e.g. of a list<int>).
+            $later_value_types = UnionType::empty();
+            $has_unknown_values = false;
+            $later_may_have_int_keys = $later_types->isEmpty();
+            foreach ($later_types->getTypeSet() as $type) {
+                if ($type instanceof GenericArrayInterface) {
+                    $key_type = $type->getKeyType();
+                    if ($key_type !== GenericArrayType::KEY_STRING) {
+                        $later_may_have_int_keys = true;
+                    }
+                    if ($key_type === GenericArrayType::KEY_INT) {
+                        continue;
+                    }
+                    // Shapes among the values are flattened, so that widening a field does not add a shape alternative
+                    // (an offset lookup would prefer the shape's fields over the other alternatives of the field).
+                    $later_value_types = $later_value_types->withUnionType(
+                        $type->asPHPDocUnionType()->genericArrayElementTypes(false, $code_base)->withFlattenedTopLevelArrayShapeTypeInstances()
+                    );
+                } elseif ($type instanceof ArrayType) {
+                    // `array`, with unknown keys and values
+                    $has_unknown_values = true;
+                    $later_may_have_int_keys = true;
+                }
+            }
+            if ($has_unknown_values || $later_types->isEmpty()) {
+                $later_value_types = MixedType::instance(false)->asPHPDocUnionType();
+            }
+            $widened_fields = [];
+            $int_key_fields = [];
+            $has_optional_int_key_field = false;
+            foreach ($shape->getFieldTypes() as $key => $field_type) {
+                if (is_int($key)) {
+                    $int_key_fields[$key] = $field_type;
+                    $has_optional_int_key_field = $has_optional_int_key_field || $field_type->isPossiblyUndefined();
+                    continue;
+                }
+                if ($later_value_types->isEmpty()) {
+                    $widened_fields[$key] = $field_type;
+                    continue;
+                }
+                if ($is_recursive && $field_type->hasArray() && $later_value_types->hasArray()) {
+                    // The recursive functions combine two arrays for the same key, so the nested types of the field are not known:
+                    // replace its array types by `array`.
+                    $is_optional = $field_type->isPossiblyUndefined();
+                    $field_type = $field_type->nonArrayTypes()->withType(ArrayType::instance(false));
+                    if ($is_optional) {
+                        $field_type = $field_type->withIsPossiblyUndefined(true);
+                    }
+                }
+                if ($is_merge_recursive && !$later_value_types->hasMixedOrNonEmptyMixedType()) {
+                    // array_merge_recursive() combines a value with the later value for the same key into an array,
+                    // or merges two arrays, so the field is either unchanged or an array of the values of both.
+                    $combined_type = $field_type->withIsPossiblyUndefined(false)->withUnionType($later_value_types);
+                    $element_types = $combined_type->nonArrayTypes()->withUnionType($combined_type->genericArrayElementTypes(false, $code_base));
+                    $widened_type = $field_type->withUnionType(
+                        $element_types->isEmpty() ? ArrayType::instance(false)->asPHPDocUnionType() : $element_types->asGenericArrayTypes(GenericArrayType::KEY_MIXED)
+                    );
+                    if ($field_type->isPossiblyUndefined()) {
+                        // When the first argument lacks the key, the later value is used as is.
+                        $widened_type = $widened_type->withUnionType($later_value_types);
+                    }
+                } else {
+                    $widened_type = $field_type->withUnionType($later_value_types);
+                }
+                if ($field_type->isPossiblyUndefined()) {
+                    // A later argument does not have to contain the key either.
+                    $widened_type = $widened_type->withIsPossiblyUndefined(true);
+                }
+                $widened_fields[$key] = $widened_type;
+            }
+            if (!$widened_fields) {
+                return null;
+            }
+            $int_key_value_types = UnionType::empty();
+            if ($int_key_fields) {
+                if ((!$later_may_have_int_keys || $renumbers_int_keys) && !($renumbers_int_keys && $has_optional_int_key_field)) {
+                    // array_merge() renumbers these fields 0..n-1 in their order, and appends the integer-keyed values of later arguments after them,
+                    // so the later arguments cannot change them. (Unless a field is optional, which would shift the others)
+                    // array_replace() keeps them at their keys, which later arguments with only string keys cannot change.
+                    $i = 0;
+                    foreach ($int_key_fields as $key => $field_type) {
+                        $widened_fields[$renumbers_int_keys ? $i++ : $key] = $field_type;
+                    }
+                } else {
+                    // Their values are added to the result as a list.
+                    foreach ($int_key_fields as $field_type) {
+                        $int_key_value_types = $int_key_value_types->withUnionType($field_type->withIsPossiblyUndefined(false));
+                    }
+                }
+            }
+            $result = ArrayShapeType::fromFieldTypes($widened_fields, false)->asPHPDocUnionType()
+                ->withUnionType($later_types->withFlattenedTopLevelArrayShapeTypeInstances());
+            if (!$int_key_value_types->isEmpty()) {
+                // (array_replace() keeps the integer keys, which do not have to start at 0)
+                $result = $result->withUnionType($renumbers_int_keys ? $int_key_value_types->asListTypes() : $int_key_value_types->asGenericArrayTypes(GenericArrayType::KEY_INT));
+            }
+            return $renumbers_int_keys ? $result->withIntegerKeyArraysAsLists() : $result;
+        };
+
+        /**
          * @param list<Node|int|string|float> $args
          */
-        $merge_array_types_callback = static function (CodeBase $code_base, Context $context, Func $function, array $args) use ($array_type, $merge_array_shapes): UnionType {
+        $merge_array_types_callback = static function (CodeBase $code_base, Context $context, Func $function, array $args) use ($array_type, $merge_array_shapes, $widen_shape_with_later_arguments): UnionType {
             if (!$args) {
                 return NullType::instance(false)->asRealUnionType();
             }
             $has_non_array = false;
             /** @var array<int,array{shapes:list<ArrayShapeType>,has_empty:bool,array_union:UnionType,arg_index:int}> $array_shapes_per_arg */
             $array_shapes_per_arg = [];  // Track shapes per argument to avoid merging union alternatives
+            $new_types_per_arg = [];
             $types = null;
 
             // Collect array types and track if we have array shapes
@@ -464,6 +588,15 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
             foreach ($args as $arg_index => $arg) {
                 $passed_array_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $arg);
                 $new_types = $passed_array_type->genericArrayTypes();
+                if ($passed_array_type->isEmpty() || $passed_array_type->hasTypeMatchingCallback(static function (Type $type): bool {
+                    return $type instanceof MixedType || ($type instanceof ArrayType && !$type instanceof GenericArrayInterface);
+                })) {
+                    // An argument of type array, mixed, or an unknown type has unknown keys and values,
+                    // which can be added to the result and overwrite any earlier key.
+                    $new_types = $new_types->withType($array_type);
+                }
+
+                $new_types_per_arg[$arg_index] = $new_types;
 
                 $arg_shapes = [];
                 $arg_has_empty = false;
@@ -518,7 +651,17 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                 // 1. It's from the first argument (arg_index 0), OR
                 // 2. It's from the ACTUAL LAST argument (arg_index == count($args) - 1)
                 //    (shapes from middle arguments are not guaranteed after later arguments override them)
-                if ($shape_arg_all_shapes && ($shape_arg_index === 0 || $shape_arg_index === count($args) - 1)) {
+                // 3. A shape from the first argument is only returned directly when there are no later arguments:
+                //    later arguments whose keys are unknown can add any key and overwrite any key of the shape.
+                if ($shape_arg_all_shapes && $shape_arg_index === 0 && count($args) > 1) {
+                    $widened_types = $widen_shape_with_later_arguments($code_base, $shape_only, $new_types_per_arg, \strtolower($function->getName()));
+                    if ($widened_types) {
+                        if ($has_non_array || !$widened_types->hasRealTypeSet()) {
+                            $widened_types = $widened_types->withRealTypeSet([ArrayType::instance(true)]);
+                        }
+                        return $widened_types;
+                    }
+                } elseif ($shape_arg_all_shapes && ($shape_arg_index === count($args) - 1)) {
                     // Check if this shape has any non-integer keys
                     $has_non_int_keys = false;
                     /** @phan-suppress-next-line PhanUnusedVariableValueOfForeachWithKey */
@@ -534,7 +677,7 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                         $merged_shape = $shape_only->asPHPDocUnionType();
 
                         if ($shape_arg_index === 0) {
-                            // Shape is from the first argument, return it directly
+                            // Shape is the only argument, return it directly
                             $types = $merged_shape->withIntegerKeyArraysAsLists();
                         } else {
                             // Shape is from a later argument (last argument in array_merge).
@@ -612,11 +755,45 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                     }
 
                     // If all arguments have exactly one shape AND all are pure shapes, merge them
-                    if ($all_single_shape && $all_args_pure_shapes) {
+                    // (Arguments without shapes have unknown keys, which can overwrite the keys of earlier shapes)
+                    // An argument that can only have integer keys (e.g. a list) cannot overwrite the string keys of the shapes,
+                    // so it does not prevent merging them when the shapes have only string keys. Its types are added to the result.
+                    $int_key_only_types = UnionType::empty();
+                    $other_args_have_unknown_keys = false;
+                    foreach ($new_types_per_arg as $i => $arg_types) {
+                        $has_shape = false;
+                        foreach ($array_shapes_per_arg as $arg_info) {
+                            if ($arg_info['arg_index'] === $i) {
+                                $has_shape = true;
+                                break;
+                            }
+                        }
+                        if ($has_shape) {
+                            continue;
+                        }
+                        if ($arg_types->isEmpty() || !$arg_types->allTypesMatchCallback(static function (Type $type): bool {
+                            return $type instanceof GenericArrayInterface && !$type instanceof ArrayShapeType && $type->getKeyType() === GenericArrayType::KEY_INT;
+                        })) {
+                            $other_args_have_unknown_keys = true;
+                            break;
+                        }
+                        $int_key_only_types = $int_key_only_types->withUnionType($arg_types);
+                    }
+                    $shapes_have_int_keys = false;
+                    foreach ($shapes_to_merge as $shape_to_merge) {
+                        foreach ($shape_to_merge->getFieldTypes() as $key => $_) {
+                            if (is_int($key)) {
+                                $shapes_have_int_keys = true;
+                                break 2;
+                            }
+                        }
+                    }
+                    if ($all_single_shape && $all_args_pure_shapes && !$other_args_have_unknown_keys
+                        && (count($array_shapes_per_arg) === count($args) || !$shapes_have_int_keys)) {
                         $merged_shape = $merge_array_shapes($shapes_to_merge, $is_empty_flags);
                         if ($merged_shape !== null) {
                             // Use the merged shape and also apply integer key as list conversion
-                            $types = $merged_shape->withIntegerKeyArraysAsLists();
+                            $types = $merged_shape->withUnionType($int_key_only_types)->withIntegerKeyArraysAsLists();
                             if ($has_non_array || !$types->hasRealTypeSet()) {
                                 $types = $types->withRealTypeSet([ArrayType::instance(true)]);
                             }

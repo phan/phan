@@ -423,12 +423,12 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             $left_is_array = (
                 !$left->genericArrayElementTypes(false, $code_base)->isEmpty()
                 && $left->nonArrayTypes()->isEmpty()
-            ) || $left->isType($array_type);
+            ) || $left->isType($array_type) || $left->isExclusivelyArray();
 
             $right_is_array = (
                 !$right->genericArrayElementTypes(false, $code_base)->isEmpty()
                 && $right->nonArrayTypes()->isEmpty()
-            ) || $right->isType($array_type);
+            ) || $right->isType($array_type) || $right->isExclusivelyArray();
 
             if ($left_is_array || $right_is_array) {
                 if ($left_is_array && $right_is_array) {
@@ -457,6 +457,10 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
                 // If it is a '+' and we know one side is an array
                 // and the other is unknown, assume array
                 return $array_type->asPHPDocUnionType();
+            }
+            if (BinaryOperatorFlagVisitor::isPossiblyArrayOperandOfAdd($left) && BinaryOperatorFlagVisitor::isPossiblyArrayOperandOfAdd($right)) {
+                // e.g. `mixed += mixed`: both operands may be arrays.
+                return $int_or_float_union_type->withType($array_type);
             }
 
             return $int_or_float_union_type;

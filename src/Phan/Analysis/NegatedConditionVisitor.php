@@ -1230,9 +1230,64 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
                 }
                 // If it's just bare mixed/array, don't narrow the variable itself
                 $this->context = $context;
+                if ($hasExplicitArrayShapeTypes && $parent_node === $var_node) {
+                    // The offset of the array shape was already narrowed.
+                    return $context;
+                }
             }
+            $this->context = $this->withNonFalseyArrayElement($var_node, $this->context);
         }
         return $this->context;
+    }
+
+    /**
+     * `!empty($x['a']['b'])` implies that the element `$x['a']['b']` is non-falsey, the same way as `if ($x['a']['b'])`.
+     * This is done for elements of lists and generic arrays, nested elements, and elements of properties,
+     * when all offsets are literals, the container is an array, and the element type is known (not mixed).
+     *
+     * @param Node $node a node of kind ast\AST_DIM
+     */
+    private function withNonFalseyArrayElement(Node $node, Context $context): Context
+    {
+        $container_node = $node;
+        do {
+            $dim = $container_node->children['dim'];
+            if (!\is_int($dim) && !\is_string($dim)) {
+                // Not done for !empty($x[$i]): that would make every element of $x non-falsey.
+                return $context;
+            }
+            $container_node = $container_node->children['expr'];
+            if (!$container_node instanceof Node) {
+                return $context;
+            }
+        } while ($container_node->kind === ast\AST_DIM);
+        if (!\in_array($container_node->kind, [ast\AST_VAR, ast\AST_PROP, ast\AST_STATIC_PROP], true)) {
+            return $context;
+        }
+        // empty() reports nothing about its operand, so nothing found while computing the types of the container or the element is reported.
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $container_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node->children['expr'], true);
+            if (!$container_type->nonNullableClone()->isExclusivelyArray()) {
+                // Strings, ArrayAccess, mixed, etc.
+                return $context;
+            }
+            return $this->updateDimExpressionWithConditionalFilter(
+                $node,
+                $context,
+                static function (UnionType $type): bool {
+                    return !$type->isEmpty() && !$type->hasMixedOrNonEmptyMixedType() && $type->containsFalsey();
+                },
+                static function (UnionType $type): UnionType {
+                    return $type->nonFalseyClone();
+                },
+                true,
+                false
+            );
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
     }
 
     /**

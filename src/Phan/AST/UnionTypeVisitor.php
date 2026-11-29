@@ -1209,12 +1209,211 @@ class UnionTypeVisitor extends AnalysisVisitor
     {
         // TODO: Support inferring the type from the conditional
         $union_types = [];
+        /**
+         * Walks an arm expression in evaluation order, and records the variables that are assigned unconditionally
+         * before they are read (in $assigned), and the variables that are read before such an assignment (in $read).
+         *
+         * Only the node kinds listed here are known to evaluate all of their children, in the order that is visited.
+         * The children of any other node kind (`&&`, `??`, `?:`, `??=`, nested match arms, isset(), closures, ...)
+         * are treated as conditional: an assignment there does not count, but a read still counts as a read.
+         * So the default is to not mark a variable as defined.
+         *
+         * @param array<string,true> $assigned
+         * @param array<string,true> $read
+         */
+        $collect_assigned_variable_names = static function (Node|float|int|string|null $n, array &$assigned, array &$read, bool $is_conditional) use (&$collect_assigned_variable_names): void {
+            if (!$n instanceof Node) {
+                return;
+            }
+            // A call, static call, new, property, static property, dim or class constant whose receiver chain
+            // (the `expr` or `class` child, followed through those same kinds) contains `?->` may stop at that link.
+            // Then only the innermost receiver is evaluated unconditionally, and everything else in the chain
+            // (method and property names, arguments, offsets, at every level) is conditional.
+            static $receiver_child_of_kind = [
+                ast\AST_CALL => 'expr',
+                ast\AST_METHOD_CALL => 'expr',
+                ast\AST_NULLSAFE_METHOD_CALL => 'expr',
+                ast\AST_PROP => 'expr',
+                ast\AST_NULLSAFE_PROP => 'expr',
+                ast\AST_DIM => 'expr',
+                ast\AST_STATIC_CALL => 'class',
+                ast\AST_NEW => 'class',
+                ast\AST_STATIC_PROP => 'class',
+                ast\AST_CLASS_CONST => 'class',
+            ];
+            if (isset($receiver_child_of_kind[$n->kind])) {
+                $chain = [];
+                $has_nullsafe = false;
+                $receiver = $n;
+                while ($receiver instanceof Node && isset($receiver_child_of_kind[$receiver->kind])) {
+                    $chain[] = $receiver;
+                    if ($receiver->kind === ast\AST_NULLSAFE_METHOD_CALL || $receiver->kind === ast\AST_NULLSAFE_PROP) {
+                        $has_nullsafe = true;
+                    }
+                    $receiver = $receiver->children[$receiver_child_of_kind[$receiver->kind]];
+                }
+                if ($has_nullsafe) {
+                    $collect_assigned_variable_names($receiver, $assigned, $read, $is_conditional);
+                    foreach (\array_reverse($chain) as $link) {
+                        $receiver_key = $receiver_child_of_kind[$link->kind];
+                        foreach ($link->children as $key => $child) {
+                            if ($key !== $receiver_key) {
+                                $collect_assigned_variable_names($child, $assigned, $read, true);
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+            $c = $n->children;
+            switch ($n->kind) {
+                case ast\AST_VAR:
+                    $name = $c['name'];
+                    if (\is_string($name)) {
+                        if (!isset($assigned[$name])) {
+                            $read[$name] = true;
+                        }
+                    } else {
+                        $collect_assigned_variable_names($name, $assigned, $read, true);
+                    }
+                    return;
+                case ast\AST_ASSIGN:
+                case ast\AST_ASSIGN_REF:
+                    // Offsets in the target are counted as reads before the right-hand side (the safe direction),
+                    // and assignments in them are treated as conditional.
+                    $targets = [$c['var']];
+                    $target_names = [];
+                    while ($targets) {
+                        $target = \array_pop($targets);
+                        if (!$target instanceof Node) {
+                            continue;
+                        }
+                        switch ($target->kind) {
+                            case ast\AST_VAR:
+                                if (\is_string($target->children['name'])) {
+                                    $target_names[] = $target->children['name'];
+                                } else {
+                                    $collect_assigned_variable_names($target, $assigned, $read, true);
+                                }
+                                break;
+                            case ast\AST_DIM:
+                                // PHP may evaluate the offsets of a target after the right-hand side (e.g. in destructuring),
+                                // so an assignment in an offset does not count; a read there still counts.
+                                $collect_assigned_variable_names($target->children['dim'], $assigned, $read, true);
+                                $targets[] = $target->children['expr'];
+                                break;
+                            case ast\AST_ARRAY:
+                                foreach ($target->children as $elem) {
+                                    if ($elem instanceof Node) {
+                                        $collect_assigned_variable_names($elem->children['key'], $assigned, $read, true);
+                                        $targets[] = $elem->children['value'];
+                                    }
+                                }
+                                break;
+                            default:
+                                // e.g. `$obj->prop = expr`: does not define a variable.
+                                // As for offsets, an assignment in any other part of a target (`$obj->{$x = 'p'}`) does not count.
+                                $collect_assigned_variable_names($target, $assigned, $read, true);
+                        }
+                    }
+                    $collect_assigned_variable_names($c['expr'], $assigned, $read, $is_conditional);
+                    if (!$is_conditional) {
+                        foreach ($target_names as $name) {
+                            if (!isset($read[$name])) {
+                                $assigned[$name] = true;
+                            }
+                        }
+                    }
+                    return;
+                case ast\AST_ASSIGN_OP:
+                    // The target is read first; for `??=` the right-hand side is conditional.
+                    $collect_assigned_variable_names($c['var'], $assigned, $read, $is_conditional);
+                    $collect_assigned_variable_names($c['expr'], $assigned, $read, $is_conditional || $n->flags === ast\flags\BINARY_COALESCE);
+                    return;
+                case ast\AST_BINARY_OP:
+                    $collect_assigned_variable_names($c['left'], $assigned, $read, $is_conditional);
+                    $collect_assigned_variable_names(
+                        $c['right'],
+                        $assigned,
+                        $read,
+                        $is_conditional || \in_array($n->flags, [ast\flags\BINARY_BOOL_AND, ast\flags\BINARY_BOOL_OR, ast\flags\BINARY_COALESCE], true)
+                    );
+                    return;
+                case ast\AST_ARRAY_ELEM:
+                    // PHP evaluates the key before the value
+                    $collect_assigned_variable_names($c['key'], $assigned, $read, $is_conditional);
+                    $collect_assigned_variable_names($c['value'], $assigned, $read, $is_conditional);
+                    return;
+                case ast\AST_METHOD_CALL:
+                case ast\AST_PROP:
+                case ast\AST_DIM:
+                case ast\AST_CALL:
+                case ast\AST_ARRAY:
+                case ast\AST_ARG_LIST:
+                case ast\AST_ENCAPS_LIST:
+                case ast\AST_EXPR_LIST:
+                case ast\AST_STATIC_CALL:
+                case ast\AST_NEW:
+                case ast\AST_STATIC_PROP:
+                case ast\AST_CLASS_CONST:
+                case ast\AST_NAMED_ARG:
+                case ast\AST_UNPACK:
+                case ast\AST_UNARY_OP:
+                case ast\AST_CAST:
+                case ast\AST_CLONE:
+                case ast\AST_INSTANCEOF:
+                case ast\AST_PRE_INC:
+                case ast\AST_PRE_DEC:
+                case ast\AST_POST_INC:
+                case ast\AST_POST_DEC:
+                case ast\AST_NAME:
+                case ast\AST_CONST:
+                case ast\AST_MAGIC_CONST:
+                    // All children are evaluated, in this order.
+                    foreach ($c as $child) {
+                        $collect_assigned_variable_names($child, $assigned, $read, $is_conditional);
+                    }
+                    return;
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                case ast\AST_CLASS:
+                    // Assignments inside do not define variables of this scope.
+                    return;
+                default:
+                    // Not known to evaluate all of its children unconditionally (`?:`, match, isset(), empty(), ...)
+                    foreach ($c as $child) {
+                        $collect_assigned_variable_names($child, $assigned, $read, true);
+                    }
+                    return;
+            }
+        };
         foreach ($node->children['stmts']->children as $arm_node) {
             if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($arm_node, $this->code_base, $this->context)) {
+                $arm_context = clone($this->context);
+                $arm_expr = $arm_node->children['expr'];
+                if ($arm_expr instanceof Node) {
+                    // This is evaluated in the context after the match, where a variable assigned in only some arms is possibly undefined.
+                    // A variable assigned within this arm (e.g. `'a' => [$x = f(), $x->prop]`) was defined when that arm was analyzed.
+                    $assigned_names = [];
+                    $read_names = [];
+                    $collect_assigned_variable_names($arm_expr, $assigned_names, $read_names, false);
+                    foreach ($assigned_names as $name => $_) {
+                        if (!$arm_context->getScope()->hasVariableWithName($name)) {
+                            continue;
+                        }
+                        $variable = $arm_context->getScope()->getVariableByName($name);
+                        $variable_type = $variable->getUnionType();
+                        if ($variable_type->isPossiblyUndefined()) {
+                            $variable = clone($variable);
+                            $variable->setUnionType($variable_type->withIsPossiblyUndefined(false));
+                            $arm_context = $arm_context->withScopeVariable($variable);
+                        }
+                    }
+                }
                 $union_types[] = UnionTypeVisitor::unionTypeFromNode(
                     $this->code_base,
-                    clone($this->context),
-                    $arm_node->children['expr'],
+                    $arm_context,
+                    $arm_expr,
                     $this->should_catch_issue_exception
                 );
             }
