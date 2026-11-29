@@ -526,10 +526,25 @@ class Type implements Stringable
 
         if ($template_parameter_type_list) {
             $template_parameter_strings = [];
+            $template_type_ids = '';
             foreach ($template_parameter_type_list as $union_type) {
                 $template_parameter_strings[] = $union_type->__toString();
+                if ($union_type->hasTemplateTypeRecursive()) {
+                    // A template type's string representation omits its variance and bound,
+                    // so `@template T` and `@template-covariant T` (or `@template T of Foo`) both print as `T`.
+                    // Include the identity of each TemplateType instance (which are never freed)
+                    // so that e.g. a function's `Box<T>` is not the same object as a class's `Box<T>`.
+                    foreach ($union_type->getTypesRecursively() as $inner_type) {
+                        if ($inner_type instanceof TemplateType) {
+                            $template_type_ids .= ',' . \spl_object_id($inner_type);
+                        }
+                    }
+                }
             }
             $key .= '<' . \implode(',', $template_parameter_strings) . '>';
+            if ($template_type_ids !== '') {
+                $key .= '#' . $template_type_ids;
+            }
         }
 
         $key = strtolower($key);

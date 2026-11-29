@@ -31,6 +31,11 @@ use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
+use Phan\Language\Type\CallableArrayType;
+use Phan\Language\Type\CallableObjectType;
+use Phan\Language\Type\CallableStringType;
+use Phan\Language\Type\CallableType;
+use Phan\Language\Type\ClosureType;
 use Phan\Language\Type\FalseType;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\IntType;
@@ -2206,13 +2211,34 @@ final class ArgumentType
             if ($expr instanceof Node) {
                 try {
                     $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr);
-                    return $type->hasMixedOrNonEmptyMixedType();
+                    return $type->hasMixedOrNonEmptyMixedType() || self::hasCallableTypeWithUnknownSignature($code_base, $context, $type);
                 } catch (Exception) {
                     // Ignore errors, don't suppress validation
                 }
             }
         }
 
+        return false;
+    }
+
+    /**
+     * Returns true for `\Closure|Closure():void`, `callable|Closure():void`, etc.
+     * The called value may be a callable with any number of parameters,
+     * so the parameter count of the other callables in the union should not be checked.
+     */
+    private static function hasCallableTypeWithUnknownSignature(CodeBase $code_base, Context $context, UnionType $union_type): bool
+    {
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type instanceof ClosureType ||
+                $type instanceof CallableType ||
+                $type instanceof CallableObjectType ||
+                $type instanceof CallableStringType ||
+                $type instanceof CallableArrayType) {
+                if (!$type->asFunctionInterfaceOrNull($code_base, $context, false)) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 

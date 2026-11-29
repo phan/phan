@@ -1642,6 +1642,10 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!($var_node instanceof Node)) {
             return $this->context;
         }
+        if ($var_node->kind === ast\AST_ASSIGN) {
+            // The result of an assignment is always set, so `empty($x = expr)` is equivalent to `!($x = expr)`
+            return (new NegatedConditionVisitor($this->code_base, $this->context))->__invoke($var_node);
+        }
         // Should always be a node for valid ASTs, tolerant-php-parser may produce invalid nodes
         if (\in_array($var_node->kind, [ast\AST_VAR, ast\AST_PROP, ast\AST_STATIC_PROP, ast\AST_DIM], true)) {
             // Don't emit notices for if (empty($x)) {}, etc. We already do that in RedundantConditionPlugin.

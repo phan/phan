@@ -4062,6 +4062,17 @@ class UnionTypeVisitor extends AnalysisVisitor
                         \strcasecmp($static_class_node->children['name'], 'parent') === 0) {
                         // If parent::foo() returns `static`, then use the current class instead of the parent class
                         $union_type = $union_type->withStaticResolvedInContext($this->context);
+                        if (!$method->isStatic() && $union_type->hasTemplateTypeRecursive()) {
+                            // For `(at)extends Base<T>`, map Base's template types in the return type of parent::foo()
+                            // to the arguments of `(at)extends`, as is done for `$this->foo()` and `$obj->foo()`.
+                            $parent_type_option = $this->context->getClassInScope($this->code_base)->getParentTypeOption();
+                            if ($parent_type_option->isDefined()) {
+                                $parent_template_map = $parent_type_option->get()->getTemplateParameterTypeMap($this->code_base, true);
+                                if ($parent_template_map) {
+                                    $union_type = $union_type->withTemplateParameterTypeMap($parent_template_map);
+                                }
+                            }
+                        }
                     } elseif (($class_template_types = $represented_template_types[(string)$class->getFQSEN()] ?? null)
                         && $union_type->hasTypeMatchingCallback(
                             function (Type $type): bool {
