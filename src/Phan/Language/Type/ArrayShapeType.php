@@ -837,18 +837,42 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                     $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
                     continue;
                 }
-                if ($existing->typeCount() === 1 && $field_type->typeCount() === 1) {
-                    // `array{item:array{id:int}}&array{item:array{name:string}}`: the field has the keys of both
-                    $nested = self::intersectShapes(\array_merge($existing->getTypeSet(), $field_type->getTypeSet()));
-                    if ($nested) {
-                        $field_types[$key] = $nested->asPHPDocUnionType()->withIsPossiblyUndefined($is_possibly_undefined);
-                        continue;
-                    }
+                $nested = self::intersectShapeAlternatives($existing->getTypeSet(), $field_type->getTypeSet());
+                if ($nested) {
+                    $field_types[$key] = $nested->withIsPossiblyUndefined($is_possibly_undefined);
+                    continue;
                 }
                 $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
             }
         }
         return self::fromFieldTypes($field_types, $is_nullable);
+    }
+
+    /**
+     * The intersection of two fields that are array shapes, or unions of array shapes:
+     * `array{id:int}` and `array{name:string}` is `array{id:int,name:string}`, and
+     * `array{id:int}|array{alt:string}` and `array{name:string}` is `array{id:int,name:string}|array{alt:string,name:string}`.
+     *
+     * @param list<Type> $left
+     * @param list<Type> $right
+     * @return ?UnionType null if a type is not an array shape, or if there are too many combinations
+     */
+    private static function intersectShapeAlternatives(array $left, array $right): ?UnionType
+    {
+        if (!$left || !$right || \count($left) * \count($right) > 8) {
+            return null;
+        }
+        $result = [];
+        foreach ($left as $left_type) {
+            foreach ($right as $right_type) {
+                $shape = self::intersectShapes([$left_type, $right_type]);
+                if (!$shape) {
+                    return null;
+                }
+                $result[] = $shape;
+            }
+        }
+        return UnionType::of($result, []);
     }
 
     /**

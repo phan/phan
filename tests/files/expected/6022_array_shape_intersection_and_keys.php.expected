@@ -24,3 +24,6 @@
 %s:131 PhanTypeSuspiciousEcho Suspicious argument $x['item']['nope'] of type null for an echo/print statement
 %s:146 PhanDebugAnnotation @phan-debug-var requested for variable $comparison - it has union type '\x3c='|'\x3e='
 %s:146 PhanDebugAnnotation @phan-debug-var requested for variable $scalar - it has union type int|string
+%s:159 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array{item:array{alt:string,name:string}|array{id:int,name:string}}(real=array)
+%s:161 PhanTypeInvalidDimOffset Invalid offset "nope" of $x['item'] of array type array{alt:string,name:string}|array{id:int,name:string}
+%s:161 PhanTypeSuspiciousEcho Suspicious argument $x['item']['nope'] of type null for an echo/print statement

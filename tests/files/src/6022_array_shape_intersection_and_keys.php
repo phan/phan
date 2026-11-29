@@ -147,3 +147,16 @@ class AliasForms6022 {
         '@phan-debug-var $scalar, $comparison';
     }
 }
+
+/**
+ * A field that is a union of array shapes in one part: each of them has the keys of the other part
+ * @return array{item: array{id: int}|array{alt: string}}&array{item: array{name: string}}
+ */
+function union_field_6022(): array {
+    return ['item' => ['id' => 1, 'name' => '']];
+}
+function test_union_field_6022(): void {
+    $x = union_field_6022();
+    '@phan-debug-var $x';
+    echo $x['item']['name'], $x['item']['nope'];
+}
