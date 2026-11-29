@@ -219,3 +219,27 @@ class KeepsGoes6023 implements DocGo6023 {
         GoesT6023::go insteadof AbstractGoU6023;
     }
 }
+// The abstract method of a trait that the parent class uses, where a @method tag stands in its place in the parent class
+abstract class ParentUsesStop6023 implements DocStop6023 {
+    use AbstractStop6023;
+}
+class MissingParentStop6023 extends ParentUsesStop6023 {
+}
+abstract class ParentHasStop6023 implements DocStop6023 {
+    use Stops6023;
+}
+class InheritsTraitStop6023 extends ParentHasStop6023 {
+}
+// The abstract method of a trait taken under the name of the @method tag
+trait AbstractHalt6023 {
+    abstract public function halt(): void;
+}
+class MissingAlias6023 implements DocStop6023 {
+    use AbstractHalt6023 { halt as stop; }
+    public function halt(): void {}
+}
+class DeclaresAlias6023 implements DocStop6023 {
+    use AbstractHalt6023 { halt as stop; }
+    public function halt(): void {}
+    public function stop(): void {}
+}

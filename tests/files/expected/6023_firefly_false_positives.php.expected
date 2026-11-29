@@ -21,3 +21,5 @@
 %s:171 PhanClassContainsAbstractMethod non-abstract class \MissingExcluded6023 contains abstract method \AbstractGoU6023::go(): void declared at %s:152
 %s:195 PhanClassContainsAbstractMethod non-abstract class \MissingStop6023 contains abstract method \AbstractStop6023::stop(): void declared at %s:182
 %s:211 PhanClassContainsAbstractMethod non-abstract class \MissingExcludedHere6023 contains abstract method \AbstractGoU6023::go(): void declared at %s:152
+%s:226 PhanClassContainsAbstractMethod non-abstract class \MissingParentStop6023 contains abstract method \AbstractStop6023::stop(): void declared at %s:182
+%s:237 PhanClassContainsAbstractMethod non-abstract class \MissingAlias6023 contains abstract method \AbstractHalt6023::halt(): void declared at %s:235

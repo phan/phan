@@ -98,6 +98,16 @@ class AbstractMethodAnalyzer
             if ($method) {
                 return $method->isAbstract() ? $method : null;
             }
+            if ($parent->hasMethodWithName($code_base, $name, true) && $parent->getMethodByName($code_base, $name)->isFromPHPDoc()) {
+                // A doc comment tag stands in the place of the method that the parent class takes from a trait.
+                $method = self::realMethodOfTraits($code_base, $parent, $name, 0);
+                if ($method && !$method->isPrivate()) {
+                    if (!$method->isAbstract()) {
+                        return null;
+                    }
+                    $trait_method ??= $method;
+                }
+            }
         }
         if ($trait_method) {
             return $trait_method;
@@ -131,16 +141,22 @@ class AbstractMethodAnalyzer
             }
             $trait = $code_base->getClassByFQSEN($trait_fqsen);
             $method = null;
-            if ($trait->hasMethodWithName($code_base, $name, true)) {
-                $method = $trait->getMethodByName($code_base, $name);
-                if ($method->isFromPHPDoc()) {
-                    $method = null;
+            // The method may be taken under another name (`as`).
+            foreach ([$name, $class->getTraitAliasSourceName($trait_fqsen, $name)] as $source_name) {
+                if ($source_name === null || $method !== null) {
+                    continue;
+                }
+                if ($trait->hasMethodWithName($code_base, $source_name, true)) {
+                    $method = $trait->getMethodByName($code_base, $source_name);
+                    if ($method->isFromPHPDoc()) {
+                        $method = null;
+                    }
+                }
+                if ($method === null && $depth < 20) {
+                    $method = self::realMethodOfTraits($code_base, $trait, $source_name, $depth + 1);
                 }
             }
-            if ($method === null && $depth < 20) {
-                $method = self::realMethodOfTraits($code_base, $trait, $name, $depth + 1);
-            }
-            if ($method) {
+            if ($method instanceof Method) {
                 if (!$method->isAbstract()) {
                     return $method;
                 }
