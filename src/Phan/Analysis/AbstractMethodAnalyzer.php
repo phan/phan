@@ -71,27 +71,61 @@ class AbstractMethodAnalyzer
     }
 
     /**
-     * Returns a real abstract method named $name that an ancestor of $class declares,
-     * or null if there is none or an ancestor declares a real method with that name that is not abstract and not private.
+     * Returns a real abstract method named $name that $class has to implement, or null if there is none:
+     * the method that the nearest parent class has (declared there or taken from a trait that it uses, after
+     * `insteadof`) decides. When no parent class has one, a real method of an interface is returned.
+     *
+     * A private method does not implement a method of a subclass, and a method of a trait that the class
+     * that uses it declares again as abstract is not the one that the class has.
      */
     private static function findUnimplementedRealAbstractMethod(CodeBase $code_base, Clazz $class, string $name): ?Method
     {
-        $result = null;
-        foreach ($class->getAncestorClassListRecursive($code_base) as $ancestor) {
-            if (!$ancestor->hasMethodWithName($code_base, $name, true)) {
-                continue;
+        $parent = $class;
+        // (The depth is limited in case of a class that extends itself)
+        for ($depth = 0; $depth < 100 && $parent->hasParentType(); $depth++) {
+            try {
+                $parent = $parent->getParentClass($code_base);
+            } catch (\Exception) {
+                break;
             }
-            $ancestor_method = $ancestor->getMethodByName($code_base, $name);
-            // (A private method of an ancestor does not implement a method of a subclass)
-            if ($ancestor_method->isFromPHPDoc() || $ancestor_method->isPrivate() || $ancestor_method->getDefiningFQSEN()->getFullyQualifiedClassName() !== $ancestor->getFQSEN()) {
-                continue;
+            $method = self::realMethodOfClass($code_base, $parent, $name);
+            if ($method) {
+                return $method->isAbstract() ? $method : null;
             }
-            if (!$ancestor_method->isAbstract()) {
-                return null;
-            }
-            $result ??= $ancestor_method;
         }
-        return $result;
+        foreach ($class->getAncestorClassListRecursive($code_base) as $ancestor) {
+            if (!$ancestor->isInterface()) {
+                continue;
+            }
+            $method = self::realMethodOfClass($code_base, $ancestor, $name);
+            if ($method) {
+                return $method;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return ?Method the method named $name that $class declares or takes from a trait, when it is not from
+     * a doc comment and not private. Not one that it inherits from a parent class or an interface.
+     */
+    private static function realMethodOfClass(CodeBase $code_base, Clazz $class, string $name): ?Method
+    {
+        if (!$class->hasMethodWithName($code_base, $name, true)) {
+            return null;
+        }
+        $method = $class->getMethodByName($code_base, $name);
+        if ($method->isFromPHPDoc() || $method->isPrivate()) {
+            return null;
+        }
+        $defining_fqsen = $method->getDefiningFQSEN()->getFullyQualifiedClassName();
+        if ($defining_fqsen === $class->getFQSEN()) {
+            return $method;
+        }
+        if ($code_base->hasClassWithFQSEN($defining_fqsen) && $code_base->getClassByFQSEN($defining_fqsen)->isTrait()) {
+            return $method;
+        }
+        return null;
     }
 
     private static function toRealSignature(Method $method): string

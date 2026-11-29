@@ -141,3 +141,38 @@ abstract class AbstractF6023 extends PrivateF6023 { abstract public function pf6
 /** @method void pf6023() */
 interface DocPF6023 {}
 class MissingF6023 extends AbstractF6023 implements DocPF6023 {}  // warns
+
+// A method of a trait that the class that uses it declares again as abstract, or leaves out with insteadof,
+// is not an implementation: the class below it still has to implement the method.
+trait GoesT6023 {
+    public function go(): void {
+    }
+}
+trait AbstractGoU6023 {
+    abstract public function go(): void;
+}
+/** @method void go() */
+interface DocGo6023 {
+}
+interface RealGo6023 {
+    public function go(): void;
+}
+abstract class Redeclares6023 {
+    use GoesT6023;
+    abstract public function go(): void;
+}
+class MissingRedeclared6023 extends Redeclares6023 implements DocGo6023 {
+}
+abstract class Excludes6023 {
+    use GoesT6023, AbstractGoU6023 {
+        AbstractGoU6023::go insteadof GoesT6023;
+    }
+}
+class MissingExcluded6023 extends Excludes6023 implements DocGo6023 {
+}
+// The method of the trait is the one that the parent class has: nothing is missing
+abstract class UsesGoes6023 {
+    use GoesT6023;
+}
+class HasGo6023 extends UsesGoes6023 implements DocGo6023, RealGo6023 {
+}
