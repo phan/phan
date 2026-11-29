@@ -181,6 +181,9 @@ class ParseVisitor extends ScopeVisitor
         if (self::$guarded_declarations !== null && isset(self::$guarded_declarations[$node])) {
             $class->setPhanFlags($class->getPhanFlags() | Flags::IS_GUARDED_DECLARATION);
         }
+        if (self::$if_branch_declarations !== null && isset(self::$if_branch_declarations[$node])) {
+            $class->setIfBranches(self::$if_branch_declarations[$node]);
+        }
         $class->setDidFinishParsing(false);
         $class->setAttributeList(Attribute::fromNodeForAttributeList(
             $this->code_base,
@@ -1969,6 +1972,145 @@ class ParseVisitor extends ScopeVisitor
     private static $guarded_declarations = null;
 
     /**
+     * @var ?WeakMap<Node,list<array{0:int,1:int}>> the class-likes declared in branches of `if` statements (outside of functions),
+     * mapped to the ids of those `if` statements and the indexes of the branches (see markIfBranchDeclarations)
+     */
+    private static $if_branch_declarations = null;
+
+    /** @var int the id of the last `if` statement seen by markIfBranchDeclarations */
+    private static $if_statement_id = 0;
+
+    /**
+     * @var ?WeakMap<Node,true> the `if` statements in loops outside of functions (see markIfStatementsInLoop)
+     */
+    private static $if_statements_in_loops = null;
+
+    /**
+     * Records the `if` statements in the body of this loop (outside of functions and classes),
+     * so that markIfBranchDeclarations() does not treat their branches as mutually exclusive.
+     *
+     * @param Node $node an AST_FOR, AST_FOREACH, AST_WHILE or AST_DO_WHILE node outside of a function
+     */
+    public static function markIfStatementsInLoop(Node $node): void
+    {
+        foreach ($node->children as $child) {
+            if (!($child instanceof Node)) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_CLASS:
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                    continue 2;
+                case ast\AST_IF:
+                    self::$if_statements_in_loops ??= new WeakMap();
+                    self::$if_statements_in_loops[$child] = true;
+                    break;
+            }
+            self::markIfStatementsInLoop($child);
+        }
+    }
+
+    /**
+     * Records the class-likes that are declared in the branches of this `if`/`elseif`/`else` statement
+     * (directly, or in nested `if` statements of the branch: `elseif` is parsed as an `if` in the `else` branch).
+     *
+     * Only one branch runs, so declarations of the same class-like in two different branches do not redefine it
+     * (e.g. a compatibility shim `if (interface_exists(Dep::class)) { trait H {...} } else { trait H {...} }`).
+     * The condition is not evaluated. A declaration of a class-like whose existence is checked
+     * by the condition of its branch or of an earlier branch (`class_exists('C')` etc.) is not recorded:
+     * the class-like may already exist in that branch
+     * (e.g. the `else` of `if (!class_exists('C')) { class C {} } else { class C {} }`), see markGuardedDeclarations() for those.
+     */
+    private static function markIfBranchDeclarations(Context $context, Node $node): void
+    {
+        if (\count($node->children) < 2) {
+            return;
+        }
+        if (self::$if_statements_in_loops !== null && isset(self::$if_statements_in_loops[$node])) {
+            // In a loop, more than one branch can run (on different iterations).
+            return;
+        }
+        $if_id = ++self::$if_statement_id;
+        $namespace = \strtolower(\ltrim($context->getNamespace(), '\\'));
+        // The class-likes whose existence is checked by the conditions seen so far.
+        $checked = [];
+        foreach ($node->children as $i => $if_elem) {
+            if (!($if_elem instanceof Node)) {
+                continue;
+            }
+            self::addNamesFromAllExistenceChecks($context, $if_elem->children['cond'], $checked);
+            self::markClassDeclarationsInBranch($if_elem->children['stmts'], $namespace, $checked, $if_id, $i);
+        }
+    }
+
+    /**
+     * Adds the names of all calls to `class_exists()`, `function_exists()`, etc. anywhere in $node, whether negated or not.
+     * @param array<string,true> $names
+     */
+    private static function addNamesFromAllExistenceChecks(Context $context, Node|string|int|float|null $node, array &$names): void
+    {
+        if (!($node instanceof Node)) {
+            return;
+        }
+        if ($node->kind === ast\AST_CALL) {
+            self::addNamesFromExistenceChecks($context, $node, false, $names);
+        }
+        foreach ($node->children as $child) {
+            self::addNamesFromAllExistenceChecks($context, $child, $names);
+        }
+    }
+
+    /**
+     * @param array<string,true> $checked the class-likes whose existence is checked by the conditions of this branch or earlier branches
+     */
+    private static function markClassDeclarationsInBranch(Node|string|int|float|null $node, string $namespace, array $checked, int $if_id, int $branch): void
+    {
+        if (!($node instanceof Node)) {
+            return;
+        }
+        switch ($node->kind) {
+            case ast\AST_CLASS:
+                if (!($node->flags & ast\flags\CLASS_ANONYMOUS) && !self::isClassDeclarationInSet($node, $namespace, $checked)) {
+                    self::$if_branch_declarations ??= new WeakMap();
+                    $list = self::$if_branch_declarations[$node] ?? [];
+                    $list[] = [$if_id, $branch];
+                    self::$if_branch_declarations[$node] = $list;
+                }
+                return;
+            case ast\AST_STMT_LIST:
+            case ast\AST_IF:
+                foreach ($node->children as $child) {
+                    self::markClassDeclarationsInBranch($child, $namespace, $checked, $if_id, $branch);
+                }
+                return;
+            case ast\AST_IF_ELEM:
+                self::markClassDeclarationsInBranch($node->children['stmts'], $namespace, $checked, $if_id, $branch);
+                return;
+        }
+    }
+
+    /**
+     * @param Node $node an AST_CLASS node
+     * @param array<string,true> $names keys such as 'c:ns\name' (see addNamesFromExistenceChecks)
+     */
+    private static function isClassDeclarationInSet(Node $node, string $namespace, array $names): bool
+    {
+        if (!$names) {
+            return false;
+        }
+        $declarations = [];
+        self::collectDeclarations($node, $namespace, true, $declarations);
+        foreach ($declarations as [$key, $unused_declaration]) {
+            if (isset($names[$key])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The functions that check if a class-like exists (in lowercase), and the prefixes of the kinds of declarations that they find.
      * (`class_exists()` is also true for an enum, and false for an interface or a trait)
      */
@@ -1990,13 +2132,15 @@ class ParseVisitor extends ScopeVisitor
      * The name that is checked must be the fully qualified name of the declaration,
      * and the declaration must be the only one of that name in the branch.
      *
-     * (Declarations of the same name in different branches of an `if` are still reported:
-     * Phan analyzes the code with only one of them, and they may differ.)
+     * (Declarations of a function of the same name in different branches of an `if` are still reported:
+     * Phan analyzes the code with only one of them, and they may differ.
+     * For class-likes, see markIfBranchDeclarations().)
      *
      * @param Node $node an AST_IF node outside of a function
      */
     public static function markGuardedDeclarations(Context $context, Node $node): void
     {
+        self::markIfBranchDeclarations($context, $node);
         // The functions and classes that are known not to exist in the branch, from the conditions seen so far.
         $missing = [];
         $missing_by_branch = [];

@@ -13,7 +13,7 @@ if (!function_exists('helper5986') && PHP_VERSION_ID > 80000) :
     }
 endif;
 
-// Declarations in different branches are still reported: Phan analyzes the code with only one of them
+// Functions declared in different branches are still reported (Phan analyzes the code with only one of them), class-likes are not
 if (extension_loaded('mbstring')) {
     function scrub5986(string $s): string {
         return mb_scrub($s);

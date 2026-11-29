@@ -2541,7 +2541,16 @@ class UnionTypeVisitor extends AnalysisVisitor
         $resulting_element_type = self::resolveArrayShapeElementTypesForOffset($union_type, $dim_value, false, $this->code_base);
 
         if ($resulting_element_type === null) {
-            return null;
+            $mixed_element_type = self::getElementTypeOfMissingShapeOffsetOfMixed($union_type, $dim_value, $this->code_base);
+            if ($mixed_element_type) {
+                // Check the offset as visitDim() does when it falls back to the generic element types (e.g. for a nullable array)
+                $this->checkGenericArrayDimFetch(
+                    $node,
+                    $union_type,
+                    self::unionTypeFromNode($this->code_base, $this->context, $dim_node, $this->should_catch_issue_exception)
+                );
+            }
+            return $mixed_element_type;
         }
         if ($resulting_element_type === false) {
             if ($this->shouldTreatArrayShapeOffsetAsPossiblyInitializedByLoop($node)) {
@@ -2575,6 +2584,43 @@ class UnionTypeVisitor extends AnalysisVisitor
             return null;
         }
         return $resulting_element_type;
+    }
+
+    /**
+     * Returns the type of reading the offset $dim_value that none of the array shapes in $union_type have,
+     * when $union_type also has `mixed` (e.g. `array{m:int}|mixed` after `$x['m'] = 1;` on a variable of unknown type).
+     * The offset comes from the `mixed` (or the other non-shape types), so the type is `mixed`
+     * and the element types of the other non-shape types (e.g. objects implementing ArrayAccess<K, V>).
+     * (visitDim() would otherwise fall back to genericArrayElementTypes(), which includes the types of the unrelated fields of the shapes.)
+     *
+     * Returns null in other cases.
+     * @param int|string|float|bool|null $dim_value
+     */
+    private static function getElementTypeOfMissingShapeOffsetOfMixed(UnionType $union_type, bool|float|int|null|string $dim_value, CodeBase $code_base): ?UnionType
+    {
+        if (\is_float($dim_value)) {
+            $dim_value = (int)$dim_value;
+        }
+        $has_mixed = false;
+        $non_shape_types = [];
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type instanceof ArrayShapeType) {
+                if (isset($type->getFieldTypes()[$dim_value])) {
+                    return null;
+                }
+                continue;
+            }
+            if ($type instanceof MixedType) {
+                $has_mixed = true;
+            }
+            $non_shape_types[] = $type;
+        }
+        if (!$has_mixed || count($non_shape_types) === count($union_type->getTypeSet())) {
+            return null;
+        }
+        return MixedType::instance(false)->asPHPDocUnionType()->withUnionType(
+            UnionType::of($non_shape_types)->genericArrayElementTypes(true, $code_base)
+        );
     }
 
     /**

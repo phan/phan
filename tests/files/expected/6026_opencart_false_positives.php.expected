@@ -1,0 +1,31 @@
+%s:6 PhanTypeMismatchDeclaredReturn Doc-block of index contains declared return type ?\Action6026 which is incompatible with the return type void declared in the signature
+%s:9 PhanTypeMismatchDeclaredReturn Doc-block of stop contains declared return type ?\Action6026 which is incompatible with the return type never declared in the signature
+%s:14 PhanTypeMismatchDeclaredReturn Doc-block of create contains declared return type int which is incompatible with the return type static declared in the signature
+%s:15 PhanTypeMissingReturnReal Method \Controller6026::create is declared to return static in its real type signature but has no return value
+%s:17 PhanTypeMissingReturnReal Method \Controller6026::count is declared to return int in its real type signature but has no return value
+%s:22 PhanUnusedVariableReference Unused definition of variable $value as a reference
+%s:22 PhanUnusedVariable Unused definition of variable $key
+%s:26 PhanEmptyForeachBody Saw a foreach statement with empty body over array of type array (iterating has no side effects)
+%s:26 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
+%s:26 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:26 PhanUnusedVariable Unused definition of variable $key
+%s:47 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $product['name'] of type string but \intdiv() takes int
+%s:55 PhanTypeArraySuspiciousNullable Suspicious array access to $x of nullable type ?array{a:int}|mixed
+%s:78 PhanRedefineClass Class \SameBranch6026 defined at %s:78 was previously defined as Class \SameBranch6026 at %s:79
+%s:79 PhanRedefineClass Class \SameBranch6026 defined at %s:79 was previously defined as Class \SameBranch6026 at %s:78
+%s:81 PhanRedefineClass Class \Sequential6026 defined at %s:81 was previously defined as Class \Sequential6026 at %s:82
+%s:82 PhanRedefineClass Class \Sequential6026 defined at %s:82 was previously defined as Class \Sequential6026 at %s:81
+%s:84 PhanRedefineClass Class \SeparateIf6026 defined at %s:84 was previously defined as Class \SeparateIf6026 at %s:87
+%s:87 PhanRedefineClass Class \SeparateIf6026 defined at %s:87 was previously defined as Class \SeparateIf6026 at %s:84
+%s:92 PhanRedefineClass Class \Third6026 defined at %s:92 was previously defined as Class \Third6026 at %s:98
+%s:93 PhanRedefineClass Trait \ThirdTrait6026 defined at %s:93 was previously defined as Trait \ThirdTrait6026 at %s:99
+%s:95 PhanRedefineClass Class \Third6026 defined at %s:95 was previously defined as Class \Third6026 at %s:98
+%s:96 PhanRedefineClass Trait \ThirdTrait6026 defined at %s:96 was previously defined as Trait \ThirdTrait6026 at %s:99
+%s:98 PhanRedefineClass Class \Third6026 defined at %s:98 was previously defined as Class \Third6026 at %s:92
+%s:99 PhanRedefineClass Trait \ThirdTrait6026 defined at %s:99 was previously defined as Trait \ThirdTrait6026 at %s:93
+%s:100 PhanRedefinedExtendedClass \ThirdUser6026 extends Class \Third6026 declared at %s:92 which is also declared at %s:98. This may lead to confusing errors. It may be possible to exclude the class that isn't used with exclude_file_list.
+%s:100 PhanRedefinedUsedTrait \ThirdUser6026 uses Trait \ThirdTrait6026 declared at %s:93 which is also declared at %s:99. This may lead to confusing errors.
+%s:103 PhanRedefineClass Class \InLoop6026 defined at %s:103 was previously defined as Class \InLoop6026 at %s:105
+%s:105 PhanRedefineClass Class \InLoop6026 defined at %s:105 was previously defined as Class \InLoop6026 at %s:103
+%s:110 PhanRedefineClass Class \InForLoop6026 defined at %s:110 was previously defined as Class \InForLoop6026 at %s:112
+%s:112 PhanRedefineClass Class \InForLoop6026 defined at %s:112 was previously defined as Class \InForLoop6026 at %s:110

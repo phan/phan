@@ -1550,9 +1550,12 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         switch ($target->kind) {
             case ast\AST_VAR:
-            case ast\AST_REF:
-                // Simple variable or reference - no external side effects
+                // Simple variable - no external side effects
                 return false;
+            case ast\AST_REF:
+                // Iterating by reference turns each element of the iterated array into a reference,
+                // which is observable later (e.g. when the array is spread into a call with by-reference parameters).
+                return true;
 
             case ast\AST_ARRAY:
             case ast\AST_LIST:

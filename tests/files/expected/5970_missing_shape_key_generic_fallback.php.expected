@@ -10,7 +10,7 @@
 %s:30 PhanUnusedVariable Unused definition of variable $d
 %s:39 PhanUnusedVariable Unused definition of variable $a
 %s:40 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
-%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int|mixed
+%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type mixed
 %s:40 PhanUnusedVariable Unused definition of variable $b
 %s:48 PhanTypeInvalidDimOffset Invalid offset "other" of $shape of array type array{tax:int}
 %s:48 PhanTypeSuspiciousEcho Suspicious argument $shape['other'] of type null for an echo/print statement
