@@ -89,3 +89,30 @@ function order6023(Q6023 $q, float $f): void {
     $q->orderBy('c', 'asc');
     $q->other($f);
 }
+
+// B (review): a real abstract method with the same name as an (at)method tag must still be implemented, in either order
+/** @method void run6023() */
+interface DocRun6023 {}
+interface RealRun6023 { public function run6023(): void; }
+class DocFirst6023 implements DocRun6023, RealRun6023 {}  // warns
+class RealFirst6023 implements RealRun6023, DocRun6023 {}  // warns
+class RunBase6023 { public function run6023(): void {} }
+class Implemented6023 extends RunBase6023 implements DocRun6023, RealRun6023 {}
+
+// B (review): a phpdoc parameter type that is incompatible with the (at)method tag it overrides
+/** @method f6023(int $x) */
+class DocParent6023 {}
+class DocChild6023 extends DocParent6023 {
+    /** @param string $x */
+    public function f6023($x) { var_dump($x); }  // warns
+}
+
+// B (review): an (at)method tag with a return type incompatible with the phpdoc return type of a method with a real return type
+class Foo6023 {}
+class Bar6023 {}
+class GetParent6023 {
+    /** @return Foo6023 */
+    public function get6023(): object { return new Foo6023(); }
+}
+/** @method Bar6023 get6023() */
+class GetChild6023 extends GetParent6023 {}  // warns

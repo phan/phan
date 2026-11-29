@@ -24,3 +24,20 @@ class NoOverride6023 {
     #[\Override]
     public function z(): int { return 1; }  // still warns
 }
+
+// A class that inherits the trait method from its parent class, where it implements an interface method, and uses the trait too
+trait TP6023 {
+    #[\Override]
+    public function p(): int { return 1; }
+}
+interface HasP6023 { public function p(): int; }
+class ParentP6023 implements HasP6023 { use TP6023; }
+class ChildP6023 extends ParentP6023 { use TP6023; }
+
+// A trait used through another trait
+trait Inner6023 {
+    #[\Override]
+    public function q(): int { return 1; }  // warns for UsesOuter6023: q() overrides nothing there
+}
+trait Outer6023 { use Inner6023; }
+class UsesOuter6023 { use Outer6023; }

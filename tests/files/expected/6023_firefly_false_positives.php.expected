@@ -9,3 +9,7 @@
 %s:76 PhanTypeComparisonObjectOrdering Using ordering comparison operator with an object of type ?\DateTime and a non-object of type array: PHP compares the object as 1 (with a Notice) to a number, as true to a bool, and as greater than an array or a string unless it has __toString()
 %s:88 PhanTypeMismatchArgumentProbablyReal Argument 2 ($direction) is 'DESC' of type 'DESC' but \Q6023::orderBy() takes 'asc'|'desc'|\Dir6023 (no real type) defined at %s:83 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:90 PhanTypeMismatchArgument Argument 1 ($x) is $f of type float but \Q6023::other() takes int|string defined at %s:85
+%s:97 PhanClassContainsAbstractMethod non-abstract class \DocFirst6023 contains abstract method \RealRun6023::run6023(): void declared at %s:96
+%s:98 PhanClassContainsAbstractMethod non-abstract class \RealFirst6023 contains abstract method \RealRun6023::run6023(): void declared at %s:96
+%s:106 PhanParamSignaturePHPDocMismatchParamType Declaration of real/@method function f6023($x) should be compatible with real/@method function f6023(int $x) (parameter #1 of type 'string' cannot replace original parameter of type 'int') defined in %s:103
+%s:117 PhanParamSignaturePHPDocMismatchReturnType Declaration of real/@method function get6023() should be compatible with real/@method function get6023() : object (method returning '\Bar6023' cannot override method returning '\Foo6023') defined in %s:115

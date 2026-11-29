@@ -39,6 +39,11 @@ class AbstractMethodAnalyzer
             }
             // A method of an interface from an (at)method or (at)mixin tag is marked abstract, but the tag is documentation:
             // the class does not have to declare the method.
+            // (When another interface declares a real abstract method with the same name, the tag's method can be the one
+            // that the class inherited, so look for that real method.)
+            if ($method->isAbstract() && $method->isFromPHPDoc()) {
+                $method = self::findUnimplementedRealAbstractMethod($code_base, $class, $method->getName()) ?? $method;
+            }
             if ($method->isAbstract() && !$method->isFromPHPDoc()) {
                 if ($method->isPHPInternal()) {
                     Issue::maybeEmit(
@@ -63,6 +68,29 @@ class AbstractMethodAnalyzer
                 }
             }
         }
+    }
+
+    /**
+     * Returns a real abstract method named $name that an ancestor of $class declares,
+     * or null if there is none or an ancestor declares a real method with that name that is not abstract.
+     */
+    private static function findUnimplementedRealAbstractMethod(CodeBase $code_base, Clazz $class, string $name): ?Method
+    {
+        $result = null;
+        foreach ($class->getAncestorClassListRecursive($code_base) as $ancestor) {
+            if (!$ancestor->hasMethodWithName($code_base, $name, true)) {
+                continue;
+            }
+            $ancestor_method = $ancestor->getMethodByName($code_base, $name);
+            if ($ancestor_method->isFromPHPDoc() || $ancestor_method->getDefiningFQSEN()->getFullyQualifiedClassName() !== $ancestor->getFQSEN()) {
+                continue;
+            }
+            if (!$ancestor_method->isAbstract()) {
+                return null;
+            }
+            $result ??= $ancestor_method;
+        }
+        return $result;
     }
 
     private static function toRealSignature(Method $method): string

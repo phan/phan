@@ -594,8 +594,15 @@ class ParameterTypesAnalyzer
         }
         // Only emit this issue on the base class, not for the subclass which inherited it.
         // A method from a trait is checked in the class that uses the trait.
-        if ($method->getDefiningFQSEN() !== $method->getFQSEN() && !self::isFromTraitUsedBy($code_base, $method, $class)) {
-            return;
+        if ($method->getDefiningFQSEN() !== $method->getFQSEN()) {
+            if (!self::isFromTraitUsedBy($code_base, $method, $class)) {
+                return;
+            }
+            // The copy of a trait method that a class gets from its parent class is not marked as an override in the class,
+            // so check if a parent class or an interface has a method with this name.
+            if (self::hasNonTraitAncestorMethod($code_base, $class, $method->getName())) {
+                return;
+            }
         }
         Issue::maybeEmit(
             $code_base,
@@ -607,15 +614,49 @@ class ParameterTypesAnalyzer
     }
 
     /**
-     * True if $method is a copy of a trait method in $class, which uses that trait (directly)
+     * True if $method is a copy of a trait method in $class, which uses that trait
+     * (directly, or through traits that it uses, but not through its parent class)
      */
     private static function isFromTraitUsedBy(CodeBase $code_base, Method $method, Clazz $class): bool
     {
         $defining_class_fqsen = $method->getDefiningFQSEN()->getFullyQualifiedClassName();
-        if (!\in_array($defining_class_fqsen, $class->getTraitFQSENList(), true)) {
-            return false;
+        $queue = $class->getTraitFQSENList();
+        $seen = [];
+        while ($queue) {
+            $trait_fqsen = \array_pop($queue);
+            $key = $trait_fqsen->__toString();
+            if (isset($seen[$key]) || !$code_base->hasClassWithFQSEN($trait_fqsen)) {
+                continue;
+            }
+            $seen[$key] = true;
+            $trait = $code_base->getClassByFQSEN($trait_fqsen);
+            if (!$trait->isTrait()) {
+                continue;
+            }
+            if ($trait_fqsen === $defining_class_fqsen) {
+                return true;
+            }
+            foreach ($trait->getTraitFQSENList() as $inner_trait_fqsen) {
+                $queue[] = $inner_trait_fqsen;
+            }
         }
-        return $code_base->hasClassWithFQSEN($defining_class_fqsen) && $code_base->getClassByFQSEN($defining_class_fqsen)->isTrait();
+        return false;
+    }
+
+    /**
+     * True if a parent class or interface of $class (not a trait) declares or inherits a method named $name that is not private
+     */
+    private static function hasNonTraitAncestorMethod(CodeBase $code_base, Clazz $class, string $name): bool
+    {
+        foreach ($class->getAncestorClassListRecursive($code_base) as $ancestor) {
+            if ($ancestor->isTrait() || !$ancestor->hasMethodWithName($code_base, $name, true)) {
+                continue;
+            }
+            if (!$ancestor->getMethodByName($code_base, $name)->isPrivate()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function analyzeInheritDocComment(CodeBase $code_base, Method $method, Clazz $class): void
@@ -781,6 +822,7 @@ class ParameterTypesAnalyzer
 
         // Determine if the signatures match up
         $signatures_match = true;
+        $mismatched_parameter_index = null;
 
         // Make sure the count of parameters matches
         if ($method->getNumberOfRequiredRealParameters()
@@ -844,6 +886,7 @@ class ParameterTypesAnalyzer
                 // If we have types, make sure they line up (allowing contravariance)
                 if (!self::canWeakCast($code_base, $overridden_parameter->getUnionType(), $parameter->getUnionType())) {
                     $signatures_match = false;
+                    $mismatched_parameter_index = $i;
                     $mismatch_details = "Expected $parameter to have the same type as $overridden_parameter or a supertype";
                     break;
                 }
@@ -908,11 +951,11 @@ class ParameterTypesAnalyzer
 
         if (!$signatures_match) {
             if (($method->isFromPHPDoc() || $overridden_method->isFromPHPDoc()) && !$returns_ref_mismatch) {
-                // An (at)method tag is documentation, not a declaration that PHP checks.
-                // analyzeOverrideRealSignature() reports differences in the parameters as ParamSignaturePHPDocMismatch* issues,
-                // and a different return type when the overridden method has a real return type.
+                // An (at)method tag is documentation, not a declaration that PHP checks, so report ParamSignaturePHPDocMismatch* issues.
+                // analyzeOverrideRealSignature() already reports most of them: report the ones that it does not check.
+                self::maybeWarnPHPDocParamTypeMismatch($code_base, $method, $overridden_method, $overridden_parameter_list, $mismatched_parameter_index);
                 // A tag without a return type is void, which usually means that the return type was left out, so only report other return types.
-                if (!$return_types_match && !$overridden_return_union_type->isVoidType() && $overridden_method->getRealReturnType()->isEmpty()) {
+                if (!$return_types_match && !$overridden_return_union_type->isVoidType() && !self::realSignatureCheckReportsReturnType($code_base, $method, $overridden_method)) {
                     Issue::maybeEmit(
                         $code_base,
                         $method->getContext(),
@@ -976,6 +1019,56 @@ class ParameterTypesAnalyzer
                 );
             }
         }
+    }
+
+    /**
+     * Report a parameter of a method whose phpdoc type is incompatible with the parameter of an overridden (at)method tag
+     * when the method's parameter has no real type (analyzeOverrideRealSignature() reports it when it has one).
+     * @param list<Parameter> $overridden_parameter_list
+     */
+    private static function maybeWarnPHPDocParamTypeMismatch(
+        CodeBase $code_base,
+        Method $method,
+        Method $overridden_method,
+        array $overridden_parameter_list,
+        ?int $i
+    ): void {
+        if ($i === null || $method->isFromPHPDoc()) {
+            return;
+        }
+        $real_parameter = $method->getRealParameterList()[$i] ?? null;
+        $parameter = $method->getParameterList()[$i] ?? null;
+        $overridden_parameter = $overridden_parameter_list[$i] ?? null;
+        if (!$parameter || !$overridden_parameter || ($real_parameter && !$real_parameter->getUnionType()->isEmptyOrMixed())) {
+            return;
+        }
+        Issue::maybeEmit(
+            $code_base,
+            $method->getContext(),
+            Issue::ParamSignaturePHPDocMismatchParamType,
+            self::guessCommentParamLineNumber($method, $parameter) ?? $method->getFileRef()->getLineNumberStart(),
+            $method->toRealSignatureString(),
+            $overridden_method->toRealSignatureString(),
+            $i + 1,
+            (string)$parameter->getUnionType(),
+            (string)$overridden_parameter->getUnionType(),
+            $overridden_method->getFileRef()->getFile(),
+            $overridden_method->getFileRef()->getLineNumberStart()
+        );
+    }
+
+    /**
+     * True if analyzeOverrideRealSignature() reports ParamSignaturePHPDocMismatchReturnType for the return type of $method:
+     * the overridden method has a real return type that the return type of $method is not compatible with.
+     */
+    private static function realSignatureCheckReportsReturnType(CodeBase $code_base, Method $method, Method $overridden_method): bool
+    {
+        $overridden_real_return_type = $overridden_method->getRealReturnType();
+        if ($overridden_real_return_type->isEmpty()) {
+            return false;
+        }
+        $return_type = $method->isFromPHPDoc() ? $method->getUnionType() : $method->getRealReturnType();
+        return !$return_type->canCastToUnionType($overridden_real_return_type, $code_base);
     }
 
     private static function canWeakCast(CodeBase $code_base, UnionType $overridden_type, UnionType $type): bool
