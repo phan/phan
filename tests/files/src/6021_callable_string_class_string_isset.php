@@ -138,3 +138,27 @@ function test_isset_offset_write_6021(OffsetWrite6021 $entry): void {
         consume_string_6021($entry->example['label']);
     }
 }
+class Unset6021 {
+    /** @var array{label?:string,after:string} */
+    public array $example = ['after' => ''];
+}
+function test_isset_unset_6021(Unset6021 $entry): void {
+    if (isset($entry->example['label'])) {
+        // Not after the offset is unset
+        unset($entry->example['label']);
+        echo $entry->example['label'];
+    }
+}
+class BoundedName6021 {
+    /**
+     * @template T of BoundedName6021
+     * @template TName of class-string
+     * @param class-string<T>|TName $name the bound of TName is not a plain string: still reported
+     */
+    public function byName($name): void {
+        var_dump($name);
+    }
+}
+function test_bounded_name_6021(BoundedName6021 $b): void {
+    $b->byName('MissingClass6021');
+}

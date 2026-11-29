@@ -135,7 +135,8 @@ final class CallableParamPlugin extends PluginV3 implements
                         // Nothing says that the argument must be a callable or a class name here.
                         continue;
                     }
-                    $other_param_types = $param_types->makeFromFilter(static function (Type $type) use ($flags): bool {
+                    // (The bound of a template is looked at like the other types: `TName of class-string` is not a plain string)
+                    $other_param_types = self::replaceTemplateTypesWithBounds($param_types)->makeFromFilter(static function (Type $type) use ($flags): bool {
                         if ($type instanceof CallableInterface && ($flags & self::PARAM_HAS_CALLABLE)) {
                             return false;
                         }
@@ -144,7 +145,6 @@ final class CallableParamPlugin extends PluginV3 implements
                         }
                         return true;
                     });
-                    $other_param_types = self::replaceTemplateTypesWithBounds($other_param_types);
                     $valid_as_other_types = !$other_param_types->isEmpty() &&
                         UnionTypeVisitor::unionTypeFromNode($code_base, $context, $arg)
                             ->canCastToUnionType($other_param_types, $code_base);
