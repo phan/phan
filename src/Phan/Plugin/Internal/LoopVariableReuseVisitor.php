@@ -10,6 +10,7 @@ use Phan\Language\Context;
 use Phan\Language\Element\Variable;
 use Phan\PluginV3\PluginAwarePostAnalysisVisitor;
 
+use function array_diff_key;
 use function array_intersect_key;
 use function count;
 use function in_array;
@@ -78,7 +79,7 @@ class LoopVariableReuseVisitor extends PluginAwarePostAnalysisVisitor
      */
     public function visitWhile(Node $node): Context
     {
-        $this->findVariableReuse($this->extractLoopVariablesOfWhile($node));
+        $this->findVariableReuse($this->extractLoopVariablesOfWhile($node), true);
         return $this->context;
     }
 
@@ -99,8 +100,9 @@ class LoopVariableReuseVisitor extends PluginAwarePostAnalysisVisitor
 
     /**
      * @param array<string|int,Node> $variables
+     * @param bool $is_inner_while true if the inner loop is a `while` loop, whose condition only reads these variables
      */
-    private function findVariableReuse(array $variables): void
+    private function findVariableReuse(array $variables, bool $is_inner_while = false): void
     {
         if (!$variables) {
             return;
@@ -111,6 +113,21 @@ class LoopVariableReuseVisitor extends PluginAwarePostAnalysisVisitor
             switch ($parent_node->kind) {
                 case ast\AST_FOREACH:
                     $outer_variables = $this->extractLoopVariablesOfForeach($parent_node);
+                    if ($is_inner_while) {
+                        // A foreach key or value that is not a reference is a copy:
+                        // a `while` loop counting it down (e.g. `while ($count > 0) { ...; $count--; }`)
+                        // cannot change which element the foreach visits next, and the foreach assigns it again on the next iteration.
+                        // Only a variable that the foreach assigns is such a copy, not one that its target reads (`as $dest[$i]`).
+                        $copied_variables = array_diff_key(
+                            $this->extractAssignedVariables($parent_node->children['value']) + $this->extractAssignedVariables($parent_node->children['key']),
+                            $this->extractByReferenceVariables($parent_node->children['value'])
+                        );
+                        $variables = array_diff_key($variables, $copied_variables);
+                        if (!$variables) {
+                            return;
+                        }
+                        $outer_variables = array_diff_key($outer_variables, $copied_variables);
+                    }
                     break;
                 case ast\AST_FOR:
                     $outer_variables = $this->extractLoopVariablesOfFor($parent_node);
@@ -152,6 +169,61 @@ class LoopVariableReuseVisitor extends PluginAwarePostAnalysisVisitor
                 [$variable_name, $node->lineno]
             );
         }
+    }
+
+    /**
+     * @param Node|string|int|float|null $node the key or value of a foreach (`$v`, `[$a, 'k' => [$b]]`, etc.)
+     * @return array<int|string,Node> the variables that the foreach assigns as a whole: not the variables
+     * that are only read by the target, such as the index in `$dest[$i]` or a key in `[$k => $v]`
+     */
+    private function extractAssignedVariables(Node|float|int|null|string $node): array
+    {
+        if (!$node instanceof Node) {
+            return [];
+        }
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                // `$$i` and `${'dest' . $i}` only read $i.
+                return \is_string($node->children['name']) ? $this->extractVariables($node) : [];
+            case ast\AST_REF:
+                return $this->extractAssignedVariables($node->children['var']);
+            case ast\AST_ARRAY_ELEM:
+                return $this->extractAssignedVariables($node->children['value']);
+            case ast\AST_ARRAY:
+                $result = [];
+                foreach ($node->children as $child_node) {
+                    $result += $this->extractAssignedVariables($child_node);
+                }
+                return $result;
+            default:
+                return [];
+        }
+    }
+
+    /**
+     * @param Node|string|int|float|null $node the value of a foreach (`&$v`, `[&$a, $b]`, etc.)
+     * @return array<int|string,Node> the variables in $node that are assigned by reference
+     */
+    private function extractByReferenceVariables(Node|float|int|null|string $node): array
+    {
+        if (!$node instanceof Node) {
+            return [];
+        }
+        // Only the variable that is bound by reference, not one that the target reads (the index in `&$dest[$i]`).
+        if ($node->kind === ast\AST_REF) {
+            return $this->extractAssignedVariables($node->children['var']);
+        }
+        if ($node->kind === ast\AST_ARRAY_ELEM && ($node->flags & ast\flags\ARRAY_ELEM_REF)) {
+            return $this->extractAssignedVariables($node->children['value']);
+        }
+        if ($node->kind !== ast\AST_ARRAY && $node->kind !== ast\AST_ARRAY_ELEM) {
+            return [];
+        }
+        $result = [];
+        foreach ($node->children as $child_node) {
+            $result += $this->extractByReferenceVariables($child_node);
+        }
+        return $result;
     }
 
     /**

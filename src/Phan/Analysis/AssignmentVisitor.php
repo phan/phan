@@ -122,6 +122,13 @@ class AssignmentVisitor extends AnalysisVisitor
     private $is_clone_with_properties;
 
     /**
+     * @var Node|string|int|float|null
+     * The expression whose value is assigned, for issue messages, if it isn't `$this->assignment_node->children['expr']`.
+     * E.g. `$this->prop . $x` for `$this->prop .= $x`, where the assignment node passed in is the property node.
+     */
+    private $assigned_expression_for_issues = null;
+
+    /**
      * @param CodeBase $code_base
      * The global code base we're operating within
      *
@@ -1125,7 +1132,7 @@ class AssignmentVisitor extends AnalysisVisitor
         }
 
         // Recurse into whatever we're []'ing
-        $context = (new AssignmentVisitor(
+        $nested_visitor = new AssignmentVisitor(
             $this->code_base,
             $this->context,
             $this->assignment_node,
@@ -1134,7 +1141,9 @@ class AssignmentVisitor extends AnalysisVisitor
             $dim_type,
             $this->suppress_dim_property_mismatch,
             $this->is_conditional_check  // Propagate the flag for nested dimensions
-        ))->__invoke($expr_node);
+        );
+        $nested_visitor->assigned_expression_for_issues = $this->assigned_expression_for_issues;
+        $context = $nested_visitor->__invoke($expr_node);
 
         if (!$this->is_conditional_check && $loop_assignment_var_name !== null && $this->context->isInLoop()) {
             foreach ($this->context->getLoopNodeList() as $loop_node) {
@@ -1778,9 +1787,19 @@ class AssignmentVisitor extends AnalysisVisitor
         );
     }
 
+    /**
+     * Sets the expression that issue messages describe as the assigned value, without changing what is analyzed.
+     * Used for compound assignments such as `$this->prop .= $x`, which pass the property node as the assignment node.
+     */
+    public function setAssignedExpressionForIssues(Node|string|int|float $expr): self
+    {
+        $this->assigned_expression_for_issues = $expr;
+        return $this;
+    }
+
     private function getAssignedExpressionString(): string
     {
-        $expr = $this->assignment_node->children['expr'] ?? null;
+        $expr = $this->assigned_expression_for_issues ?? $this->assignment_node->children['expr'] ?? null;
         if ($expr === null) {
             return '(unknown)';
         }

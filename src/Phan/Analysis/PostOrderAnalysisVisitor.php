@@ -2924,7 +2924,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($cond_node instanceof Node) {
             // TODO: Use different contexts and merge those, in case there were assignments or assignments by reference in both sides of the conditional?
             // Reuse the BranchScope (sort of unintuitive). The ConditionVisitor returns a clone and doesn't modify the original.
-            $base_context = $this->context;
+            $base_context = $context;
             // We don't bother analyzing visitReturn in PostOrderAnalysisVisitor, right now.
             // This may eventually change, just to ensure the expression is checked for issues
             $true_context = (new ConditionVisitor(
@@ -2937,12 +2937,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             ))->__invoke($cond_node);
         } else {
             $true_context = $context;
-            $false_context = $this->context;
+            $false_context = $context;
         }
 
         // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
         // is analyzed without reporting issues.
-        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $context, $cond_node);
         // Allow nested ternary operators, or arrays within ternary operators
         if (isset($node->children['true'])) {
             if ($version_guard === false) {
