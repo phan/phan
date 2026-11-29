@@ -1,0 +1,9 @@
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Coll6024<mixed,1>
+%s:28 PhanDebugAnnotation @phan-debug-var requested for variable $all - it has union type array(real=array)
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type ?\Coll6024<mixed,1>
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type (\Coll6024&\Countable)|\Coll6024<mixed,1>
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type \Coll6024<mixed,1>
+%s:46 PhanDebugAnnotation @phan-debug-var requested for variable $mapped - it has union type (\Coll6024&\Countable)|\Coll6024<int,1>
+%s:46 PhanUnusedVariable Unused definition of variable $mapped
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $mapped - it has union type \Coll6024<int,1>
+%s:54 PhanUnusedVariable Unused definition of variable $mapped
