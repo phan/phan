@@ -3174,7 +3174,7 @@ final class Builder
         $comment = \str_replace("\r", '', $comment);
         // The closure below only changes an annotation that has an opening bracket and more than one line,
         // or a type alias with its type in the next line (`(at)phan-type IntOrString =`).
-        if (!str_contains($comment, "\n") || (\strpbrk($comment, '<{[(') === false && !str_contains($comment, '-type'))) {
+        if (!str_contains($comment, "\n") || (\strpbrk($comment, '<{[(') === false && \stripos($comment, '-type') === false)) {
             return $comment;
         }
         // An `@` in a key in quotes does not start an annotation: `array{'user@example.com': string}`
@@ -3290,8 +3290,9 @@ final class Builder
                 case '"':
                     // (At the top level only where a type is expected: `array{...}|'a b'`, not the apostrophe of a description)
                     // (Also for `|?'a b'`)
-                    // (And at the start of the type: `'&'|array{`)
-                    if ($depth > 0 || \strlen(\rtrim($buffer, " \t?")) <= $offset || \in_array(\substr(\rtrim($buffer, " \t?"), -1), ['|', '&'], true)) {
+                    // (And at the start of the type: `'&'|array{`, also after `Name =` of a type alias in the line before)
+                    if ($depth > 0 || \strlen(\rtrim($buffer, " \t?")) <= $offset || \in_array(\substr(\rtrim($buffer, " \t?"), -1), ['|', '&'], true)
+                        || ($has_joined && \str_ends_with(\rtrim($buffer, " \t?"), '='))) {
                         $quote = $char;
                     }
                     break;

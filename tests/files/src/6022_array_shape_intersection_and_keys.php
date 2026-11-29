@@ -130,3 +130,20 @@ function test_nested_6022(Nested6022 $n): void {
     '@phan-debug-var $x';
     echo $x['item']['name'], $x['item']['id'], $x['item']['nope'];
 }
+
+/**
+ * Type aliases with their type in the next line: a tag in capitals, and string literals
+ * @PHPSTAN-TYPE Scalar6022 =
+ *   int|string
+ * @psalm-type Comparison6022 =
+ *   '<='|'>='
+ */
+class AliasForms6022 {
+    /**
+     * @param Scalar6022 $scalar
+     * @param Comparison6022 $comparison
+     */
+    public function forms($scalar, $comparison): void {
+        '@phan-debug-var $scalar, $comparison';
+    }
+}

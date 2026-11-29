@@ -832,6 +832,11 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                     continue;
                 }
                 $is_possibly_undefined = $existing->isPossiblyUndefined() && $field_type->isPossiblyUndefined();
+                if ($existing->getTypeSet() === $field_type->getTypeSet()) {
+                    // The same type: nothing to intersect (and no repeated work for shapes that are nested deeply)
+                    $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
+                    continue;
+                }
                 if ($existing->typeCount() === 1 && $field_type->typeCount() === 1) {
                     // `array{item:array{id:int}}&array{item:array{name:string}}`: the field has the keys of both
                     $nested = self::intersectShapes(\array_merge($existing->getTypeSet(), $field_type->getTypeSet()));
