@@ -1147,7 +1147,7 @@ class Context extends FileRef
             $variable = clone($this->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES));
             $old_type = $variable->getUnionType();
             $override_type = ArrayShapeType::fromFieldTypes([$property->getName() => $type], false);
-            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet());
+            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet(), $old_type->isPossiblyUndefined());
 
             $variable->setUnionType($override_type->asPHPDocUnionType());
         } else {
@@ -1179,7 +1179,7 @@ class Context extends FileRef
             $variable = clone($this->scope->getVariableByName(self::VAR_NAME_THIS_PROPERTIES));
             $old_type = $variable->getUnionType();
             $override_type = ArrayShapeType::fromFieldTypes([$property_name => $type], false);
-            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet());
+            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet(), $old_type->isPossiblyUndefined());
 
             $variable->setUnionType($override_type->asPHPDocUnionType());
         } else {
@@ -1198,8 +1198,10 @@ class Context extends FileRef
 
     /**
      * @param list<Type> $type_set
+     * @param bool $type_set_is_possibly_undefined whether nothing was inferred on some of the branches that lead here
+     * (the fields of $type_set are then possibly undefined)
      */
-    private static function addArrayShapeTypes(ArrayShapeType $override_type, array $type_set): ArrayShapeType
+    private static function addArrayShapeTypes(ArrayShapeType $override_type, array $type_set, bool $type_set_is_possibly_undefined = false): ArrayShapeType
     {
         if (!$type_set) {
             return $override_type;
@@ -1212,9 +1214,46 @@ class Context extends FileRef
         }
         if ($array_shape_type_set) {
             // Add in all of the locally known types for other properties
-            $override_type = ArrayShapeType::combineWithPrecedence($override_type, ArrayShapeType::union($array_shape_type_set));
+            $override_type = ArrayShapeType::combineWithPrecedence($override_type, self::unionOfOverrides($array_shape_type_set, $type_set_is_possibly_undefined));
         }
         return $override_type;
+    }
+
+    /**
+     * Returns the union of the array shapes of the types inferred for properties (or constants) on different branches.
+     * A field that is missing from one of the shapes, or possibly undefined in one of them, is possibly undefined in the result
+     * (unlike in ArrayShapeType::union()): on that branch, nothing may have been inferred, so the property may have its declared type.
+     *
+     * @param non-empty-list<ArrayShapeType> $array_shape_type_set
+     * @param bool $is_possibly_undefined whether nothing was inferred on some of the branches (all fields are then possibly undefined)
+     */
+    private static function unionOfOverrides(array $array_shape_type_set, bool $is_possibly_undefined): ArrayShapeType
+    {
+        $union = ArrayShapeType::union($array_shape_type_set);
+        if (\count($array_shape_type_set) === 1 && !$is_possibly_undefined) {
+            return $union;
+        }
+        $field_types = $union->getFieldTypes();
+        $changed = false;
+        foreach ($field_types as $key => $field_type) {
+            if ($field_type->isPossiblyUndefined()) {
+                continue;
+            }
+            if ($is_possibly_undefined) {
+                $field_types[$key] = $field_type->withIsPossiblyUndefined(true);
+                $changed = true;
+                continue;
+            }
+            foreach ($array_shape_type_set as $type) {
+                $type_field_type = $type->getFieldTypes()[$key] ?? null;
+                if (!$type_field_type || $type_field_type->isPossiblyUndefined()) {
+                    $field_types[$key] = $field_type->withIsPossiblyUndefined(true);
+                    $changed = true;
+                    break;
+                }
+            }
+        }
+        return $changed ? ArrayShapeType::fromFieldTypes($field_types, false) : $union;
     }
 
     /**
@@ -1314,7 +1353,7 @@ class Context extends FileRef
             $variable = clone($this->scope->getVariableByName($override_var_name));
             $old_type = $variable->getUnionType();
             $override_type = ArrayShapeType::fromFieldTypes([$property_name => $type], false);
-            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet());
+            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet(), $old_type->isPossiblyUndefined());
 
             $variable->setUnionType($override_type->asPHPDocUnionType());
         } else {
@@ -1591,7 +1630,7 @@ class Context extends FileRef
             $variable = clone($this->scope->getVariableByName(self::VAR_NAME_CLASS_CONSTANTS));
             $old_type = $variable->getUnionType();
             $override_type = ArrayShapeType::fromFieldTypes([$constant_name => $type], false);
-            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet());
+            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet(), $old_type->isPossiblyUndefined());
 
             $variable->setUnionType($override_type->asPHPDocUnionType());
         } else {
@@ -1612,13 +1651,16 @@ class Context extends FileRef
      * Get the overridden type of a class constant if it has been narrowed in this context
      *
      * @param string $name the name of the constant (e.g., 'CONST_NAME' or 'self::CONST_NAME')
+     * @param bool $is_possibly_undefined set to true if the type is narrowed only on some of the branches that lead here
+     * (on the others, the constant has its declared type)
      */
-    public function getClassConstantIfOverridden(string $name): ?UnionType
+    public function getClassConstantIfOverridden(string $name, bool &$is_possibly_undefined = false): ?UnionType
     {
         if (!$this->scope->hasVariableWithName(self::VAR_NAME_CLASS_CONSTANTS)) {
             return null;
         }
         $types = $this->scope->getVariableByName(self::VAR_NAME_CLASS_CONSTANTS)->getUnionType();
+        $is_possibly_undefined = $types->isPossiblyUndefined();
         if ($types->isEmpty()) {
             return null;
         }
@@ -1654,7 +1696,7 @@ class Context extends FileRef
             $variable = clone($this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
             $old_type = $variable->getUnionType();
             $override_type = ArrayShapeType::fromFieldTypes([$property_name => $type], false);
-            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet());
+            $override_type = self::addArrayShapeTypes($override_type, $old_type->getTypeSet(), $old_type->isPossiblyUndefined());
 
             $variable->setUnionType($override_type->asPHPDocUnionType());
         } else {
@@ -1676,12 +1718,13 @@ class Context extends FileRef
      *
      * @param string $name the name of the static property (without the $)
      */
-    public function getStaticPropertyIfOverridden(string $name): ?UnionType
+    public function getStaticPropertyIfOverridden(string $name, bool &$is_possibly_undefined = false): ?UnionType
     {
         if (!$this->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
             return null;
         }
         $types = $this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES)->getUnionType();
+        $is_possibly_undefined = $types->isPossiblyUndefined();
         if ($types->isEmpty()) {
             return null;
         }

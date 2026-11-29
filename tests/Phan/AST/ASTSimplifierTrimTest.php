@@ -40,6 +40,34 @@ final class ASTSimplifierTrimTest extends TestBase
     }
 
     /**
+     * getMissingElementsOfArray() is set only for an array that lost some of its own elements,
+     * with whether that array has no keys in the code, and the key and value types of the elements that were dropped.
+     */
+    public function testArraysMissingElements(): void
+    {
+        Config::setValue('ast_trim_max_elements_per_level', 5);
+        Config::setValue('ast_trim_max_total_elements', 20);
+        $node = \ast\parse_code('<?php $x = ["a" => [1, 2], "b" => [1, 2, 3, 4, 5, 6.5], "c" => ["k" => 1, 2, "s", 4, "5" => true, [1]]];', Config::AST_VERSION);
+        $outer = ASTSimplifier::applyStatic($node)->children[0]->children['expr'] ?? null;
+        $this->assertInstanceOf(\ast\Node::class, $outer);
+        $this->assertTrue(ASTSimplifier::isTrimmedArray($outer));
+        $this->assertNull(ASTSimplifier::getMissingElementsOfArray($outer));
+        $values = [];
+        foreach ($outer->children as $element) {
+            $this->assertInstanceOf(\ast\Node::class, $element);
+            $value = $element->children['value'];
+            $this->assertInstanceOf(\ast\Node::class, $value);
+            $values[] = $value;
+        }
+        [$a, $b, $c] = $values;
+        $this->assertNull(ASTSimplifier::getMissingElementsOfArray($a));
+        // [1, 2, 3, 4, 5, 6.5] keeps 1, 2, 3, 5 and 6.5
+        $this->assertSame([true, 1, ['int']], ASTSimplifier::getMissingElementsOfArray($b));
+        // keeps "k" => 1, 2, "s", 4 and [1], and drops "5" => true (the key is the integer 5)
+        $this->assertSame([false, 1, ['bool']], ASTSimplifier::getMissingElementsOfArray($c));
+    }
+
+    /**
      * Elements with possible side effects and elements referring to classes are kept, (at)var and (at)return annotations are added.
      * @return list<array{0:string,1:string,2?:int}>
      */

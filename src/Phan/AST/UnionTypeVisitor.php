@@ -1238,14 +1238,19 @@ class UnionTypeVisitor extends AnalysisVisitor
      */
     public function visitArray(Node $node): UnionType
     {
+        // Phan keeps only some of the elements of a large array of literals (see the setting ast_trim_max_elements_per_level).
+        // Its type is not an array shape: it has the types of the elements that were kept and of those that were dropped.
+        $missing_elements = ASTSimplifier::getMissingElementsOfArray($node);
         $children = $node->children;
-        if (\count($children) > 0) {
-            $key_set = $this->getEquivalentArraySet($node);
-            if (\is_array($key_set)) {
-                // XXX decide how to deal with array components when the top level array is real
-                $array_shape_type = $this->createArrayShapeType($key_set);
-                if ($array_shape_type) {
-                    return $array_shape_type->asRealUnionType();
+        if (\count($children) > 0 || $missing_elements) {
+            if (!$missing_elements) {
+                $key_set = $this->getEquivalentArraySet($node);
+                if (\is_array($key_set)) {
+                    // XXX decide how to deal with array components when the top level array is real
+                    $array_shape_type = $this->createArrayShapeType($key_set);
+                    if ($array_shape_type) {
+                        return $array_shape_type->asRealUnionType();
+                    }
                 }
             }
 
@@ -1324,8 +1329,22 @@ class UnionTypeVisitor extends AnalysisVisitor
             // TODO: Normalize value_types, e.g. false+true=bool, array<int,T>+array<string,T>=array<mixed,T>
 
             $key_type_enum = GenericArrayType::getKeyTypeOfArrayNode($this->code_base, $this->context, $node, $this->should_catch_issue_exception);
+            if ($missing_elements) {
+                [$is_list, $missing_key_type, $missing_value_type_names] = $missing_elements;
+                $missing_value_type = UnionType::fromFullyQualifiedRealString(\implode('|', $missing_value_type_names));
+                $value_types_builder->addUnionType($missing_value_type);
+                $record_real_union_type($missing_value_type);
+                $is_definitely_non_empty = true;
+                $has_key = !$is_list;
+                $key_type_enum |= $missing_key_type;
+                // (A dropped string key means that the keys are not all integers)
+                $has_unpack_string_key = $has_unpack_string_key || ($missing_key_type & GenericArrayType::KEY_STRING) !== 0;
+            }
             $result = $value_types_builder->getPHPDocUnionType();
-            if ($has_key) {
+            if ($has_key && $missing_elements && $key_type_enum === GenericArrayType::KEY_INT) {
+                // The keys of the dropped elements are not known: `[0 => 'a', 1 => 'b', ...]` is still a list.
+                $result = $result->asNonEmptyGenericArrayTypes($key_type_enum);
+            } elseif ($has_key) {
                 $result = $result->asNonEmptyAssociativeArrayTypes($key_type_enum);
             } else {
                 $result = $result->asNonEmptyListTypes();
@@ -3254,8 +3273,10 @@ class UnionTypeVisitor extends AnalysisVisitor
             if (\is_string($class_name) && \in_array(\strtolower($class_name), ['self', 'static', 'parent'], true)) {
                 $const_name = $node->children['const'];
                 if (\is_string($const_name)) {
-                    $override_union_type = $this->context->getClassConstantIfOverridden($const_name);
-                    if ($override_union_type !== null) {
+                    $is_override_possibly_undefined = false;
+                    $override_union_type = $this->context->getClassConstantIfOverridden($const_name, $is_override_possibly_undefined);
+                    // (If the type was narrowed only on some of the branches that lead here, the constant has its declared type)
+                    if ($override_union_type !== null && !$is_override_possibly_undefined) {
                         // There was an earlier narrowing in scope such as `if (static::CONST !== null)`
                         // Note: $override_union_type might be empty if narrowing removed all types,
                         // which can happen when narrowing `static::CONST !== null` where the base class has `const CONST = null`
@@ -3471,8 +3492,13 @@ class UnionTypeVisitor extends AnalysisVisitor
                 if ($class_node instanceof Node && $class_node->kind === ast\AST_NAME) {
                     $class_name = $class_node->children['name'] ?? null;
                     if (\is_string($class_name) && \in_array(\strtolower($class_name), ['self', 'static', 'parent'], true)) {
-                        $override_union_type = $this->context->getStaticPropertyIfOverridden($property->getName());
+                        $is_override_possibly_undefined = false;
+                        $override_union_type = $this->context->getStaticPropertyIfOverridden($property->getName(), $is_override_possibly_undefined);
                         if ($override_union_type) {
+                            if ($is_override_possibly_undefined) {
+                                // The type was narrowed only on some of the branches that lead here: on the others, the property has its declared type.
+                                return $override_union_type->withUnionType($property->getUnionType()->withStaticResolvedInContext($property->getContext()));
+                            }
                             // There was an earlier type narrowing in scope such as `if (self::$prop !== null)`
                             return $override_union_type;
                         }
