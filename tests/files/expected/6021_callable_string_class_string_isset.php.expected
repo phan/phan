@@ -14,3 +14,7 @@
 %s:158 PhanTemplateTypeNotUsedInFunctionReturn Template type TName not used in return value of function/method byName()
 %s:163 PhanTemplateTypeConstraintViolation Template type T of \BoundedName6021::byName() must be compatible with \BoundedName6021, but \MissingClass6021 was provided in call to \BoundedName6021::byName()
 %s:163 PhanUndeclaredClassReference Reference to undeclared class \MissingClass6021
+%s:175 PhanTypeInvalidDimOffset Invalid offset "label" of $entry->example of array type array{after:string}
+%s:175 PhanTypeInvalidDimOffset Invalid offset "other" of $entry->example of array type array{after:string}
+%s:175 PhanTypeSuspiciousEcho Suspicious argument $entry->example['label'] of type null for an echo/print statement
+%s:175 PhanTypeSuspiciousEcho Suspicious argument $entry->example['other'] of type null for an echo/print statement

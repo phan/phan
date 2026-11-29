@@ -162,3 +162,16 @@ class BoundedName6021 {
 function test_bounded_name_6021(BoundedName6021 $b): void {
     $b->byName('MissingClass6021');
 }
+class UnsetByName6021 {
+    public const KEY = 'label';
+    /** @var array{label?:string,other?:string,after:string} */
+    public array $example = ['after' => ''];
+}
+function test_isset_unset_by_name_6021(UnsetByName6021 $entry): void {
+    if (isset($entry->example['label'], $entry->example['other'])) {
+        // An offset that is known by its value
+        $key = 'other';
+        unset($entry->example[$key], $entry->example[UnsetByName6021::KEY]);
+        echo $entry->example['other'], $entry->example['label'];
+    }
+}

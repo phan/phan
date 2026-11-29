@@ -588,6 +588,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $object_node = $expr_node->children['expr'];
             $property_name = $expr_node->children['prop'];
             $dim = $node->children['dim'];
+            if ($dim instanceof Node) {
+                // `$key = 'field'; unset($x->prop[$key]);`, a class constant
+                $dim = (new ContextNode($this->code_base, $this->context, $dim))->getEquivalentPHPScalarValue();
+            }
             if ($object_node instanceof Node && $object_node->kind === ast\AST_VAR && \is_string($property_name) && (\is_string($dim) || \is_int($dim))) {
                 $var_name = $object_node->children['name'];
                 if ($var_name === 'this') {
