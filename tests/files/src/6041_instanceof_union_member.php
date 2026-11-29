@@ -83,3 +83,21 @@ function runHooks6041(Entity6041 $e): void {
         $hook->process($e, 1);
     }
 }
+
+interface Marker6041 {}
+/** @template T */
+class Box6041 {
+    /** @return T */
+    public function get() { throw new RuntimeException(); }
+}
+
+// An intersection that was already in the union is not dropped: Box6041<string> must stay.
+/** @param (Marker6041&Box6041<string>)|Box6041<int> $x */
+function existingIntersection6041(object $x): void {
+    if ($x instanceof Box6041) {
+        '@phan-debug-var $x';
+        $v = $x->get();
+        '@phan-debug-var $v';
+        echo $v;
+    }
+}

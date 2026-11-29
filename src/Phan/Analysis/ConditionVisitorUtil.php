@@ -222,6 +222,10 @@ trait ConditionVisitorUtil
         $right = $node->children['right'];
         if ($right instanceof Node) {
             if ($right->kind === ast\AST_CONST) {
+                if (($right->children['name']->flags ?? null) === ast\flags\NAME_RELATIVE) {
+                    // `namespace\false` is a constant of the namespace, not the built-in `false`
+                    return null;
+                }
                 $name = $right->children['name']->children['name'] ?? null;
                 if (!\is_string($name) || !\in_array(\strtolower($name), ['null', 'false'], true)) {
                     return null;

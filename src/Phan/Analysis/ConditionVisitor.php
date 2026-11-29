@@ -1082,6 +1082,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             }
         }
         $new_type_set = [];
+        // The intersections `T&B` that this narrowing creates for the members T that are not a B
+        $created_intersections = [];
         foreach ($old_type->getTypeSet() as $type) {
             if ($type instanceof MixedType) {
                 // MixedType can cast to other types
@@ -1110,6 +1112,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                     return $asserted_object_type; // same as $intersection
                 }
                 $new_type_set[] = $intersection;
+                $created_intersections[] = $intersection;
             } else {
                 $new_type_set[] = $type;
             }
@@ -1117,11 +1120,12 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!$new_type_set) {
             return $asserted_object_type;
         }
-        $new_type_set = self::removeIntersectionsSubsumedByAssertedType($new_type_set, $asserted_object_type_instance);
+        $new_type_set = self::removeIntersectionsSubsumedByAssertedType($new_type_set, $asserted_object_type_instance, $created_intersections);
         if (!$asserted_object_type->hasRealTypeSet()) {
             return UnionType::of($new_type_set, $old_type->getRealTypeSet());
         }
         $new_real_type_set = [];
+        $created_real_intersections = [];
         foreach ($old_type->getRealTypeSet() as $type) {
             if ($type instanceof MixedType) {
                 // MixedType can cast to other types
@@ -1150,49 +1154,46 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                     continue;
                 }
                 $new_real_type_set[] = $intersection;
+                $created_real_intersections[] = $intersection;
             } else {
                 $new_real_type_set[] = $type;
             }
         }
-        return UnionType::of($new_type_set, self::removeIntersectionsSubsumedByAssertedType($new_real_type_set, $asserted_object_type_instance) ?: $asserted_object_type->getRealTypeSet());
+        return UnionType::of($new_type_set, self::removeIntersectionsSubsumedByAssertedType($new_real_type_set, $asserted_object_type_instance, $created_real_intersections) ?: $asserted_object_type->getRealTypeSet());
     }
 
     /**
      * When narrowing `A|B` with `instanceof B`, the result would be `(A&B)|B`, which is equivalent to `B`.
-     * Drop intersection types containing the asserted type when the asserted type itself is in the result
-     * (with any template parameters, e.g. `(A<T>&B)|B<T>` is `B<T>`),
+     * Drop the intersection types that this narrowing created (`A&B` for a member A that was not a B)
+     * when the asserted type itself is in the result (with any template parameters, e.g. `(A<T>&B)|B<T>` is `B<T>`),
      * so that method calls are not checked against A's methods.
      *
-     * A subtype of the asserted type does not make the intersection redundant: `(A&B)|SubB` stays as it is.
+     * Intersections that were already in the original type (e.g. `Marker&Box<string>` in `(Marker&Box<string>)|Box<int>`)
+     * are kept, and so is the intersection when only a subtype of the asserted type is in the result: `(A&B)|SubB` stays as it is.
      *
      * @param list<Type> $type_set
+     * @param list<IntersectionType> $created_intersections the intersections created by this narrowing
      * @return list<Type>
      */
-    private static function removeIntersectionsSubsumedByAssertedType(array $type_set, ?Type $asserted_object_type_instance): array
+    private static function removeIntersectionsSubsumedByAssertedType(array $type_set, ?Type $asserted_object_type_instance, array $created_intersections): array
     {
-        if (!$asserted_object_type_instance || \count($type_set) < 2) {
+        if (!$asserted_object_type_instance || !$created_intersections || \count($type_set) < 2) {
             return $type_set;
         }
-        $has_intersection = false;
         $has_asserted_type = false;
         foreach ($type_set as $type) {
-            if ($type instanceof IntersectionType) {
-                $has_intersection = true;
-            } elseif (self::isSameClassAsAssertedType($type, $asserted_object_type_instance)) {
+            if (!$type instanceof IntersectionType && self::isSameClassAsAssertedType($type, $asserted_object_type_instance)) {
                 $has_asserted_type = true;
+                break;
             }
         }
-        if (!$has_intersection || !$has_asserted_type) {
+        if (!$has_asserted_type) {
             return $type_set;
         }
         $result = [];
         foreach ($type_set as $type) {
-            if ($type instanceof IntersectionType) {
-                foreach ($type->getTypeParts() as $part) {
-                    if (self::isSameClassAsAssertedType($part, $asserted_object_type_instance)) {
-                        continue 2;
-                    }
-                }
+            if ($type instanceof IntersectionType && \in_array($type, $created_intersections, true)) {
+                continue;
             }
             $result[] = $type;
         }

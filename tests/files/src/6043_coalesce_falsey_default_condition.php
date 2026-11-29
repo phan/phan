@@ -1,4 +1,6 @@
 <?php
+namespace NS6043;
+
 class Holder6043 { public ?string $p = null; }
 
 /** @param array{a: string, b?: ?string} $data */
@@ -44,4 +46,18 @@ function truthyDefault6043(array $data, string $d): string {
         return $data['b'];
     }
     return $data['a'];
+}
+
+// `namespace\false` is a constant of the namespace, not the built-in false: no narrowing.
+// The fully qualified and unqualified forms are the built-in constants.
+function namespacedFalse6043(?string $x): void {
+    if ($x ?? namespace\false) {
+        '@phan-debug-var $x';
+    }
+    if ($x ?? \false) {
+        '@phan-debug-var $x';
+    }
+    if ($x ?? NULL) {
+        '@phan-debug-var $x';
+    }
 }
