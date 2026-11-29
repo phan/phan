@@ -1,0 +1,6 @@
+%s:40 PhanTypeMismatchArgumentInternalReal Argument 1 ($ip) is $x of type null but \inet_ntop() takes string
+%s:44 PhanTypeMismatchArgumentInternalReal Argument 1 ($ip) is $x of type null but \inet_ntop() takes string
+%s:60 PhanTypeMismatchPropertyProbablyReal Assigning ($this->content . $buf) of type string to property but \NS6028\CompoundAssign6028->content is \NS6028\F6028 (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+%s:61 PhanTypeMismatchPropertyProbablyReal Assigning (self::$static_content . $buf) of type string to property but \NS6028\CompoundAssign6028::$static_content is \NS6028\F6028 (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+%s:62 PhanTypeMismatchProperty Assigning (($this->map['k'] . $buf) as a field) of type array<string,string> to property but \NS6028\CompoundAssign6028->map is array<string,\NS6028\F6028>
+%s:63 PhanTypeMismatchPropertyReal Assigning ($this->count + $f) of type float to property but \NS6028\CompoundAssign6028->count is int

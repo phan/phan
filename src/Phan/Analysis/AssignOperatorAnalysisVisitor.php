@@ -235,7 +235,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             $this->context,
             $node,
             $new_type
-        ))->visitDim($node);
+        ))->setAssignedExpressionForIssues(self::assignedValueExpression($assign_op_node))->visitDim($node);
     }
 
     /**
@@ -285,7 +285,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             $this->context,
             $node,
             $new_type
-        ))->visitProp($node);
+        ))->setAssignedExpressionForIssues(self::assignedValueExpression($assign_op_node))->visitProp($node);
     }
 
     /**
@@ -338,7 +338,21 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             $this->context,
             $node,
             $new_type
-        ))->visitStaticProp($node);
+        ))->setAssignedExpressionForIssues(self::assignedValueExpression($assign_op_node))->visitStaticProp($node);
+    }
+
+    /**
+     * Returns the expression whose value a compound assignment assigns, for issue messages:
+     * `$a->b . $c` for `$a->b .= $c`.
+     *
+     * @param Node $assign_op_node a node of kind ast\AST_ASSIGN_OP
+     */
+    private static function assignedValueExpression(Node $assign_op_node): Node
+    {
+        return new Node(ast\AST_BINARY_OP, $assign_op_node->flags, [
+            'left' => $assign_op_node->children['var'],
+            'right' => $assign_op_node->children['expr'],
+        ], $assign_op_node->lineno);
     }
 
     /**
@@ -461,10 +475,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             );
             return $this->context;
         }
-        $new_node = new ast\Node(ast\AST_BINARY_OP, $node->lineno, [
-            'left' => $var_node,
-            'right' => $node->children['expr'],
-        ], ast\flags\BINARY_COALESCE);
+        $new_node = self::assignedValueExpression($node);
 
         $new_type = (new BinaryOperatorFlagVisitor(
             $this->code_base,
@@ -477,7 +488,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             $var_node,
             $new_type,
             is_coalesce_assign: true
-        ))->__invoke($var_node);
+        ))->setAssignedExpressionForIssues($new_node)->__invoke($var_node);
     }
 
     private function analyzeNumericArithmeticOp(Node $node, bool $combination_is_int): Context
