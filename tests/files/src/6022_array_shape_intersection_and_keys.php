@@ -201,3 +201,28 @@ function test_shared_other_type_6022(): void {
     $x = shared_other_type_6022();
     '@phan-debug-var $x';
 }
+
+/**
+ * An array that is not an array shape next to the shapes, in either part: the keys are not known
+ * @return array{item: array<string,string>|array{id: int}}&array{item: array{name: string}}
+ */
+function generic_array_first_6022(): array {
+    return ['item' => ['name' => 'x']];
+}
+/** @return array{item: array{name: string}}&array{item: array{id: int}|array<string,string>} */
+function generic_array_second_6022(): array {
+    return ['item' => ['name' => 'x']];
+}
+/**
+ * Types that are not arrays: those of both parts
+ * @return array{item: object|string|array{id: int}}&array{item: \stdClass|string|array{name: string}}
+ */
+function other_types_6022(): array {
+    return ['item' => new \stdClass()];
+}
+function test_mixed_fields_6022(): void {
+    $a = generic_array_first_6022();
+    $b = generic_array_second_6022();
+    $c = other_types_6022();
+    '@phan-debug-var $a, $b, $c';
+}

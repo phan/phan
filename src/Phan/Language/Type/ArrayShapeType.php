@@ -859,17 +859,25 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                             $right_others[] = $alternative;
                         }
                     }
-                    // With too many combinations the keys are not known:
-                    // a plain array, and not the first type, which lacks the keys of the other one.
-                    $nested = self::intersectShapeAlternatives($left_shapes, $right_shapes)
+                    // Arrays that are not array shapes (`array<string,string>|array{id:int}`) are not combined with the shapes:
+                    // the keys are not known then, as with too many combinations of shapes. That is a plain array,
+                    // and not the first type, which lacks the keys of the other one.
+                    $is_other_array = static function (Type $other): bool {
+                        return $other instanceof ArrayType;
+                    };
+                    $has_other_arrays = \count(\array_filter($left_others, $is_other_array)) + \count(\array_filter($right_others, $is_other_array)) > 0;
+                    $nested = ($has_other_arrays ? null : self::intersectShapeAlternatives($left_shapes, $right_shapes))
                         ?? ArrayType::instance(false)->asPHPDocUnionType();
-                    // The types that are not array shapes (`int|array{id:int}`): the ones that both fields have,
-                    // or the ones of the first field when both have some and none is the same.
+                    // The types that are not arrays (`int|array{id:int}`), when both fields have some: those of both fields.
+                    // (More than the intersection, which would need `\stdClass` for `object` and `\stdClass`: nothing that fits is left out.)
+                    $left_others = \array_values(\array_filter($left_others, static function (Type $other): bool {
+                        return !($other instanceof ArrayType);
+                    }));
+                    $right_others = \array_values(\array_filter($right_others, static function (Type $other): bool {
+                        return !($other instanceof ArrayType);
+                    }));
                     if ($left_others && $right_others) {
-                        $common = \array_values(\array_filter($left_others, static function (Type $type) use ($right_others): bool {
-                            return \in_array($type, $right_others, true);
-                        }));
-                        $nested = $nested->withUnionType(UnionType::of($common ?: $left_others, []));
+                        $nested = $nested->withUnionType(UnionType::of(\array_merge($left_others, $right_others), []));
                     }
                     if ($is_field_nullable) {
                         $nested = $nested->nullableClone();
