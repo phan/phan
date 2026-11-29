@@ -87,3 +87,13 @@ trait ProtectedZ6023 {
 }
 class ParentZ6023 extends AbstractZ6023 { use ProtectedZ6023; }
 class ChildZ6023 extends ParentZ6023 { use ProtectedZ6023; }
+// The parent class only has a private method with this name: the trait method that the class copies is not an override
+trait ProtectedQ6023 {
+    #[\Override]
+    protected function q(): void {}
+}
+class PrivateQ6023 { private function q(): void {} }
+class CopiesQ6023 extends PrivateQ6023 { use ProtectedQ6023; }
+// An abstract method of another trait that the class uses does count
+trait AbstractQ6023 { abstract protected function q(): void; }
+class TwoTraitsQ6023 { use AbstractQ6023, ProtectedQ6023; }

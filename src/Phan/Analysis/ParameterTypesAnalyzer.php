@@ -502,7 +502,7 @@ class ParameterTypesAnalyzer
                 return;
             }
         }
-        if ($method->isOverrideIntended() && self::hasOverrideAttribute($code_base, $method) && !self::hasRealOverriddenMethod($overridden_method_list)) {
+        if ($method->isOverrideIntended() && self::hasOverrideAttribute($code_base, $method) && !self::hasRealOverriddenMethod($method, $overridden_method_list)) {
             // PHP 8.3+ checks #[\Override] against real methods: a method from an (at)method or (at)mixin tag does not count.
             if ($emit_only_checks === EmitOnlyChecks::RUN) {
                 self::analyzeOverrideComment($code_base, $method, $class);
@@ -567,11 +567,16 @@ class ParameterTypesAnalyzer
 
     /**
      * True if one of the methods is a declared method that is not private (not from an (at)method or (at)mixin tag)
+     * and not the trait method that $method is a copy of
      * @param list<Method> $overridden_method_list
      */
-    private static function hasRealOverriddenMethod(array $overridden_method_list): bool
+    private static function hasRealOverriddenMethod(Method $method, array $overridden_method_list): bool
     {
+        $source_fqsen = $method->getRealDefiningFQSEN();
         foreach ($overridden_method_list as $overridden_method) {
+            if ($overridden_method->getRealDefiningFQSEN() === $source_fqsen) {
+                continue;
+            }
             if (!$overridden_method->isFromPHPDoc() && !$overridden_method->isPrivate()) {
                 return true;
             }
