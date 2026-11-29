@@ -114,3 +114,41 @@ class Real6029 {
         echo intdiv($this->n, 2);  // should warn: string
     }
 }
+
+class SideEffect6029 {
+    public static string $s = '';
+    public static function setB(bool $c): void {
+        if ($c) {
+            self::$s = 'B';
+        }
+    }
+    public static function test(bool $c): void {
+        if (in_array(self::$s, ['A'], true)) {
+            echo "a";
+        }
+        // The narrowing to 'A' only holds inside the if: the call must not leave 'A'|'B' as the type.
+        self::setB($c);
+        $w = self::$s;
+        '@phan-debug-var $w';
+    }
+}
+
+class SideEffectOptional6029 {
+    public static string $s = '';
+    public static int $n = 0;
+    public static function setB(bool $c): void {
+        if ($c) {
+            self::$s = 'B';
+        }
+    }
+    public static function test(bool $c): void {
+        if (self::$s === 'A') {
+            echo "a";
+        }
+        // Assigning another static property must not make the call below forget the declared type of $s.
+        self::$n = 5;
+        self::setB($c);
+        $w = self::$s;
+        '@phan-debug-var $w';
+    }
+}

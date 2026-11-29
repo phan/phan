@@ -1341,7 +1341,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                 $has_unpack_string_key = $has_unpack_string_key || ($missing_key_type & GenericArrayType::KEY_STRING) !== 0;
             }
             $result = $value_types_builder->getPHPDocUnionType();
-            if ($has_key) {
+            if ($has_key && $missing_elements && $key_type_enum === GenericArrayType::KEY_INT) {
+                // The keys of the dropped elements are not known: `[0 => 'a', 1 => 'b', ...]` is still a list.
+                $result = $result->asNonEmptyGenericArrayTypes($key_type_enum);
+            } elseif ($has_key) {
                 $result = $result->asNonEmptyAssociativeArrayTypes($key_type_enum);
             } else {
                 $result = $result->asNonEmptyListTypes();
