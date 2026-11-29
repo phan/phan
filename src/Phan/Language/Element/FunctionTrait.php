@@ -1221,6 +1221,11 @@ trait FunctionTrait
      */
     public function analyzeWithNewParams(Context $context, CodeBase $code_base, array $parameter_list): Context
     {
+        if (Issue::$is_hiding_issues) {
+            // A call in code that cannot run on any targeted PHP version (see PHPVersionGuard) does not analyze the body of the function again:
+            // an analysis whose issues are hidden must not mark the body (or the nodes in it) as checked for a later call in live code.
+            return $context;
+        }
         $hash = self::computeParameterListHash($parameter_list);
         $has_pass_by_reference_variable = null;
         // Nothing to do, except if PassByReferenceVariable was used

@@ -1376,7 +1376,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $flags = $node->flags;
         if ($this->isInNoOpPosition($node)) {
             if (\in_array($flags, [flags\BINARY_BOOL_AND, flags\BINARY_BOOL_OR, flags\BINARY_COALESCE], true)) {
-                if (!ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['right'])) {
+                $has_possible_impact = $flags === flags\BINARY_COALESCE
+                    ? ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['right'])
+                    : $this->hasPossibleImpactOfCodeAfterVersionGuard($node->children['left'], $node->children['right'], $flags === flags\BINARY_BOOL_AND);
+                if (!$has_possible_impact) {
                     $this->emitIssue(
                         Issue::NoopBinaryOperator,
                         $node->lineno,
@@ -2937,9 +2940,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $false_context = $this->context;
         }
 
+        // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
+        // is analyzed without reporting issues.
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
         // Allow nested ternary operators, or arrays within ternary operators
         if (isset($node->children['true'])) {
-            yield from $this->getReturnTypes($true_context, $true_node, $true_node->lineno ?? $node->lineno);
+            if ($version_guard === false) {
+                yield from $this->getReturnTypesHidingIssues($true_context, $true_node, $true_node->lineno ?? $node->lineno);
+            } else {
+                yield from $this->getReturnTypes($true_context, $true_node, $true_node->lineno ?? $node->lineno);
+            }
         } else {
             // E.g. From the left-hand side of yield (int|false) ?: default,
             // yielding false is impossible.
@@ -2957,7 +2967,33 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         $false_node = $node->children['false'];
-        yield from $this->getReturnTypes($false_context, $false_node, $false_node->lineno ?? $node->lineno);
+        if ($version_guard === true) {
+            yield from $this->getReturnTypesHidingIssues($false_context, $false_node, $false_node->lineno ?? $node->lineno);
+        } else {
+            yield from $this->getReturnTypes($false_context, $false_node, $false_node->lineno ?? $node->lineno);
+        }
+    }
+
+    /**
+     * getReturnTypes() for code that cannot run on any targeted PHP version (see PHPVersionGuard), without reporting issues while computing the types.
+     *
+     * @return \Generator<int,array{0:UnionType,1:Node|string|int|float|null}>
+     */
+    private function getReturnTypesHidingIssues(Context $context, Node|float|int|null|string $node, int $return_lineno): \Generator
+    {
+        $results = [];
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            foreach ($this->getReturnTypes($context, $node, $return_lineno) as $lineno => $details) {
+                $results[] = [$lineno, $details];
+            }
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
+        }
+        foreach ($results as [$lineno, $details]) {
+            yield $lineno => $details;
+        }
     }
 
     /**
@@ -4591,6 +4627,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     private function ensureStaticPropertyModificationsComputed(Method $method): void
     {
+        if (Issue::$is_hiding_issues) {
+            // Do not analyze the method from code that cannot run on any targeted PHP version (see FunctionTrait::analyzeWithNewParams())
+            return;
+        }
         $key = (string)$method->getFQSEN();
         if (isset(self::$checked_methods_for_static_property_modifications[$key])) {
             return;
@@ -5303,8 +5343,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     public function visitConditional(Node $node): Context
     {
         if ($this->isInNoOpPosition($node)) {
-            if (!ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['true']) &&
-                !ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['false'])) {
+            $cond = $node->children['cond'];
+            if (!$this->hasPossibleImpactOfCodeAfterVersionGuard($cond, $node->children['true'], true) &&
+                !$this->hasPossibleImpactOfCodeAfterVersionGuard($cond, $node->children['false'], false)) {
                 $this->emitIssue(
                     Issue::NoopTernary,
                     $node->lineno
@@ -5316,6 +5357,28 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $this->checkDeprecatedUnparenthesizedConditional($node, $cond);
         }
         return $this->context;
+    }
+
+    /**
+     * Checks if $node has side effects, without reporting issues if $node cannot run on any targeted PHP version
+     * (e.g. `each($a)` in `PHP_VERSION_ID < 80000 && each($a)`, see PHPVersionGuard)
+     *
+     * @param Node|string|int|float|null $cond the condition that decides if $node runs
+     * @param Node|string|int|float|null $node
+     * @param bool $runs_if_cond_is_true true if $node runs when $cond is true, false if it runs when $cond is false
+     */
+    private function hasPossibleImpactOfCodeAfterVersionGuard(Node|string|int|float|null $cond, Node|string|int|float|null $node, bool $runs_if_cond_is_true): bool
+    {
+        if (PHPVersionGuard::evaluate($this->code_base, $this->context, $cond) !== !$runs_if_cond_is_true) {
+            return ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node);
+        }
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            return ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node);
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
+        }
     }
 
     /**
@@ -6666,6 +6729,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         array $arguments = [],
         bool $erase_old_return_type = false
     ): void {
+        if (Issue::$is_hiding_issues) {
+            // From code that cannot run on any targeted PHP version: do not reset or reanalyze the callable (see FunctionTrait::analyzeWithNewParams())
+            return;
+        }
         $method = $this->findDefiningMethod($method);
         if (!$method->needsRecursiveAnalysis()) {
             return;
@@ -6767,6 +6834,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         Node $argument_list_node,
         FunctionInterface $method
     ): void {
+        if (Issue::$is_hiding_issues) {
+            // From code that cannot run on any targeted PHP version: do not reanalyze the method (see FunctionTrait::analyzeWithNewParams())
+            return;
+        }
         $method = $this->findDefiningMethod($method);
         $original_method_scope = $method->getInternalScope();
         $method->setInternalScope(clone $original_method_scope);
@@ -6919,6 +6990,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 // Defer the decision to VariableTrackerVisitor so that it can check if $this was modified.
                 // @phan-suppress-next-line PhanUndeclaredProperty
                 $node->check_infinite_recursion = [[], $method->getNameForIssue(), true];
+                if (Issue::$is_hiding_issues) {
+                    // @phan-suppress-next-line PhanUndeclaredProperty the call cannot run on any targeted PHP version (see PHPVersionGuard)
+                    $node->check_infinite_recursion_hidden = true;
+                }
                 return;
             }
             $this->emitIssue(
@@ -6964,6 +7039,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         // @phan-suppress-next-line PhanUndeclaredProperty
         $node->check_infinite_recursion = [$arg_names, $method->getNameForIssue()];
+        if (Issue::$is_hiding_issues) {
+            // @phan-suppress-next-line PhanUndeclaredProperty the call cannot run on any targeted PHP version (see PHPVersionGuard)
+            $node->check_infinite_recursion_hidden = true;
+        }
     }
 
     /**
