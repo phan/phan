@@ -226,3 +226,15 @@ function test_mixed_fields_6022(): void {
     $c = other_types_6022();
     '@phan-debug-var $a, $b, $c';
 }
+
+/**
+ * A type that an array can be a value of, next to a shape: the keys are not known
+ * @return array{item: iterable<string,string>|array{id: int}}&array{item: array{name: string}}
+ */
+function iterable_field_6022(): array {
+    return ['item' => ['name' => 'x']];
+}
+/** @return array{item: mixed|array{id: int}}&array{item: array{name: string}} */
+function mixed_field_6022(): array {
+    return ['item' => ['name' => 'x']];
+}
