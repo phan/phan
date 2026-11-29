@@ -23,3 +23,4 @@
 %s:185 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type array but \strlen() takes string
 %s:209 PhanPossiblyInfiniteLoop The loop condition $flag does not seem to change within the loop and nothing seems to exit the loop
 %s:227 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_prerelease()
+%s:239 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type array{0:2} but \strlen() takes string

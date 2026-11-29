@@ -231,3 +231,20 @@ function prerelease_of_minimum_version(array $a): void {
         each($a);
     }
 }
+
+namespace NS6025\Round4;
+
+function callback_live_dead_live(): void {
+    $c = function ($x) {
+        return strlen($x);
+    };
+    $first = array_map($c, ['a']);
+    if (PHP_VERSION_ID < 80000) {
+        // Not analyzed with these argument types: this cannot run on any targeted PHP version
+        $dead = array_map($c, [[1]]);
+        echo \count($dead);
+    }
+    // Still analyzed with array arguments, and reported
+    $last = array_map($c, [[2]]);
+    echo \count($first), \count($last);
+}

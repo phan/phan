@@ -6715,6 +6715,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         array $arguments = [],
         bool $erase_old_return_type = false
     ): void {
+        if (Issue::$is_hiding_issues) {
+            // From code that cannot run on any targeted PHP version: do not reset or reanalyze the callable (see FunctionTrait::analyzeWithNewParams())
+            return;
+        }
         $method = $this->findDefiningMethod($method);
         if (!$method->needsRecursiveAnalysis()) {
             return;
@@ -6816,6 +6820,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         Node $argument_list_node,
         FunctionInterface $method
     ): void {
+        if (Issue::$is_hiding_issues) {
+            // From code that cannot run on any targeted PHP version: do not reanalyze the method (see FunctionTrait::analyzeWithNewParams())
+            return;
+        }
         $method = $this->findDefiningMethod($method);
         $original_method_scope = $method->getInternalScope();
         $method->setInternalScope(clone $original_method_scope);
