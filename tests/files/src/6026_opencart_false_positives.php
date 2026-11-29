@@ -105,3 +105,10 @@ foreach ([true, false] as $flag6026) {
         class InLoop6026 {}
     }
 }
+for ($i6026 = 0; $i6026 < 2; $i6026++) {
+    if ($i6026) {
+        class InForLoop6026 {}
+    } else {
+        class InForLoop6026 {}
+    }
+}

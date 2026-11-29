@@ -27,3 +27,5 @@
 %s:100 PhanRedefinedUsedTrait \ThirdUser6026 uses Trait \ThirdTrait6026 declared at %s:93 which is also declared at %s:99. This may lead to confusing errors.
 %s:103 PhanRedefineClass Class \InLoop6026 defined at %s:103 was previously defined as Class \InLoop6026 at %s:105
 %s:105 PhanRedefineClass Class \InLoop6026 defined at %s:105 was previously defined as Class \InLoop6026 at %s:103
+%s:110 PhanRedefineClass Class \InForLoop6026 defined at %s:110 was previously defined as Class \InForLoop6026 at %s:112
+%s:112 PhanRedefineClass Class \InForLoop6026 defined at %s:112 was previously defined as Class \InForLoop6026 at %s:110
