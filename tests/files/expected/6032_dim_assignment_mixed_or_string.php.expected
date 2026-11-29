@@ -1,0 +1,7 @@
+%s:32 PhanTypeMismatchDimAssignment When appending to a value of type string, found an array access index of type 'k', but expected the index to be of type int
+%s:32 PhanTypeMismatchDimFetch When fetching an array index from a value of type string, found an array index of type 'k', but expected the index to be of type int
+%s:33 PhanTypeArraySuspicious Suspicious array access to $n of type ?string
+%s:35 PhanTypeMismatchDimAssignment When appending to a value of type 'abc', found an array access index of type 'k', but expected the index to be of type int
+%s:45 PhanTypeMismatchDimAssignment When appending to a value of type ?mixed|string, found an array access index of type 'k', but expected the index to be of type int
+%s:46 PhanTypeMismatchDimEmpty Assigning to an empty array index of a value of type ?mixed|string, but expected the index to exist and be of type int
+%s:47 PhanTypeMismatchDimEmpty Assigning to an empty array index of a value of type string, but expected the index to exist and be of type int
