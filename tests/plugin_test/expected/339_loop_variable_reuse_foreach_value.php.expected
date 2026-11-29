@@ -1,0 +1,24 @@
+src/339_loop_variable_reuse_foreach_value.php:30 PhanPluginLoopVariableReuse Variable $count used in loop was also used in an outer loop on line 29
+src/339_loop_variable_reuse_foreach_value.php:40 PhanPluginLoopVariableReuse Variable $count used in loop was also used in an outer loop on line 39
+src/339_loop_variable_reuse_foreach_value.php:50 PhanUnusedVariable Unused definition of variable $v
+src/339_loop_variable_reuse_foreach_value.php:51 PhanPluginLoopVariableReuse Variable $v used in loop was also used in an outer loop on line 50
+src/339_loop_variable_reuse_foreach_value.php:57 PhanPluginUseReturnValueNoopVoid The function/method \while_in_for_339() is declared to return void and it has no side effects
+src/339_loop_variable_reuse_foreach_value.php:58 PhanSideEffectFreeForBody Saw a for loop which probably has no side effects
+src/339_loop_variable_reuse_foreach_value.php:59 PhanPluginLoopVariableReuse Variable $i used in loop was also used in an outer loop on line 58
+src/339_loop_variable_reuse_foreach_value.php:67 PhanPluginLoopVariableReuse Variable $i used in loop was also used in an outer loop on line 66
+src/339_loop_variable_reuse_foreach_value.php:74 PhanUnusedVariable Unused definition of variable $v
+src/339_loop_variable_reuse_foreach_value.php:75 PhanPluginLoopVariableReuse Variable $v used in loop was also used in an outer loop on line 74
+src/339_loop_variable_reuse_foreach_value.php:81 PhanPluginUseReturnValueNoopVoid The function/method \while_in_while_339() is declared to return void and it has no side effects
+src/339_loop_variable_reuse_foreach_value.php:82 PhanSideEffectFreeWhileBody Saw a while loop which probably has no side effects
+src/339_loop_variable_reuse_foreach_value.php:83 PhanPluginLoopVariableReuse Variable $i used in loop was also used in an outer loop on line 82
+src/339_loop_variable_reuse_foreach_value.php:91 PhanPluginUseReturnValueNoopVoid The function/method \shadowed_339() is declared to return void and it has no side effects
+src/339_loop_variable_reuse_foreach_value.php:92 PhanSideEffectFreeForBody Saw a for loop which probably has no side effects
+src/339_loop_variable_reuse_foreach_value.php:93 PhanPluginLoopVariableReuse Variable $i used in loop was also used in an outer loop on line 92
+src/339_loop_variable_reuse_foreach_value.php:114 PhanPluginLoopVariableReuse Variable $i339 used in loop was also used in an outer loop on line 113
+src/339_loop_variable_reuse_foreach_value.php:115 PhanPluginLoopVariableReuse Variable $i339 used in loop was also used in an outer loop on line 114
+src/339_loop_variable_reuse_foreach_value.php:126 PhanPluginDollarDollar $$ Variables are not allowed.
+src/339_loop_variable_reuse_foreach_value.php:126 PhanPluginLoopVariableReuse Variable $j339 used in loop was also used in an outer loop on line 125
+src/339_loop_variable_reuse_foreach_value.php:127 PhanPluginLoopVariableReuse Variable $j339 used in loop was also used in an outer loop on line 126
+src/339_loop_variable_reuse_foreach_value.php:137 PhanTypeMismatchDimAssignment When appending to a value of type array{}, found an array access index of type null, but expected the index to be of type int|string
+src/339_loop_variable_reuse_foreach_value.php:137 PhanUndeclaredVariable Variable $n339 is undeclared
+src/339_loop_variable_reuse_foreach_value.php:138 PhanSideEffectFreeWhileBody Saw a while loop which probably has no side effects
