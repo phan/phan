@@ -3378,7 +3378,15 @@ class AssignmentVisitor extends AnalysisVisitor
                 $result[] = MixedType::instance(false);
             }
         }
-        return $result;
+        if (\count($result) <= 1) {
+            return $result;
+        }
+        // Several fields often have the same type: without this, the list would grow exponentially with the depth of the write.
+        $unique = [];
+        foreach ($result as $type) {
+            $unique[\spl_object_id($type)] = $type;
+        }
+        return \array_values($unique);
     }
 
     /**
