@@ -16,6 +16,7 @@ use Phan\IssueFixSuggester;
 use Phan\Language\Element\Clazz;
 use Phan\Language\Element\Comment\Parameter as CommentParameter;
 use Phan\Language\Element\Flags;
+use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
 use Phan\Language\Element\Parameter;
@@ -270,7 +271,8 @@ class ParameterTypesAnalyzer
         // Look at each type in the parameter's Union Type
         foreach ($parameter->getUnionType()->getReferencedClasses() as $outer_type => $type) {
             // If it's a reference to self, its OK
-            if ($method instanceof Method && $type instanceof StaticOrSelfType) {
+            // (including in closures declared in a trait, where `self` is left unresolved and refers to the class using the trait)
+            if ($type instanceof StaticOrSelfType && ($method instanceof Method || ($method instanceof Func && $method->isClosure() && $method->getContext()->isInClassScope()))) {
                 continue;
             }
 
@@ -1338,7 +1340,11 @@ class ParameterTypesAnalyzer
                         !($overridden_method->hasTentativeReturnType() && !$method->isFromPHPDoc() && !$overridden_method->isFromPHPDoc())) {
                         $is_exception_to_rule = false;
                     } else {
+                        // `static` in the overriding method refers to a subclass of the declaring class,
+                        // so `f(): static` is covariant with `f(): ParentOrInterface` when the declaring class is a subtype.
                         $is_exception_to_rule = ($return_union_type->isStrictSubtypeOf($code_base, $overridden_return_union_type) ||
+                                                ($return_union_type->hasStaticType() &&
+                                                    $return_union_type->withStaticResolvedInFunctionLike($method)->isStrictSubtypeOf($code_base, $overridden_return_union_type)) ||
                                                 ($overridden_method->hasTentativeReturnType() && !$method->isFromPHPDoc() && !$overridden_method->isFromPHPDoc())) ||
                             ($return_union_type->hasIterable($code_base) &&
                             ($overridden_return_union_type->hasType(IterableType::instance(true)) ||

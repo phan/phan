@@ -104,13 +104,19 @@ class VariadicParameter extends Parameter
         // corresponding method/function.
         // e.g. $this->getUnionType() is of type T[]
         //      $this->non_variadic->getUnionType() is of type T
-        return new Parameter(
+        $parameter = new Parameter(
             // @phan-suppress-next-line PhanTypeMismatchArgumentSuperType Here it's fine to pass a FileRef
             $this->getFileRef(),
             $this->getName(),
             $this->type,
             Flags::bitVectorWithState($this->getFlags(), \ast\flags\PARAM_VARIADIC, false)
         );
+        // Keep how the reference parameter is used (e.g. the write-only output references `&...w_vars` of sscanf())
+        $reference_flags = $this->getPhanFlags() & (Flags::IS_READ_REFERENCE | Flags::IS_WRITE_REFERENCE | Flags::IS_IGNORED_REFERENCE);
+        if ($reference_flags) {
+            $parameter->enablePhanFlagBits($reference_flags);
+        }
+        return $parameter;
     }
 
     /**

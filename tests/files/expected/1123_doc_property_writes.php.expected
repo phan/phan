@@ -1,1 +1,0 @@
-%s:13 PhanAttributeWrongTargetPromotedProperty Attribute \MyParamAttrib declared at %s:4 supports \Attribute::TARGET_PARAMETER but was used on constructor promoted property public string $writtenViaPropertyPromotion. Promoted properties require attributes to support both \Attribute::TARGET_PARAMETER and \Attribute::TARGET_PROPERTY for full compatibility
