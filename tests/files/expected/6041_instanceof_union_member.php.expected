@@ -8,3 +8,5 @@
 %s:46 PhanDebugAnnotation @phan-debug-var requested for variable $job - it has union type \JobB6041(real=\JobB6041)
 %s:53 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \BaseB6041(real=\BaseB6041)
 %s:60 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\BaseB6041&\JobA6041)|\SubB6041(real=(\BaseB6041&\JobA6041)|\SubB6041)
+%s:77 PhanDebugAnnotation @phan-debug-var requested for variable $hook - it has union type ?\CreateHook6041<\Entity6041>
+%s:77 PhanDebugAnnotation @phan-debug-var requested for variable $hook - it has union type \SaveHook6041<\Entity6041>(real=\SaveHook6041)

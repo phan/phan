@@ -61,3 +61,25 @@ function subclass6041(JobA6041|SubB6041 $x): void {
         '@phan-debug-var $x';
     }
 }
+
+class Entity6041 {}
+/** @template T of Entity6041 */
+interface CreateHook6041 { public function process(Entity6041 $e, int $params): void; }
+/** @template T of Entity6041 */
+interface SaveHook6041 { public function process(Entity6041 $e): void; }
+
+/** @return (CreateHook6041<Entity6041>|?SaveHook6041<Entity6041>)[] */
+function hookList6041(): array { return []; }
+
+// Generic union members: the asserted class with template parameters is already in the union.
+function runHooks6041(Entity6041 $e): void {
+    foreach (hookList6041() as $hook) {
+        if ($hook instanceof SaveHook6041) {
+            '@phan-debug-var $hook';
+            $hook->process($e);
+            continue;
+        }
+        '@phan-debug-var $hook';
+        $hook->process($e, 1);
+    }
+}

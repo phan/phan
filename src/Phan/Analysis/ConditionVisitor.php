@@ -1159,8 +1159,11 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
 
     /**
      * When narrowing `A|B` with `instanceof B`, the result would be `(A&B)|B`, which is equivalent to `B`.
-     * Drop intersection types containing the asserted type when the asserted type itself is in the result,
+     * Drop intersection types containing the asserted type when the asserted type itself is in the result
+     * (with any template parameters, e.g. `(A<T>&B)|B<T>` is `B<T>`),
      * so that method calls are not checked against A's methods.
+     *
+     * A subtype of the asserted type does not make the intersection redundant: `(A&B)|SubB` stays as it is.
      *
      * @param list<Type> $type_set
      * @return list<Type>
@@ -1170,17 +1173,43 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!$asserted_object_type_instance || \count($type_set) < 2) {
             return $type_set;
         }
-        if (!\in_array($asserted_object_type_instance, $type_set, true)) {
+        $has_intersection = false;
+        $has_asserted_type = false;
+        foreach ($type_set as $type) {
+            if ($type instanceof IntersectionType) {
+                $has_intersection = true;
+            } elseif (self::isSameClassAsAssertedType($type, $asserted_object_type_instance)) {
+                $has_asserted_type = true;
+            }
+        }
+        if (!$has_intersection || !$has_asserted_type) {
             return $type_set;
         }
         $result = [];
         foreach ($type_set as $type) {
-            if ($type instanceof IntersectionType && \in_array($asserted_object_type_instance, $type->getTypeParts(), true)) {
-                continue;
+            if ($type instanceof IntersectionType) {
+                foreach ($type->getTypeParts() as $part) {
+                    if (self::isSameClassAsAssertedType($part, $asserted_object_type_instance)) {
+                        continue 2;
+                    }
+                }
             }
             $result[] = $type;
         }
         return $result;
+    }
+
+    /**
+     * True if $type is the class of $asserted_object_type_instance, with any template parameters and nullability.
+     */
+    private static function isSameClassAsAssertedType(Type $type, Type $asserted_object_type_instance): bool
+    {
+        if ($type === $asserted_object_type_instance) {
+            return true;
+        }
+        return $type->isObjectWithKnownFQSEN() && !($type instanceof IntersectionType)
+            && \strcasecmp($type->getNamespace(), $asserted_object_type_instance->getNamespace()) === 0
+            && \strcasecmp($type->getName(), $asserted_object_type_instance->getName()) === 0;
     }
 
     /**
