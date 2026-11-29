@@ -1,0 +1,19 @@
+%s:21 PhanTypeInvalidDimOffset Invalid offset "zz" of $this->shape['a'] of array type array{b:3,c:2|int}
+%s:21 PhanTypeSuspiciousEcho Suspicious argument $this->shape['a']['zz'] of type null for an echo/print statement
+%s:24 PhanTypeInvalidDimOffset Invalid offset "zz" of $this->rows[$k] of array type array{x:1}|array{x:int,y:int}
+%s:24 PhanTypeSuspiciousEcho Suspicious argument $this->rows[$k]['zz'] of type null for an echo/print statement
+%s:43 PhanTypeInvalidDimOffset Invalid offset "z" of $a['x'] of array type array{y:1}
+%s:43 PhanTypeSuspiciousEcho Suspicious argument $a['x']['z'] of type null for an echo/print statement
+%s:46 PhanTypeInvalidDimOffset Invalid offset "z" of $b[$k] of array type array{y:1}
+%s:46 PhanTypeSuspiciousEcho Suspicious argument $b[$k]['z'] of type null for an echo/print statement
+%s:50 PhanTypeInvalidDimOffset Invalid offset "z" of $c['x'] of array type array{y:2,w:2}
+%s:50 PhanTypeSuspiciousEcho Suspicious argument $c['x']['z'] of type null for an echo/print statement
+%s:53 PhanTypeInvalidDimOffset Invalid offset "zz" of $m[$k] of array type array{x:1}|array{x:int,y:int}
+%s:53 PhanTypeSuspiciousEcho Suspicious argument $m[$k]['zz'] of type null for an echo/print statement
+%s:99 PhanSuspiciousWeakTypeComparison Suspicious attempt to compare $this->t of type 'A'|'AA' to elements of ['C','CC'] of type 'C'|'CC'
+%s:108 PhanSuspiciousWeakTypeComparison Suspicious attempt to compare $this->t of type 'A'|'AA'|'B'|'BB' to elements of ['C','CC'] of type 'C'|'CC'
+%s:114 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->n of type string but \intdiv() takes int
+%s:131 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type 'A'|'B'|string(real='B'|string)
+%s:131 PhanUnusedVariable Unused definition of variable $w
+%s:151 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type 'B'|string(real='B'|string)
+%s:151 PhanUnusedVariable Unused definition of variable $w

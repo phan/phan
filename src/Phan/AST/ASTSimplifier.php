@@ -47,6 +47,15 @@ class ASTSimplifier
     private static $trimmed_arrays = null;
 
     /**
+     * The array nodes that trimArrayNode() created without some of the elements of the array in the code
+     * (a subset of $trimmed_arrays), with a summary of the elements that were dropped:
+     * whether the array in the code is a list (no element has a key), the key types of the dropped elements
+     * (GenericArrayType::KEY_*), and the names of the types of their values (e.g. 'string', 'array', 'mixed').
+     * @var ?WeakMap<Node,array{0:bool,1:int,2:non-empty-list<string>}>
+     */
+    private static $arrays_missing_elements = null;
+
+    /**
      * Returns true if $node is a trimmed copy of an array in the code (see the settings ast_trim_max_elements_per_level
      * and ast_trim_max_total_elements) or contains one: it does not have all the elements of the array.
      * @internal
@@ -54,6 +63,91 @@ class ASTSimplifier
     public static function isTrimmedArray(Node $node): bool
     {
         return isset(self::$trimmed_arrays[$node]);
+    }
+
+    /**
+     * If $node is a trimmed copy of an array in the code without some of the elements of that array, returns a summary
+     * of the elements that were dropped: whether the array in the code is a list, the key types of the dropped elements
+     * (GenericArrayType::KEY_*), and the names of the types of their values (e.g. 'string', 'array', 'mixed').
+     * Returns null otherwise (unlike isTrimmedArray(), also for an array that has all of its elements, of which some are trimmed arrays).
+     * @return ?array{0:bool,1:int,2:non-empty-list<string>}
+     * @internal
+     */
+    public static function getMissingElementsOfArray(Node $node): ?array
+    {
+        return self::$arrays_missing_elements[$node] ?? null;
+    }
+
+    /**
+     * Records that $clone is a copy of $array_node with only the elements at $kept_indexes
+     * @param list<int|string> $kept_indexes
+     */
+    private static function recordArrayMissingElements(Node $array_node, Node $clone, array $kept_indexes): void
+    {
+        $is_list = true;
+        $key_type = 0;
+        $value_types = [];
+        $kept = \array_flip($kept_indexes);
+        foreach ($array_node->children as $index => $child) {
+            if (!$child instanceof Node || $child->kind !== ast\AST_ARRAY_ELEM) {
+                // (elements other than AST_ARRAY_ELEM have side effects and are never dropped)
+                $is_list = false;
+                continue;
+            }
+            $key = $child->children['key'];
+            if ($key !== null) {
+                $is_list = false;
+            }
+            if (isset($kept[$index])) {
+                continue;
+            }
+            if ($key === null || \is_int($key) || \is_float($key) || \is_bool($key) || (\is_string($key) && (string)(int)$key === $key)) {
+                $key_type |= 1;  // GenericArrayType::KEY_INT
+            } elseif (\is_string($key)) {
+                $key_type |= 2;  // GenericArrayType::KEY_STRING
+            } else {
+                $key_type |= 3;  // GenericArrayType::KEY_MIXED
+            }
+            $value_types[self::getTypeNameOfDroppedValue($child->children['value'])] = true;
+        }
+        if (!$value_types) {
+            return;
+        }
+        self::$arrays_missing_elements ??= new WeakMap();
+        self::$arrays_missing_elements[$clone] = [$is_list, $key_type, \array_keys($value_types)];
+    }
+
+    /**
+     * Returns the name of a type of a value without side effects in an array of literals, or 'mixed' if it is not obvious
+     * @param Node|string|int|float|null $value
+     */
+    private static function getTypeNameOfDroppedValue(Node|string|int|float|null $value): string
+    {
+        if (\is_string($value)) {
+            return 'string';
+        } elseif (\is_int($value)) {
+            return 'int';
+        } elseif (\is_float($value)) {
+            return 'float';
+        } elseif ($value instanceof Node) {
+            switch ($value->kind) {
+                case ast\AST_ARRAY:
+                    return 'array';
+                case ast\AST_CONST:
+                    $name = $value->children['name']->children['name'] ?? null;
+                    if (\is_string($name) && !($value->children['name']->flags & ast\flags\NAME_RELATIVE)) {
+                        switch (\strtolower($name)) {
+                            case 'true':
+                            case 'false':
+                                return 'bool';
+                            case 'null':
+                                return 'null';
+                        }
+                    }
+                    break;
+            }
+        }
+        return 'mixed';
     }
 
     public function __construct()
@@ -424,6 +518,7 @@ class ASTSimplifier
             $clone->children = [];
             self::$trimmed_arrays ??= new WeakMap();
             self::$trimmed_arrays[$clone] = true;
+            self::recordArrayMissingElements($array_node, $clone, []);
             return [$clone, 0, true];
         }
         $children = $array_node->children;
@@ -475,6 +570,9 @@ class ASTSimplifier
         $clone->children = array_values($new_children);
         self::$trimmed_arrays ??= new WeakMap();
         self::$trimmed_arrays[$clone] = true;
+        if (count($indexes) !== $total) {
+            self::recordArrayMissingElements($array_node, $clone, $indexes);
+        }
         return [$clone, $total_used, true];
     }
 
