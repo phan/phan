@@ -1,0 +1,4 @@
+%s:32 PhanTypeMismatchDimAssignment When appending to a value of type string, found an array access index of type 'k', but expected the index to be of type int
+%s:32 PhanTypeMismatchDimFetch When fetching an array index from a value of type string, found an array index of type 'k', but expected the index to be of type int
+%s:33 PhanTypeArraySuspicious Suspicious array access to $n of type ?string
+%s:35 PhanTypeMismatchDimAssignment When appending to a value of type 'abc', found an array access index of type 'k', but expected the index to be of type int

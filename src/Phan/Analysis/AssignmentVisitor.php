@@ -3842,7 +3842,14 @@ class AssignmentVisitor extends AnalysisVisitor
         }
 
         if (!$assign_type_resolved->hasArrayLike($this->code_base)) {
-            if ($assign_type->hasNonNullStringType()) {
+            // Don't warn for mixed (but warn for `?mixed`), as for TypeArraySuspicious below:
+            // a value of type mixed|string may be an array, as a value of type array|string may.
+            $has_mixed_or_simple_xml_element = $assign_type->hasTypeMatchingCallback(static function (Type $type) use ($simple_xml_element_type): bool {
+                return !$type->isNullableLabeled() && ($type instanceof MixedType || $type === $simple_xml_element_type);
+            });
+            if ($has_mixed_or_simple_xml_element) {
+                // Nothing to report
+            } elseif ($assign_type->hasNonNullStringType()) {
                 // Are we assigning to a variable/property of type 'string' (with no ArrayAccess or array types)?
                 if (\is_null($dim_type)) {
                     $this->emitIssue(
@@ -3866,9 +3873,7 @@ class AssignmentVisitor extends AnalysisVisitor
                         return StringType::instance(false)->asPHPDocUnionType();
                     }
                 }
-            } elseif (!$assign_type->hasTypeMatchingCallback(static function (Type $type) use ($simple_xml_element_type): bool {
-                return !$type->isNullableLabeled() && ($type instanceof MixedType || $type === $simple_xml_element_type);
-            })) {
+            } else {
                 // Imitate the check in UnionTypeVisitor, don't warn for mixed (but warn for `?mixed`), etc.
                 $this->emitIssue(
                     Issue::TypeArraySuspicious,
