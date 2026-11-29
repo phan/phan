@@ -1566,9 +1566,12 @@ class Method extends ClassElement implements FunctionInterface
         // Map each method parameter
         // Note: We've already cloned the parameter list above, so we can mutate them
         foreach ($method->getParameterList() as $parameter) {
-            if ($parameter->getUnionType()->hasTemplateTypeRecursive()) {
+            // For a variadic parameter, getUnionType() is the array of the arguments,
+            // but setUnionType() sets the type of one argument, so map the element type.
+            $parameter_type = $parameter->getNonVariadicUnionType();
+            if ($parameter_type->hasTemplateTypeRecursive()) {
                 $parameter->setUnionType(
-                    $parameter->getUnionType()->withTemplateParameterTypeMap($template_type_map)
+                    $parameter_type->withTemplateParameterTypeMap($template_type_map)
                 );
             }
         }

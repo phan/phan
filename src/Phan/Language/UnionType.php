@@ -4998,6 +4998,8 @@ class UnionType implements Serializable, Stringable
             }
         }
 
+        // Several literal types can have the same name here (e.g. `'a'|'b'` is `string`)
+        $type_name_list = \array_unique($type_name_list);
         \asort($type_name_list);
         return \implode('|', $type_name_list);
     }
