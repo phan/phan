@@ -2018,6 +2018,8 @@ trait FunctionTrait
                     $this->setUnionType(VoidType::instance(false)->asPHPDocUnionType());
                 }
             }
+        } elseif ($this->hasYield() && $real_return_type->isEmpty()) {
+            $this->removeReturnTypesThatCannotBeGenerators($code_base, $return_type);
         }
         $lookup = EmitOnlyChecks::modeForClassLookup($emit_only_checks, 'real return', $real_return_type);
         if ($lookup === EmitOnlyChecks::RUN) {
@@ -2036,6 +2038,35 @@ trait FunctionTrait
                 $this->addClosureForDependentTemplateType($code_base, $context, $template_type_list);
             }
         }
+    }
+
+    /**
+     * A function-like containing `yield` always returns a \Generator.
+     * Remove the phpdoc return types that cannot be a \Generator (e.g. `array` in `(at)return Generator|array`),
+     * so that callers don't see them. (PreOrderAnalysisVisitor warns about the declaration using the phpdoc return type.)
+     */
+    private function removeReturnTypesThatCannotBeGenerators(CodeBase $code_base, UnionType $return_type): void
+    {
+        $generator_type = Type::fromNamespaceAndName('\\', 'Generator', false);
+        $generator_union_type = $generator_type->asPHPDocUnionType();
+        $kept_types = [];
+        foreach ($return_type->getTypeSet() as $type) {
+            if ($generator_union_type->canCastToUnionType($type->asPHPDocUnionType(), $code_base)) {
+                $kept_types[] = $type;
+            }
+        }
+        if (count($kept_types) === count($return_type->getTypeSet())) {
+            return;
+        }
+        // `(at)return Generator|int[]` is an alternate syntax for `Generator<int>`: keep the types of the yielded keys and values.
+        $generator_template_type = $return_type->asGeneratorTemplateType();
+        if ($generator_template_type->hasTemplateParameterTypes()) {
+            $kept_types = \array_values(\array_filter($kept_types, static function (Type $type) use ($generator_type): bool {
+                return $type !== $generator_type;
+            }));
+            $kept_types[] = $generator_template_type;
+        }
+        $this->setUnionType($kept_types ? UnionType::of($kept_types) : $generator_union_type);
     }
 
     /**

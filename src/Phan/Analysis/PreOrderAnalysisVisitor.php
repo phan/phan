@@ -714,6 +714,14 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
         }
         if (!$func->isReturnTypeUndefined()) {
             $func_return_type = $func->getUnionType();
+            if ($func->getRealReturnType()->isEmpty()) {
+                // FunctionTrait::analyzeReturnTypes() removes the phpdoc return types that cannot be generators;
+                // check the declaration against the phpdoc return type as it was written.
+                $phpdoc_return_type = $func->getPHPDocReturnType();
+                if ($phpdoc_return_type && !$phpdoc_return_type->isEmpty()) {
+                    $func_return_type = $phpdoc_return_type;
+                }
+            }
             try {
                 $func_return_type_can_cast = Type::fromNamespaceAndName('\\', 'Generator', false)->asPHPDocUnionType()->canCastToUnionType(
                     $func_return_type,

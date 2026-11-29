@@ -1,0 +1,21 @@
+%s:6 PhanTypeMismatchDeclaredReturn Doc-block of index contains declared return type ?\Action6026 which is incompatible with the return type void declared in the signature
+%s:9 PhanTypeMismatchDeclaredReturn Doc-block of stop contains declared return type ?\Action6026 which is incompatible with the return type never declared in the signature
+%s:14 PhanTypeMismatchDeclaredReturn Doc-block of create contains declared return type int which is incompatible with the return type static declared in the signature
+%s:15 PhanTypeMissingReturnReal Method \Controller6026::create is declared to return static in its real type signature but has no return value
+%s:17 PhanTypeMissingReturnReal Method \Controller6026::count is declared to return int in its real type signature but has no return value
+%s:22 PhanUnusedVariableReference Unused definition of variable $value as a reference
+%s:22 PhanUnusedVariable Unused definition of variable $key
+%s:26 PhanEmptyForeachBody Saw a foreach statement with empty body over array of type array (iterating has no side effects)
+%s:26 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
+%s:26 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:26 PhanUnusedVariable Unused definition of variable $key
+%s:47 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $product['name'] of type string but \intdiv() takes int
+%s:55 PhanTypeArraySuspiciousNullable Suspicious array access to $x of nullable type ?array{a:int}|mixed
+%s:78 PhanRedefineClass Class \SameBranch6026 defined at %s:78 was previously defined as Class \SameBranch6026 at %s:79
+%s:79 PhanRedefineClass Class \SameBranch6026 defined at %s:79 was previously defined as Class \SameBranch6026 at %s:78
+%s:81 PhanRedefineClass Class \Sequential6026 defined at %s:81 was previously defined as Class \Sequential6026 at %s:82
+%s:82 PhanRedefineClass Class \Sequential6026 defined at %s:82 was previously defined as Class \Sequential6026 at %s:81
+%s:84 PhanRedefineClass Class \SeparateIf6026 defined at %s:84 was previously defined as Class \SeparateIf6026 at %s:87
+%s:87 PhanRedefineClass Class \SeparateIf6026 defined at %s:87 was previously defined as Class \SeparateIf6026 at %s:84
+%s:99 PhanTypeMismatchReturn Returning (a Generator due to existence of yield statements) of type \Generator but only() is declared to return \Product6026
+%s:115 PhanTypeNoPropertiesForeach Class \Product6026 was passed to foreach, but it does not extend Traversable and doesn't have any declared properties. (This check excludes dynamic properties)

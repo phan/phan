@@ -4855,11 +4855,25 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     private function warnTypeMissingReturn(FunctionInterface $method, Node $node): void
     {
+        $real_return_type = $method->getRealReturnType();
+        if ($real_return_type->isEmpty()) {
+            $this->emitIssue(
+                Issue::TypeMissingReturn,
+                $node->lineno,
+                $method->getFQSEN(),
+                $method->getUnionType()
+            );
+            return;
+        }
+        if ($real_return_type->hasType(VoidType::instance(false))) {
+            // The real signature does not expect a return value; the phpdoc disagreeing with it is reported separately.
+            return;
+        }
         $this->emitIssue(
-            $method->getRealReturnType()->isEmpty() ? Issue::TypeMissingReturn : Issue::TypeMissingReturnReal,
+            Issue::TypeMissingReturnReal,
             $node->lineno,
             $method->getFQSEN(),
-            $method->getUnionType()
+            $real_return_type
         );
     }
     /**

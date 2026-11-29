@@ -112,12 +112,17 @@ class DuplicateClassAnalyzer
     }
 
     /**
-     * @return bool whether one of the classes is declared in `if (!class_exists('name'))`, so that only one of the two gets declared.
+     * @return bool whether one of the classes is declared in `if (!class_exists('name'))`, or the two are declared in different branches of the same `if`,
+     * so that only one of the two gets declared.
      *
-     * (`class_exists()` does not find an interface or a trait, etc.: this is only the case for two declarations of the same kind)
+     * (`class_exists()` does not find an interface or a trait, etc.: for the guard, this is only the case for two declarations of the same kind)
      */
     public static function isGuardedPair(Clazz $a, Clazz $b): bool
     {
+        if ($a->isInOtherBranchOfSameIfAs($b)) {
+            // `if (cond) { class C {} } else { class C {} }`: only one of the branches runs.
+            return true;
+        }
         return (($a->getPhanFlags() | $b->getPhanFlags()) & Flags::IS_GUARDED_DECLARATION) !== 0
             && $a->isInterface() === $b->isInterface()
             && $a->isTrait() === $b->isTrait()

@@ -197,6 +197,12 @@ class Clazz extends AddressableElement
     private $decl_id = 0;
 
     /**
+     * @var list<array{0:int,1:int}> for a class-like declared in branches of `if` statements outside of functions,
+     * the ids of those `if` statements and the indexes of the branches (see ParseVisitor::markIfBranchDeclarations())
+     */
+    private $if_branches = [];
+
+    /**
      * @var Context
      */
     private $internal_context;
@@ -4085,6 +4091,10 @@ class Clazz extends AddressableElement
         FullyQualifiedClassName $alternate_class_fqsen
     ): void {
         $alternate_class = $code_base->getClassByFQSEN($alternate_class_fqsen);
+        if ($inherited_class->isInOtherBranchOfSameIfAs($alternate_class)) {
+            // `if (cond) { trait T {...} } else { trait T {...} }`: only one of the two is declared.
+            return;
+        }
         if ($inherited_class->isTrait()) {
             $issue_type = Issue::RedefinedUsedTrait;
         } elseif ($inherited_class->isInterface()) {
@@ -6158,6 +6168,34 @@ class Clazz extends AddressableElement
     public function getDeclId(): int
     {
         return $this->decl_id;
+    }
+
+    /**
+     * Records the branches of `if` statements that this class-like is declared in
+     * @param list<array{0:int,1:int}> $if_branches pairs of the id of an `if` statement and the index of the branch
+     */
+    public function setIfBranches(array $if_branches): void
+    {
+        $this->if_branches = $if_branches;
+    }
+
+    /**
+     * Returns true if this class-like and $other are declared in different branches of the same `if` statement,
+     * so that at most one of the two is declared.
+     */
+    public function isInOtherBranchOfSameIfAs(Clazz $other): bool
+    {
+        if (!$this->if_branches || !$other->if_branches || $this->getFileRef()->getFile() !== $other->getFileRef()->getFile()) {
+            return false;
+        }
+        foreach ($this->if_branches as [$if_id, $branch]) {
+            foreach ($other->if_branches as [$other_if_id, $other_branch]) {
+                if ($if_id === $other_if_id && $branch !== $other_branch) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
