@@ -8,6 +8,7 @@ use AssertionError;
 use ast;
 use ast\Node;
 use Phan\Analysis\BlockExitStatusChecker;
+use Phan\Analysis\PHPVersionGuard;
 use Phan\AST\AnalysisVisitor;
 use Phan\AST\ArrowFunc;
 use Phan\AST\InferPureSnippetVisitor;
@@ -69,6 +70,12 @@ final class VariableTrackerVisitor extends AnalysisVisitor
      * @var list<Node> a list of loop nodes that may have infinite loops with conditions on variables that aren't reassigned in the loop.
      */
     private $possibly_infinite_loop_nodes = [];
+
+    /**
+     * @var array<int,true> the spl_object_id() of the loop nodes of the two lists above that are in code
+     * that cannot run on any targeted PHP version (their issues are hidden, see PHPVersionGuard)
+     */
+    private $hidden_loop_node_ids = [];
 
     public function __construct(CodeBase $code_base, Context $context, VariableTrackingScope $scope)
     {
@@ -140,6 +147,14 @@ final class VariableTrackerVisitor extends AnalysisVisitor
     }
 
     /**
+     * @return bool true if the issues about this loop node (from the two lists above) are hidden
+     */
+    public function isHiddenLoopNode(Node $node): bool
+    {
+        return isset($this->hidden_loop_node_ids[\spl_object_id($node)]);
+    }
+
+    /**
      * @suppress PhanUndeclaredProperty
      */
     public function visitCall(Node $node): VariableTrackingScope
@@ -206,6 +221,13 @@ final class VariableTrackerVisitor extends AnalysisVisitor
             }
         }
         if ($allows_shared_state_guard && self::$variable_graph->hasVariableModification('this')) {
+            return;
+        }
+        if (isset($node->check_infinite_recursion_hidden)) {
+            // The call cannot run on any targeted PHP version (see PHPVersionGuard)
+            PHPVersionGuard::withHiddenIssues(function () use ($node, $method_name): void {
+                $this->emitIssue(Issue::PossibleInfiniteRecursionSameParams, $node->lineno, $method_name);
+            });
             return;
         }
         $this->emitIssue(
@@ -950,6 +972,9 @@ final class VariableTrackerVisitor extends AnalysisVisitor
 
         $inner_scope_list = [];
         $merge_parent_scope = true;
+        // Code that cannot run on any targeted PHP version (see PHPVersionGuard) is tracked as before, without reporting issues found while walking it.
+        $after_always_true_version_guard = false;
+        $was_hiding_issues = Issue::$is_hiding_issues;
         foreach ($node->children as $if_node) {
             if (!($if_node instanceof Node)) {
                 // impossible
@@ -961,16 +986,30 @@ final class VariableTrackerVisitor extends AnalysisVisitor
             $cond_node = $if_node->children['cond'];
             $stmts_node = $if_node->children['stmts'];
 
-            if ($cond_node instanceof Node) {
-                $inner_cond_scope = new VariableTrackingBranchScope($outer_scope);
-                $inner_cond_scope = $this->analyze($inner_cond_scope, $cond_node);
-                '@phan-var VariableTrackingBranchScope $inner_cond_scope';
-                $outer_scope = $outer_scope->mergeBranchScopeList([$inner_cond_scope], $merge_parent_scope, []);
+            if ($after_always_true_version_guard) {
+                $version_guard = false;
+                Issue::$is_hiding_issues = true;
+            } else {
+                $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
+                $after_always_true_version_guard = $version_guard === true;
             }
-            $this->scope = $outer_scope;
+            try {
+                if ($cond_node instanceof Node) {
+                    $inner_cond_scope = new VariableTrackingBranchScope($outer_scope);
+                    $inner_cond_scope = $this->analyze($inner_cond_scope, $cond_node);
+                    '@phan-var VariableTrackingBranchScope $inner_cond_scope';
+                    $outer_scope = $outer_scope->mergeBranchScopeList([$inner_cond_scope], $merge_parent_scope, []);
+                }
+                $this->scope = $outer_scope;
 
-            $inner_scope = new VariableTrackingBranchScope($outer_scope);
-            $inner_scope = $this->analyze($inner_scope, $stmts_node);
+                $inner_scope = new VariableTrackingBranchScope($outer_scope);
+                if ($version_guard === false) {
+                    Issue::$is_hiding_issues = true;
+                }
+                $inner_scope = $this->analyze($inner_scope, $stmts_node);
+            } finally {
+                Issue::$is_hiding_issues = $was_hiding_issues;
+            }
 
             '@phan-var VariableTrackingBranchScope $inner_scope';
 
@@ -1230,6 +1269,9 @@ final class VariableTrackerVisitor extends AnalysisVisitor
 
     private function checkIsSideEffectFreeLoopNode(Node $node): void
     {
+        if (Issue::$is_hiding_issues) {
+            $this->hidden_loop_node_ids[\spl_object_id($node)] = true;
+        }
         if (isset($node->has_loop_body_without_side_effects)) {
             $this->side_effect_free_loop_nodes[] = $node;
         }

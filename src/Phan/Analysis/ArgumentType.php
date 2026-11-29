@@ -1587,41 +1587,76 @@ final class ArgumentType
             $false_context = $context;
         }
 
+        // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
+        // is checked with issues hidden, so that its suppressions still count as used.
+        $version_guard = PHPVersionGuard::evaluate($code_base, $context, $cond_node);
+
         // Analyze the true branch with the narrowed context
         if ($true_node !== null) {
-            $true_type = UnionTypeVisitor::unionTypeFromNode($code_base, $true_context, $true_node, false);
+            $analyze_true_branch = static function () use ($code_base, $true_context, $true_node, $conditional_node, $type_transformer, $method, $lineno, $i, $call_node): void {
+                $true_type = UnionTypeVisitor::unionTypeFromNode($code_base, $true_context, $true_node, false);
 
-            // For shorthand ternary ($a ?: $b), the true branch value must be non-falsey
-            // Remove falsey types (null, false, 0, '', etc.) from the union
-            if (!isset($conditional_node->children['true'])) {
-                $true_type = $true_type->nonFalseyClone();
-            }
+                // For shorthand ternary ($a ?: $b), the true branch value must be non-falsey
+                // Remove falsey types (null, false, 0, '', etc.) from the union
+                if (!isset($conditional_node->children['true'])) {
+                    $true_type = $true_type->nonFalseyClone();
+                }
 
-            // Apply type transformer if provided (e.g., extract element types for array_map)
-            if ($type_transformer !== null) {
-                $true_type = $type_transformer($true_type);
-            }
+                // Apply type transformer if provided (e.g., extract element types for array_map)
+                if ($type_transformer !== null) {
+                    $true_type = $type_transformer($true_type);
+                }
 
-            if (!$true_type->isEmpty()) {
-                // Recursively analyze this branch as if it were the argument
-                self::analyzeParameter($code_base, $true_context, $method, $true_type, $true_node->lineno ?? $lineno, $i, $true_node, $call_node, $type_transformer);
+                if (!$true_type->isEmpty()) {
+                    // Recursively analyze this branch as if it were the argument
+                    self::analyzeParameter($code_base, $true_context, $method, $true_type, $true_node->lineno ?? $lineno, $i, $true_node, $call_node, $type_transformer);
+                }
+            };
+            if ($version_guard === false) {
+                self::analyzeBranchWithHiddenIssues($code_base, $true_context, $analyze_true_branch);
+            } else {
+                $analyze_true_branch();
             }
         }
 
         // Analyze the false branch with the narrowed context
         if ($false_node !== null) {
-            $false_type = UnionTypeVisitor::unionTypeFromNode($code_base, $false_context, $false_node, false);
+            $analyze_false_branch = static function () use ($code_base, $false_context, $false_node, $type_transformer, $method, $lineno, $i, $call_node): void {
+                $false_type = UnionTypeVisitor::unionTypeFromNode($code_base, $false_context, $false_node, false);
 
-            // Apply type transformer if provided (e.g., extract element types for array_map)
-            if ($type_transformer !== null) {
-                $false_type = $type_transformer($false_type);
-            }
+                // Apply type transformer if provided (e.g., extract element types for array_map)
+                if ($type_transformer !== null) {
+                    $false_type = $type_transformer($false_type);
+                }
 
-            if (!$false_type->isEmpty()) {
-                // Recursively analyze this branch as if it were the argument
-                self::analyzeParameter($code_base, $false_context, $method, $false_type, $false_node->lineno ?? $lineno, $i, $false_node, $call_node, $type_transformer);
+                if (!$false_type->isEmpty()) {
+                    // Recursively analyze this branch as if it were the argument
+                    self::analyzeParameter($code_base, $false_context, $method, $false_type, $false_node->lineno ?? $lineno, $i, $false_node, $call_node, $type_transformer);
+                }
+            };
+            if ($version_guard === true) {
+                self::analyzeBranchWithHiddenIssues($code_base, $false_context, $analyze_false_branch);
+            } else {
+                $analyze_false_branch();
             }
         }
+    }
+
+    /**
+     * Runs the check of a side of a ternary argument that cannot run on any targeted PHP version, with issues hidden.
+     * An IssueException is emitted (hidden) here, so that it is not reported by a caller after the issues are visible again.
+     *
+     * @param Closure():void $analyze
+     */
+    private static function analyzeBranchWithHiddenIssues(CodeBase $code_base, Context $context, Closure $analyze): void
+    {
+        PHPVersionGuard::withHiddenIssues(static function () use ($code_base, $context, $analyze): void {
+            try {
+                $analyze();
+            } catch (IssueException $exception) {
+                Issue::maybeEmitInstance($code_base, $context, $exception->getIssueInstance());
+            }
+        });
     }
 
     private static function hasTemplateTypeFromFunctionRecursive(UnionType $union_type, FunctionInterface $function): bool {

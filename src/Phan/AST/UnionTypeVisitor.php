@@ -14,6 +14,7 @@ use Phan\Analysis\BinaryOperatorFlagVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\NegatedConditionVisitor;
+use Phan\Analysis\PHPVersionGuard;
 use Phan\AST\Visitor\Element;
 use Phan\CodeBase;
 use Phan\Config;
@@ -1083,6 +1084,9 @@ class UnionTypeVisitor extends AnalysisVisitor
         // TODO: emit no-op if $cond_node is a literal, such as `if (2)`
         // - Also note that some things such as `true` and `false` are \ast\AST_NAME nodes.
 
+        // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
+        // is still part of the type, but its issues are not reported.
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
         if ($cond_node instanceof Node) {
             $base_context = $this->context;
             // TODO: Use different contexts and merge those, in case there were assignments or assignments by reference in both sides of the conditional?
@@ -1103,19 +1107,9 @@ class UnionTypeVisitor extends AnalysisVisitor
             ))->__invoke($cond_node);
 
             if (!isset($node->children['true'])) {
-                $true_type = UnionTypeVisitor::unionTypeFromNode(
-                    $this->code_base,
-                    $true_context,
-                    $true_node,
-                    $this->should_catch_issue_exception
-                );
+                $true_type = $this->unionTypeOfConditionalSide($true_context, $true_node, $version_guard === false);
 
-                $false_type = UnionTypeVisitor::unionTypeFromNode(
-                    $this->code_base,
-                    $false_context,
-                    $false_node,
-                    $this->should_catch_issue_exception
-                );
+                $false_type = $this->unionTypeOfConditionalSide($false_context, $false_node, $version_guard === true);
                 if ($false_node instanceof Node && BlockExitStatusChecker::willUnconditionallyThrowOrReturn($false_node, $this->code_base, $false_context)) {
                     return $true_type->nonFalseyClone();
                 }
@@ -1151,19 +1145,9 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         // Postcondition: This is (cond_expr) ? (true_expr) : (false_expr)
 
-        $true_type = UnionTypeVisitor::unionTypeFromNode(
-            $this->code_base,
-            $true_context,
-            $true_node,
-            $this->should_catch_issue_exception
-        );
+        $true_type = $this->unionTypeOfConditionalSide($true_context, $true_node, $version_guard === false);
 
-        $false_type = UnionTypeVisitor::unionTypeFromNode(
-            $this->code_base,
-            $false_context,
-            $node->children['false'],
-            $this->should_catch_issue_exception
-        );
+        $false_type = $this->unionTypeOfConditionalSide($false_context, $node->children['false'], $version_guard === true);
         if ($false_type->isNeverType()) {
             return $true_type;
         }
@@ -1187,6 +1171,25 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return $union_type;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     * @param bool $is_dead true if $node cannot run on any targeted PHP version (its issues are not reported)
+     */
+    private function unionTypeOfConditionalSide(Context $context, Node|string|int|float|null $node, bool $is_dead): UnionType
+    {
+        if (!$is_dead) {
+            return UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node, $this->should_catch_issue_exception);
+        }
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            // Catch the IssueExceptions of this side here, while the issues are hidden: an exception would otherwise be reported by a caller.
+            return UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node, true);
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
+        }
     }
 
     /**

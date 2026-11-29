@@ -1,0 +1,26 @@
+%s:31 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025()
+%s:33 PhanUndeclaredFunction Call to undeclared function \create_function()
+%s:40 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $a of type array but \strlen() takes string
+%s:51 PhanUndeclaredFunction Call to undeclared function \each() (Did you mean \NS6025\each_spelling())
+%s:54 PhanUndeclaredFunction Call to undeclared function \create_function()
+%s:64 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $a of type array but \strlen() takes string
+%s:65 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $a of type array but \strlen() takes string
+%s:89 PhanTypeMismatchArgumentReal Argument 1 ($i) is 'live' of type string but \NS6025\takes_int() takes int defined at %s:83
+%s:106 PhanImpossibleValueComparison Impossible comparison of NOT_A_VERSION of type int (value: 5) to 3 of type int (value: 3) with operator '<' (the comparison is always false)
+%s:107 PhanUndeclaredFunction Call to undeclared function \each() (Did you mean \NS6025\each_spelling())
+%s:110 PhanUndeclaredFunction Call to undeclared function \create_function()
+%s:117 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_minor()
+%s:123 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_large()
+%s:141 PhanRedundantValueComparison Redundant comparison of PHP_VERSION_ID of type int (value: 70400) to 80000 of type int (value: 80000) with operator '<' (the comparison is always true)
+%s:142 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_local_constant()
+%s:149 PhanUndeclaredConstant Reference to undeclared constant \NS6025\RelativeName\PHP_VERSION_ID. This would throw an Error. (Did you mean \NS6025\LocalConstant\PHP_VERSION_ID or \PHP_VERSION_ID)
+%s:150 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_relative_constant()
+%s:152 PhanUndeclaredFunction Call to undeclared function \NS6025\RelativeName\version_compare() (Did you mean \version_compare() or \NS6025\LocalFunction\version_compare())
+%s:153 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_relative_function()
+%s:162 PhanRedundantValueComparison Redundant comparison of PHP_VERSION_ID of type int (value: 70400) to 80000 of type int (value: 80000) with operator '<' (the comparison is always true)
+%s:163 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_imported_constant()
+%s:175 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_local_function()
+%s:185 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type array but \strlen() takes string
+%s:209 PhanPossiblyInfiniteLoop The loop condition $flag does not seem to change within the loop and nothing seems to exit the loop
+%s:227 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_prerelease()
+%s:239 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type array{0:2} but \strlen() takes string

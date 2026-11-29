@@ -1,0 +1,5 @@
+src/338_php_version_guard_suppressions.php:12 PhanUnreferencedFunction Possibly zero references to function \NS338\dead_ternary_argument_338()
+src/338_php_version_guard_suppressions.php:19 PhanUnreferencedFunction Possibly zero references to function \NS338\dead_else_ternary_argument_338()
+src/338_php_version_guard_suppressions.php:23 PhanUnreferencedFunction Possibly zero references to function \NS338\dead_branch_338()
+src/338_php_version_guard_suppressions.php:30 PhanUnreferencedFunction Possibly zero references to function \NS338\live_338()
+src/338_php_version_guard_suppressions.php:31 PhanTypeMismatchArgumentReal Argument 1 ($i) is 'still reported' of type string but \NS338\takes_int_338() takes int defined at src/338_php_version_guard_suppressions.php:5

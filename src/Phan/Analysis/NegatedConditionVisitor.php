@@ -200,7 +200,10 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
         $left_false_context = (new NegatedConditionVisitor($code_base, $context))($left);
         $left_true_context = (new ConditionVisitor($code_base, $context))($left);
         // We analyze the right-hand side of `cond($x) && cond2($x)` as if `cond($x)` was true.
-        $right_false_context = (new NegatedConditionVisitor($code_base, $left_true_context))($right);
+        // (Without reporting issues in `PHP_VERSION_ID < 80000 && expr`, where expr cannot run on any targeted PHP version)
+        $right_false_context = PHPVersionGuard::evaluate($code_base, $context, $left) === false
+            ? PHPVersionGuard::withHiddenIssues(static fn(): Context => (new NegatedConditionVisitor($code_base, $left_true_context))($right))
+            : (new NegatedConditionVisitor($code_base, $left_true_context))($right);
         // When the NegatedConditionVisitor is false, at least one of the left or right contexts must be false.
         // (NegatedConditionVisitor returns a context for when the input Node's value was falsey)
         return (new ContextMergeVisitor($context, [$left_false_context, $right_false_context], $this->code_base))->combineChildContextList();
@@ -226,6 +229,10 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
         // Inside of this conditional may be dead or redundant code.
         if ($left instanceof Node) {
             $this->context = $this($left);
+            if ($right instanceof Node && PHPVersionGuard::evaluate($this->code_base, $this->context, $left) === true) {
+                // In `PHP_VERSION_ID >= 80000 || expr`, expr cannot run on any targeted PHP version.
+                return PHPVersionGuard::withHiddenIssues(fn(): Context => $this($right));
+            }
         }
         if ($right instanceof Node) {
             return $this($right);

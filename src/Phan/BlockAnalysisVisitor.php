@@ -15,6 +15,7 @@ use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\ContextMergeVisitor;
 use Phan\Analysis\LoopConditionVisitor;
 use Phan\Analysis\NegatedConditionVisitor;
+use Phan\Analysis\PHPVersionGuard;
 use Phan\Analysis\PostOrderAnalysisVisitor;
 use Phan\Analysis\PreOrderAnalysisVisitor;
 use Phan\Analysis\RedundantCondition;
@@ -811,6 +812,21 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         } finally {
             $this->context = $old_context;
             \array_pop($this->parent_node_list);
+        }
+    }
+
+    /**
+     * Analyzes code that cannot run on any targeted PHP version (see PHPVersionGuard) without reporting issues.
+     * The code is still analyzed so that the elements it uses are counted as referenced.
+     */
+    private function analyzeAndGetUpdatedContextHidingIssues(Context $context, Node $node, Node $child_node): Context
+    {
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            return $this->analyzeAndGetUpdatedContext($context, $node, $child_node);
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
         }
     }
 
@@ -2576,6 +2592,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         // node.
         $child_node_count = \count($child_nodes);
         $child_index = 0;
+        // Set after a condition that checks the PHP version and is true for every targeted PHP version.
+        $after_always_true_version_guard = false;
+        $was_hiding_issues = Issue::$is_hiding_issues;
         foreach ($child_nodes as $child_node) {
             $child_index++;
             // The conditions need to communicate to the outer
@@ -2588,6 +2607,17 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $old_context = $this->context;
             $this->context = $fallthrough_context;
             $this->parent_node_list[] = $node;
+
+            // A branch that cannot run on any targeted PHP version (e.g. `if (PHP_VERSION_ID < 80000)`) is analyzed without reporting issues.
+            // Its scope is merged as before, so the variables and types after the `if` do not change.
+            // After a condition that is true for every targeted PHP version, the remaining conditions are not evaluated either.
+            if ($after_always_true_version_guard) {
+                $version_guard = false;
+                Issue::$is_hiding_issues = true;
+            } else {
+                $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $child_node->children['cond']);
+                $after_always_true_version_guard = $version_guard === true;
+            }
 
             try {
                 // NOTE: This is different from other analysis visitors because analyzing 'cond' with `||` has side effects
@@ -2617,6 +2647,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 $this->context = $child_context->withScope(
                     new BranchScope($child_context->getScope())
                 )->withLineNumberStart($stmts_node->lineno);
+                if ($version_guard === false) {
+                    Issue::$is_hiding_issues = true;
+                }
                 try {
                     $child_context = $this->visitStmtList($stmts_node);
                 } finally {
@@ -2686,6 +2719,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             } finally {
                 $this->context = $old_context;
                 \array_pop($this->parent_node_list);
+                Issue::$is_hiding_issues = $was_hiding_issues;
             }
         }
         // fprintf(STDERR, "First unconditionally true index is %s: %s\n", $first_unconditionally_true_index ?? 'null', \Phan\Debug::nodeToString($node));
@@ -2780,15 +2814,26 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
         if ($condition_node->kind === ast\AST_BINARY_OP) {
             if ($condition_node->flags === ast\flags\BINARY_BOOL_AND) {
-                return $this->analyzeAndGetUpdatedContextAndAssertTruthy(
-                    $this->analyzeAndGetUpdatedContextAndAssertTruthy(
+                $left_node = $condition_node->children['left'];
+                $context = $this->analyzeAndGetUpdatedContextAndAssertTruthy(
+                    $context,
+                    $condition_node,
+                    $left_node
+                );
+                // In `PHP_VERSION_ID < 80000 && expr`, expr cannot run on any targeted PHP version.
+                $was_hiding_issues = Issue::$is_hiding_issues;
+                if (PHPVersionGuard::evaluate($this->code_base, $context, $left_node) === false) {
+                    Issue::$is_hiding_issues = true;
+                }
+                try {
+                    return $this->analyzeAndGetUpdatedContextAndAssertTruthy(
                         $context,
                         $condition_node,
-                        $condition_node->children['left']
-                    ),
-                    $condition_node,
-                    $condition_node->children['right']
-                );
+                        $condition_node->children['right']
+                    );
+                } finally {
+                    Issue::$is_hiding_issues = $was_hiding_issues;
+                }
             }
         }
         // Let any configured plugins do a pre-order
@@ -3517,18 +3562,26 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
 
         if ($right_node instanceof Node) {
-            $right_context = $this->analyzeAndGetUpdatedContext($context_with_left_condition, $node, $right_node);
-            if (BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($right_node, $this->code_base, $context_with_left_condition)) {
-                return $this->postOrderAnalyze($context_with_false_left_condition, $node);
+            // In `PHP_VERSION_ID < 80000 && expr`, expr cannot run on any targeted PHP version: analyze it without reporting issues.
+            $was_hiding_issues = Issue::$is_hiding_issues;
+            if (PHPVersionGuard::evaluate($this->code_base, $this->context, $left_node) === false) {
+                Issue::$is_hiding_issues = true;
             }
-            if (ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $context, $right_node)) {
-                // If the expression on the right side does have side effects (e.g. `$cond || $x = foo()`), then we need to merge all possibilities.
-                //
-                // However, if it doesn't have side effects (e.g. `$a && $b` in `var_export($a || $b)`, then adding the inferences is counterproductive)
-                $context = (new ContextMergeVisitor(
-                    $context,
-                    [$context, $context_with_false_left_condition, $right_context]
-                ))->combineChildContextList();
+            try {
+                $right_context = $this->analyzeAndGetUpdatedContext($context_with_left_condition, $node, $right_node);
+                if (BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($right_node, $this->code_base, $context_with_left_condition)) {
+                    $context = $context_with_false_left_condition;
+                } elseif (ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $context, $right_node)) {
+                    // If the expression on the right side does have side effects (e.g. `$cond || $x = foo()`), then we need to merge all possibilities.
+                    //
+                    // However, if it doesn't have side effects (e.g. `$a && $b` in `var_export($a || $b)`, then adding the inferences is counterproductive)
+                    $context = (new ContextMergeVisitor(
+                        $context,
+                        [$context, $context_with_false_left_condition, $right_context]
+                    ))->combineChildContextList();
+                }
+            } finally {
+                Issue::$is_hiding_issues = $was_hiding_issues;
             }
         }
 
@@ -3586,19 +3639,27 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
 
         if ($right_node instanceof Node) {
-            $right_context = $this->analyzeAndGetUpdatedContext($context_with_false_left_condition, $node, $right_node);
-            if (BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($right_node, $this->code_base, $context_with_false_left_condition)) {
-                return $this->postOrderAnalyze($context_with_true_left_condition, $node);
+            // In `PHP_VERSION_ID >= 80000 || expr`, expr cannot run on any targeted PHP version: analyze it without reporting issues.
+            $was_hiding_issues = Issue::$is_hiding_issues;
+            if (PHPVersionGuard::evaluate($this->code_base, $this->context, $left_node) === true) {
+                Issue::$is_hiding_issues = true;
             }
-            if (ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $context, $right_node)) {
-                // If the expression on the right side does have side effects (e.g. `$cond || $x = foo()`), then we need to merge all possibilities.
-                //
-                // However, if it doesn't have side effects (e.g. `$a || $b` in `var_export($a || $b)`, then adding the inferences is counterproductive)
-                $context = (new ContextMergeVisitor(
-                    $context,
-                    // XXX don't merge $context?
-                    [$context, $context_with_true_left_condition, $right_context]
-                ))->combineChildContextList();
+            try {
+                $right_context = $this->analyzeAndGetUpdatedContext($context_with_false_left_condition, $node, $right_node);
+                if (BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($right_node, $this->code_base, $context_with_false_left_condition)) {
+                    $context = $context_with_true_left_condition;
+                } elseif (ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $context, $right_node)) {
+                    // If the expression on the right side does have side effects (e.g. `$cond || $x = foo()`), then we need to merge all possibilities.
+                    //
+                    // However, if it doesn't have side effects (e.g. `$a || $b` in `var_export($a || $b)`, then adding the inferences is counterproductive)
+                    $context = (new ContextMergeVisitor(
+                        $context,
+                        // XXX don't merge $context?
+                        [$context, $context_with_true_left_condition, $right_context]
+                    ))->combineChildContextList();
+                }
+            } finally {
+                Issue::$is_hiding_issues = $was_hiding_issues;
             }
         }
 
@@ -3839,15 +3900,21 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
 
         $child_context_list = [];
+        // A side that cannot run on any targeted PHP version (e.g. `PHP_VERSION_ID < 80000 ? expr : other`) is analyzed without reporting issues.
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
         // In the long form, there's a $true_node, but in the short form (?:),
         // $cond_node is the (already processed) value for truthy.
         if ($true_node instanceof Node) {
-            $child_context = $this->analyzeAndGetUpdatedContext($true_context, $node, $true_node);
+            $child_context = $version_guard === false
+                ? $this->analyzeAndGetUpdatedContextHidingIssues($true_context, $node, $true_node)
+                : $this->analyzeAndGetUpdatedContext($true_context, $node, $true_node);
             $child_context_list[] = $child_context;
         }
 
         if ($false_node instanceof Node) {
-            $child_context = $this->analyzeAndGetUpdatedContext($false_context, $node, $false_node);
+            $child_context = $version_guard === true
+                ? $this->analyzeAndGetUpdatedContextHidingIssues($false_context, $node, $false_node)
+                : $this->analyzeAndGetUpdatedContext($false_context, $node, $false_node);
             $child_context_list[] = $child_context;
         }
         if (count($child_context_list) >= 1) {
