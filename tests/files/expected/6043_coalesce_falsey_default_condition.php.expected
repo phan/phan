@@ -1,0 +1,5 @@
+%s:6 PhanDebugAnnotation @phan-debug-var requested for variable $data - it has union type array{b:non-falsy-string,a:string}(real=array)
+%s:41 PhanTypeMismatchReturnNullable Returning $data['b'] of type ?string but truthyDefault6043() is declared to return string (expected returned value to be non-nullable)
+%s:41 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'b' of $data of array type array{a:string,b?:?string}
+%s:44 PhanTypeMismatchReturnNullable Returning $data['b'] of type ?string but truthyDefault6043() is declared to return string (expected returned value to be non-nullable)
+%s:44 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'b' of $data of array type array{a:string,b?:?string}

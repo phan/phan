@@ -1,0 +1,2 @@
+%s:31 PhanTypePossiblyInvalidDimOffset Possibly invalid offset Ctx6042::NAME of $o of array type array{a:int,context?:1}
+%s:40 PhanTypePossiblyInvalidDimOffset Possibly invalid offset Ctx6042::NAME of $o of array type array<int,mixed>|array{context?:1}|non-empty-array<int,mixed>

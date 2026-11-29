@@ -2325,6 +2325,16 @@ class UnionTypeVisitor extends AnalysisVisitor
                     // 2. There's no generic array type in the union that would accept the accessed key
                     $dim_node = $node->children['dim'];
                     $dim_value_for_check = \is_scalar($dim_node) ? $dim_node : null;
+                    if ($dim_node instanceof Node) {
+                        // e.g. `$options[Ctx::NAME]` should be treated like `$options['context']`
+                        try {
+                            $dim_value_for_check = (new ContextNode($code_base, $context, $dim_node))->getEquivalentPHPScalarValue(true);
+                        } catch (IssueException) {
+                        }
+                        if (!\is_scalar($dim_value_for_check)) {
+                            $dim_value_for_check = null;
+                        }
+                    }
                     $should_warn = Config::get_strict_array_checking() ||
                         !self::hasGenericArrayAcceptingArbitraryKeys($union_type, $dim_value_for_check);
 

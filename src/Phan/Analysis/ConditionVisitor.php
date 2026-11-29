@@ -24,6 +24,7 @@ use Phan\Issue;
 use Phan\Language\Context;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableType;
@@ -242,6 +243,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             case flags\BINARY_IS_SMALLER_OR_EQUAL:
                 $this->checkVariablesDefined($node);
                 return $this->analyzeAndUpdateToBeCompared($node->children['left'], $node->children['right'], $flags);
+            case flags\BINARY_COALESCE:
+                $this->checkVariablesDefined($node);
+                $empty_node = $this->coalesceWithFalseyDefaultAsEmptyNode($node);
+                if ($empty_node) {
+                    // `if ($x['key'] ?? null)` is equivalent to `if (!empty($x['key']))`
+                    return (new NegatedConditionVisitor($this->code_base, $this->context))->visitEmpty($empty_node);
+                }
+                return $this->context;
             default:
                 $this->checkVariablesDefined($node);
                 return $this->context;
@@ -1108,6 +1117,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!$new_type_set) {
             return $asserted_object_type;
         }
+        $new_type_set = self::removeIntersectionsSubsumedByAssertedType($new_type_set, $asserted_object_type_instance);
         if (!$asserted_object_type->hasRealTypeSet()) {
             return UnionType::of($new_type_set, $old_type->getRealTypeSet());
         }
@@ -1144,7 +1154,33 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 $new_real_type_set[] = $type;
             }
         }
-        return UnionType::of($new_type_set, $new_real_type_set ?: $asserted_object_type->getRealTypeSet());
+        return UnionType::of($new_type_set, self::removeIntersectionsSubsumedByAssertedType($new_real_type_set, $asserted_object_type_instance) ?: $asserted_object_type->getRealTypeSet());
+    }
+
+    /**
+     * When narrowing `A|B` with `instanceof B`, the result would be `(A&B)|B`, which is equivalent to `B`.
+     * Drop intersection types containing the asserted type when the asserted type itself is in the result,
+     * so that method calls are not checked against A's methods.
+     *
+     * @param list<Type> $type_set
+     * @return list<Type>
+     */
+    private static function removeIntersectionsSubsumedByAssertedType(array $type_set, ?Type $asserted_object_type_instance): array
+    {
+        if (!$asserted_object_type_instance || \count($type_set) < 2) {
+            return $type_set;
+        }
+        if (!\in_array($asserted_object_type_instance, $type_set, true)) {
+            return $type_set;
+        }
+        $result = [];
+        foreach ($type_set as $type) {
+            if ($type instanceof IntersectionType && \in_array($asserted_object_type_instance, $type->getTypeParts(), true)) {
+                continue;
+            }
+            $result[] = $type;
+        }
+        return $result;
     }
 
     /**
@@ -1392,6 +1428,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'method_exists') === 0) {
             $args = $node->children['args']->children ?? [];
             $method_name = $args[1] ?? null;
+            if ($method_name instanceof Node && \count($args) === 2) {
+                // `$m = 'getResponse'; if (method_exists($e, $m)) { $e->$m(); }`: use the value of a single literal string
+                try {
+                    $method_name = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $method_name, false)->asSingleScalarValueOrNull();
+                } catch (IssueException) {
+                    $method_name = null;
+                }
+            }
             if (\count($args) === 2 && \is_string($method_name) && $method_name !== '') {
                 // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`: the method does not have to be declared
                 $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $args[0]);
