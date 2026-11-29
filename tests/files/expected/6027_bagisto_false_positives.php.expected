@@ -4,6 +4,12 @@
 %s:84 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is makeLaterBox6027(['a'])->first() of type null|string but \intdiv() takes int
 %s:111 PhanParamSignatureMismatch Declaration of function one() : string should be compatible with function one() : T defined in %s:94
 %s:111 PhanTypeMismatchReturn Returning parent::one() of type int but one() is declared to return string
-%s:130 PhanParamTooMany Call with 4 arg(s) to \Grammar6027::groupConcat(string $column, string $separator = null, bool $distinct = null) which only takes 3 arg(s) defined at %s:117
-%s:155 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $depends of type ?string but \strlen() takes string (expected type to be non-nullable)
-%s:174 PhanParamTooMany Call with 1 arg(s) to Closure() which only takes 0 arg(s) defined at %s:173
+%s:141 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type T
+%s:147 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array<int,T>(real=array)
+%s:162 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type T
+%s:167 PhanParamSignatureMismatch Declaration of function get() : string should be compatible with function get() : T defined in %s:131
+%s:167 PhanTypeMismatchReturn Returning parent::get() of type int but get() is declared to return string
+%s:168 PhanTypeMismatchReturn Returning parent::identity($x) of type int but wrongIdentity() is declared to return string
+%s:187 PhanParamTooMany Call with 4 arg(s) to \Grammar6027::groupConcat(string $column, string $separator = null, bool $distinct = null) which only takes 3 arg(s) defined at %s:174
+%s:212 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $depends of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:231 PhanParamTooMany Call with 1 arg(s) to Closure() which only takes 0 arg(s) defined at %s:230

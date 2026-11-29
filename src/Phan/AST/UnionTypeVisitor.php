@@ -33,6 +33,7 @@ use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
 use Phan\Language\Element\FunctionInterface;
+use Phan\Language\Element\Method;
 use Phan\Language\Element\Property;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
@@ -3805,6 +3806,39 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * Returns true for the `parent` of `parent::foo()` in a class
+     */
+    private function isParentClassNode(Node|string|null $static_class_node): bool
+    {
+        return $static_class_node instanceof Node &&
+            $static_class_node->kind === ast\AST_NAME &&
+            \is_string($static_class_node->children['name']) &&
+            \strcasecmp($static_class_node->children['name'], 'parent') === 0 &&
+            $this->context->isInClassScope();
+    }
+
+    /**
+     * Returns $method (of the parent class) with the template types of the parent class
+     * replaced by the arguments of `(at)extends Base<X>` of the class in scope.
+     * Template types that $method declares itself are kept.
+     */
+    private function withParentClassTemplateTypes(Method $method): Method
+    {
+        $parent_type_option = $this->context->getClassInScope($this->code_base)->getParentTypeOption();
+        if (!$parent_type_option->isDefined()) {
+            return $method;
+        }
+        $template_map = $parent_type_option->get()->getTemplateParameterTypeMap($this->code_base, true);
+        foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+            unset($template_map[$method_template_type->getName()]);
+        }
+        if (!$template_map) {
+            return $method;
+        }
+        return $method->cloneWithClassTemplateParameterTypeMap($template_map);
+    }
+
+    /**
      * Visit a node with kind `\ast\AST_NULLSAFE_METHOD_CALL`
      *
      * @param Node $node
@@ -3983,7 +4017,12 @@ class UnionTypeVisitor extends AnalysisVisitor
                     );
                     $method->analyzeReturnTypes($this->code_base);  // For daemon/server mode, call this to consistently ensure accurate return types.
 
-                    if ($method->hasTemplateType()) {
+                    if (!$method->isStatic() && $this->isParentClassNode($static_class_node)) {
+                        // For parent::foo() in a class with `(at)extends Base<X>`, map the template types of Base
+                        // in the signature of foo() to the arguments of `(at)extends`, before the template types of foo()
+                        // itself are resolved from the arguments. This is what a class does for the methods it inherits.
+                        $method = $this->withParentClassTemplateTypes($method);
+                    } elseif ($method->hasTemplateType()) {
                         try {
                             $object_union_type = UnionTypeVisitor::unionTypeFromNode(
                                 $this->code_base,
@@ -4108,17 +4147,6 @@ class UnionTypeVisitor extends AnalysisVisitor
                         \strcasecmp($static_class_node->children['name'], 'parent') === 0) {
                         // If parent::foo() returns `static`, then use the current class instead of the parent class
                         $union_type = $union_type->withStaticResolvedInContext($this->context);
-                        if (!$method->isStatic() && $union_type->hasTemplateTypeRecursive()) {
-                            // For `(at)extends Base<T>`, map Base's template types in the return type of parent::foo()
-                            // to the arguments of `(at)extends`, as is done for `$this->foo()` and `$obj->foo()`.
-                            $parent_type_option = $this->context->getClassInScope($this->code_base)->getParentTypeOption();
-                            if ($parent_type_option->isDefined()) {
-                                $parent_template_map = $parent_type_option->get()->getTemplateParameterTypeMap($this->code_base, true);
-                                if ($parent_template_map) {
-                                    $union_type = $union_type->withTemplateParameterTypeMap($parent_template_map);
-                                }
-                            }
-                        }
                     } elseif (($class_template_types = $represented_template_types[(string)$class->getFQSEN()] ?? null)
                         && $union_type->hasTypeMatchingCallback(
                             function (Type $type): bool {

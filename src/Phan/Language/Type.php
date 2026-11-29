@@ -534,11 +534,7 @@ class Type implements Stringable
                     // so `@template T` and `@template-covariant T` (or `@template T of Foo`) both print as `T`.
                     // Include the identity of each TemplateType instance (which are never freed)
                     // so that e.g. a function's `Box<T>` is not the same object as a class's `Box<T>`.
-                    foreach ($union_type->getTypesRecursively() as $inner_type) {
-                        if ($inner_type instanceof TemplateType) {
-                            $template_type_ids .= ',' . \spl_object_id($inner_type);
-                        }
-                    }
+                    $template_type_ids .= self::templateTypeIdsForCacheKey($union_type);
                 }
             }
             $key .= '<' . \implode(',', $template_parameter_strings) . '>';
@@ -677,6 +673,28 @@ class Type implements Stringable
             self::$canonical_object_map[$key] = $value;
         }
         return $value;
+    }
+
+    /**
+     * Returns the ids of the TemplateType instances anywhere in $union_type, for the key of Type::make().
+     * (IntersectionType::getTypesRecursively() yields the parts of the intersection but not what they are made of,
+     * e.g. not T in `Inner<T>&Countable`)
+     */
+    private static function templateTypeIdsForCacheKey(UnionType $union_type): string
+    {
+        $ids = '';
+        foreach ($union_type->getTypesRecursively() as $inner_type) {
+            if ($inner_type instanceof TemplateType) {
+                $ids .= ',' . \spl_object_id($inner_type);
+            } elseif ($inner_type instanceof IntersectionType) {
+                foreach ($inner_type->getTypeParts() as $part) {
+                    if ($part->hasTemplateTypeRecursive()) {
+                        $ids .= self::templateTypeIdsForCacheKey($part->asPHPDocUnionType());
+                    }
+                }
+            }
+        }
+        return $ids;
     }
 
     /**

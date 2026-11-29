@@ -9,6 +9,7 @@ use Phan\Language\Context;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Scope\ClassScope;
 use Phan\Language\Scope\GlobalScope;
+use Phan\Language\Scope\TemplateScope;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
@@ -39,6 +40,7 @@ use Phan\Language\Type\ResourceType;
 use Phan\Language\Type\SelfType;
 use Phan\Language\Type\StaticType;
 use Phan\Language\Type\StringType;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\Type\TrueType;
 use Phan\Language\Type\VoidType;
 use Phan\Language\UnionType;
@@ -56,6 +58,51 @@ final class TypeTest extends CodeBaseAwareTestBase
     {
         $this->assertMatchesRegularExpression('@^' . Type::type_regex_or_this . '$@', $type_string, "Failed to parse '$type_string'");
         return Type::fromStringInContext($type_string, new Context(), Type::FROM_PHPDOC, $this->code_base);
+    }
+
+    /**
+     * A generic type with a template type argument is not the same object as the generic type with another template type
+     * of the same name (with another variance or bound), wherever the template type is in the argument.
+     * @dataProvider templateTypeInArgumentProvider
+     */
+    public function testTemplateTypeIdentityInGenericTypeArgument(string $type_string): void
+    {
+        $make = function (TemplateType $template_type) use ($type_string): Type {
+            $context = (new Context())->withScope(new TemplateScope(new GlobalScope(), [$template_type]));
+            return Type::fromStringInContext($type_string, $context, Type::FROM_PHPDOC, $this->code_base);
+        };
+        $invariant = TemplateType::instanceForId('T', false);
+        $covariant = TemplateType::instanceForId('T', false, null, TemplateType::VARIANCE_COVARIANT);
+        $bounded = TemplateType::instanceForId('T', false, ObjectType::instance(false)->asPHPDocUnionType());
+        $type = $make($invariant);
+        $this->assertSame($type_string, (string)$type);
+        $this->assertSame($type, $make($invariant));
+        $this->assertNotSame($type, $make($covariant));
+        $this->assertNotSame($type, $make($bounded));
+        $this->assertNotSame($make($covariant), $make($bounded));
+    }
+
+    /**
+     * @return list<array{0:string}>
+     */
+    public static function templateTypeInArgumentProvider(): array
+    {
+        return [
+            ['\Outer<T>'],
+            ['\Outer<?T>'],
+            ['\Outer<T[]>'],
+            ['\Outer<list<T>>'],
+            ['\Outer<\Inner<T>>'],
+            ['\Outer<int,\Inner<\Inner<T>>>'],
+            ['\Outer<\Countable&\Inner<T>>'],
+            ['\Outer<\Inner<\Countable&\Inner<T>>>'],
+            ['\Outer<array{a:T}>'],
+            ['\Outer<array{a:\Countable&\Inner<T>}>'],
+            ['\Outer<Closure(T):T>'],
+            ['\Outer<callable(T):void>'],
+            ['\Outer<iterable<int,T>>'],
+            ['\Outer<class-string<T>>'],
+        ];
     }
 
     public function testBracketedTypes(): void

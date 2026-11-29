@@ -111,6 +111,63 @@ class IntColl6027 extends Coll6027 {
     public function one() { return parent::one(); }  // still reported: parent::one() is int
 }
 
+// parent::method() with template types of the method itself, resolved from the arguments
+
+/** @template T */
+class IdBase6027 {
+    /**
+     * @template U
+     * @param U $x
+     * @return U
+     */
+    public function identity($x) { return $x; }
+    /**
+     * @template U
+     * @param U $x
+     * @return list<U>
+     */
+    public static function wrapStatic($x): array { return [$x]; }
+    /** @return T */
+    public function get() { throw new Exception(); }
+}
+
+/**
+ * @template T
+ * @extends IdBase6027<list<T>>
+ */
+class IdListChild6027 extends IdBase6027 {
+    /** @param T $x @return T */
+    public function viaParent($x) {
+        $r = parent::identity($x);
+        '@phan-debug-var $r';  // T, not list<T>
+        return $r;
+    }
+    /** @param T $x @return list<T> */
+    public function viaParentStatic($x): array {
+        $r = parent::wrapStatic($x);
+        '@phan-debug-var $r';  // a list of T (the static method is not changed)
+        return $r;
+    }
+    /** @return list<T> */
+    public function get() { return parent::get(); }
+}
+
+/**
+ * @template T
+ * @extends IdBase6027<int>
+ */
+class IdIntChild6027 extends IdBase6027 {
+    /** @param T $x @return T */
+    public function viaParent($x) {
+        $r = parent::identity($x);
+        '@phan-debug-var $r';  // T, not int
+        return $r;
+    }
+    /** @return string */
+    public function get() { return parent::get(); }  // still reported: parent::get() is int
+    public function wrongIdentity(int $x): string { return parent::identity($x); }  // still reported: int
+}
+
 // 2. A quoted default value with a comma in an @method annotation
 
 /**
