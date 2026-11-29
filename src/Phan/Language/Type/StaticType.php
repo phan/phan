@@ -139,6 +139,9 @@ final class StaticType extends StaticOrSelfType
         Type $type
     ): Type {
         if ($this->template_parameter_type_list) {
+            if ($type instanceof IntersectionType) {
+                return $this->withStaticResolvedToIntersection($type);
+            }
             return $type->make(
                 $type->namespace,
                 $type->name,
@@ -148,6 +151,44 @@ final class StaticType extends StaticOrSelfType
             );
         }
         return $type->withIsNullable($this->is_nullable);
+    }
+
+    /**
+     * Resolve `static<...>` to an intersection type such as `Coll&iterable<string>`.
+     *
+     * An intersection type has no class name of its own, so the template parameters
+     * go to its one part that is a class (`Coll<...>&iterable<string>` is `Coll<...>`).
+     * With more than one class part it is unknown which class they belong to:
+     * the result is those classes without template parameters. With none, the intersection is kept.
+     */
+    private function withStaticResolvedToIntersection(IntersectionType $type): Type
+    {
+        $is_nullable = $type->is_nullable || $this->is_nullable;
+        $class_parts = [];
+        foreach ($type->getTypeParts() as $part) {
+            if (\get_class($part) === Type::class && $part->name !== '') {
+                $class_parts[] = $part;
+            }
+        }
+        if (!$class_parts) {
+            return $type->withIsNullable($is_nullable);
+        }
+        // The other parts (`iterable<string>`) and the template parameters that the class parts had are about
+        // the object that the method was called on, and not about the one that it returns: they are left out.
+        $is_single = \count($class_parts) === 1;
+        foreach ($class_parts as $i => $part) {
+            $class_parts[$i] = $part->make(
+                $part->namespace,
+                $part->name,
+                $is_single ? $this->template_parameter_type_list : [],
+                false,
+                Type::FROM_TYPE
+            );
+        }
+        if ($is_single) {
+            return $class_parts[0]->withIsNullable($is_nullable);
+        }
+        return IntersectionType::createFromTypes($class_parts, null, null)->withIsNullable($is_nullable);
     }
 
     /**
