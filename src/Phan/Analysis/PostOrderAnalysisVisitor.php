@@ -6934,7 +6934,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // The declared type is kept.
             return;
         }
-        $real_parameter = $method->getRealParameterList()[$i] ?? null;
+        $real_parameter = $method->getRealParameterForCaller($i);
         if ($real_parameter && !$real_parameter->getUnionType()->isEmpty()) {
             return;
         }

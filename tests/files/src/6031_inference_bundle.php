@@ -161,3 +161,24 @@ function emptyNestedShape6031(): void {
         echo count($info['activity']['missing']);  // still reported
     }
 }
+
+// Review round 1: match arms only count assignments that are unconditional and evaluated before the read.
+function matchOrder6031(string $t, bool $flag, ?int $z): array {
+    $a = match ($t) { 'a' => [$read6031, $read6031 = 1], default => null };  // still reported
+    $b = match ($t) { 'a' => [$z ?? ($coalesce6031 = 1), $coalesce6031], default => null };  // still reported
+    $c = match ($t) { 'a' => [($first6031 = $z) && $flag, $first6031], default => null };
+    return [$a, $b, $c];
+}
+// array_merge(): values of integer-keyed later arguments do not overwrite string-keyed fields,
+// and an optional field stays optional.
+/**
+ * @param list<int> $items
+ * @param array{x?:string} $opt
+ * @param array<string,int> $byName
+ */
+function mergeIntKeys6031(array $items, array $opt, array $byName): void {
+    $m = array_merge(['name' => 'hello'], $items);
+    echo intdiv($m['name'], 2);  // still reported: 'hello' is not overwritten by an int
+    $n = array_merge($opt, $byName);
+    '@phan-debug-var $n';
+}

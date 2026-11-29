@@ -462,18 +462,41 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                     $later_types = $later_types->withUnionType($arg_types);
                 }
             }
-            $later_value_types = $later_types->genericArrayElementTypes(false, $code_base);
-            if ($later_value_types->isEmpty() || $later_types->hasTypeMatchingCallback(static function (Type $type): bool {
-                return $type instanceof ArrayType && !$type instanceof GenericArrayInterface;
-            })) {
+            // Only the values of later arguments that may have string keys can overwrite the (string-keyed) fields of the shape:
+            // array_merge() appends the values of integer keys (e.g. of a list<int>).
+            $later_value_types = UnionType::empty();
+            $has_unknown_values = false;
+            foreach ($later_types->getTypeSet() as $type) {
+                if ($type instanceof GenericArrayInterface) {
+                    if ($type->getKeyType() === GenericArrayType::KEY_INT) {
+                        continue;
+                    }
+                    $later_value_types = $later_value_types->withUnionType($type->asPHPDocUnionType()->genericArrayElementTypes(false, $code_base));
+                } elseif ($type instanceof ArrayType) {
+                    // `array`, with unknown keys and values
+                    $has_unknown_values = true;
+                }
+            }
+            if ($has_unknown_values || $later_types->isEmpty()) {
                 $later_value_types = MixedType::instance(false)->asPHPDocUnionType();
             }
             $widened_fields = [];
             foreach ($shape->getFieldTypes() as $key => $field_type) {
                 if (is_int($key)) {
+                    // array_merge() renumbers integer keys, so these fields are not at their keys in the result.
+                    // Fall back to a generic array.
                     return null;
                 }
-                $widened_fields[$key] = $field_type->withUnionType($later_value_types);
+                if ($later_value_types->isEmpty()) {
+                    $widened_fields[$key] = $field_type;
+                    continue;
+                }
+                $widened_type = $field_type->withUnionType($later_value_types);
+                if ($field_type->isPossiblyUndefined()) {
+                    // A later argument does not have to contain the key either.
+                    $widened_type = $widened_type->withIsPossiblyUndefined(true);
+                }
+                $widened_fields[$key] = $widened_type;
             }
             return ArrayShapeType::fromFieldTypes($widened_fields, false)->asPHPDocUnionType()
                 ->withUnionType($later_types->withFlattenedTopLevelArrayShapeTypeInstances())
