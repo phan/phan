@@ -1,0 +1,7 @@
+%s:7 PhanReadOnlyPublicProperty Possibly zero write references to public property \HasId6036->id
+%s:16 PhanClassContainsAbstractMethod non-abstract class \MissingId6036 contains abstract method \HasId6036::$id::get declared at %s:7
+%s:16 PhanUnreferencedClass Possibly zero references to class \MissingId6036
+%s:17 PhanClassContainsAbstractMethod non-abstract class \MissingIdReversed6036 contains abstract method \HasId6036::$id::get declared at %s:7
+%s:17 PhanUnreferencedClass Possibly zero references to class \MissingIdReversed6036
+%s:19 PhanUnreferencedClass Possibly zero references to class \HasIdImpl6036
+%s:23 PhanUnreferencedFunction Possibly zero references to function \readId6036()

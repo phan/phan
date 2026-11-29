@@ -997,14 +997,26 @@ class Clazz extends AddressableElement
         // TODO: warn about private properties in subclass overriding ancestor private property.
         $property_name = $property->getName();
         if ($this->hasPropertyWithName($code_base, $property_name)) {
-            // TODO: Check if trait properties would be inherited first.
-            // TODO: Figure out semantics and use $from_trait?
-            self::checkPropertyCompatibility(
-                $code_base,
-                $property,
-                $this->getPropertyByName($code_base, $property_name)
-            );
-            return;
+            $existing_property = $this->getPropertyByName($code_base, $property_name);
+            // A copy made for `@require-extends`/`@require-implements` (see importMixin()) only stands for a property
+            // that the implementing class gets elsewhere: a real declaration inherited by this interface takes precedence,
+            // whichever is inherited first.
+            $existing_is_from_require = $existing_property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION);
+            $property_is_from_require = $property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION);
+            if ($property_is_from_require && !$existing_is_from_require) {
+                return;
+            }
+            if (!$existing_is_from_require || $property_is_from_require) {
+                // TODO: Check if trait properties would be inherited first.
+                // TODO: Figure out semantics and use $from_trait?
+                self::checkPropertyCompatibility(
+                    $code_base,
+                    $property,
+                    $existing_property
+                );
+                return;
+            }
+            // Replace the copy with the real declaration
         }
 
         $property_fqsen = FullyQualifiedPropertyName::make(
@@ -2132,31 +2144,44 @@ class Clazz extends AddressableElement
             // TODO: Consider all permutations of abstract and real methods on classes, interfaces, and traits.
             $existing_method =
                 $code_base->getMethodByFQSEN($method_fqsen);
-            if ($existing_method->getRealDefiningFQSEN() === $method->getRealDefiningFQSEN()) {
+            // A copy made for `@require-extends`/`@require-implements` (see importMixin()) only stands for a method
+            // that the implementing class gets elsewhere: a real declaration inherited by this interface takes precedence,
+            // whichever is inherited first.
+            $existing_is_from_require = ($existing_method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) !== 0;
+            $method_is_from_require = ($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) !== 0;
+            if ($method_is_from_require && !$existing_is_from_require) {
                 return;
             }
-            $existing_method_defining_fqsen = $existing_method->getDefiningFQSEN();
-            // Note: For private/protected methods, the defining FQSEN is set to the FQSEN of the inheriting class.
-            // So, when multiple traits are inherited, they may have identical defining FQSENs, but some may be abstract, and others may be implemented.
-            if ($method->getDefiningFQSEN() === $existing_method_defining_fqsen) {
-                if ($method->isAbstract() === $existing_method->isAbstract()) {
+            if ($existing_is_from_require && !$method_is_from_require) {
+                // Replace the copy with the real declaration
+                $is_override = false;
+            } else {
+                if ($existing_method->getRealDefiningFQSEN() === $method->getRealDefiningFQSEN()) {
                     return;
                 }
-            }
+                $existing_method_defining_fqsen = $existing_method->getDefiningFQSEN();
+                // Note: For private/protected methods, the defining FQSEN is set to the FQSEN of the inheriting class.
+                // So, when multiple traits are inherited, they may have identical defining FQSENs, but some may be abstract, and others may be implemented.
+                if ($method->getDefiningFQSEN() === $existing_method_defining_fqsen) {
+                    if ($method->isAbstract() === $existing_method->isAbstract()) {
+                        return;
+                    }
+                }
 
-            if ($existing_method->getRealDefiningFQSEN() === $method_fqsen || $method->isAbstract() || !$existing_method->isAbstract() || $existing_method->isNewConstructor()) {
-                // TODO: What if both of these are abstract, and those get combined into an abstract class?
-                //       Should phan check compatibility of the abstract methods it inherits?
-                $existing_method->setIsOverride(true);
-                // TODO: What happens for protected methods and traits with getDefiningFQSEN
-                self::markMethodAsOverridden($code_base, $method->getDefiningFQSEN(), $method_fqsen);
+                if ($existing_method->getRealDefiningFQSEN() === $method_fqsen || $method->isAbstract() || !$existing_method->isAbstract() || $existing_method->isNewConstructor()) {
+                    // TODO: What if both of these are abstract, and those get combined into an abstract class?
+                    //       Should phan check compatibility of the abstract methods it inherits?
+                    $existing_method->setIsOverride(true);
+                    // TODO: What happens for protected methods and traits with getDefiningFQSEN
+                    self::markMethodAsOverridden($code_base, $method->getDefiningFQSEN(), $method_fqsen);
 
-                // Don't add the method since it was already added
-                return;
-            } elseif ($method->getRealDefiningFQSEN() === $method_fqsen) {
-                $method->setIsOverride(true);
-                // TODO: What happens for traits with getDefiningFQSEN
-                self::markMethodAsOverridden($code_base, $existing_method->getDefiningFQSEN(), $method_fqsen);
+                    // Don't add the method since it was already added
+                    return;
+                } elseif ($method->getRealDefiningFQSEN() === $method_fqsen) {
+                    $method->setIsOverride(true);
+                    // TODO: What happens for traits with getDefiningFQSEN
+                    self::markMethodAsOverridden($code_base, $existing_method->getDefiningFQSEN(), $method_fqsen);
+                }
             }
         }
 

@@ -1,0 +1,6 @@
+%s:39 PhanClassContainsAbstractMethod non-abstract class \MissingRun6035 contains abstract method \HasRun6035::run(): void declared at %s:28
+%s:40 PhanClassContainsAbstractMethod non-abstract class \MissingRunReversed6035 contains abstract method \HasRun6035::run(): void declared at %s:28
+%s:43 PhanClassContainsAbstractMethod non-abstract class \NotRunBase6035 contains abstract method \HasRun6035::run(): void declared at %s:28
+%s:43 PhanInterfaceRequireExtendsMissing Interface \NeedsRunBase6035 requires implementing class \NotRunBase6035 to extend \RunBase6035
+%s:44 PhanClassContainsAbstractMethod non-abstract class \NotRunBaseReversed6035 contains abstract method \HasRun6035::run(): void declared at %s:28
+%s:44 PhanInterfaceRequireExtendsMissing Interface \NeedsRunBase6035 requires implementing class \NotRunBaseReversed6035 to extend \RunBase6035
