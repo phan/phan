@@ -68,7 +68,7 @@ final class TypeTest extends CodeBaseAwareTestBase
     public function testTemplateTypeIdentityInGenericTypeArgument(string $type_string): void
     {
         $make = function (TemplateType $template_type) use ($type_string): Type {
-            $context = (new Context())->withScope(new TemplateScope(new GlobalScope(), [$template_type]));
+            $context = (new Context())->withScope(new TemplateScope(new GlobalScope(), [$template_type, TemplateType::instanceForId('K', false)]));
             return Type::fromStringInContext($type_string, $context, Type::FROM_PHPDOC, $this->code_base);
         };
         $invariant = TemplateType::instanceForId('T', false);
@@ -159,6 +159,14 @@ final class TypeTest extends CodeBaseAwareTestBase
             ['\Outer<\Inner<T>|\Other<T>>'],
             ['\Outer<array{a:\Inner<T>|\Other<T>}>'],
             ['\Outer<\Inner<T>,\Other<T>>'],
+            ['\Outer<array<K,\Countable&\Inner<T>>>'],
+            ['\Outer<class-string<\Inner<T>>>'],
+            ['\Outer<array<K,T>>'],
+            ['\Outer<array<K,array{a:T}>>'],
+            ['\Outer<list<\Countable&\Inner<T>>>'],
+            ['\Outer<Closure(class-string<\Inner<T>>):void>'],
+            ['\Outer<key-of<T>>'],
+            ['\Outer<value-of<T>>'],
         ];
     }
 
