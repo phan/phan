@@ -14,6 +14,8 @@
 %s:184 PhanTypeMismatchArgumentProbablyReal Argument 1 ($x) is 'not int' of type string but \ConsumerBase6027::consume() takes int (no real type) defined at %s:176 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:185 PhanTypeMismatchArgumentProbablyReal Argument 1 ($x) is 'not int' of type string but \ConsumerBase6027::consume() takes int (no real type) defined at %s:176 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:195 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type Closure(list<T>):void(real=Closure(list<T>):void)
-%s:217 PhanParamTooMany Call with 4 arg(s) to \Grammar6027::groupConcat(string $column, string $separator = null, bool $distinct = null) which only takes 3 arg(s) defined at %s:204
-%s:242 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $depends of type ?string but \strlen() takes string (expected type to be non-nullable)
-%s:261 PhanParamTooMany Call with 1 arg(s) to Closure() which only takes 0 arg(s) defined at %s:260
+%s:220 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{value:T,arg:1}(real=array)
+%s:244 PhanParamTooMany Call with 4 arg(s) to \Grammar6027::groupConcat(string $column, string $separator = null, bool $distinct = null) which only takes 3 arg(s) defined at %s:229
+%s:249 PhanParamTooMany Call with 3 arg(s) to \Grammar6027::closeParen(string $separator = null, int $b = null) which only takes 2 arg(s) defined at %s:232
+%s:272 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $depends of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:291 PhanParamTooMany Call with 1 arg(s) to Closure() which only takes 0 arg(s) defined at %s:290

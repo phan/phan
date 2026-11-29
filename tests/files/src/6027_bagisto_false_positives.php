@@ -198,12 +198,39 @@ class ListConsumer6027 extends ConsumerBase6027 {
     }
 }
 
+// parent::method() when the template type that `(at)extends` gives has the name of a template type of the method:
+// the parent's template types are not substituted (as on v6), so that the class's U is not resolved as the method's U
+
+/** @template T */
+class PairBase6027 {
+    /**
+     * @template U
+     * @param U $x
+     * @return array{value:T,arg:U}
+     */
+    public function pair($x): array { throw new Exception(); }
+}
+
+/**
+ * @template U
+ * @extends PairBase6027<U>
+ */
+class PairChild6027 extends PairBase6027 {
+    public function usePair(): void {
+        $r = parent::pair(1);
+        '@phan-debug-var $r';  // array{value:T,arg:1}, not array{value:1,arg:1}
+        echo count($r);
+    }
+}
+
 // 2. A quoted default value with a comma in an @method annotation
 
 /**
  * @method static string groupConcat(string $column, string $separator = ',', bool $distinct = false)
  * @method string quoted(string $a = "x,\"y", int $b = 1)
  * @method string withArray(array $a = ['k' => 'v,w'], int $b = 3)
+ * @method string closeParen(string $separator = ',)', int $b = 1)
+ * @method string openParen(string $separator = ',(', int $b = 1)
  */
 class Grammar6027 {
     /** @param list<mixed> $a */
@@ -217,6 +244,9 @@ function useGrammar6027(Grammar6027 $g): void {
     echo Grammar6027::groupConcat('a', ',', true, 4);  // still reported: too many arguments
     echo $g->quoted('a', 2);
     echo $g->withArray([], 2);
+    echo $g->closeParen(',', 2);
+    echo $g->openParen(',', 2);
+    echo $g->closeParen(',', 2, 3);  // still reported: too many arguments
 }
 
 // 3. An assignment in empty()

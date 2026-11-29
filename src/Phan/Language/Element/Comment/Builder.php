@@ -2649,7 +2649,11 @@ final class Builder
         //    As an exception, allows one level of matching brackets
         //    to support old style arrays such as $x = array(), $x = array(2) (Default values are ignored)
         $match = [];
-        if (Type::pregMatch('/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
+        $method_regex_prefix = '/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(';
+        // The parameter list ends at the first ")" that is not in a quoted string (e.g. a default value `$s = ')'`),
+        // or else (e.g. for an unterminated quote) at the first ")".
+        if (Type::pregMatch($method_regex_prefix . '((?:[^()\'"]++|\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+"|\([()]*\))*+)\)\s*(.*)/', $line, $match) ||
+            Type::pregMatch($method_regex_prefix . '((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
             $is_static = $match[1] === 'static';
             $is_returns_ref = ($match[22] ?? '') === '&';
             $return_union_type_string = $match[2];
