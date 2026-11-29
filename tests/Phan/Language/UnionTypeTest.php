@@ -114,7 +114,7 @@ final class UnionTypeTest extends TestBase
         $this->assertUnionTypeStringEqual('$argc + 1.5', 'float');
         $this->assertUnionTypeStringEqual('$argc * 1.5', 'float');
         $this->assertUnionTypeStringEqual('constant($argv[0]) - constant($argv[1])', 'float|int');
-        $this->assertUnionTypeStringEqual('constant($argv[0]) + constant($argv[1])', 'float|int');
+        $this->assertUnionTypeStringEqual('constant($argv[0]) + constant($argv[1])', 'array|float|int');
         $this->assertUnionTypeStringEqual('-constant($argv[0])', '0|float|int');
         $this->assertUnionTypeStringEqual('-(1.5)', '-1.5');
         $this->assertUnionTypeStringEqual('(rand(0,1) ? "12" : 2.5) - (rand(0,1) ? "3" : 1.5)', 'float|int');

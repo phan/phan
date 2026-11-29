@@ -6777,15 +6777,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
             foreach ($parameter_list as $i => $parameter_clone) {
                 if (!isset($argument_types[$i]) && $parameter_clone->hasDefaultValue()) {
-                    $parameter_type = $parameter_clone->getDefaultValueType()->withRealTypeSet($parameter_clone->getNonVariadicUnionType()->getRealTypeSet());
-                    if ($parameter_type->isType(NullType::instance(false))) {
-                        // Treat a parameter default of null the same way as passing null to that parameter
-                        // (Add null to the list of possibilities)
-                        $parameter_clone->addUnionType($parameter_type);
-                    } else {
-                        // For other types (E.g. string), just replace the union type.
-                        $parameter_clone->setUnionType($parameter_type);
-                    }
+                    self::applyDefaultValueTypeOfOmittedArgument($method, $parameter_clone, $i);
                 }
 
                 // Add the parameter to the scope
@@ -6887,15 +6879,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if ($argument === null
                     && $parameter_clone->hasDefaultValue()
                 ) {
-                    $parameter_type = $parameter_clone->getDefaultValueType()->withRealTypeSet($parameter_clone->getNonVariadicUnionType()->getRealTypeSet());
-                    if ($parameter_type->isType(NullType::instance(false))) {
-                        // Treat a parameter default of null the same way as passing null to that parameter
-                        // (Add null to the list of possibilities)
-                        $parameter_clone->addUnionType($parameter_type);
-                    } else {
-                        // For other types (E.g. string), just replace the union type.
-                        $parameter_clone->setUnionType($parameter_type);
-                    }
+                    self::applyDefaultValueTypeOfOmittedArgument($method, $parameter_clone, $i);
                 }
 
                 // Add the parameter to the scope
@@ -6944,6 +6928,36 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         } finally {
             $method->setInternalScope($original_method_scope);
         }
+    }
+
+    /**
+     * Update the type of a parameter clone for a call that omits the corresponding argument,
+     * so that the parameter takes its default value.
+     *
+     * A declared parameter type (real or phpdoc) is never replaced by the narrower type of the default value
+     * (e.g. `array $x = []` stays `array`, not `array{}`), the same way that a declared type is not replaced
+     * by the type of a passed argument. Only an undeclared parameter takes the default's type.
+     */
+    private static function applyDefaultValueTypeOfOmittedArgument(FunctionInterface $method, Parameter $parameter_clone, int $i): void
+    {
+        $parameter_type = $parameter_clone->getDefaultValueType()->withRealTypeSet($parameter_clone->getNonVariadicUnionType()->getRealTypeSet());
+        if ($parameter_type->isType(NullType::instance(false))) {
+            // Treat a parameter default of null the same way as passing null to that parameter
+            // (Add null to the list of possibilities)
+            $parameter_clone->addUnionType($parameter_type);
+            return;
+        }
+        if ($parameter_clone->getNonVariadicUnionType()->hasRealTypeSet()
+            || \array_key_exists($parameter_clone->getName(), $method->getPHPDocParameterTypeMap())) {
+            // The declared type is kept.
+            return;
+        }
+        $real_parameter = $method->getRealParameterForCaller($i);
+        if ($real_parameter && !$real_parameter->getUnionType()->isEmpty()) {
+            return;
+        }
+        // For other types (E.g. string), just replace the union type of an undeclared parameter.
+        $parameter_clone->setUnionType($parameter_type);
     }
 
     private function findDefiningMethod(FunctionInterface $method): FunctionInterface

@@ -261,6 +261,7 @@ class AssignOperatorFlagVisitor extends FlagVisitorImplementation
         static $probably_float_type;
         static $probably_int_or_float_type;
         static $unknown_type;
+        static $probably_int_or_float_or_array_type;
         if ($int_or_float_or_array === null) {
             $int_or_float_or_array = [IntType::instance(false), FloatType::instance(false), ArrayType::instance(false)];
             $probably_float_type = UnionType::of([FloatType::instance(false)], $int_or_float_or_array);
@@ -268,6 +269,7 @@ class AssignOperatorFlagVisitor extends FlagVisitorImplementation
             $probably_int_type = UnionType::of([IntType::instance(false)], $int_or_float_or_array);
             $probably_array_type = UnionType::of([ArrayType::instance(false)], $int_or_float_or_array);
             $unknown_type = UnionType::of([], $int_or_float_or_array);
+            $probably_int_or_float_or_array_type = UnionType::of($int_or_float_or_array, $int_or_float_or_array);
         }
         $code_base = $this->code_base;
         $context = $this->context;
@@ -307,12 +309,12 @@ class AssignOperatorFlagVisitor extends FlagVisitorImplementation
         $left_is_array = (
             !$left->genericArrayElementTypes(false, $code_base)->isEmpty()
             && $left->nonArrayTypes()->isEmpty()
-        ) || $left->isType(ArrayType::instance(false));
+        ) || $left->isType(ArrayType::instance(false)) || $left->isExclusivelyArray();
 
         $right_is_array = (
             !$right->genericArrayElementTypes(false, $code_base)->isEmpty()
             && $right->nonArrayTypes()->isEmpty()
-        ) || $right->isType(ArrayType::instance(false));
+        ) || $right->isType(ArrayType::instance(false)) || $right->isExclusivelyArray();
 
         if ($left_is_array
             && !$right->canCastToUnionType(
@@ -344,6 +346,10 @@ class AssignOperatorFlagVisitor extends FlagVisitorImplementation
             // If it is a '+' and we know one side is an array
             // and the other is unknown, assume array
             return $probably_array_type;
+        }
+        if (BinaryOperatorFlagVisitor::isPossiblyArrayOperandOfAdd($left) && BinaryOperatorFlagVisitor::isPossiblyArrayOperandOfAdd($right)) {
+            // e.g. `mixed += mixed`: both operands may be arrays.
+            return $probably_int_or_float_or_array_type;
         }
 
         return $probably_int_or_float_type;
