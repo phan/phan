@@ -107,3 +107,16 @@ for_in_for_339(3);
 for_in_foreach_339([1]);
 while_in_while_339(3);
 shadowed_339([1]);
+// The foreach only reads $i339 in its target, so the while loop consumes the counter of the for loop
+function read_in_target339(): array {
+    $dest339 = [];
+    for ($i339 = 3; $i339 > 0; $i339--) {
+        foreach ([7] as $dest339[$i339]) {
+            while ($i339 > 0) {
+                $i339--;
+            }
+        }
+    }
+    return $dest339;
+}
+var_dump(read_in_target339());

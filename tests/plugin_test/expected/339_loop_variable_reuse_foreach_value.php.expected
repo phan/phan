@@ -14,3 +14,5 @@ src/339_loop_variable_reuse_foreach_value.php:83 PhanPluginLoopVariableReuse Var
 src/339_loop_variable_reuse_foreach_value.php:91 PhanPluginUseReturnValueNoopVoid The function/method \shadowed_339() is declared to return void and it has no side effects
 src/339_loop_variable_reuse_foreach_value.php:92 PhanSideEffectFreeForBody Saw a for loop which probably has no side effects
 src/339_loop_variable_reuse_foreach_value.php:93 PhanPluginLoopVariableReuse Variable $i used in loop was also used in an outer loop on line 92
+src/339_loop_variable_reuse_foreach_value.php:114 PhanPluginLoopVariableReuse Variable $i339 used in loop was also used in an outer loop on line 113
+src/339_loop_variable_reuse_foreach_value.php:115 PhanPluginLoopVariableReuse Variable $i339 used in loop was also used in an outer loop on line 114
