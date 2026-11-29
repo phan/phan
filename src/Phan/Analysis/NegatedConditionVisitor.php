@@ -1125,6 +1125,10 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
         if (!($var_node instanceof Node)) {
             return $context;
         }
+        if ($var_node->kind === ast\AST_ASSIGN) {
+            // The result of an assignment is always set, so `!empty($x = expr)` is equivalent to `($x = expr)`
+            return (new ConditionVisitor($this->code_base, $context))->__invoke($var_node);
+        }
         // e.g. if (!empty($x))
         if ($var_node->kind === ast\AST_VAR) {
             // Don't check if variables are defined - don't emit notices for if (!empty($x)) {}, etc.
