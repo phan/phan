@@ -158,3 +158,31 @@ class ConditionalRepository6026 {
         }
     }
 }
+
+// 5. (continued) a template type in the (at)return of a generator is kept (not replaced by Generator)
+/**
+ * @template T of Generator
+ * @param T $source
+ * @return T
+ */
+function pass_through6026($source) {
+    yield from $source;
+}
+
+// 5. (continued) a generator of a generic class, with the class template type substituted
+/** @template T */
+class GenericRepository6026 {
+    /** @var list<T> */
+    private $items = [];
+
+    /** @return Generator<int,T>|array|Product6026 */
+    public function all() {
+        yield from $this->items;
+    }
+}
+/** @param GenericRepository6026<string> $repository */
+function use_generic_repository6026(GenericRepository6026 $repository): void {
+    foreach ($repository->all() as $p) {
+        echo strlen($p);
+    }
+}

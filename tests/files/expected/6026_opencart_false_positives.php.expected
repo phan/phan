@@ -30,3 +30,4 @@
 %s:134 PhanRedefineClass Class \InLoop6026 defined at %s:134 was previously defined as Class \InLoop6026 at %s:136
 %s:136 PhanRedefineClass Class \InLoop6026 defined at %s:136 was previously defined as Class \InLoop6026 at %s:134
 %s:156 PhanTypeNoPropertiesForeach Class \Product6026 was passed to foreach, but it does not extend Traversable and doesn't have any declared properties. (This check excludes dynamic properties)
+%s:168 PhanTypeMismatchReturn Returning (a Generator due to existence of yield statements) of type \Generator but pass_through6026() is declared to return T
