@@ -247,3 +247,11 @@ function mergeRound4_6031(array $optional6031, array $ints6031, array $list6031)
     echo intdiv($m[0], 2);  // still reported: always 'kept'
     echo strlen($m[5]);  // still reported: an element of the list
 }
+
+/** @param array<int,int> $later */
+function replaceKeepsIntKeys6031(array $later): void {
+    // array_replace() does not renumber: the key -5 stays, so reading it is not an invalid offset.
+    $r = array_replace(['name' => 'hello', -5 => 'kept'], $later);
+    '@phan-debug-var $r';
+    echo $r[-5];
+}

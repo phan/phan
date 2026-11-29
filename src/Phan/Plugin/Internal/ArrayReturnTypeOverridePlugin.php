@@ -549,9 +549,10 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
             $result = ArrayShapeType::fromFieldTypes($widened_fields, false)->asPHPDocUnionType()
                 ->withUnionType($later_types->withFlattenedTopLevelArrayShapeTypeInstances());
             if (!$int_key_value_types->isEmpty()) {
-                $result = $result->withUnionType($int_key_value_types->asListTypes());
+                // (array_replace() keeps the integer keys, which do not have to start at 0)
+                $result = $result->withUnionType($renumbers_int_keys ? $int_key_value_types->asListTypes() : $int_key_value_types->asGenericArrayTypes(GenericArrayType::KEY_INT));
             }
-            return $result->withIntegerKeyArraysAsLists();
+            return $renumbers_int_keys ? $result->withIntegerKeyArraysAsLists() : $result;
         };
 
         /**
