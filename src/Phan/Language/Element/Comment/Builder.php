@@ -2649,7 +2649,11 @@ final class Builder
         //    As an exception, allows one level of matching brackets
         //    to support old style arrays such as $x = array(), $x = array(2) (Default values are ignored)
         $match = [];
-        if (Type::pregMatch('/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
+        $method_regex_prefix = '/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(';
+        // The parameter list ends at the first ")" that is not in a quoted string (e.g. a default value `$s = ')'`),
+        // or else (e.g. for an unterminated quote) at the first ")".
+        if (Type::pregMatch($method_regex_prefix . '((?:[^()\'"]++|\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+"|\([()]*\))*+)\)\s*(.*)/', $line, $match) ||
+            Type::pregMatch($method_regex_prefix . '((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
             $is_static = $match[1] === 'static';
             $is_returns_ref = ($match[22] ?? '') === '&';
             $return_union_type_string = $match[2];
@@ -2718,6 +2722,13 @@ final class Builder
      */
     private static function extractMethodParts(string $type_string): array
     {
+        if (\strpbrk($type_string, '\'"[') !== false) {
+            // A default value such as `$separator = ','` or `$a = [1, 2]` may contain commas.
+            $parts = self::splitOnTopLevelCommas($type_string);
+            if ($parts !== null) {
+                return $parts;
+            }
+        }
         $parts = [];
         foreach (\explode(',', $type_string) as $part) {
             $parts[] = \trim($part);
@@ -2730,6 +2741,70 @@ final class Builder
             return $parts;
         }
         return self::mergeMethodParts($parts);
+    }
+
+    /**
+     * Split a magic method's parameter list on the commas that are not inside
+     * a quoted string or inside `<>`, `()`, `{}` or `[]`.
+     *
+     * @return ?list<string> null if the quotes or brackets are unbalanced
+     */
+    private static function splitOnTopLevelCommas(string $type_string): ?array
+    {
+        $parts = [];
+        $depth = 0;
+        $quote = null;
+        $start = 0;
+        $len = \strlen($type_string);
+        for ($i = 0; $i < $len; $i++) {
+            $c = $type_string[$i];
+            if ($quote !== null) {
+                if ($c === '\\') {
+                    $i++;
+                } elseif ($c === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+            switch ($c) {
+                case "'":
+                case '"':
+                    $quote = $c;
+                    break;
+                case '<':
+                case '(':
+                case '{':
+                case '[':
+                    $depth++;
+                    break;
+                case '>':
+                    if ($i > 0 && ($type_string[$i - 1] === '=' || $type_string[$i - 1] === '-')) {
+                        // `=>` in an array default value
+                        break;
+                    }
+                    $depth--;
+                    break;
+                case ')':
+                case '}':
+                case ']':
+                    $depth--;
+                    break;
+                case ',':
+                    if ($depth === 0) {
+                        $parts[] = \trim(\substr($type_string, $start, $i - $start));
+                        $start = $i + 1;
+                    }
+                    break;
+            }
+            if ($depth < 0) {
+                return null;
+            }
+        }
+        if ($quote !== null || $depth !== 0) {
+            return null;
+        }
+        $parts[] = \trim(\substr($type_string, $start));
+        return $parts;
     }
 
     /**

@@ -9,6 +9,7 @@ use Phan\Language\Context;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Scope\ClassScope;
 use Phan\Language\Scope\GlobalScope;
+use Phan\Language\Scope\TemplateScope;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
@@ -39,6 +40,7 @@ use Phan\Language\Type\ResourceType;
 use Phan\Language\Type\SelfType;
 use Phan\Language\Type\StaticType;
 use Phan\Language\Type\StringType;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\Type\TrueType;
 use Phan\Language\Type\VoidType;
 use Phan\Language\UnionType;
@@ -56,6 +58,116 @@ final class TypeTest extends CodeBaseAwareTestBase
     {
         $this->assertMatchesRegularExpression('@^' . Type::type_regex_or_this . '$@', $type_string, "Failed to parse '$type_string'");
         return Type::fromStringInContext($type_string, new Context(), Type::FROM_PHPDOC, $this->code_base);
+    }
+
+    /**
+     * A generic type with a template type argument is not the same object as the generic type with another template type
+     * of the same name (with another variance or bound), wherever the template type is in the argument.
+     * @dataProvider templateTypeInArgumentProvider
+     */
+    public function testTemplateTypeIdentityInGenericTypeArgument(string $type_string): void
+    {
+        $make = function (TemplateType $template_type) use ($type_string): Type {
+            $context = (new Context())->withScope(new TemplateScope(new GlobalScope(), [$template_type, TemplateType::instanceForId('K', false)]));
+            return Type::fromStringInContext($type_string, $context, Type::FROM_PHPDOC, $this->code_base);
+        };
+        $invariant = TemplateType::instanceForId('T', false);
+        $covariant = TemplateType::instanceForId('T', false, null, TemplateType::VARIANCE_COVARIANT);
+        $bounded = TemplateType::instanceForId('T', false, ObjectType::instance(false)->asPHPDocUnionType());
+        $type = $make($invariant);
+        $this->assertSame($type_string, (string)$type);
+        $this->assertSame($type, $make($invariant));
+        $this->assertNotSame($type, $make($covariant));
+        $this->assertNotSame($type, $make($bounded));
+        $this->assertNotSame($make($covariant), $make($bounded));
+    }
+
+    /**
+     * The order in which the types of a union are written does not matter (as for types without template types),
+     * but which template type is in which type of the union does.
+     */
+    public function testTemplateTypeIdentityInGenericTypeArgumentUnion(): void
+    {
+        $invariant = TemplateType::instanceForId('T', false)->asPHPDocUnionType();
+        $covariant = TemplateType::instanceForId('T', false, null, TemplateType::VARIANCE_COVARIANT)->asPHPDocUnionType();
+        $generic = static function (string $name, UnionType ...$args): Type {
+            return Type::fromType(Type::fromFullyQualifiedString('\\' . $name), $args);
+        };
+        $shape = static function (UnionType $field): Type {
+            return ArrayShapeType::fromFieldTypes(['a' => $field], false);
+        };
+        $inner_t1 = $generic('Inner', $invariant);
+        $other_t1 = $generic('Other', $invariant);
+        $inner_t2 = $generic('Inner', $covariant);
+        $other_t2 = $generic('Other', $covariant);
+
+        $union = static function (Type ...$types): UnionType {
+            return UnionType::of($types, []);
+        };
+        // Reordered: the same object
+        $this->assertSame(
+            $generic('Outer', $union($inner_t1, $other_t1)),
+            $generic('Outer', $union($other_t1, $inner_t1))
+        );
+        $this->assertSame(
+            $generic('Outer', $shape($union($inner_t1, $other_t1))->asPHPDocUnionType()),
+            $generic('Outer', $shape($union($other_t1, $inner_t1))->asPHPDocUnionType())
+        );
+        $this->assertSame(
+            $generic('Outer', $union($inner_t1, $other_t2)),
+            $generic('Outer', $union($other_t2, $inner_t1))
+        );
+        // Without template types, as before
+        $a = $generic('A');
+        $b = $generic('B');
+        $this->assertSame($generic('Outer', $union($a, $b)), $generic('Outer', $union($b, $a)));
+        // Swapped template types of the same name: different objects
+        $this->assertNotSame(
+            $generic('Outer', $union($inner_t1, $other_t2)),
+            $generic('Outer', $union($other_t1, $inner_t2))
+        );
+        $this->assertNotSame(
+            $generic('Outer', $shape($union($inner_t1, $other_t2))->asPHPDocUnionType()),
+            $generic('Outer', $shape($union($other_t1, $inner_t2))->asPHPDocUnionType())
+        );
+        $this->assertNotSame(
+            $generic('Pair', $invariant, $covariant),
+            $generic('Pair', $covariant, $invariant)
+        );
+    }
+
+    /**
+     * @return list<array{0:string}>
+     */
+    public static function templateTypeInArgumentProvider(): array
+    {
+        return [
+            ['\Outer<T>'],
+            ['\Outer<?T>'],
+            ['\Outer<T[]>'],
+            ['\Outer<list<T>>'],
+            ['\Outer<\Inner<T>>'],
+            ['\Outer<int,\Inner<\Inner<T>>>'],
+            ['\Outer<\Countable&\Inner<T>>'],
+            ['\Outer<\Inner<\Countable&\Inner<T>>>'],
+            ['\Outer<array{a:T}>'],
+            ['\Outer<array{a:\Countable&\Inner<T>}>'],
+            ['\Outer<Closure(T):T>'],
+            ['\Outer<callable(T):void>'],
+            ['\Outer<iterable<int,T>>'],
+            ['\Outer<class-string<T>>'],
+            ['\Outer<\Inner<T>|\Other<T>>'],
+            ['\Outer<array{a:\Inner<T>|\Other<T>}>'],
+            ['\Outer<\Inner<T>,\Other<T>>'],
+            ['\Outer<array<K,\Countable&\Inner<T>>>'],
+            ['\Outer<class-string<\Inner<T>>>'],
+            ['\Outer<array<K,T>>'],
+            ['\Outer<array<K,array{a:T}>>'],
+            ['\Outer<list<\Countable&\Inner<T>>>'],
+            ['\Outer<Closure(class-string<\Inner<T>>):void>'],
+            ['\Outer<key-of<T>>'],
+            ['\Outer<value-of<T>>'],
+        ];
     }
 
     public function testBracketedTypes(): void

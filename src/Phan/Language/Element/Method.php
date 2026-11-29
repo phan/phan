@@ -1495,6 +1495,21 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
+     * Clone this, substituting the given types for the template types of the class in the return and parameter types,
+     * for a call of this method (e.g. `parent::foo()` in a class with `(at)extends Base<X>`).
+     * The clone shares the references of this method.
+     * @param array<string,UnionType> $template_type_map
+     */
+    public function cloneWithClassTemplateParameterTypeMap(array $template_type_map): self
+    {
+        $clone = $this->cloneWithTemplateParameterTypeMap($template_type_map);
+        if (Config::get_track_references()) {
+            $clone->reference_list = &$this->reference_list;
+        }
+        return $clone;
+    }
+
+    /**
      * Clone this, substituting the given types for template types in our return and parameter types.
      * @param array<string,UnionType> $template_type_map
      * A map from template type identifier to a concrete type

@@ -156,6 +156,14 @@ abstract class FunctionLikeDeclarationType extends Type implements FunctionInter
     }
 
     /**
+     * @return list<ClosureDeclarationParameter> the parameters of this closure or callable type
+     */
+    public function getClosureParameterList(): array
+    {
+        return $this->params;
+    }
+
+    /**
      * @return ?ClosureDeclarationParameter the parameter which the argument at the index $i would be passed in as
      */
     public function getClosureParameterForArgument(int $i): ?ClosureDeclarationParameter

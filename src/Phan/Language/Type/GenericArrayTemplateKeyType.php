@@ -29,6 +29,14 @@ class GenericArrayTemplateKeyType extends GenericArrayType
     }
 
     /**
+     * @return UnionType the template type(s) of the keys of this array type
+     */
+    public function getTemplateKeyUnionType(): UnionType
+    {
+        return $this->template_key_type;
+    }
+
+    /**
      * Generate a GenericArrayTemplateKeyType for an element type and a template type
      */
     public static function fromTemplateAndElementType(
