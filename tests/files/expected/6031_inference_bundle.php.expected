@@ -31,3 +31,16 @@
 %s:181 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m['name'] of type string but \intdiv() takes int
 %s:182 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type array<string,int>|array{x?:int|string}(real=?array)
 %s:182 PhanUnusedVariable Unused definition of variable $n
+%s:192 PhanUnusedVariable Unused definition of variable $key6031
+%s:193 PhanPossiblyUndeclaredVariable Variable $coalesceAssign6031 is possibly undeclared
+%s:193 PhanUnusedVariable Unused definition of variable $z
+%s:194 PhanPossiblyUndeclaredVariable Variable $chain6031 is possibly undeclared
+%s:203 PhanTemplateTypeNotUsedInFunctionReturn Template type TAny6031 not used in return value of function/method addTemplate6031()
+%s:203 PhanTemplateTypeNotUsedInFunctionReturn Template type TInt6031 not used in return value of function/method addTemplate6031()
+%s:204 PhanTypeInvalidLeftOperandOfAdd Invalid operator: left operand of + is TInt6031 (expected array or number)
+%s:204 PhanUnusedVariable Unused definition of variable $x
+%s:205 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type float|int(real=array|float|int)
+%s:205 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type array|float|int(real=array|float|int)
+%s:205 PhanTypeInvalidLeftOperandOfAdd Invalid operator: left operand of + is TAny6031 (expected array or number)
+%s:205 PhanUnusedVariable Unused definition of variable $y
+%s:212 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m['name'] of type string but \intdiv() takes int

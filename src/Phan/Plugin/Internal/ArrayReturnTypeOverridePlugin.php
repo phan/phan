@@ -481,11 +481,13 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                 $later_value_types = MixedType::instance(false)->asPHPDocUnionType();
             }
             $widened_fields = [];
+            $int_key_value_types = UnionType::empty();
             foreach ($shape->getFieldTypes() as $key => $field_type) {
                 if (is_int($key)) {
                     // array_merge() renumbers integer keys, so these fields are not at their keys in the result.
-                    // Fall back to a generic array.
-                    return null;
+                    // Their values are added to the result as a list.
+                    $int_key_value_types = $int_key_value_types->withUnionType($field_type->withIsPossiblyUndefined(false));
+                    continue;
                 }
                 if ($later_value_types->isEmpty()) {
                     $widened_fields[$key] = $field_type;
@@ -498,9 +500,15 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                 }
                 $widened_fields[$key] = $widened_type;
             }
-            return ArrayShapeType::fromFieldTypes($widened_fields, false)->asPHPDocUnionType()
-                ->withUnionType($later_types->withFlattenedTopLevelArrayShapeTypeInstances())
-                ->withIntegerKeyArraysAsLists();
+            if (!$widened_fields) {
+                return null;
+            }
+            $result = ArrayShapeType::fromFieldTypes($widened_fields, false)->asPHPDocUnionType()
+                ->withUnionType($later_types->withFlattenedTopLevelArrayShapeTypeInstances());
+            if (!$int_key_value_types->isEmpty()) {
+                $result = $result->withUnionType($int_key_value_types->asListTypes());
+            }
+            return $result->withIntegerKeyArraysAsLists();
         };
 
         /**

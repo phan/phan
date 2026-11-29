@@ -182,3 +182,32 @@ function mergeIntKeys6031(array $items, array $opt, array $byName): void {
     $n = array_merge($opt, $byName);
     '@phan-debug-var $n';
 }
+
+// Review round 2: only node kinds known to evaluate all of their children count as unconditional.
+class Chain6031 {
+    public function next(): ?Chain6031 { return null; }
+    public function consume(int $x): int { return $x; }
+}
+function matchConditional6031(string $t, ?int $z, ?Chain6031 $obj): array {
+    $a = match ($t) { 'a' => [($key6031 = 'key') => $key6031], default => null };  // the key is evaluated first
+    $b = match ($t) { 'a' => [$z ??= ($coalesceAssign6031 = 1), $coalesceAssign6031], default => null };  // still reported
+    $c = match ($t) { 'a' => [$obj?->next()->consume($chain6031 = 1), $chain6031], default => null };  // still reported
+    return [$a, $b, $c];
+}
+/**
+ * @template TInt6031 of int
+ * @template TAny6031
+ * @param TInt6031 $i
+ * @param TAny6031 $any
+ */
+function addTemplate6031($i, $any, mixed $m): void {
+    $x = $i + $m;
+    $y = $any + $m;
+    '@phan-debug-var $x';
+    '@phan-debug-var $y';
+}
+/** @param list<int> $items */
+function mergeIntKeyField6031(array $items): void {
+    $m = array_merge(['name' => 'hello', 0 => 1], $items);
+    echo intdiv($m['name'], 2);  // still reported: 'hello'
+}

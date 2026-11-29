@@ -949,10 +949,18 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
      * since adding an array and a non-array throws a TypeError)
      * @internal
      */
-    public static function isPossiblyArrayOperandOfAdd(UnionType $type): bool
+    public static function isPossiblyArrayOperandOfAdd(UnionType $type, int $depth = 0): bool
     {
-        return $type->isEmpty() || $type->hasTypeMatchingCallback(static function (Type $type): bool {
-            return $type instanceof ArrayType || $type instanceof IterableType || $type instanceof MixedType || $type instanceof TemplateType;
+        return $type->isEmpty() || $type->hasTypeMatchingCallback(static function (Type $type) use ($depth): bool {
+            if ($type instanceof TemplateType) {
+                // A template type can be an array unless its bound (e.g. `@template T of int`) cannot be one.
+                $bound = $type->getBoundUnionType();
+                if ($bound === null || $bound->isEmpty() || $depth >= 5) {
+                    return true;
+                }
+                return self::isPossiblyArrayOperandOfAdd($bound, $depth + 1);
+            }
+            return $type instanceof ArrayType || $type instanceof IterableType || $type instanceof MixedType;
         });
     }
 
