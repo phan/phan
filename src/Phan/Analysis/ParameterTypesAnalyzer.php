@@ -557,7 +557,8 @@ class ParameterTypesAnalyzer
         if ($method->hasOverrideAttribute()) {
             return true;
         }
-        $defining_fqsen = $method->getDefiningFQSEN();
+        // (For a private or protected method from a trait, getDefiningFQSEN() is the class that uses the trait)
+        $defining_fqsen = $method->getRealDefiningFQSEN();
         if ($defining_fqsen === $method->getFQSEN() || !$code_base->hasMethodWithFQSEN($defining_fqsen)) {
             return false;
         }
@@ -633,7 +634,8 @@ class ParameterTypesAnalyzer
         }
         // Only emit this issue on the base class, not for the subclass which inherited it.
         // A method from a trait is checked in the class that uses the trait.
-        if ($method->getDefiningFQSEN() !== $method->getFQSEN()) {
+        // (For a private or protected method from a trait, getDefiningFQSEN() is the class that uses the trait, so use getRealDefiningFQSEN())
+        if ($method->getRealDefiningFQSEN() !== $method->getFQSEN()) {
             if (!self::isFromTraitUsedBy($code_base, $method, $class)) {
                 return;
             }
@@ -658,7 +660,7 @@ class ParameterTypesAnalyzer
      */
     private static function isFromTraitUsedBy(CodeBase $code_base, Method $method, Clazz $class): bool
     {
-        $defining_class_fqsen = $method->getDefiningFQSEN()->getFullyQualifiedClassName();
+        $defining_class_fqsen = $method->getRealDefiningFQSEN()->getFullyQualifiedClassName();
         $queue = $class->getTraitFQSENList();
         $seen = [];
         while ($queue) {

@@ -72,7 +72,7 @@ class AbstractMethodAnalyzer
 
     /**
      * Returns a real abstract method named $name that an ancestor of $class declares,
-     * or null if there is none or an ancestor declares a real method with that name that is not abstract.
+     * or null if there is none or an ancestor declares a real method with that name that is not abstract and not private.
      */
     private static function findUnimplementedRealAbstractMethod(CodeBase $code_base, Clazz $class, string $name): ?Method
     {
@@ -82,7 +82,8 @@ class AbstractMethodAnalyzer
                 continue;
             }
             $ancestor_method = $ancestor->getMethodByName($code_base, $name);
-            if ($ancestor_method->isFromPHPDoc() || $ancestor_method->getDefiningFQSEN()->getFullyQualifiedClassName() !== $ancestor->getFQSEN()) {
+            // (A private method of an ancestor does not implement a method of a subclass)
+            if ($ancestor_method->isFromPHPDoc() || $ancestor_method->isPrivate() || $ancestor_method->getDefiningFQSEN()->getFullyQualifiedClassName() !== $ancestor->getFQSEN()) {
                 continue;
             }
             if (!$ancestor_method->isAbstract()) {

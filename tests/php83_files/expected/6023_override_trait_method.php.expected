@@ -3,3 +3,4 @@
 %s:40 PhanCommentOverrideOnNonOverrideMethod Saw an @override annotation for method \UsesOuter6023::q, but could not find an overridden method and it is not a magic method
 %s:50 PhanCommentOverrideOnNonOverrideMethod Saw an @override annotation for method \UsesTW6023::w, but could not find an overridden method and it is not a magic method
 %s:55 PhanCommentOverrideOnNonOverrideMethod Saw an @override annotation for method \DeclaresW6023::w, but could not find an overridden method and it is not a magic method
+%s:75 PhanCommentOverrideOnNonOverrideMethod Saw an @override annotation for method \UsesPrivateY6023::y, but could not find an overridden method and it is not a magic method

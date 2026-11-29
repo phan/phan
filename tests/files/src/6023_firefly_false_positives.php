@@ -134,3 +134,10 @@ class DocChild2_6023 extends DocParent2_6023 {
     /** @param string ...$x */
     public function h2_6023(...$x) { var_dump($x); }  // warns
 }
+
+// B (review 3): a private method of an ancestor does not implement an abstract method
+class PrivateF6023 { private function pf6023(): void {} }
+abstract class AbstractF6023 extends PrivateF6023 { abstract public function pf6023(): void; }
+/** @method void pf6023() */
+interface DocPF6023 {}
+class MissingF6023 extends AbstractF6023 implements DocPF6023 {}  // warns

@@ -1,6 +1,6 @@
 <?php
 // #[\Override] on a method of a trait is checked in each class that uses the trait
-// @phan-file-suppress PhanUnreferencedClass, PhanUnreferencedPublicMethod, PhanEmptyPublicMethod, PhanPluginUseReturnValueNoopVoid
+// @phan-file-suppress PhanUnreferencedClass, PhanUnreferencedPublicMethod, PhanUnreferencedProtectedMethod, PhanEmptyPublicMethod, PhanEmptyPrivateMethod, PhanEmptyProtectedMethod, PhanPluginUseReturnValueNoopVoid
 interface HasM6023 { public function m(): int; }
 trait T6023 {
     #[\Override]
@@ -58,3 +58,32 @@ interface RealW6023 { public function w(): void; }
 /** @method void w() */
 interface DocAndRealW6023 extends RealW6023 {}
 class RealAndDocW6023 implements DocAndRealW6023 { use TW6023; }
+
+// An abstract method of another used trait satisfies #[\Override]
+trait AbstractX6023 { abstract public function x(): void; }
+trait ImplX6023 {
+    #[\Override]
+    public function x(): void {}
+}
+class UsesXs6023 { use AbstractX6023, ImplX6023; }
+
+// A private #[\Override] trait method in a class with only a matching (at)method tag
+/** @method void y() */
+interface DocY6023 {}
+trait PrivateY6023 {
+    #[\Override]
+    private function y(): void {}  // warns for UsesPrivateY6023
+}
+class UsesPrivateY6023 implements DocY6023 {
+    use PrivateY6023;
+    public function callY(): void { $this->y(); }
+}
+
+// A protected trait method used by a parent class (where it implements an abstract method) and by its subclass
+abstract class AbstractZ6023 { abstract protected function z(): void; }
+trait ProtectedZ6023 {
+    #[\Override]
+    protected function z(): void {}
+}
+class ParentZ6023 extends AbstractZ6023 { use ProtectedZ6023; }
+class ChildZ6023 extends ParentZ6023 { use ProtectedZ6023; }
