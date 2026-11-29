@@ -132,3 +132,23 @@ class SideEffect6029 {
         '@phan-debug-var $w';
     }
 }
+
+class SideEffectOptional6029 {
+    public static string $s = '';
+    public static int $n = 0;
+    public static function setB(bool $c): void {
+        if ($c) {
+            self::$s = 'B';
+        }
+    }
+    public static function test(bool $c): void {
+        if (self::$s === 'A') {
+            echo "a";
+        }
+        // Assigning another static property must not make the call below forget the declared type of $s.
+        self::$n = 5;
+        self::setB($c);
+        $w = self::$s;
+        '@phan-debug-var $w';
+    }
+}
