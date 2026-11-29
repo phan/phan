@@ -15529,7 +15529,7 @@ return [
 'mhash_keygen_s2k' => ['string|false', 'algo'=>'int', 'password'=>'string', 'salt'=>'string', 'length'=>'int'],
 'microtime' => ['string', 'as_float='=>'false'],
 'microtime\'1' => ['float', 'as_float='=>'true'],
-'mime_content_type' => ['string|false', 'filename'=>'string'],
+'mime_content_type' => ['string|false', 'filename'=>'resource|string'],
 'mimemessage::__construct' => ['void', 'mode'=>'', 'source'=>''],
 'mimemessage::add_child' => [''],
 'mimemessage::enum_uue' => [''],

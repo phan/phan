@@ -1,0 +1,108 @@
+<?php
+
+namespace NS6022;
+
+// An intersection of array shapes is one shape with the fields of both
+class Share
+{
+    /** @return array{id: string}&array{name: string, types?: list<string>} */
+    public function info(): array
+    {
+        return ['id' => '', 'name' => ''];
+    }
+}
+
+function shapes(Share $s): void
+{
+    $info = $s->info();
+    '@phan-debug-var $info';
+    if (isset($info['types'])) {
+        echo $info['name'];
+    }
+    echo intdiv($info['id'], 2);  // string, not int
+    echo $info['nope'];  // still an invalid offset
+}
+
+/** @param array{a: int}&\ArrayAccess $x */
+function shapeAndClass($x): void
+{
+    '@phan-debug-var $x';
+}
+
+// `{` and `}` in a quoted key of an array shape
+/** @return array{'{DAV:}displayname': string, uri: string, "{x}y"?: int} */
+function props(): array
+{
+    return ['{DAV:}displayname' => 'a', 'uri' => 'b'];
+}
+
+/**
+ * @return array{
+ *   '{DAV:}displayname': string,
+ *   '{http://owncloud.org/ns}id': int,
+ * }
+ */
+function props2(): array
+{
+    return ['{DAV:}displayname' => 'a', '{http://owncloud.org/ns}id' => 1];
+}
+
+function keys(): void
+{
+    $p = props();
+    '@phan-debug-var $p';
+    echo intdiv($p['{DAV:}displayname'], 2);  // string, not int
+    echo $p['nope'];
+    $q = props2();
+    '@phan-debug-var $q';
+    echo intdiv($q['{http://owncloud.org/ns}id'], 2);
+    echo $q['{DAV:}nope'];
+}
+
+/**
+ * A type alias whose type starts on the next line
+ *
+ * @psalm-type ColumnArrayType =
+ *   array{name: string, type: string}
+ * @phpstan-type IndexType =
+ *   array{
+ *     cols: list<string>,
+ *     unique: bool,
+ *   }
+ * @phan-type IntOrString =
+ *   int|string
+ */
+class Columns
+{
+    /** @param ColumnArrayType $c */
+    public function col(array $c): string
+    {
+        '@phan-debug-var $c';
+        return $c['name'] . $c['nope'];
+    }
+
+    /** @param IndexType $i */
+    public function idx(array $i): bool
+    {
+        '@phan-debug-var $i';
+        return $i['unique'];
+    }
+
+    /** @param IntOrString $s */
+    public function scalar($s): void
+    {
+        '@phan-debug-var $s';
+        echo undeclared_after_alias();  // the line number is kept
+    }
+}
+
+// mime_content_type() takes a file name or a stream
+function mime(): void
+{
+    $stream = fopen('php://memory', 'r');
+    if ($stream) {
+        echo mime_content_type($stream);
+    }
+    echo mime_content_type('/tmp/x');
+    echo mime_content_type(42);
+}

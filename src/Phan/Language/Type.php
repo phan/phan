@@ -139,10 +139,11 @@ class Type implements Stringable
 
     /**
      * A key of an array shape in quotes, as PHPStan and Psalm write a key that is not an identifier: `array{'bot-name': string, "a b"?: int}`.
-     * (Without the characters that separate the parts of a type)
+     * (Without the characters that separate the parts of a type. `{` and `}` in a key are written as `\x7b` and `\x7d`
+     * before the doc comment is parsed: `'{DAV:}displayname'`. See Comment\Builder::withForeignTypeSyntaxNormalized())
      * @internal
      */
-    public const quoted_shape_key_regex = '(?:\'[^\'"\\\\\n,{}<>()|&]*\'|"[^\'"\\\\\n,{}<>()|&]*")';
+    public const quoted_shape_key_regex = '(?:\'(?:[^\'"\\\\\n,{}<>()|&]|\\\\x7[bd])*\'|"(?:[^\'"\\\\\n,{}<>()|&]|\\\\x7[bd])*")';
 
     /**
      * `, ...` at the end of an array shape that can have other keys (`array{a: int, ...}`, `array{a: int, ...<string, mixed>}`)
@@ -4220,7 +4221,12 @@ class Type implements Stringable
                 if ($field_name[0] === "'" || $field_name[0] === '"') {
                     // `'bot-name'?: string`: the key as Phan writes it, with the characters that are not allowed in a key escaped.
                     $is_optional = \substr($field_name, -1) === '?';
-                    $field_name = ArrayShapeType::escapeKey(\substr($field_name, 1, $is_optional ? -2 : -1)) . ($is_optional ? '?' : '');
+                    $field_name = \substr($field_name, 1, $is_optional ? -2 : -1);
+                    if (\str_contains($field_name, '\\')) {
+                        // `'{DAV:}displayname'` was written as `'\x7bDAV:\x7ddisplayname'` to parse it
+                        $field_name = \str_replace(['\\x7b', '\\x7d'], ['{', '}'], $field_name);
+                    }
+                    $field_name = ArrayShapeType::escapeKey($field_name) . ($is_optional ? '?' : '');
                 }
                 $field_value = \trim($parts[2]);
                 if ($field_value === '') {

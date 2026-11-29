@@ -2975,6 +2975,7 @@ final class Builder
      * in the text of a doc comment, to a spelling that they do match:
      *
      * - `<`, `>` and `|` in a string literal (`'->'|'::'`, `'<='`) are written as `\x3c`, `\x3e` and `\x7c`.
+     * - `{` and `}` in the quoted key of an array shape (`array{'{DAV:}displayname': string}`) are written as `\x7b` and `\x7d`.
      * - `covariant` and `contravariant` before a type argument (`ArrayAccess<array-key, covariant mixed>`) are removed.
      * - `*` as a type argument (`Builder<*>`, `Relation<*, *, *>`) is written as `mixed`.
      * - `$this` as a type argument (`Builder<$this>`) is written as `static`.
@@ -3000,6 +3001,17 @@ final class Builder
                         return $match[0];
                     }
                     return ($match[3] ?? '') !== '' ? self::escapeLiteral($literal) : $match[1] . self::escapeLiteral($literal);
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '{') && \preg_match('/[\'"][^\'"\n]*[{}]/', $comment)) {
+            // A quoted key of an array shape: after `{` or `,` and before `:` or `?:`.
+            $comment = \preg_replace_callback(
+                '/([{,][ \t]*)(\'[^\'\\\\\n]*\'|"[^"\\\\\n]*")(?=[ \t]*\??[ \t]*:)/',
+                /** @param array{0:string,1:string,2:string} $match */
+                static function (array $match): string {
+                    return $match[1] . \str_replace(['{', '}'], ['\\x7b', '\\x7d'], $match[2]);
                 },
                 $comment
             ) ?? $comment;
@@ -3303,10 +3315,12 @@ final class Builder
                 case "\n":
                     if ($depth === 0) {
                         if (!$has_joined) {
-                            // No bracket is open at the end of the first line.
-                            return null;
-                        }
-                        if (!self::isTypeContinuedAt($annotation, $i, $buffer)) {
+                            if (!\str_ends_with(\rtrim($buffer), '=') || !\preg_match('/^(?:phan-|phpstan-|psalm-)?type\s/i', $annotation)) {
+                                // No bracket is open at the end of the first line.
+                                return null;
+                            }
+                            // `(at)psalm-type Name =` and the type on the next line
+                        } elseif (!self::isTypeContinuedAt($annotation, $i, $buffer)) {
                             return $buffer . \substr($annotation, $i);
                         }
                         // `}` and then `|array{` on the next line

@@ -808,6 +808,35 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
     }
 
     /**
+     * If every type in $types is an array shape, returns one array shape with the fields of all of them
+     * (the intersection of the shapes, e.g. array{a:int}&array{b:string} is array{a:int,b:string}).
+     * A field that is in more than one shape keeps the type from the first shape and is required if any shape requires it.
+     * Returns null if any of the types is not an array shape.
+     *
+     * @param list<Type> $types
+     */
+    public static function intersectShapes(array $types): ?ArrayShapeType
+    {
+        $field_types = [];
+        $is_nullable = true;
+        foreach ($types as $type) {
+            if (!$type instanceof ArrayShapeType) {
+                return null;
+            }
+            $is_nullable = $is_nullable && $type->is_nullable;
+            foreach ($type->field_types as $key => $field_type) {
+                $existing = $field_types[$key] ?? null;
+                if (!$existing instanceof UnionType) {
+                    $field_types[$key] = $field_type;
+                } elseif (!$field_type->isPossiblyUndefined()) {
+                    $field_types[$key] = $existing->withIsPossiblyUndefined(false);
+                }
+            }
+        }
+        return self::fromFieldTypes($field_types, $is_nullable);
+    }
+
+    /**
      * Computes the union of two array shape types.
      *
      * E.g. array{0: string} + array{0:stdClass,1:int} === array{0:string,1:int}
