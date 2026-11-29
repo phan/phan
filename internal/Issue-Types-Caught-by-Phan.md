@@ -4406,6 +4406,8 @@ This happens when an interface annotated with `@require-implements` (or `@psalm-
 Interface {INTERFACE} requires implementing class {CLASS} to implement {TYPE}
 ```
 
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6033_require_extends_on_interface.php.expected#L6) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6033_require_extends_on_interface.php#L84).
+
 ## PhanInvalidFQSENInCallable
 
 ```
