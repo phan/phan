@@ -1,0 +1,2 @@
+%s:18 PhanCommentOverrideOnNonOverrideMethod Saw an @override annotation for method \UsesT2_6023::n, but could not find an overridden method and it is not a magic method
+%s:25 PhanCommentOverrideOnNonOverrideMethod Saw an @override annotation for method \NoOverride6023::z, but could not find an overridden method and it is not a magic method

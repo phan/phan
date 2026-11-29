@@ -3249,10 +3249,10 @@ if ([1, 2] == 'string') {}
 ## PhanTypeComparisonObjectOrdering
 
 ```
-Using ordering comparison operator with an object of type {TYPE} and a non-object of type {TYPE} will throw a TypeError in PHP 8.0+
+Using ordering comparison operator with an object of type {TYPE} and a non-object of type {TYPE}: PHP compares the object as 1 (with a Notice) to a number, as true to a bool, and as greater than an array or a string unless it has __toString()
 ```
 
-e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/0718_suspicious_comparisons.php.expected#L3) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/0718_suspicious_comparisons.php#L9).
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/5906_object_ordering_comparison.php.expected#L2) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/5906_object_ordering_comparison.php#L7).
 
 ## PhanTypeComparisonToArray
 

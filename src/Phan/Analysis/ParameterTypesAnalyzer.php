@@ -545,7 +545,7 @@ class ParameterTypesAnalyzer
     private static function checkNonOverrideComments(CodeBase $code_base, Method $method, Clazz $class): void
     {
         if ($method->isOverrideIntended()) {
-            self::analyzeOverrideComment($code_base, $method);
+            self::analyzeOverrideComment($code_base, $method, $class);
         }
         self::analyzeInheritDocComment($code_base, $method, $class);
     }
@@ -583,13 +583,18 @@ class ParameterTypesAnalyzer
         }
     }
 
-    private static function analyzeOverrideComment(CodeBase $code_base, Method $method): void
+    private static function analyzeOverrideComment(CodeBase $code_base, Method $method, Clazz $class): void
     {
         if ($method->isMagic()) {
             return;
         }
-        // Only emit this issue on the base class, not for the subclass which inherited it
-        if ($method->getDefiningFQSEN() !== $method->getFQSEN()) {
+        // PHP checks #[Override] on a method of a trait in each class that uses the trait, not in the trait.
+        if ($class->isTrait()) {
+            return;
+        }
+        // Only emit this issue on the base class, not for the subclass which inherited it.
+        // A method from a trait is checked in the class that uses the trait.
+        if ($method->getDefiningFQSEN() !== $method->getFQSEN() && !self::isFromTraitUsedBy($code_base, $method, $class)) {
             return;
         }
         Issue::maybeEmit(
@@ -599,6 +604,18 @@ class ParameterTypesAnalyzer
             $method->getFileRef()->getLineNumberStart(),
             $method->getFQSEN()
         );
+    }
+
+    /**
+     * True if $method is a copy of a trait method in $class, which uses that trait (directly)
+     */
+    private static function isFromTraitUsedBy(CodeBase $code_base, Method $method, Clazz $class): bool
+    {
+        $defining_class_fqsen = $method->getDefiningFQSEN()->getFullyQualifiedClassName();
+        if (!\in_array($defining_class_fqsen, $class->getTraitFQSENList(), true)) {
+            return false;
+        }
+        return $code_base->hasClassWithFQSEN($defining_class_fqsen) && $code_base->getClassByFQSEN($defining_class_fqsen)->isTrait();
     }
 
     private static function analyzeInheritDocComment(CodeBase $code_base, Method $method, Clazz $class): void
@@ -838,12 +855,14 @@ class ParameterTypesAnalyzer
         // The return type should be stricter than or identical to the overridden union type.
         // E.g. there is no issue if the overridden return type is empty.
         // See https://github.com/phan/phan/issues/1397
+        $return_types_match = true;
         if (!$overridden_return_union_type->isEmptyOrMixed()) {
             if (!$method->getUnionType()->canCastToUnionType(
                 $overridden_return_union_type,
                 $code_base
             )) {
                 $signatures_match = false;
+                $return_types_match = false;
             }
         }
 
@@ -881,12 +900,33 @@ class ParameterTypesAnalyzer
         }
 
 
+        $returns_ref_mismatch = false;
         if ($overridden_method->returnsRef() && !$method->returnsRef()) {
             $signatures_match = false;
+            $returns_ref_mismatch = true;
         }
 
         if (!$signatures_match) {
-            if ($overridden_method->isPHPInternal()) {
+            if (($method->isFromPHPDoc() || $overridden_method->isFromPHPDoc()) && !$returns_ref_mismatch) {
+                // An (at)method tag is documentation, not a declaration that PHP checks.
+                // analyzeOverrideRealSignature() reports differences in the parameters as ParamSignaturePHPDocMismatch* issues,
+                // and a different return type when the overridden method has a real return type.
+                // A tag without a return type is void, which usually means that the return type was left out, so only report other return types.
+                if (!$return_types_match && !$overridden_return_union_type->isVoidType() && $overridden_method->getRealReturnType()->isEmpty()) {
+                    Issue::maybeEmit(
+                        $code_base,
+                        $method->getContext(),
+                        Issue::ParamSignaturePHPDocMismatchReturnType,
+                        $method->getFileRef()->getLineNumberStart(),
+                        $method->toRealSignatureString(),
+                        $overridden_method->toRealSignatureString(),
+                        (string)$method->getUnionType(),
+                        (string)$overridden_return_union_type,
+                        $overridden_method->getFileRef()->getFile(),
+                        $overridden_method->getFileRef()->getLineNumberStart()
+                    );
+                }
+            } elseif ($overridden_method->isPHPInternal()) {
                 Issue::maybeEmit(
                     $code_base,
                     $method->getContext(),
@@ -912,7 +952,8 @@ class ParameterTypesAnalyzer
         }
 
         // Access must be compatible
-        if ($overridden_method->isStrictlyMoreVisibleThan($method)) {
+        // (PHP does not check this against a method from an (at)method or (at)mixin tag)
+        if ($overridden_method->isStrictlyMoreVisibleThan($method) && !$overridden_method->isFromPHPDoc()) {
             if ($overridden_method->isPHPInternal()) {
                 Issue::maybeEmit(
                     $code_base,

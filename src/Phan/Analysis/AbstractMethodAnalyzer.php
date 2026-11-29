@@ -37,7 +37,9 @@ class AbstractMethodAnalyzer
                 // A lazily inherited method (see LazyInheritedMethods): its template has the flags, signature and file of the copy
                 $method = $method->registry->templateOf($method, (string)$lowercase_name);
             }
-            if ($method->isAbstract()) {
+            // A method of an interface from an (at)method or (at)mixin tag is marked abstract, but the tag is documentation:
+            // the class does not have to declare the method.
+            if ($method->isAbstract() && !$method->isFromPHPDoc()) {
                 if ($method->isPHPInternal()) {
                     Issue::maybeEmit(
                         $code_base,
