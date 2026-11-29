@@ -1799,10 +1799,10 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    $argument_type_expanded->toErrorMessageString(),
+                    self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                     $method->getRepresentationForIssue(),
-                    $alternate_parameter_type->toErrorMessageString(),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
                     $issue_type === Issue::TypeMismatchArgumentInternalReal ? PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type) : ''
                 );
                 return;
@@ -1815,9 +1815,9 @@ final class ArgumentType
                 ($i + 1),
                 $alternate_parameter->getName(),
                 ASTReverter::toShortString($argument_node),
-                $argument_type_expanded->toErrorMessageString(),
+                self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
                 $method->getRepresentationForIssue(),
-                $alternate_parameter_type->toErrorMessageString()
+                self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded)
             );
             return;
         }
@@ -1835,10 +1835,10 @@ final class ArgumentType
                 ($i + 1),
                 $alternate_parameter->getName(),
                 ASTReverter::toShortString($argument_node),
-                $argument_type_expanded->withUnionType($argument_type_expanded_resolved)->toErrorMessageString(),
+                self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
                 PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                 $method->getRepresentationForIssue(),
-                $alternate_parameter_type->toErrorMessageString(),
+                self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
                 PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type),
                 $method->getFileRef()->getFile(),
                 $method->getFileRef()->getLineNumberStart()
@@ -1863,10 +1863,10 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    $argument_type_expanded->toErrorMessageString(),
+                    self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                     $method->getRepresentationForIssue(),
-                    $alternate_parameter_type->toErrorMessageString(),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type),
                     $method->getFileRef()->getFile(),
                     $method->getFileRef()->getLineNumberStart()
@@ -1890,9 +1890,9 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    $argument_type_expanded->withUnionType($argument_type_expanded_resolved)->toErrorMessageString(),
+                    self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
                     $method->getRepresentationForIssue(),
-                    $alternate_parameter_type->toErrorMessageString(),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
                     $method->getFileRef()->getFile(),
                     $method->getFileRef()->getLineNumberStart()
                 );
@@ -1907,12 +1907,55 @@ final class ArgumentType
             ($i + 1),
             $alternate_parameter->getName(),
             ASTReverter::toShortString($argument_node),
-            $argument_type_expanded->withUnionType($argument_type_expanded_resolved)->toErrorMessageString(),
+            self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
             $method->getRepresentationForIssue(),
-            $alternate_parameter_type->toErrorMessageString(),
+            self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
             $method->getFileRef()->getFile(),
             $method->getFileRef()->getLineNumberStart()
         );
+    }
+
+    /**
+     * The type for an argument type mismatch message.
+     * Literal strings are usually shown as `string`, but when both the argument and the parameter have literal string types,
+     * the mismatch is about the values, so show them (e.g. `'DESC'` for a parameter of type `'asc'|'desc'`).
+     */
+    private static function toMismatchMessageString(UnionType $type, UnionType $other_type): string
+    {
+        if (!self::hasLiteralStringType($type) || !self::hasLiteralStringType($other_type)) {
+            return $type->toErrorMessageString();
+        }
+        $parts = [];
+        $has_null = false;
+        foreach ($type->getTypeSet() as $inner_type) {
+            if ($inner_type instanceof NullType) {
+                $has_null = true;
+                continue;
+            }
+            if ($inner_type->isNullable()) {
+                $has_null = true;
+                $inner_type = $inner_type->withIsNullable(false);
+            }
+            $parts[] = $inner_type instanceof LiteralStringType
+                ? "'" . \addcslashes($inner_type->getValue(), "\0..\37'\\\177") . "'"
+                : $inner_type->toErrorMessageString();
+        }
+        if ($has_null) {
+            $parts[] = 'null';
+        }
+        $parts = \array_unique($parts);
+        \sort($parts);
+        return \implode('|', $parts);
+    }
+
+    private static function hasLiteralStringType(UnionType $type): bool
+    {
+        foreach ($type->getTypeSet() as $inner_type) {
+            if ($inner_type instanceof LiteralStringType) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function analyzeParameterStrict(CodeBase $code_base, Context $context, FunctionInterface $method, Node|float|int|string $argument_node, UnionType $argument_type, Variable $alternate_parameter, UnionType $parameter_type, int $lineno, int $i): void

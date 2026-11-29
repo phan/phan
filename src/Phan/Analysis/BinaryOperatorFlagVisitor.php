@@ -180,24 +180,7 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
             $this->should_catch_issue_exception
         );
 
-        // Check for object ordering comparison (TypeError in PHP 8.0+)
-        $left_is_object = $left->isObject();
-        $right_is_object = $right->isObject();
-        if ($left_is_object && !$right_is_object && !$right->isEmpty() && !$right->hasMixedOrNonEmptyMixedType()) {
-            $this->emitIssue(
-                Issue::TypeComparisonObjectOrdering,
-                $node->lineno,
-                (string)$left->asNonLiteralType(),
-                (string)$right->asNonLiteralType()
-            );
-        } elseif ($right_is_object && !$left_is_object && !$left->isEmpty() && !$left->hasMixedOrNonEmptyMixedType()) {
-            $this->emitIssue(
-                Issue::TypeComparisonObjectOrdering,
-                $node->lineno,
-                (string)$right->asNonLiteralType(),
-                (string)$left->asNonLiteralType()
-            );
-        }
+        $this->warnAboutObjectOrdering($node, $left, $right);
 
         // <=> returns -1, 0, or 1
         return UnionType::fromFullyQualifiedRealString('-1|0|1');
@@ -256,6 +239,47 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
     public function visitBinaryBitwiseAnd(Node $node): UnionType
     {
         return $this->analyzeBinaryBitwiseCommon($node);
+    }
+
+    /**
+     * Warn about an ordering comparison (`<`, `<=>`, etc.) of an object with a value that cannot be an object.
+     * PHP does not throw for this: it converts the object to 1 with a Notice for a number, to true for a bool,
+     * and treats the object as greater than an array or a string (unless it has __toString()).
+     * A comparison with null (or a nullable value) is not reported: the object is converted to true.
+     */
+    private function warnAboutObjectOrdering(Node $node, UnionType $left, UnionType $right): void
+    {
+        if (self::isObjectForOrdering($left) && self::cannotBeObjectOrNull($right)) {
+            $object_type = $left;
+            $other_type = $right;
+        } elseif (self::isObjectForOrdering($right) && self::cannotBeObjectOrNull($left)) {
+            $object_type = $right;
+            $other_type = $left;
+        } else {
+            return;
+        }
+        $this->emitIssue(
+            Issue::TypeComparisonObjectOrdering,
+            $node->lineno,
+            (string)$object_type->asNonLiteralType(),
+            (string)$other_type->asNonLiteralType()
+        );
+    }
+
+    /**
+     * True if every type of $type other than null is an object type (`?Foo` and `Foo|null` are treated the same way)
+     */
+    private static function isObjectForOrdering(UnionType $type): bool
+    {
+        return $type->nonNullableClone()->isObject();
+    }
+
+    private static function cannotBeObjectOrNull(UnionType $type): bool
+    {
+        return !$type->isEmpty()
+            && !$type->hasMixedOrNonEmptyMixedType()
+            && !$type->containsNullable()
+            && !$type->hasPossiblyObjectTypes();
     }
 
     private function analyzeBinaryBitwiseCommon(Node $node): UnionType
@@ -652,7 +676,7 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
             );
         }
 
-        // Check for object ordering comparison (TypeError in PHP 8.0+)
+        // Check for ordering comparison of an object with a non-object
         // Only applies to ordering operators, not equality operators
         if (\in_array($node->flags, [
             \ast\flags\BINARY_IS_SMALLER,
@@ -660,23 +684,7 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
             \ast\flags\BINARY_IS_GREATER,
             \ast\flags\BINARY_IS_GREATER_OR_EQUAL,
         ], true)) {
-            $left_is_object = $left->isObject();
-            $right_is_object = $right->isObject();
-            if ($left_is_object && !$right_is_object && !$right->isEmpty() && !$right->hasMixedOrNonEmptyMixedType()) {
-                $this->emitIssue(
-                    Issue::TypeComparisonObjectOrdering,
-                    $node->lineno,
-                    (string)$left->asNonLiteralType(),
-                    (string)$right->asNonLiteralType()
-                );
-            } elseif ($right_is_object && !$left_is_object && !$left->isEmpty() && !$left->hasMixedOrNonEmptyMixedType()) {
-                $this->emitIssue(
-                    Issue::TypeComparisonObjectOrdering,
-                    $node->lineno,
-                    (string)$right->asNonLiteralType(),
-                    (string)$left->asNonLiteralType()
-                );
-            }
+            $this->warnAboutObjectOrdering($node, $left, $right);
         }
 
         return BoolType::instance(false)->asRealUnionType();

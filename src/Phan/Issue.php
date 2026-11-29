@@ -2025,7 +2025,7 @@ class Issue
                 self::TypeComparisonObjectOrdering,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Using ordering comparison operator with an object of type {TYPE} and a non-object of type {TYPE} will throw a TypeError in PHP 8.0+",
+                "Using ordering comparison operator with an object of type {TYPE} and a non-object of type {TYPE}: PHP compares the object as 1 (with a Notice) to a number, as true to a bool, and as greater than an array or a string unless it has __toString()",
                 self::REMEDIATION_B,
                 10212
             ),

@@ -882,7 +882,7 @@ final class UnionTypeTest extends TestBase
             '-1|-10|3' => ['-10|-1|3', 'int (value: -1)|int (value: -10)|int (value: 3)'],
             '10|9.5|9' => ['9|9.5|10', 'float (value: 9.5)|int (value: 10)|int (value: 9)'],
             '1|1.0' => ['1|1.0', 'float (value: 1.0)|int (value: 1)'],
-            "'b'|'a'|'10'|'9'" => ["'10'|'9'|'a'|'b'", 'string|string|string|string'],
+            "'b'|'a'|'10'|'9'" => ["'10'|'9'|'a'|'b'", 'string'],
             'int' => ['int', 'int'],
             '?int' => ['?int', '?int'],
             'MyClass&MyInterfaceUTT' => ['\MyClass&\MyInterfaceUTT', '\MyClass&\MyInterfaceUTT'],

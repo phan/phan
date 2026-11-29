@@ -21,8 +21,8 @@
 %s:52 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type Closure():Closure():\NS6012\Gen<int>
 %s:54 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type Closure():(array{a:int,b?:\NS6012\Gen<string>}[])
 %s:56 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (Closure():int)[]
-%s:57 PhanTypeMismatchArgumentProbablyReal Argument 1 ($p) is '=>' of type string but \NS6012\p() takes string|string (no real type) defined at %s:40 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
-%s:57 PhanTypeMismatchArgumentProbablyReal Argument 1 ($q) is 'lt' of type string but \NS6012\q() takes string|string|string|string|string|string|string|string|string (no real type) defined at %s:42 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:57 PhanTypeMismatchArgumentProbablyReal Argument 1 ($p) is '=>' of type '=>' but \NS6012\p() takes '->'|'::' (no real type) defined at %s:40 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:57 PhanTypeMismatchArgumentProbablyReal Argument 1 ($q) is 'lt' of type 'lt' but \NS6012\q() takes '!='|'<'|'<='|'<>'|'='|'=='|'>'|'>='|'eq' (no real type) defined at %s:42 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:59 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '/** @param '<'|what<is this $y */': after '\x3c'|what, did not see an element name (will guess based on comment order)
 %s:59 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '/** @param '<'|what<is this $y */': after '\x3c'|what, saw '<'
 %s:60 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type '\x3c'|\NS6012\what

@@ -2429,6 +2429,32 @@ class Clazz extends AddressableElement
     }
 
     /**
+     * @return ?string the name of the method of the trait $trait_fqsen that this class takes under the name $alias_name (`as`), or null
+     */
+    public function getTraitAliasSourceName(FullyQualifiedClassName $trait_fqsen, string $alias_name): ?string
+    {
+        $adaptations = $this->trait_adaptations_map[\strtolower($trait_fqsen->__toString())] ?? null;
+        if ($adaptations === null) {
+            return null;
+        }
+        foreach ($adaptations->alias_methods as $name => $source) {
+            if (\strcasecmp((string)$name, $alias_name) === 0) {
+                return $source->getSourceMethodName();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return bool true if this class leaves out the method $method_name of the trait $trait_fqsen (`insteadof`)
+     */
+    public function isTraitMethodHidden(FullyQualifiedClassName $trait_fqsen, string $method_name): bool
+    {
+        $adaptations = $this->trait_adaptations_map[\strtolower($trait_fqsen->__toString())] ?? null;
+        return $adaptations !== null && isset($adaptations->hidden_methods[\strtolower($method_name)]);
+    }
+
+    /**
      * @param CodeBase $code_base
      * The entire code base from which we'll find ancestor
      * details
