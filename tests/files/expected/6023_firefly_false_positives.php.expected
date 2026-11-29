@@ -19,3 +19,4 @@
 %s:143 PhanClassContainsAbstractMethod non-abstract class \MissingF6023 contains abstract method \AbstractF6023::pf6023(): void declared at %s:140
 %s:164 PhanClassContainsAbstractMethod non-abstract class \MissingRedeclared6023 contains abstract method \Redeclares6023::go(): void declared at %s:162
 %s:171 PhanClassContainsAbstractMethod non-abstract class \MissingExcluded6023 contains abstract method \AbstractGoU6023::go(): void declared at %s:152
+%s:195 PhanClassContainsAbstractMethod non-abstract class \MissingStop6023 contains abstract method \AbstractStop6023::stop(): void declared at %s:182

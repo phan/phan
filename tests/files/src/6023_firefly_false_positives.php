@@ -176,3 +176,34 @@ abstract class UsesGoes6023 {
 }
 class HasGo6023 extends UsesGoes6023 implements DocGo6023, RealGo6023 {
 }
+
+// An abstract method of a trait that the class uses itself, next to a @method tag of an interface
+trait AbstractStop6023 {
+    abstract public function stop(): void;
+}
+trait Stops6023 {
+    public function stop(): void {
+    }
+}
+/** @method void stop() */
+interface DocStop6023 {
+}
+abstract class ParentStops6023 {
+    public function stop(): void {
+    }
+}
+class MissingStop6023 implements DocStop6023 {
+    use AbstractStop6023;
+}
+// Implemented by another trait, by a parent class, or by the class
+class TraitStops6023 implements DocStop6023 {
+    use AbstractStop6023, Stops6023;
+}
+class InheritsStop6023 extends ParentStops6023 implements DocStop6023 {
+    use AbstractStop6023;
+}
+class DeclaresStop6023 implements DocStop6023 {
+    use AbstractStop6023;
+    public function stop(): void {
+    }
+}

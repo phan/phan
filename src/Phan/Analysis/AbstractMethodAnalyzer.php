@@ -80,6 +80,12 @@ class AbstractMethodAnalyzer
      */
     private static function findUnimplementedRealAbstractMethod(CodeBase $code_base, Clazz $class, string $name): ?Method
     {
+        // An abstract method of a trait that the class uses itself is a method to implement,
+        // unless a parent class has the method.
+        $trait_method = self::realMethodOfTraits($code_base, $class, $name, 0);
+        if ($trait_method && !$trait_method->isAbstract()) {
+            return null;
+        }
         $parent = $class;
         // (The depth is limited in case of a class that extends itself)
         for ($depth = 0; $depth < 100 && $parent->hasParentType(); $depth++) {
@@ -93,6 +99,9 @@ class AbstractMethodAnalyzer
                 return $method->isAbstract() ? $method : null;
             }
         }
+        if ($trait_method) {
+            return $trait_method;
+        }
         foreach ($class->getAncestorClassListRecursive($code_base) as $ancestor) {
             if (!$ancestor->isInterface()) {
                 continue;
@@ -103,6 +112,38 @@ class AbstractMethodAnalyzer
             }
         }
         return null;
+    }
+
+    /**
+     * @return ?Method the real method named $name of a trait that $class uses (or that such a trait uses):
+     * one that is not abstract if there is one, else an abstract one, else null
+     */
+    private static function realMethodOfTraits(CodeBase $code_base, Clazz $class, string $name, int $depth): ?Method
+    {
+        $result = null;
+        foreach ($class->getTraitFQSENList() as $trait_fqsen) {
+            if (!$code_base->hasClassWithFQSEN($trait_fqsen)) {
+                continue;
+            }
+            $trait = $code_base->getClassByFQSEN($trait_fqsen);
+            $method = null;
+            if ($trait->hasMethodWithName($code_base, $name, true)) {
+                $method = $trait->getMethodByName($code_base, $name);
+                if ($method->isFromPHPDoc()) {
+                    $method = null;
+                }
+            }
+            if ($method === null && $depth < 20) {
+                $method = self::realMethodOfTraits($code_base, $trait, $name, $depth + 1);
+            }
+            if ($method) {
+                if (!$method->isAbstract()) {
+                    return $method;
+                }
+                $result ??= $method;
+            }
+        }
+        return $result;
     }
 
     /**
