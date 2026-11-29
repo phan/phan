@@ -1638,10 +1638,7 @@ class Method extends ClassElement implements FunctionInterface
 
                 // Also update the method's actual return type to the resolved template type
                 // For stub methods, the signature may be 'mixed' but we now have the concrete type
-                // (A generator without a real return type only returns the types that can be a Generator, see FunctionTrait::analyzeReturnTypesInner())
-                $method->setUnionType($method->hasYield() && $method->getRealReturnType()->isEmpty()
-                    ? self::withoutTypesThatCannotBeGenerators($return_type)
-                    : $return_type);
+                $method->setUnionType($return_type);
                 $method->setPHPDocReturnType($return_type);
             }
             $method->setComment($comment);

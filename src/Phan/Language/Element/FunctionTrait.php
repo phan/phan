@@ -33,12 +33,10 @@ use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\ClosureDeclarationParameter;
 use Phan\Language\Type\ClosureDeclarationType;
-use Phan\Language\Type\ClosureType;
 use Phan\Language\Type\FalseType;
 use Phan\Language\Type\FunctionLikeDeclarationType;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\MixedType;
-use Phan\Language\Type\NativeType;
 use Phan\Language\Type\NeverType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
@@ -1409,12 +1407,8 @@ trait FunctionTrait
     private function withoutTypesIncompatibleWithRealReturnType(CodeBase $code_base, UnionType $union_type): UnionType
     {
         $real_return_type = $this->getRealReturnType();
-        if ($union_type->isEmpty()) {
+        if ($real_return_type->isEmpty() || $union_type->isEmpty()) {
             return $union_type;
-        }
-        if ($real_return_type->isEmpty()) {
-            // A generator without a real return type: as for a plain (at)return, see analyzeReturnTypesInner()
-            return $this->hasYield() ? self::withoutTypesThatCannotBeGenerators($union_type) : $union_type;
         }
         $context = $this instanceof Method ? $this->getDeclaringClassContext() : $this->getContext();
         return self::withoutTypesNotCastableToSignatureType($code_base, $context, $real_return_type, $union_type);
@@ -2029,11 +2023,6 @@ trait FunctionTrait
                     $this->setUnionType(VoidType::instance(false)->asPHPDocUnionType());
                 }
             }
-        } elseif ($this->hasYield() && $real_return_type->isEmpty()) {
-            $generator_return_type = self::withoutTypesThatCannotBeGenerators($return_type);
-            if ($generator_return_type !== $return_type) {
-                $this->setUnionType($generator_return_type);
-            }
         }
         $lookup = EmitOnlyChecks::modeForClassLookup($emit_only_checks, 'real return', $real_return_type);
         if ($lookup === EmitOnlyChecks::RUN) {
@@ -2052,59 +2041,6 @@ trait FunctionTrait
                 $this->addClosureForDependentTemplateType($code_base, $context, $template_type_list);
             }
         }
-    }
-
-    /**
-     * A function-like containing `yield` always returns a \Generator.
-     * Returns $return_type without the phpdoc return types that provably cannot be a \Generator
-     * (e.g. `array` and `P` in `(at)return Generator|array|P`), so that callers don't see them,
-     * or $return_type itself if there are none.
-     * (PreOrderAnalysisVisitor warns about the declaration using the phpdoc return type.)
-     */
-    protected static function withoutTypesThatCannotBeGenerators(UnionType $return_type): UnionType
-    {
-        $kept_types = [];
-        foreach ($return_type->getTypeSet() as $type) {
-            if (!self::cannotBeGenerator($type)) {
-                $kept_types[] = $type;
-            }
-        }
-        if (count($kept_types) === count($return_type->getTypeSet())) {
-            return $return_type;
-        }
-        $generator_type = Type::fromNamespaceAndName('\\', 'Generator', false);
-        // `(at)return Generator|int[]` is an alternate syntax for `Generator<int>`: keep the types of the yielded keys and values.
-        $generator_template_type = $return_type->asGeneratorTemplateType();
-        if ($generator_template_type->hasTemplateParameterTypes()) {
-            $kept_types = \array_values(\array_filter($kept_types, static function (Type $type) use ($generator_type): bool {
-                return $type !== $generator_type;
-            }));
-            $kept_types[] = $generator_template_type;
-        }
-        return $kept_types ? UnionType::of($kept_types) : $generator_type->asPHPDocUnionType();
-    }
-
-    /**
-     * Returns true if a value of type $type is provably not a \Generator:
-     * a type that can't be an object (scalars, null, arrays, resources, ...),
-     * a closure type, or a class-like other than Generator and the interfaces it implements
-     * (Generator is a final class that implements only Iterator and Traversable).
-     *
-     * Template types, static/self, mixed, object, iterable, callable, intersection types, etc. are not proven to be something else.
-     */
-    private static function cannotBeGenerator(Type $type): bool
-    {
-        if ($type instanceof NativeType) {
-            return !$type->isPossiblyObject();
-        }
-        if ($type instanceof ClosureType || $type instanceof ClosureDeclarationType) {
-            return true;
-        }
-        if (\get_class($type) !== Type::class) {
-            // TemplateType, StaticOrSelfType, IntersectionType, key-of/value-of, callable declarations, etc.
-            return false;
-        }
-        return !\in_array(\strtolower(FullyQualifiedClassName::fromType($type)->__toString()), ['\\generator', '\\iterator', '\\traversable'], true);
     }
 
     /**

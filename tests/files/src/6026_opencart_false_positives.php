@@ -87,37 +87,6 @@ if (\class_exists('Other6026')) {
     class SeparateIf6026 {}
 }
 
-// 5. Callers of a generator don't see the (at)return types that cannot be a Generator.
-interface Product6026 {}
-class Repository6026 {
-    /** @return Generator|array|Product6026 */
-    public function all() {
-        yield [1];
-    }
-
-    /** @return Product6026 */
-    public function only() {
-        yield 1;
-    }
-
-    /** @return array|Product6026 */
-    public function notGenerator() {
-        return [];
-    }
-
-    public function run(): void {
-        foreach ($this->all() as $p) {
-            echo count($p);
-        }
-        foreach ($this->only() as $p) {
-            echo $p;
-        }
-        foreach ($this->notGenerator() as $p) {  // still reported: no yield
-            echo $p;
-        }
-    }
-}
-
 // 4. (continued) still reported: a third declaration outside of the if/else, and an if/else in a loop (both branches can run)
 if (\interface_exists(Dependency6026::class)) {
     class Third6026 {}
@@ -134,55 +103,5 @@ foreach ([true, false] as $flag6026) {
         class InLoop6026 {}
     } else {
         class InLoop6026 {}
-    }
-}
-
-// 5. (continued) a conditional (at)return of a generator
-class ConditionalRepository6026 {
-    /** @return ($flag is true ? Generator : Product6026) */
-    public function items(bool $flag) {
-        yield 1;
-    }
-
-    /** @return ($flag is true ? array : Product6026) */
-    public function notGenerator(bool $flag) {
-        return $flag ? [] : [1];
-    }
-
-    public function run(): void {
-        foreach ($this->items(false) as $p) {
-            echo $p;
-        }
-        foreach ($this->notGenerator(false) as $p) {  // still reported: no yield
-            echo $p;
-        }
-    }
-}
-
-// 5. (continued) a template type in the (at)return of a generator is kept (not replaced by Generator)
-/**
- * @template T of Generator
- * @param T $source
- * @return T
- */
-function pass_through6026($source) {
-    yield from $source;
-}
-
-// 5. (continued) a generator of a generic class, with the class template type substituted
-/** @template T */
-class GenericRepository6026 {
-    /** @var list<T> */
-    private $items = [];
-
-    /** @return Generator<int,T>|array|Product6026 */
-    public function all() {
-        yield from $this->items;
-    }
-}
-/** @param GenericRepository6026<string> $repository */
-function use_generic_repository6026(GenericRepository6026 $repository): void {
-    foreach ($repository->all() as $p) {
-        echo strlen($p);
     }
 }
