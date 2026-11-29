@@ -3180,9 +3180,11 @@ class Clazz extends AddressableElement
             if ($code_base->hasMethodWithFQSEN($copy_fqsen)) {
                 $copy = $code_base->getMethodByFQSEN($copy_fqsen);
                 $copy->setPhanFlags($copy->getPhanFlags() | Flags::IS_FROM_REQUIRE_ANNOTATION);
-                if ($this->isInterface() && !$method->isAbstract()) {
+                if ($this->isInterface() && !$method->isAbstract() && !$method->isStatic()) {
                     // addMethod() made the copy abstract, as for any method of an interface, but the class that implements
                     // this interface inherits the implementation from the required class.
+                    // (A static copy stays abstract: `TheInterface::method()` is a call to an undefined method,
+                    // and the check for abstract static calls allows calls through an object or a class-string.)
                     $copy->setFlags(Flags::bitVectorWithState($copy->getFlags(), \ast\flags\MODIFIER_ABSTRACT, false));
                 }
             }

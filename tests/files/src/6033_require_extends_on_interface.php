@@ -53,3 +53,21 @@ function audit6033(Auditable6033 $a, ChildAuditable6033 $c): string {
 
 Post6033::query();
 Comment6033::query();
+
+abstract class StaticBase6033 {
+    public static function query6033(): int { return 1; }
+}
+/** @phpstan-require-extends StaticBase6033 */
+interface StaticAuditable6033 {}
+interface StaticChildAuditable6033 extends StaticAuditable6033 {}
+class StaticModel6033 extends StaticBase6033 implements StaticChildAuditable6033 {}
+
+/** @param class-string<StaticAuditable6033> $class */
+function staticCalls6033(string $class, StaticChildAuditable6033 $object): int {
+    // Calls through a class-string, an object and the implementing class are fine.
+    $n = $class::query6033() + $object::query6033() + StaticModel6033::query6033();
+    // The interface itself has no such method: these should warn.
+    $n += StaticAuditable6033::query6033();
+    $n += StaticChildAuditable6033::query6033();
+    return $n;
+}
