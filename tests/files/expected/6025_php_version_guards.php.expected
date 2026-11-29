@@ -1,0 +1,11 @@
+%s:31 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025()
+%s:33 PhanUndeclaredFunction Call to undeclared function \create_function()
+%s:40 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $a of type array but \strlen() takes string
+%s:51 PhanUndeclaredFunction Call to undeclared function \each() (Did you mean \NS6025\each_spelling())
+%s:54 PhanUndeclaredFunction Call to undeclared function \create_function()
+%s:64 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $a of type array but \strlen() takes string
+%s:65 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $a of type array but \strlen() takes string
+%s:89 PhanTypeMismatchArgumentReal Argument 1 ($i) is 'live' of type string but \NS6025\takes_int() takes int defined at %s:83
+%s:106 PhanImpossibleValueComparison Impossible comparison of NOT_A_VERSION of type int (value: 5) to 3 of type int (value: 3) with operator '<' (the comparison is always false)
+%s:107 PhanUndeclaredFunction Call to undeclared function \each() (Did you mean \NS6025\each_spelling())
+%s:110 PhanUndeclaredFunction Call to undeclared function \create_function()

@@ -8,6 +8,7 @@ use AssertionError;
 use ast;
 use ast\Node;
 use Phan\Analysis\BlockExitStatusChecker;
+use Phan\Analysis\PHPVersionGuard;
 use Phan\AST\AnalysisVisitor;
 use Phan\AST\ArrowFunc;
 use Phan\AST\InferPureSnippetVisitor;
@@ -950,6 +951,9 @@ final class VariableTrackerVisitor extends AnalysisVisitor
 
         $inner_scope_list = [];
         $merge_parent_scope = true;
+        // Code that cannot run on any targeted PHP version (see PHPVersionGuard) is tracked as before, without reporting issues found while walking it.
+        $after_always_true_version_guard = false;
+        $was_hiding_issues = Issue::$is_hiding_issues;
         foreach ($node->children as $if_node) {
             if (!($if_node instanceof Node)) {
                 // impossible
@@ -961,16 +965,30 @@ final class VariableTrackerVisitor extends AnalysisVisitor
             $cond_node = $if_node->children['cond'];
             $stmts_node = $if_node->children['stmts'];
 
-            if ($cond_node instanceof Node) {
-                $inner_cond_scope = new VariableTrackingBranchScope($outer_scope);
-                $inner_cond_scope = $this->analyze($inner_cond_scope, $cond_node);
-                '@phan-var VariableTrackingBranchScope $inner_cond_scope';
-                $outer_scope = $outer_scope->mergeBranchScopeList([$inner_cond_scope], $merge_parent_scope, []);
+            if ($after_always_true_version_guard) {
+                $version_guard = false;
+                Issue::$is_hiding_issues = true;
+            } else {
+                $version_guard = PHPVersionGuard::evaluate($cond_node);
+                $after_always_true_version_guard = $version_guard === true;
             }
-            $this->scope = $outer_scope;
+            try {
+                if ($cond_node instanceof Node) {
+                    $inner_cond_scope = new VariableTrackingBranchScope($outer_scope);
+                    $inner_cond_scope = $this->analyze($inner_cond_scope, $cond_node);
+                    '@phan-var VariableTrackingBranchScope $inner_cond_scope';
+                    $outer_scope = $outer_scope->mergeBranchScopeList([$inner_cond_scope], $merge_parent_scope, []);
+                }
+                $this->scope = $outer_scope;
 
-            $inner_scope = new VariableTrackingBranchScope($outer_scope);
-            $inner_scope = $this->analyze($inner_scope, $stmts_node);
+                $inner_scope = new VariableTrackingBranchScope($outer_scope);
+                if ($version_guard === false) {
+                    Issue::$is_hiding_issues = true;
+                }
+                $inner_scope = $this->analyze($inner_scope, $stmts_node);
+            } finally {
+                Issue::$is_hiding_issues = $was_hiding_issues;
+            }
 
             '@phan-var VariableTrackingBranchScope $inner_scope';
 

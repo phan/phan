@@ -1376,7 +1376,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $flags = $node->flags;
         if ($this->isInNoOpPosition($node)) {
             if (\in_array($flags, [flags\BINARY_BOOL_AND, flags\BINARY_BOOL_OR, flags\BINARY_COALESCE], true)) {
-                if (!ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['right'])) {
+                if (!$this->hasPossibleImpactOfCodeAfterVersionGuard($node->children['left'], $node->children['right'], $flags !== flags\BINARY_BOOL_OR)) {
                     $this->emitIssue(
                         Issue::NoopBinaryOperator,
                         $node->lineno,
@@ -2937,9 +2937,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $false_context = $this->context;
         }
 
+        // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
+        // is analyzed without reporting issues.
+        $version_guard = PHPVersionGuard::evaluate($cond_node);
         // Allow nested ternary operators, or arrays within ternary operators
         if (isset($node->children['true'])) {
-            yield from $this->getReturnTypes($true_context, $true_node, $true_node->lineno ?? $node->lineno);
+            if ($version_guard === false) {
+                yield from $this->getReturnTypesHidingIssues($true_context, $true_node, $true_node->lineno ?? $node->lineno);
+            } else {
+                yield from $this->getReturnTypes($true_context, $true_node, $true_node->lineno ?? $node->lineno);
+            }
         } else {
             // E.g. From the left-hand side of yield (int|false) ?: default,
             // yielding false is impossible.
@@ -2957,7 +2964,33 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         $false_node = $node->children['false'];
-        yield from $this->getReturnTypes($false_context, $false_node, $false_node->lineno ?? $node->lineno);
+        if ($version_guard === true) {
+            yield from $this->getReturnTypesHidingIssues($false_context, $false_node, $false_node->lineno ?? $node->lineno);
+        } else {
+            yield from $this->getReturnTypes($false_context, $false_node, $false_node->lineno ?? $node->lineno);
+        }
+    }
+
+    /**
+     * getReturnTypes() for code that cannot run on any targeted PHP version (see PHPVersionGuard), without reporting issues while computing the types.
+     *
+     * @return \Generator<int,array{0:UnionType,1:Node|string|int|float|null}>
+     */
+    private function getReturnTypesHidingIssues(Context $context, Node|float|int|null|string $node, int $return_lineno): \Generator
+    {
+        $results = [];
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            foreach ($this->getReturnTypes($context, $node, $return_lineno) as $lineno => $details) {
+                $results[] = [$lineno, $details];
+            }
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
+        }
+        foreach ($results as [$lineno, $details]) {
+            yield $lineno => $details;
+        }
     }
 
     /**
@@ -5289,8 +5322,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     public function visitConditional(Node $node): Context
     {
         if ($this->isInNoOpPosition($node)) {
-            if (!ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['true']) &&
-                !ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['false'])) {
+            $cond = $node->children['cond'];
+            if (!$this->hasPossibleImpactOfCodeAfterVersionGuard($cond, $node->children['true'], true) &&
+                !$this->hasPossibleImpactOfCodeAfterVersionGuard($cond, $node->children['false'], false)) {
                 $this->emitIssue(
                     Issue::NoopTernary,
                     $node->lineno
@@ -5302,6 +5336,28 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $this->checkDeprecatedUnparenthesizedConditional($node, $cond);
         }
         return $this->context;
+    }
+
+    /**
+     * Checks if $node has side effects, without reporting issues if $node cannot run on any targeted PHP version
+     * (e.g. `each($a)` in `PHP_VERSION_ID < 80000 && each($a)`, see PHPVersionGuard)
+     *
+     * @param Node|string|int|float|null $cond the condition that decides if $node runs
+     * @param Node|string|int|float|null $node
+     * @param bool $runs_if_cond_is_true true if $node runs when $cond is true, false if it runs when $cond is false
+     */
+    private function hasPossibleImpactOfCodeAfterVersionGuard(Node|string|int|float|null $cond, Node|string|int|float|null $node, bool $runs_if_cond_is_true): bool
+    {
+        if (PHPVersionGuard::evaluate($cond) !== !$runs_if_cond_is_true) {
+            return ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node);
+        }
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            return ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node);
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
+        }
     }
 
     /**

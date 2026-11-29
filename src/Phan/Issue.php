@@ -6274,6 +6274,12 @@ class Issue
     public static $is_discarding_issues = false;
 
     /**
+     * @var bool whether issues are hidden: they are checked against suppressions as usual (so those suppressions count as used),
+     * then not reported. Set while analyzing code that cannot run on any targeted PHP version (see PHPVersionGuard).
+     */
+    public static $is_hiding_issues = false;
+
+    /**
      * @param IssueInstance $issue_instance
      * An issue instance to emit
      */
@@ -6288,6 +6294,9 @@ class Issue
             return;
         }
         if (ConfigPluginSet::instance()->onEmitIssue($issue_instance)) {
+            return;
+        }
+        if (self::$is_hiding_issues) {
             return;
         }
         Phan::getIssueCollector()->collectIssue($issue_instance);

@@ -1587,8 +1587,11 @@ final class ArgumentType
             $false_context = $context;
         }
 
+        // Skip a side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
+        $version_guard = PHPVersionGuard::evaluate($cond_node);
+
         // Analyze the true branch with the narrowed context
-        if ($true_node !== null) {
+        if ($true_node !== null && $version_guard !== false) {
             $true_type = UnionTypeVisitor::unionTypeFromNode($code_base, $true_context, $true_node, false);
 
             // For shorthand ternary ($a ?: $b), the true branch value must be non-falsey
@@ -1609,7 +1612,7 @@ final class ArgumentType
         }
 
         // Analyze the false branch with the narrowed context
-        if ($false_node !== null) {
+        if ($false_node !== null && $version_guard !== true) {
             $false_type = UnionTypeVisitor::unionTypeFromNode($code_base, $false_context, $false_node, false);
 
             // Apply type transformer if provided (e.g., extract element types for array_map)
