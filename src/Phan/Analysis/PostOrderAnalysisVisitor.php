@@ -3688,7 +3688,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if (!$this->doesStaticOverrideMatchTargetClass($property_name, $target_class_fqsen, $calling_class, $is_late_static)) {
                     continue;
                 }
-                $old_override = $this->context->getStaticPropertyIfOverridden($property_name);
+                $is_old_override_possibly_undefined = false;
+                $old_override = $this->context->getStaticPropertyIfOverridden($property_name, $is_old_override_possibly_undefined);
                 if ($old_override === null) {
                     if (!$may_create_override) {
                         continue;
@@ -3697,6 +3698,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     continue;
                 }
                 $overrides_to_clear[] = $property_name;
+                if ($is_old_override_possibly_undefined) {
+                    // The type was narrowed only on some of the branches that lead here: on the others, the property has its declared type.
+                    $property = $this->getStaticPropertyOfClassInScope($property_name);
+                    if ($property === null) {
+                        continue;
+                    }
+                    $old_override = $old_override->withUnionType($property->getUnionType()->withStaticResolvedInContext($property->getContext()));
+                }
                 $updates[$property_name] = $old_override->withUnionType($property_type);
             }
             if ($overrides_to_clear) {

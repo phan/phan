@@ -13,3 +13,5 @@
 %s:99 PhanSuspiciousWeakTypeComparison Suspicious attempt to compare $this->t of type 'A'|'AA' to elements of ['C','CC'] of type 'C'|'CC'
 %s:108 PhanSuspiciousWeakTypeComparison Suspicious attempt to compare $this->t of type 'A'|'AA'|'B'|'BB' to elements of ['C','CC'] of type 'C'|'CC'
 %s:114 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->n of type string but \intdiv() takes int
+%s:131 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type 'A'|'B'|string(real='B'|string)
+%s:131 PhanUnusedVariable Unused definition of variable $w
