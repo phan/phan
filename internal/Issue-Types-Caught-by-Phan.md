@@ -4388,6 +4388,26 @@ This would be emitted if you have a file with the contents
 ```php
 ```
 
+## PhanInterfaceRequireExtendsMissing
+
+This happens when an interface annotated with `@require-extends` (or `@psalm-require-extends`, `@phpstan-require-extends`) is implemented by a class that does not extend the required class.
+
+```
+Interface {INTERFACE} requires implementing class {CLASS} to extend {TYPE}
+```
+
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6033_require_extends_on_interface.php.expected#L2) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6033_require_extends_on_interface.php#L43).
+
+## PhanInterfaceRequireImplementsMissing
+
+This happens when an interface annotated with `@require-implements` (or `@psalm-require-implements`, `@phpstan-require-implements`) is implemented by a class that does not implement the required interface.
+
+```
+Interface {INTERFACE} requires implementing class {CLASS} to implement {TYPE}
+```
+
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6033_require_extends_on_interface.php.expected#L6) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6033_require_extends_on_interface.php#L84).
+
 ## PhanInvalidFQSENInCallable
 
 ```

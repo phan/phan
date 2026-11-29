@@ -92,6 +92,8 @@ class Issue
     public const UndeclaredTrait           = 'PhanUndeclaredTrait';
     public const TraitRequireExtendsMissing = 'PhanTraitRequireExtendsMissing';
     public const TraitRequireImplementsMissing = 'PhanTraitRequireImplementsMissing';
+    public const InterfaceRequireExtendsMissing = 'PhanInterfaceRequireExtendsMissing';
+    public const InterfaceRequireImplementsMissing = 'PhanInterfaceRequireImplementsMissing';
     public const UndeclaredTypeParameter   = 'PhanUndeclaredTypeParameter';
     public const UndeclaredTypeReturnType  = 'PhanUndeclaredTypeReturnType';
     public const UndeclaredTypeProperty    = 'PhanUndeclaredTypeProperty';
@@ -1456,6 +1458,22 @@ class Issue
                 "Trait {TRAIT} requires using class {CLASS} to implement {TYPE}",
                 self::REMEDIATION_B,
                 11091
+            ),
+            new Issue(
+                self::InterfaceRequireExtendsMissing,
+                self::CATEGORY_UNDEFINED,
+                self::SEVERITY_NORMAL,
+                "Interface {INTERFACE} requires implementing class {CLASS} to extend {TYPE}",
+                self::REMEDIATION_B,
+                11092
+            ),
+            new Issue(
+                self::InterfaceRequireImplementsMissing,
+                self::CATEGORY_UNDEFINED,
+                self::SEVERITY_NORMAL,
+                "Interface {INTERFACE} requires implementing class {CLASS} to implement {TYPE}",
+                self::REMEDIATION_B,
+                11093
             ),
             new Issue(
                 self::UndeclaredVariableDim,

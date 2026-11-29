@@ -997,14 +997,26 @@ class Clazz extends AddressableElement
         // TODO: warn about private properties in subclass overriding ancestor private property.
         $property_name = $property->getName();
         if ($this->hasPropertyWithName($code_base, $property_name)) {
-            // TODO: Check if trait properties would be inherited first.
-            // TODO: Figure out semantics and use $from_trait?
-            self::checkPropertyCompatibility(
-                $code_base,
-                $property,
-                $this->getPropertyByName($code_base, $property_name)
-            );
-            return;
+            $existing_property = $this->getPropertyByName($code_base, $property_name);
+            // A copy made for `@require-extends`/`@require-implements` (see importMixin()) only stands for a property
+            // that the implementing class gets elsewhere: a real declaration inherited by this interface takes precedence,
+            // whichever is inherited first.
+            $existing_is_from_require = $existing_property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION);
+            $property_is_from_require = $property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION);
+            if ($property_is_from_require && !$existing_is_from_require) {
+                return;
+            }
+            if (!$existing_is_from_require || $property_is_from_require) {
+                // TODO: Check if trait properties would be inherited first.
+                // TODO: Figure out semantics and use $from_trait?
+                self::checkPropertyCompatibility(
+                    $code_base,
+                    $property,
+                    $existing_property
+                );
+                return;
+            }
+            // Replace the copy with the real declaration
         }
 
         $property_fqsen = FullyQualifiedPropertyName::make(
@@ -2132,31 +2144,44 @@ class Clazz extends AddressableElement
             // TODO: Consider all permutations of abstract and real methods on classes, interfaces, and traits.
             $existing_method =
                 $code_base->getMethodByFQSEN($method_fqsen);
-            if ($existing_method->getRealDefiningFQSEN() === $method->getRealDefiningFQSEN()) {
+            // A copy made for `@require-extends`/`@require-implements` (see importMixin()) only stands for a method
+            // that the implementing class gets elsewhere: a real declaration inherited by this interface takes precedence,
+            // whichever is inherited first.
+            $existing_is_from_require = ($existing_method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) !== 0;
+            $method_is_from_require = ($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) !== 0;
+            if ($method_is_from_require && !$existing_is_from_require) {
                 return;
             }
-            $existing_method_defining_fqsen = $existing_method->getDefiningFQSEN();
-            // Note: For private/protected methods, the defining FQSEN is set to the FQSEN of the inheriting class.
-            // So, when multiple traits are inherited, they may have identical defining FQSENs, but some may be abstract, and others may be implemented.
-            if ($method->getDefiningFQSEN() === $existing_method_defining_fqsen) {
-                if ($method->isAbstract() === $existing_method->isAbstract()) {
+            if ($existing_is_from_require && !$method_is_from_require) {
+                // Replace the copy with the real declaration
+                $is_override = false;
+            } else {
+                if ($existing_method->getRealDefiningFQSEN() === $method->getRealDefiningFQSEN()) {
                     return;
                 }
-            }
+                $existing_method_defining_fqsen = $existing_method->getDefiningFQSEN();
+                // Note: For private/protected methods, the defining FQSEN is set to the FQSEN of the inheriting class.
+                // So, when multiple traits are inherited, they may have identical defining FQSENs, but some may be abstract, and others may be implemented.
+                if ($method->getDefiningFQSEN() === $existing_method_defining_fqsen) {
+                    if ($method->isAbstract() === $existing_method->isAbstract()) {
+                        return;
+                    }
+                }
 
-            if ($existing_method->getRealDefiningFQSEN() === $method_fqsen || $method->isAbstract() || !$existing_method->isAbstract() || $existing_method->isNewConstructor()) {
-                // TODO: What if both of these are abstract, and those get combined into an abstract class?
-                //       Should phan check compatibility of the abstract methods it inherits?
-                $existing_method->setIsOverride(true);
-                // TODO: What happens for protected methods and traits with getDefiningFQSEN
-                self::markMethodAsOverridden($code_base, $method->getDefiningFQSEN(), $method_fqsen);
+                if ($existing_method->getRealDefiningFQSEN() === $method_fqsen || $method->isAbstract() || !$existing_method->isAbstract() || $existing_method->isNewConstructor()) {
+                    // TODO: What if both of these are abstract, and those get combined into an abstract class?
+                    //       Should phan check compatibility of the abstract methods it inherits?
+                    $existing_method->setIsOverride(true);
+                    // TODO: What happens for protected methods and traits with getDefiningFQSEN
+                    self::markMethodAsOverridden($code_base, $method->getDefiningFQSEN(), $method_fqsen);
 
-                // Don't add the method since it was already added
-                return;
-            } elseif ($method->getRealDefiningFQSEN() === $method_fqsen) {
-                $method->setIsOverride(true);
-                // TODO: What happens for traits with getDefiningFQSEN
-                self::markMethodAsOverridden($code_base, $existing_method->getDefiningFQSEN(), $method_fqsen);
+                    // Don't add the method since it was already added
+                    return;
+                } elseif ($method->getRealDefiningFQSEN() === $method_fqsen) {
+                    $method->setIsOverride(true);
+                    // TODO: What happens for traits with getDefiningFQSEN
+                    self::markMethodAsOverridden($code_base, $existing_method->getDefiningFQSEN(), $method_fqsen);
+                }
             }
         }
 
@@ -2202,7 +2227,7 @@ class Clazz extends AddressableElement
         // NOTE: __construct is special for the following reasons:
         // 1. We automatically add __construct to class-like definitions (Not sure why it's done for interfaces)
         // 2. If it's abstract, then PHP would enforce that signatures are compatible
-        if ($this->isInterface() && !$method->isNewConstructor()) {
+        if ($this->isInterface() && !$method->isNewConstructor() && !($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION)) {
             $method->setFlags(Flags::bitVectorWithState($method->getFlags(), \ast\flags\MODIFIER_ABSTRACT, true));
         }
 
@@ -3155,6 +3180,13 @@ class Clazz extends AddressableElement
             if ($code_base->hasMethodWithFQSEN($copy_fqsen)) {
                 $copy = $code_base->getMethodByFQSEN($copy_fqsen);
                 $copy->setPhanFlags($copy->getPhanFlags() | Flags::IS_FROM_REQUIRE_ANNOTATION);
+                if ($this->isInterface() && !$method->isAbstract() && !$method->isStatic()) {
+                    // addMethod() made the copy abstract, as for any method of an interface, but the class that implements
+                    // this interface inherits the implementation from the required class.
+                    // (A static copy stays abstract: `TheInterface::method()` is a call to an undefined method,
+                    // and the check for abstract static calls allows calls through an object or a class-string.)
+                    $copy->setFlags(Flags::bitVectorWithState($copy->getFlags(), \ast\flags\MODIFIER_ABSTRACT, false));
+                }
             }
         }
         foreach ($class->getPropertyMap($code_base) as $name => $property) {
@@ -3861,6 +3893,12 @@ class Clazz extends AddressableElement
         $class->hydrate($code_base);
         $is_trait = $class->isTrait();
         $trait_adaptations = $is_trait ? ($this->trait_adaptations_map[$key] ?? null) : null;
+        // Members copied from the class or interface named in `@phpstan-require-extends`/`@phpstan-require-implements`
+        // describe what the class using the trait (or implementing the interface) must already have.
+        // An interface extending such an interface inherits them, so that calls through that interface resolve.
+        // A class implementing the interface does not: it gets the real members from the required class,
+        // and inheriting the copies would make it contain abstract methods.
+        $skip_require_members = $is_trait || ($class->isInterface() && !$this->isInterface());
 
         // Copy properties
         foreach ($class->getPropertyMap($code_base) as $property) {
@@ -3878,11 +3916,9 @@ class Clazz extends AddressableElement
                     '@abstract'
                 );
             }
-            if ($is_trait) {
-                if ($property->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) {
-                    // Do not copy this fake property to children
-                    continue;
-                }
+            if ($skip_require_members && ($property->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION)) {
+                // Do not copy this fake property to children
+                continue;
             }
 
             // TODO: check for conflicts in visibility and default values for traits.
@@ -3943,14 +3979,14 @@ class Clazz extends AddressableElement
                     continue;
                 }
             }
+            if ($skip_require_members && ($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION)) {
+                // Do not copy this fake method to children
+                continue;
+            }
             // Workaround: For private methods, copy the method with a new defining class.
             // If you import a trait's private method, it becomes private **to the class which used the trait** in PHP code.
             // (But preserving the defining FQSEN is fine for this)
             if ($is_trait) {
-                if ($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) {
-                    // Do not copy this fake method to children
-                    continue;
-                }
                 // Apply template resolution BEFORE adapting the method from the trait
                 // This is necessary because adaptInheritedMethodFromTrait changes the FQSEN,
                 // which would prevent template resolution in addMethod

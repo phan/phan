@@ -42,6 +42,7 @@ use Phan\Language\Element\PassByReferenceVariable;
 use Phan\Language\Element\Property;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\FQSEN\FullyQualifiedFunctionLikeName;
 use Phan\Language\FQSEN\FullyQualifiedGlobalConstantName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
@@ -171,6 +172,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
+     * Returns the FQSEN of the function-like scope of $context, or null in the global scope.
+     * Used to check that a condition expression recorded for a variable is re-applied in the same scope.
+     * @internal
+     */
+    public static function getConditionScopeKey(Context $context): ?FullyQualifiedFunctionLikeName
+    {
+        return $context->isInFunctionLikeScope() ? $context->getFunctionLikeFQSEN() : null;
+    }
+
+    /**
      * Check if an expression references a specific variable (for detecting self-referential assignments)
      *
      * @param Node $node The expression node to check
@@ -286,6 +297,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     // Store the RHS expression node so ConditionVisitor can re-apply type narrowing
                     // when this variable is tested in an if/while condition
                     $variable->phan_condition_expr = $expr_node;
+                    // The variables in $expr_node are those of this function-like scope:
+                    // a closure or arrow function capturing this variable must not re-apply it (see ConditionVisitor::visitVar())
+                    $variable->phan_condition_scope = self::getConditionScopeKey($context);
                 }
             }
         }

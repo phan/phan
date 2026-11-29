@@ -1,0 +1,4 @@
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Foo6034(real=\Foo6034)
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $globalValue6034 - it has union type 'x'(real='x')
+%s:74 PhanCoalescingNeverNull Using non-null $s of type string as the left hand side of a null coalescing (??) operation. The right hand side may be unnecessary.
+%s:74 PhanCoalescingNeverUndefined Using $s ?? null seems unnecessary - the expression appears to always be defined

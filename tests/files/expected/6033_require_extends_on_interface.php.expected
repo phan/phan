@@ -1,0 +1,6 @@
+%s:38 PhanClassContainsAbstractMethod non-abstract class \MissingEvent6033 contains abstract method \Auditable6033::auditEvent(): string declared at %s:20
+%s:43 PhanInterfaceRequireExtendsMissing Interface \Auditable6033 requires implementing class \NotAModel6033 to extend \Model6033
+%s:50 PhanUndeclaredMethod Call to undeclared method \Auditable6033::missingMethod
+%s:70 PhanAbstractStaticMethodCall Potentially calling an abstract static method \StaticAuditable6033::query6033() in StaticAuditable6033::query6033()
+%s:71 PhanAbstractStaticMethodCall Potentially calling an abstract static method \StaticChildAuditable6033::query6033() in StaticChildAuditable6033::query6033()
+%s:84 PhanInterfaceRequireImplementsMissing Interface \NeedsName6033 requires implementing class \WithoutName6033 to implement \HasName6033
