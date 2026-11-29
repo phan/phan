@@ -840,13 +840,37 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                 if ($existing->hasArrayShapeTypeInstances() && $field_type->hasArrayShapeTypeInstances()) {
                     // (`array{id:int}|null`: null is in the intersection only when both fields can be null)
                     $is_field_nullable = $existing->containsNullable() && $field_type->containsNullable();
-                    $nested = self::intersectShapeAlternatives(
-                        $existing->nonNullableClone()->getTypeSet(),
-                        $field_type->nonNullableClone()->getTypeSet()
-                    );
-                    // With something that is not an array shape, or with too many combinations, the keys are not known:
+                    // (The lists are made here: UnionType::makeFromFilter() does not return an empty union type)
+                    $left_shapes = [];
+                    $left_others = [];
+                    foreach ($existing->nonNullableClone()->getTypeSet() as $alternative) {
+                        if ($alternative instanceof ArrayShapeType) {
+                            $left_shapes[] = $alternative;
+                        } else {
+                            $left_others[] = $alternative;
+                        }
+                    }
+                    $right_shapes = [];
+                    $right_others = [];
+                    foreach ($field_type->nonNullableClone()->getTypeSet() as $alternative) {
+                        if ($alternative instanceof ArrayShapeType) {
+                            $right_shapes[] = $alternative;
+                        } else {
+                            $right_others[] = $alternative;
+                        }
+                    }
+                    // With too many combinations the keys are not known:
                     // a plain array, and not the first type, which lacks the keys of the other one.
-                    $nested ??= ArrayType::instance(false)->asPHPDocUnionType();
+                    $nested = self::intersectShapeAlternatives($left_shapes, $right_shapes)
+                        ?? ArrayType::instance(false)->asPHPDocUnionType();
+                    // The types that are not array shapes (`int|array{id:int}`): the ones that both fields have,
+                    // or the ones of the first field when both have some and none is the same.
+                    if ($left_others && $right_others) {
+                        $common = \array_values(\array_filter($left_others, static function (Type $type) use ($right_others): bool {
+                            return \in_array($type, $right_others, true);
+                        }));
+                        $nested = $nested->withUnionType(UnionType::of($common ?: $left_others, []));
+                    }
                     if ($is_field_nullable) {
                         $nested = $nested->nullableClone();
                     }

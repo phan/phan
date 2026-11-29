@@ -189,3 +189,15 @@ function test_fields_6022(): void {
     '@phan-debug-var $a, $b, $c';
     echo $a['item']['name'], $c['item']['x'];
 }
+
+/**
+ * A type that is not an array shape and that both fields have is kept
+ * @return array{item: int|array{id: int}}&array{item: int|array{name: string}}
+ */
+function shared_other_type_6022(): array {
+    return ['item' => 1];
+}
+function test_shared_other_type_6022(): void {
+    $x = shared_other_type_6022();
+    '@phan-debug-var $x';
+}
