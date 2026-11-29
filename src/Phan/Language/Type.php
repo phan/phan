@@ -534,11 +534,13 @@ class Type implements Stringable
                     // so `@template T` and `@template-covariant T` (or `@template T of Foo`) both print as `T`.
                     // Include the identity of each TemplateType instance (which are never freed)
                     // so that e.g. a function's `Box<T>` is not the same object as a class's `Box<T>`.
-                    $template_type_ids .= self::templateTypeIdsForCacheKey($union_type);
+                    $template_type_ids .= ';' . self::templateTypeKeyOfUnionType($union_type);
+                } else {
+                    $template_type_ids .= ';';
                 }
             }
             $key .= '<' . \implode(',', $template_parameter_strings) . '>';
-            if ($template_type_ids !== '') {
+            if (\trim($template_type_ids, ';') !== '') {
                 $key .= '#' . $template_type_ids;
             }
         }
@@ -676,25 +678,78 @@ class Type implements Stringable
     }
 
     /**
-     * Returns the ids of the TemplateType instances anywhere in $union_type, for the key of Type::make().
-     * (IntersectionType::getTypesRecursively() yields the parts of the intersection but not what they are made of,
-     * e.g. not T in `Inner<T>&Countable`)
+     * Returns a key for a template argument with template types, for the key of Type::make().
+     *
+     * A template type's string representation omits its variance and bound (`@template T` and `@template-covariant T`
+     * both print as `T`), so the key also has the identity of each TemplateType instance (which are never freed),
+     * in the structure of the type: the keys of the types of a union are sorted, as the string representation of
+     * the union is, so that `Inner<T>|Other<T>` and `Other<T>|Inner<T>` have the same key,
+     * but `Inner<T1>|Other<T2>` and `Inner<T2>|Other<T1>` do not.
      */
-    private static function templateTypeIdsForCacheKey(UnionType $union_type): string
+    private static function templateTypeKeyOfUnionType(UnionType $union_type): string
     {
-        $ids = '';
-        foreach ($union_type->getTypesRecursively() as $inner_type) {
-            if ($inner_type instanceof TemplateType) {
-                $ids .= ',' . \spl_object_id($inner_type);
-            } elseif ($inner_type instanceof IntersectionType) {
-                foreach ($inner_type->getTypeParts() as $part) {
-                    if ($part->hasTemplateTypeRecursive()) {
-                        $ids .= self::templateTypeIdsForCacheKey($part->asPHPDocUnionType());
-                    }
+        $keys = [];
+        foreach ($union_type->getTypeSet() as $type) {
+            $keys[] = self::templateTypeKeyOfType($type);
+        }
+        \sort($keys, \SORT_STRING);
+        return \implode('|', $keys);
+    }
+
+    /**
+     * @see self::templateTypeKeyOfUnionType()
+     */
+    private static function templateTypeKeyOfType(Type $type): string
+    {
+        $string = $type->__toString();
+        if (!$type->hasTemplateTypeRecursive()) {
+            return $string;
+        }
+        if ($type instanceof TemplateType) {
+            return $string . '#' . \spl_object_id($type);
+        }
+        if ($type instanceof IntersectionType) {
+            $keys = [];
+            foreach ($type->getTypeParts() as $part) {
+                $keys[] = self::templateTypeKeyOfType($part);
+            }
+            \sort($keys, \SORT_STRING);
+            return '(' . \implode('&', $keys) . ')';
+        }
+        if ($type instanceof ArrayShapeType) {
+            $keys = [];
+            foreach ($type->getFieldTypes() as $field_key => $field_type) {
+                $keys[$field_key] = $field_key . ':' . self::templateTypeKeyOfUnionType($field_type);
+            }
+            \ksort($keys);
+            $children = \implode(',', $keys);
+        } elseif ($type instanceof GenericArrayTemplateKeyType) {
+            // Its template key type has no accessor: use the template types in the order of getTypesRecursively()
+            $children = '';
+            foreach ($type->getTypesRecursively() as $inner_type) {
+                if ($inner_type instanceof TemplateType) {
+                    $children .= ',' . \spl_object_id($inner_type);
                 }
             }
+        } elseif ($type instanceof GenericArrayType) {
+            $children = self::templateTypeKeyOfType($type->genericArrayElementType());
+        } elseif ($type instanceof GenericIterableType) {
+            $children = self::templateTypeKeyOfUnionType($type->getKeyUnionType()) . ';' . self::templateTypeKeyOfUnionType($type->getElementUnionType());
+        } elseif ($type instanceof FunctionLikeDeclarationType) {
+            $keys = [];
+            foreach ($type->getParameterList() as $param) {
+                $keys[] = self::templateTypeKeyOfUnionType($param->getNonVariadicUnionType());
+            }
+            $keys[] = self::templateTypeKeyOfUnionType($type->getUnionType());
+            $children = \implode(';', $keys);
+        } else {
+            $keys = [];
+            foreach ($type->template_parameter_type_list as $template_union_type) {
+                $keys[] = self::templateTypeKeyOfUnionType($template_union_type);
+            }
+            $children = \implode(';', $keys);
         }
-        return $ids;
+        return $string . '{' . $children . '}';
     }
 
     /**

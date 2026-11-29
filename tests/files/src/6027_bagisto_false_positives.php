@@ -168,6 +168,36 @@ class IdIntChild6027 extends IdBase6027 {
     public function wrongIdentity(int $x): string { return parent::identity($x); }  // still reported: int
 }
 
+// parent::method(...) of a method whose parameter (and not return) type has a template type of the parent
+
+/** @template T */
+class ConsumerBase6027 {
+    /** @param T $x */
+    public function consume($x): void {}
+}
+
+/** @extends ConsumerBase6027<int> */
+class IntConsumer6027 extends ConsumerBase6027 {
+    public function consume($x): void {
+        $f = parent::consume(...);
+        '@phan-debug-var $f';  // Closure(int):void
+        $f('not int');  // still reported
+        parent::consume('not int');  // still reported
+    }
+}
+
+/**
+ * @template T
+ * @extends ConsumerBase6027<list<T>>
+ */
+class ListConsumer6027 extends ConsumerBase6027 {
+    public function consume($x): void {
+        $f = parent::consume(...);
+        '@phan-debug-var $f';  // Closure(list<T>):void
+        $f([]);
+    }
+}
+
 // 2. A quoted default value with a comma in an @method annotation
 
 /**

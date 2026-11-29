@@ -83,6 +83,60 @@ final class TypeTest extends CodeBaseAwareTestBase
     }
 
     /**
+     * The order in which the types of a union are written does not matter (as for types without template types),
+     * but which template type is in which type of the union does.
+     */
+    public function testTemplateTypeIdentityInGenericTypeArgumentUnion(): void
+    {
+        $invariant = TemplateType::instanceForId('T', false)->asPHPDocUnionType();
+        $covariant = TemplateType::instanceForId('T', false, null, TemplateType::VARIANCE_COVARIANT)->asPHPDocUnionType();
+        $generic = static function (string $name, UnionType ...$args): Type {
+            return Type::fromType(Type::fromFullyQualifiedString('\\' . $name), $args);
+        };
+        $shape = static function (UnionType $field): Type {
+            return ArrayShapeType::fromFieldTypes(['a' => $field], false);
+        };
+        $inner_t1 = $generic('Inner', $invariant);
+        $other_t1 = $generic('Other', $invariant);
+        $inner_t2 = $generic('Inner', $covariant);
+        $other_t2 = $generic('Other', $covariant);
+
+        $union = static function (Type ...$types): UnionType {
+            return UnionType::of($types, []);
+        };
+        // Reordered: the same object
+        $this->assertSame(
+            $generic('Outer', $union($inner_t1, $other_t1)),
+            $generic('Outer', $union($other_t1, $inner_t1))
+        );
+        $this->assertSame(
+            $generic('Outer', $shape($union($inner_t1, $other_t1))->asPHPDocUnionType()),
+            $generic('Outer', $shape($union($other_t1, $inner_t1))->asPHPDocUnionType())
+        );
+        $this->assertSame(
+            $generic('Outer', $union($inner_t1, $other_t2)),
+            $generic('Outer', $union($other_t2, $inner_t1))
+        );
+        // Without template types, as before
+        $a = $generic('A');
+        $b = $generic('B');
+        $this->assertSame($generic('Outer', $union($a, $b)), $generic('Outer', $union($b, $a)));
+        // Swapped template types of the same name: different objects
+        $this->assertNotSame(
+            $generic('Outer', $union($inner_t1, $other_t2)),
+            $generic('Outer', $union($other_t1, $inner_t2))
+        );
+        $this->assertNotSame(
+            $generic('Outer', $shape($union($inner_t1, $other_t2))->asPHPDocUnionType()),
+            $generic('Outer', $shape($union($other_t1, $inner_t2))->asPHPDocUnionType())
+        );
+        $this->assertNotSame(
+            $generic('Pair', $invariant, $covariant),
+            $generic('Pair', $covariant, $invariant)
+        );
+    }
+
+    /**
      * @return list<array{0:string}>
      */
     public static function templateTypeInArgumentProvider(): array
@@ -102,6 +156,9 @@ final class TypeTest extends CodeBaseAwareTestBase
             ['\Outer<callable(T):void>'],
             ['\Outer<iterable<int,T>>'],
             ['\Outer<class-string<T>>'],
+            ['\Outer<\Inner<T>|\Other<T>>'],
+            ['\Outer<array{a:\Inner<T>|\Other<T>}>'],
+            ['\Outer<\Inner<T>,\Other<T>>'],
         ];
     }
 

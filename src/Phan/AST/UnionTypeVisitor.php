@@ -3824,8 +3824,8 @@ class UnionTypeVisitor extends AnalysisVisitor
      */
     private function withParentClassTemplateTypes(Method $method): Method
     {
-        if (!$method->getUnionType()->hasTemplateTypeRecursive()) {
-            // Only the return type is used here (e.g. not for parent::__construct())
+        if (!$method->hasTemplateType()) {
+            // Nothing to substitute in the parameter and return types (e.g. most calls of parent::__construct())
             return $method;
         }
         $parent_type_option = $this->context->getClassInScope($this->code_base)->getParentTypeOption();
