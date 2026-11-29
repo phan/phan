@@ -233,3 +233,17 @@ function mergeStringKeyedLater6031(array $byName6031, array $extras6031): void {
     $r = array_merge_recursive(['tags' => ['default']], $extras6031);
     '@phan-debug-var $r';
 }
+
+// Review round 4: array_merge_recursive() with an optional field, and the integer-keyed prefix of array_merge().
+/**
+ * @param array{x?:string} $optional6031
+ * @param array<string,int> $ints6031
+ * @param list<int> $list6031
+ */
+function mergeRound4_6031(array $optional6031, array $ints6031, array $list6031): void {
+    $r = array_merge_recursive($optional6031, $ints6031);
+    '@phan-debug-var $r';
+    $m = array_merge(['name' => 'hello', 0 => 'kept'], $list6031);
+    echo intdiv($m[0], 2);  // still reported: always 'kept'
+    echo strlen($m[5]);  // still reported: an element of the list
+}

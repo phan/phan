@@ -49,3 +49,7 @@
 %s:232 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m[0] of type string but \intdiv() takes int
 %s:233 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array<string,string>|array{tags:'default'[]|array{0:'default'}|string[]}(real=?array)
 %s:233 PhanUnusedVariable Unused definition of variable $r
+%s:244 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array<string,int>|array{x?:int|int[]|string|string[]}(real=?array)
+%s:244 PhanUnusedVariable Unused definition of variable $r
+%s:247 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m[0] of type string but \intdiv() takes int
+%s:248 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $m[5] of type int but \strlen() takes string

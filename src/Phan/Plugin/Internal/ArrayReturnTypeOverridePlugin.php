@@ -513,6 +513,10 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                     $widened_type = $field_type->withUnionType(
                         $element_types->isEmpty() ? ArrayType::instance(false)->asPHPDocUnionType() : $element_types->asGenericArrayTypes(GenericArrayType::KEY_MIXED)
                     );
+                    if ($field_type->isPossiblyUndefined()) {
+                        // When the first argument lacks the key, the later value is used as is.
+                        $widened_type = $widened_type->withUnionType($later_value_types);
+                    }
                 } else {
                     $widened_type = $field_type->withUnionType($later_value_types);
                 }
@@ -527,9 +531,10 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
             }
             $int_key_value_types = UnionType::empty();
             if ($int_key_fields) {
-                if (!$later_may_have_int_keys && !($renumbers_int_keys && $has_optional_int_key_field)) {
-                    // The later arguments only have string keys, so they cannot change these fields:
-                    // array_merge() renumbers them 0..n-1 in their order, array_replace() keeps them.
+                if ((!$later_may_have_int_keys || $renumbers_int_keys) && !($renumbers_int_keys && $has_optional_int_key_field)) {
+                    // array_merge() renumbers these fields 0..n-1 in their order, and appends the integer-keyed values of later arguments after them,
+                    // so the later arguments cannot change them. (Unless a field is optional, which would shift the others)
+                    // array_replace() keeps them at their keys, which later arguments with only string keys cannot change.
                     $i = 0;
                     foreach ($int_key_fields as $key => $field_type) {
                         $widened_fields[$renumbers_int_keys ? $i++ : $key] = $field_type;
