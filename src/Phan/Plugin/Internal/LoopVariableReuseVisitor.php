@@ -183,7 +183,8 @@ class LoopVariableReuseVisitor extends PluginAwarePostAnalysisVisitor
         }
         switch ($node->kind) {
             case ast\AST_VAR:
-                return $this->extractVariables($node);
+                // `$$i` and `${'dest' . $i}` only read $i.
+                return \is_string($node->children['name']) ? $this->extractVariables($node) : [];
             case ast\AST_REF:
                 return $this->extractAssignedVariables($node->children['var']);
             case ast\AST_ARRAY_ELEM:

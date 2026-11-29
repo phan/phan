@@ -120,3 +120,14 @@ function read_in_target339(): array {
     return $dest339;
 }
 var_dump(read_in_target339());
+// The foreach only reads $j339 to find the name of the variable that it assigns
+function read_in_name339(): void {
+    for ($j339 = 3; $j339 > 0; $j339--) {
+        foreach ([7] as ${'dest' . $j339}) {
+            while ($j339 > 0) {
+                $j339--;
+            }
+        }
+    }
+}
+read_in_name339();
