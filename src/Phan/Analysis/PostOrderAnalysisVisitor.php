@@ -1376,7 +1376,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $flags = $node->flags;
         if ($this->isInNoOpPosition($node)) {
             if (\in_array($flags, [flags\BINARY_BOOL_AND, flags\BINARY_BOOL_OR, flags\BINARY_COALESCE], true)) {
-                if (!$this->hasPossibleImpactOfCodeAfterVersionGuard($node->children['left'], $node->children['right'], $flags !== flags\BINARY_BOOL_OR)) {
+                $has_possible_impact = $flags === flags\BINARY_COALESCE
+                    ? ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node->children['right'])
+                    : $this->hasPossibleImpactOfCodeAfterVersionGuard($node->children['left'], $node->children['right'], $flags === flags\BINARY_BOOL_AND);
+                if (!$has_possible_impact) {
                     $this->emitIssue(
                         Issue::NoopBinaryOperator,
                         $node->lineno,
@@ -2939,7 +2942,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
         // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
         // is analyzed without reporting issues.
-        $version_guard = PHPVersionGuard::evaluate($cond_node);
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
         // Allow nested ternary operators, or arrays within ternary operators
         if (isset($node->children['true'])) {
             if ($version_guard === false) {
@@ -5348,7 +5351,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function hasPossibleImpactOfCodeAfterVersionGuard(Node|string|int|float|null $cond, Node|string|int|float|null $node, bool $runs_if_cond_is_true): bool
     {
-        if (PHPVersionGuard::evaluate($cond) !== !$runs_if_cond_is_true) {
+        if (PHPVersionGuard::evaluate($this->code_base, $this->context, $cond) !== !$runs_if_cond_is_true) {
             return ScopeImpactCheckingVisitor::hasPossibleImpact($this->code_base, $this->context, $node);
         }
         $was_hiding_issues = Issue::$is_hiding_issues;

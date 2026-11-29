@@ -1086,7 +1086,7 @@ class UnionTypeVisitor extends AnalysisVisitor
 
         // A side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
         // is still part of the type, but its issues are not reported.
-        $version_guard = PHPVersionGuard::evaluate($cond_node);
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
         if ($cond_node instanceof Node) {
             $base_context = $this->context;
             // TODO: Use different contexts and merge those, in case there were assignments or assignments by reference in both sides of the conditional?
@@ -1185,7 +1185,8 @@ class UnionTypeVisitor extends AnalysisVisitor
         $was_hiding_issues = Issue::$is_hiding_issues;
         Issue::$is_hiding_issues = true;
         try {
-            return UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node, $this->should_catch_issue_exception);
+            // Catch the IssueExceptions of this side here, while the issues are hidden: an exception would otherwise be reported by a caller.
+            return UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node, true);
         } finally {
             Issue::$is_hiding_issues = $was_hiding_issues;
         }

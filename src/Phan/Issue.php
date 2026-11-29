@@ -6275,7 +6275,7 @@ class Issue
 
     /**
      * @var bool whether issues are hidden: they are checked against suppressions as usual (so those suppressions count as used),
-     * then not reported. Set while analyzing code that cannot run on any targeted PHP version (see PHPVersionGuard).
+     * then not reported, not saved to a baseline and not passed to plugins (SubscribeEmitIssueCapability). Set while analyzing code that cannot run on any targeted PHP version (see PHPVersionGuard).
      */
     public static $is_hiding_issues = false;
 
@@ -6293,10 +6293,11 @@ class Issue
         if (Phan::isExcludedAnalysisFile($issue_instance->getFile())) {
             return;
         }
-        if (ConfigPluginSet::instance()->onEmitIssue($issue_instance)) {
+        if (self::$is_hiding_issues) {
+            // After the suppressions were checked (they count as used), before baselines and plugins see the issue
             return;
         }
-        if (self::$is_hiding_issues) {
+        if (ConfigPluginSet::instance()->onEmitIssue($issue_instance)) {
             return;
         }
         Phan::getIssueCollector()->collectIssue($issue_instance);

@@ -6,7 +6,12 @@ namespace Phan\Analysis;
 
 use ast;
 use ast\Node;
+use Phan\CodeBase;
 use Phan\Config;
+use Phan\Exception\FQSENException;
+use Phan\Language\Context;
+use Phan\Language\FQSEN\FullyQualifiedFunctionName;
+use Phan\Language\FQSEN\FullyQualifiedGlobalConstantName;
 
 use function is_int;
 use function is_string;
@@ -16,7 +21,9 @@ use function is_string;
  * always false or undetermined for the PHP versions Phan analyzes for
  * (`minimum_target_php_version` to `target_php_version`).
  *
- * Recognized conditions (the leading backslash is optional, the operands can be in either order):
+ * Recognized conditions (the leading backslash is optional, the operands can be in either order).
+ * The names must refer to PHP's global constants and function: not to a constant or function
+ * of the current namespace, `namespace\NAME`, or a `use const`/`use function` import.
  *
  * - `PHP_VERSION_ID <op> <int>`
  * - `PHP_MAJOR_VERSION <op> <int>`
@@ -46,7 +53,7 @@ final class PHPVersionGuard
      * @param Node|string|int|float|null $node a condition
      * @return ?bool true if the condition is true for every targeted PHP version, false if it is false for every targeted PHP version, null otherwise
      */
-    public static function evaluate(Node|string|int|float|null $node): ?bool
+    public static function evaluate(CodeBase $code_base, Context $context, Node|string|int|float|null $node): ?bool
     {
         if (!$node instanceof Node) {
             return null;
@@ -63,23 +70,23 @@ final class PHPVersionGuard
                 case ast\flags\BINARY_IS_IDENTICAL:
                 case ast\flags\BINARY_IS_NOT_EQUAL:
                 case ast\flags\BINARY_IS_NOT_IDENTICAL:
-                    return self::evaluateComparison($flags, $node->children['left'], $node->children['right']);
+                    return self::evaluateComparison($code_base, $context, $flags, $node->children['left'], $node->children['right']);
                 case ast\flags\BINARY_BOOL_AND:
-                    $left = self::evaluate($node->children['left']);
+                    $left = self::evaluate($code_base, $context, $node->children['left']);
                     if ($left === false) {
                         return false;
                     }
-                    $right = self::evaluate($node->children['right']);
+                    $right = self::evaluate($code_base, $context, $node->children['right']);
                     if ($right === false) {
                         return false;
                     }
                     return $left && $right ? true : null;
                 case ast\flags\BINARY_BOOL_OR:
-                    $left = self::evaluate($node->children['left']);
+                    $left = self::evaluate($code_base, $context, $node->children['left']);
                     if ($left === true) {
                         return true;
                     }
-                    $right = self::evaluate($node->children['right']);
+                    $right = self::evaluate($code_base, $context, $node->children['right']);
                     if ($right === true) {
                         return true;
                     }
@@ -88,7 +95,7 @@ final class PHPVersionGuard
             return null;
         }
         if ($kind === ast\AST_CALL) {
-            $possible = self::possibleVersionCompareResults($node, true);
+            $possible = self::possibleVersionCompareResults($code_base, $context, $node, true);
             if ($possible === null) {
                 return null;
             }
@@ -102,28 +109,27 @@ final class PHPVersionGuard
      * @param Node|string|int|float|null $left
      * @param Node|string|int|float|null $right
      */
-    private static function evaluateComparison(int $flags, Node|string|int|float|null $left, Node|string|int|float|null $right): ?bool
+    private static function evaluateComparison(CodeBase $code_base, Context $context, int $flags, Node|string|int|float|null $left, Node|string|int|float|null $right): ?bool
     {
         // Put the value being checked on the left and the integer on the right.
-        if ($left instanceof Node) {
-            $value = self::integerLiteral($right);
-            if ($value === null) {
+        // (A negative integer such as `-1` is a node, so both operands can be nodes.)
+        $value = $left instanceof Node ? self::integerLiteral($right) : null;
+        if ($value === null) {
+            if (!$right instanceof Node) {
                 return null;
             }
-        } elseif ($right instanceof Node) {
             $value = self::integerLiteral($left);
             if ($value === null) {
                 return null;
             }
             [$left, $flags] = [$right, self::flipComparison($flags)];
-        } else {
-            return null;
         }
+        '@phan-var Node $left';
         if ($left->kind === ast\AST_CONST) {
-            $possible = self::possibleConstantComparisons($left, $value);
+            $possible = self::possibleConstantComparisons($code_base, $context, $left, $value);
         } elseif ($left->kind === ast\AST_CALL) {
             // version_compare(PHP_VERSION, '8.0') < 0
-            $result = self::possibleVersionCompareResults($left, false);
+            $result = self::possibleVersionCompareResults($code_base, $context, $left, false);
             $possible = $result === null ? null : self::possibleComparisonsWithResultSet($result[0], $value);
         } else {
             return null;
@@ -219,6 +225,14 @@ final class PHPVersionGuard
     }
 
     /**
+     * @return ?int 2 * $value, or null if that does not fit in an int
+     */
+    private static function double(int $value): ?int
+    {
+        return $value <= \intdiv(\PHP_INT_MAX, 2) && $value >= \intdiv(\PHP_INT_MIN, 2) ? 2 * $value : null;
+    }
+
+    /**
      * @param int $low the lowest possible value (doubled)
      * @param int $high the highest possible value (doubled)
      * @param int $other the value compared with (doubled, odd values are never equal to the version)
@@ -239,34 +253,88 @@ final class PHPVersionGuard
         return $result;
     }
 
-    private static function possibleConstantComparisons(Node $node, int $value): ?int
+    private static function possibleConstantComparisons(CodeBase $code_base, Context $context, Node $node, int $value): ?int
     {
         $name_node = $node->children['name'];
         if (!$name_node instanceof Node) {
             return null;
         }
         $name = $name_node->children['name'];
-        switch ($name) {
-            case 'PHP_VERSION_ID':
-                [$low, $high] = self::doubledVersionIdRange();
-                return self::possibleComparisons($low, $high, 2 * $value);
-            case 'PHP_MAJOR_VERSION':
-                $min = Config::get_closest_minimum_target_php_version_id();
-                $max = Config::get_closest_target_php_version_id();
-                return self::possibleComparisons(
-                    \intdiv($min, 10000),
-                    $max >= 80600 ? \PHP_INT_MAX : \intdiv($max, 10000),
-                    $value
-                );
-            case 'PHP_MINOR_VERSION':
-                $min = Config::get_closest_minimum_target_php_version_id();
-                $max = Config::get_closest_target_php_version_id();
-                if ($max >= 80600 || \intdiv($min, 10000) !== \intdiv($max, 10000)) {
-                    return null;
-                }
-                return self::possibleComparisons(\intdiv($min, 100) % 100, \intdiv($max, 100) % 100, $value);
+        if ($name !== 'PHP_VERSION_ID' && $name !== 'PHP_MAJOR_VERSION' && $name !== 'PHP_MINOR_VERSION') {
+            return null;
         }
-        return null;
+        $other = self::double($value);
+        if ($other === null || !self::isGlobalConstant($code_base, $context, $name_node, $name)) {
+            return null;
+        }
+        // All values are doubled (see doubledVersionIdRange()), so that equality is possible only for even values.
+        if ($name === 'PHP_VERSION_ID') {
+            [$low, $high] = self::doubledVersionIdRange();
+            return self::possibleComparisons($low, $high, $other);
+        }
+        $min = Config::get_closest_minimum_target_php_version_id();
+        $max = Config::get_closest_target_php_version_id();
+        if ($name === 'PHP_MAJOR_VERSION') {
+            return self::possibleComparisons(
+                2 * \intdiv($min, 10000),
+                $max >= 80600 ? \PHP_INT_MAX : 2 * \intdiv($max, 10000),
+                $other
+            );
+        }
+        // PHP_MINOR_VERSION
+        if ($max >= 80600 || \intdiv($min, 10000) !== \intdiv($max, 10000)) {
+            return null;
+        }
+        return self::possibleComparisons(2 * (\intdiv($min, 100) % 100), 2 * (\intdiv($max, 100) % 100), $other);
+    }
+
+    /**
+     * Checks that an unqualified or fully qualified constant name refers to the global constant $name.
+     * (Called only after the name was compared, so it adds nothing for other constants.)
+     */
+    private static function isGlobalConstant(CodeBase $code_base, Context $context, Node $name_node, string $name): bool
+    {
+        $flags = $name_node->flags;
+        if ($flags === ast\flags\NAME_FQ) {
+            return true;
+        }
+        if ($flags !== ast\flags\NAME_NOT_FQ || $context->hasNamespaceMapFor(ast\flags\USE_CONST, $name)) {
+            // namespace\PHP_VERSION_ID, or `use const Other\PHP_VERSION_ID;`
+            return false;
+        }
+        $namespace = $context->getNamespace();
+        if ($namespace === '' || $namespace === '\\') {
+            return true;
+        }
+        try {
+            // An unqualified name refers to a constant of the namespace if it is declared.
+            return !$code_base->hasGlobalConstantWithFQSEN(FullyQualifiedGlobalConstantName::make($namespace, $name));
+        } catch (FQSENException) {
+            return false;
+        }
+    }
+
+    /**
+     * Checks that a function name refers to the global function version_compare().
+     */
+    private static function isGlobalVersionCompare(CodeBase $code_base, Context $context, Node $name_node, string $name): bool
+    {
+        $flags = $name_node->flags;
+        if ($flags === ast\flags\NAME_FQ) {
+            return true;
+        }
+        if ($flags !== ast\flags\NAME_NOT_FQ || $context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $name)) {
+            return false;
+        }
+        $namespace = $context->getNamespace();
+        if ($namespace === '' || $namespace === '\\') {
+            return true;
+        }
+        try {
+            return !$code_base->hasFunctionWithFQSEN(FullyQualifiedFunctionName::make($namespace, $name));
+        } catch (FQSENException) {
+            return false;
+        }
     }
 
     /**
@@ -297,7 +365,7 @@ final class PHPVersionGuard
      * @return ?array{0:int,1:int} the bit mask of possible results of comparing PHP_VERSION with the version,
      *                              and (for $with_operator) the bit mask of results for which the operator is true
      */
-    private static function possibleVersionCompareResults(Node $node, bool $with_operator): ?array
+    private static function possibleVersionCompareResults(CodeBase $code_base, Context $context, Node $node, bool $with_operator): ?array
     {
         $name_node = $node->children['expr'];
         if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
@@ -313,13 +381,16 @@ final class PHPVersionGuard
         }
         $first = $args[0] ?? null;
         $second = $args[1] ?? null;
-        if (self::isPHPVersionConstant($first) && is_string($second)) {
+        if (self::isPHPVersionConstant($code_base, $context, $first) && is_string($second)) {
             $version = $second;
             $reversed = false;
-        } elseif (self::isPHPVersionConstant($second) && is_string($first)) {
+        } elseif (self::isPHPVersionConstant($code_base, $context, $second) && is_string($first)) {
             $version = $first;
             $reversed = true;
         } else {
+            return null;
+        }
+        if (!self::isGlobalVersionCompare($code_base, $context, $name_node, $name)) {
             return null;
         }
         $other = self::doubledVersionIdFromString($version);
@@ -366,13 +437,14 @@ final class PHPVersionGuard
     /**
      * @param Node|string|int|float|null $node
      */
-    private static function isPHPVersionConstant(Node|string|int|float|null $node): bool
+    private static function isPHPVersionConstant(CodeBase $code_base, Context $context, Node|string|int|float|null $node): bool
     {
         if (!$node instanceof Node || $node->kind !== ast\AST_CONST) {
             return false;
         }
         $name_node = $node->children['name'];
-        return $name_node instanceof Node && $name_node->children['name'] === 'PHP_VERSION';
+        return $name_node instanceof Node && $name_node->children['name'] === 'PHP_VERSION'
+            && self::isGlobalConstant($code_base, $context, $name_node, 'PHP_VERSION');
     }
 
     /**

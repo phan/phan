@@ -969,7 +969,7 @@ final class VariableTrackerVisitor extends AnalysisVisitor
                 $version_guard = false;
                 Issue::$is_hiding_issues = true;
             } else {
-                $version_guard = PHPVersionGuard::evaluate($cond_node);
+                $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
                 $after_always_true_version_guard = $version_guard === true;
             }
             try {

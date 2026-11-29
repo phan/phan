@@ -1588,7 +1588,7 @@ final class ArgumentType
         }
 
         // Skip a side that cannot run on any targeted PHP version (e.g. in `PHP_VERSION_ID < 80000 ? each($a) : null`)
-        $version_guard = PHPVersionGuard::evaluate($cond_node);
+        $version_guard = PHPVersionGuard::evaluate($code_base, $context, $cond_node);
 
         // Analyze the true branch with the narrowed context
         if ($true_node !== null && $version_guard !== false) {

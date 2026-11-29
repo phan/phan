@@ -2615,7 +2615,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 $version_guard = false;
                 Issue::$is_hiding_issues = true;
             } else {
-                $version_guard = PHPVersionGuard::evaluate($child_node->children['cond']);
+                $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $child_node->children['cond']);
                 $after_always_true_version_guard = $version_guard === true;
             }
 
@@ -2822,7 +2822,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 );
                 // In `PHP_VERSION_ID < 80000 && expr`, expr cannot run on any targeted PHP version.
                 $was_hiding_issues = Issue::$is_hiding_issues;
-                if (PHPVersionGuard::evaluate($left_node) === false) {
+                if (PHPVersionGuard::evaluate($this->code_base, $context, $left_node) === false) {
                     Issue::$is_hiding_issues = true;
                 }
                 try {
@@ -3564,7 +3564,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if ($right_node instanceof Node) {
             // In `PHP_VERSION_ID < 80000 && expr`, expr cannot run on any targeted PHP version: analyze it without reporting issues.
             $was_hiding_issues = Issue::$is_hiding_issues;
-            if (PHPVersionGuard::evaluate($left_node) === false) {
+            if (PHPVersionGuard::evaluate($this->code_base, $this->context, $left_node) === false) {
                 Issue::$is_hiding_issues = true;
             }
             try {
@@ -3641,7 +3641,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if ($right_node instanceof Node) {
             // In `PHP_VERSION_ID >= 80000 || expr`, expr cannot run on any targeted PHP version: analyze it without reporting issues.
             $was_hiding_issues = Issue::$is_hiding_issues;
-            if (PHPVersionGuard::evaluate($left_node) === true) {
+            if (PHPVersionGuard::evaluate($this->code_base, $this->context, $left_node) === true) {
                 Issue::$is_hiding_issues = true;
             }
             try {
@@ -3901,7 +3901,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $child_context_list = [];
         // A side that cannot run on any targeted PHP version (e.g. `PHP_VERSION_ID < 80000 ? expr : other`) is analyzed without reporting issues.
-        $version_guard = PHPVersionGuard::evaluate($cond_node);
+        $version_guard = PHPVersionGuard::evaluate($this->code_base, $this->context, $cond_node);
         // In the long form, there's a $true_node, but in the short form (?:),
         // $cond_node is the (already processed) value for truthy.
         if ($true_node instanceof Node) {

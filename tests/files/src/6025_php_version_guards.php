@@ -110,3 +110,71 @@ function not_a_version_guard(array $a): void {
         create_function('', '');
     }
 }
+
+function minor_version_and_other_forms(array $a, bool $flag): void {
+    // The test config targets 8.1 only: PHP_MINOR_VERSION is 1.
+    if (PHP_MINOR_VERSION === 1) {
+        undefined_function_6025_minor();
+    }
+    if (PHP_MINOR_VERSION !== 1) {
+        each($a);
+    }
+    if (PHP_VERSION_ID < 9223372036854775807) {
+        undefined_function_6025_large();
+    }
+    if (-1 === version_compare(PHP_VERSION, '8')) {
+        each($a);
+    }
+    if (PHP_VERSION_ID < 80000 and each($a)) {
+        create_function('', '');
+    }
+    $x = (PHP_VERSION_ID >= 80000 or each($a));
+    takes_int($flag ? (PHP_VERSION_ID < 80000 ? $missing6025 : 1) : 2);
+    var_dump($x);
+}
+
+namespace NS6025\LocalConstant;
+
+const PHP_VERSION_ID = 70400;
+
+function local_constant(): void {
+    if (PHP_VERSION_ID < 80000) {
+        undefined_function_6025_local_constant();
+    }
+}
+
+namespace NS6025\RelativeName;
+
+function relative_name(): void {
+    if (namespace\PHP_VERSION_ID < 80000) {
+        undefined_function_6025_relative_constant();
+    }
+    if (namespace\version_compare(PHP_VERSION, '8.0', '<')) {
+        undefined_function_6025_relative_function();
+    }
+}
+
+namespace NS6025\Imported;
+
+use const NS6025\LocalConstant\PHP_VERSION_ID;
+
+function imported_constant(): void {
+    if (PHP_VERSION_ID < 80000) {
+        undefined_function_6025_imported_constant();
+    }
+}
+
+namespace NS6025\LocalFunction;
+
+function version_compare(string $a, string $b, string $operator = ''): bool {
+    return $a !== $b || $operator !== '';
+}
+
+function local_function(): void {
+    if (version_compare(PHP_VERSION, '8.0', '<')) {
+        undefined_function_6025_local_function();
+    }
+    if (\version_compare(\PHP_VERSION, '8.0', '<')) {
+        undefined_function_6025_global_function_hidden();
+    }
+}
