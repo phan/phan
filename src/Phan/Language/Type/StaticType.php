@@ -139,6 +139,9 @@ final class StaticType extends StaticOrSelfType
         Type $type
     ): Type {
         if ($this->template_parameter_type_list) {
+            if ($type instanceof IntersectionType) {
+                return $this->withStaticResolvedToIntersection($type);
+            }
             return $type->make(
                 $type->namespace,
                 $type->name,
@@ -148,6 +151,41 @@ final class StaticType extends StaticOrSelfType
             );
         }
         return $type->withIsNullable($this->is_nullable);
+    }
+
+    /**
+     * Resolve `static<...>` to an intersection type such as `Coll&iterable<string>`.
+     *
+     * An intersection type has no class name of its own, so the template parameters
+     * go to its one part that is a class (`Coll<...>&iterable<string>`).
+     * When there is no such part or more than one, the intersection is kept without
+     * the template parameters, since it is unknown which class they belong to.
+     */
+    private function withStaticResolvedToIntersection(IntersectionType $type): Type
+    {
+        $is_nullable = $type->is_nullable || $this->is_nullable;
+        $type_parts = $type->getTypeParts();
+        $class_part_index = null;
+        foreach ($type_parts as $i => $part) {
+            if (\get_class($part) === Type::class && $part->name !== '') {
+                if ($class_part_index !== null) {
+                    return $type->withIsNullable($is_nullable);
+                }
+                $class_part_index = $i;
+            }
+        }
+        if ($class_part_index === null) {
+            return $type->withIsNullable($is_nullable);
+        }
+        $part = $type_parts[$class_part_index];
+        $type_parts[$class_part_index] = $part->make(
+            $part->namespace,
+            $part->name,
+            $this->template_parameter_type_list,
+            $part->is_nullable,
+            Type::FROM_TYPE
+        );
+        return IntersectionType::createFromTypes($type_parts, null, null)->withIsNullable($is_nullable);
     }
 
     /**

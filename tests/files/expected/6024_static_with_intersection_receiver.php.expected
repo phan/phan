@@ -1,0 +1,5 @@
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Coll6024<mixed,1>&iterable<string>)|\Coll6024<mixed,1>
+%s:28 PhanDebugAnnotation @phan-debug-var requested for variable $all - it has union type array(real=array)
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type (?\Coll6024<mixed,1>&?iterable<string>)|?\Coll6024<mixed,1>
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type (\Coll6024&\Countable)|\Coll6024<mixed,1>
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type \Coll6024<mixed,1>
