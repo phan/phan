@@ -1,0 +1,1 @@
+src/337_match_arm_condition_list.php:17 PhanPluginUseReturnValueInternalKnown Expected to use the return value of the internal function/method \is_string

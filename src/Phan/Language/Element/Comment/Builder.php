@@ -2975,6 +2975,7 @@ final class Builder
      * in the text of a doc comment, to a spelling that they do match:
      *
      * - `<`, `>` and `|` in a string literal (`'->'|'::'`, `'<='`) are written as `\x3c`, `\x3e` and `\x7c`.
+     * - `{` and `}` in the quoted key of an array shape (`array{'{DAV:}displayname': string}`) are written as `\x7b` and `\x7d`.
      * - `covariant` and `contravariant` before a type argument (`ArrayAccess<array-key, covariant mixed>`) are removed.
      * - `*` as a type argument (`Builder<*>`, `Relation<*, *, *>`) is written as `mixed`.
      * - `$this` as a type argument (`Builder<$this>`) is written as `static`.
@@ -3000,6 +3001,17 @@ final class Builder
                         return $match[0];
                     }
                     return ($match[3] ?? '') !== '' ? self::escapeLiteral($literal) : $match[1] . self::escapeLiteral($literal);
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '{') && \preg_match('/[\'"][^\'"\n]*[{}]/', $comment)) {
+            // A quoted key of an array shape: after `{` or `,` and before `:` or `?:`.
+            $comment = \preg_replace_callback(
+                '/([{,][ \t]*)(\'[^\'\\\\\n]*\'|"[^"\\\\\n]*")(?=[ \t]*\??[ \t]*:)/',
+                /** @param array{0:string,1:string,2:string} $match */
+                static function (array $match): string {
+                    return $match[1] . \str_replace(['{', '}'], ['\\x7b', '\\x7d'], $match[2]);
                 },
                 $comment
             ) ?? $comment;
@@ -3160,8 +3172,9 @@ final class Builder
     private static function joinMultilineTypes(string $comment): string
     {
         $comment = \str_replace("\r", '', $comment);
-        // The closure below only changes an annotation that has an opening bracket and more than one line.
-        if (!str_contains($comment, "\n") || \strpbrk($comment, '<{[(') === false) {
+        // The closure below only changes an annotation that has an opening bracket and more than one line,
+        // or a type alias with its type in the next line (`(at)phan-type IntOrString =`).
+        if (!str_contains($comment, "\n") || (\strpbrk($comment, '<{[(') === false && \stripos($comment, '-type') === false)) {
             return $comment;
         }
         // An `@` in a key in quotes does not start an annotation: `array{'user@example.com': string}`
@@ -3277,8 +3290,9 @@ final class Builder
                 case '"':
                     // (At the top level only where a type is expected: `array{...}|'a b'`, not the apostrophe of a description)
                     // (Also for `|?'a b'`)
-                    // (And at the start of the type: `'&'|array{`)
-                    if ($depth > 0 || \strlen(\rtrim($buffer, " \t?")) <= $offset || \in_array(\substr(\rtrim($buffer, " \t?"), -1), ['|', '&'], true)) {
+                    // (And at the start of the type: `'&'|array{`, also after `Name =` of a type alias in the line before)
+                    if ($depth > 0 || \strlen(\rtrim($buffer, " \t?")) <= $offset || \in_array(\substr(\rtrim($buffer, " \t?"), -1), ['|', '&'], true)
+                        || ($has_joined && \str_ends_with(\rtrim($buffer, " \t?"), '='))) {
                         $quote = $char;
                     }
                     break;
@@ -3303,10 +3317,17 @@ final class Builder
                 case "\n":
                     if ($depth === 0) {
                         if (!$has_joined) {
-                            // No bracket is open at the end of the first line.
-                            return null;
-                        }
-                        if (!self::isTypeContinuedAt($annotation, $i, $buffer)) {
+                            if (!\str_ends_with(\rtrim($buffer), '=') || !\preg_match('/^(?:phan-|phpstan-|psalm-)?type\s/i', $annotation)) {
+                                // No bracket is open at the end of the first line.
+                                return null;
+                            }
+                            // `(at)psalm-type Name =` and the type on the next line.
+                            // (Not when the next line is empty, the end of the comment or another annotation)
+                            $next = \ltrim(\substr($annotation, $i + 1, 200), " \t*");
+                            if ($next === '' || $next[0] === "\n" || $next[0] === '@' || $next[0] === '/') {
+                                return null;
+                            }
+                        } elseif (!self::isTypeContinuedAt($annotation, $i, $buffer)) {
                             return $buffer . \substr($annotation, $i);
                         }
                         // `}` and then `|array{` on the next line

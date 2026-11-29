@@ -808,6 +808,109 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
     }
 
     /**
+     * If every type in $types is an array shape, returns one array shape with the fields of all of them
+     * (the intersection of the shapes, e.g. array{a:int}&array{b:string} is array{a:int,b:string}).
+     * A field that is in more than one shape keeps the type from the first shape (or, for array shapes, their intersection)
+     * and is required if any shape requires it.
+     * Returns null if any of the types is not an array shape.
+     *
+     * @param list<Type> $types
+     */
+    public static function intersectShapes(array $types): ?ArrayShapeType
+    {
+        $field_types = [];
+        $is_nullable = true;
+        foreach ($types as $type) {
+            if (!$type instanceof ArrayShapeType) {
+                return null;
+            }
+            $is_nullable = $is_nullable && $type->is_nullable;
+            foreach ($type->field_types as $key => $field_type) {
+                $existing = $field_types[$key] ?? null;
+                if (!$existing instanceof UnionType) {
+                    $field_types[$key] = $field_type;
+                    continue;
+                }
+                $is_possibly_undefined = $existing->isPossiblyUndefined() && $field_type->isPossiblyUndefined();
+                if ($existing->getTypeSet() === $field_type->getTypeSet()) {
+                    // The same type: nothing to intersect (and no repeated work for shapes that are nested deeply)
+                    $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
+                    continue;
+                }
+                if ($existing->hasArrayShapeTypeInstances() && $field_type->hasArrayShapeTypeInstances()) {
+                    // (`array{id:int}|null`: null is in the intersection only when both fields can be null)
+                    $is_field_nullable = $existing->containsNullable() && $field_type->containsNullable();
+                    // (The lists are made here: UnionType::makeFromFilter() does not return an empty union type)
+                    $left_shapes = [];
+                    $left_others = [];
+                    foreach ($existing->nonNullableClone()->getTypeSet() as $alternative) {
+                        if ($alternative instanceof ArrayShapeType) {
+                            $left_shapes[] = $alternative;
+                        } else {
+                            $left_others[] = $alternative;
+                        }
+                    }
+                    $right_shapes = [];
+                    $right_others = [];
+                    foreach ($field_type->nonNullableClone()->getTypeSet() as $alternative) {
+                        if ($alternative instanceof ArrayShapeType) {
+                            $right_shapes[] = $alternative;
+                        } else {
+                            $right_others[] = $alternative;
+                        }
+                    }
+                    if ($left_others || $right_others) {
+                        // A type that is not an array shape next to the shapes, in either field
+                        // (`array<string,string>|array{id:int}`, `mixed|array{id:int}`, `resource|array{id:int}`):
+                        // what fits both fields takes more than the shapes to tell (`object` and `\stdClass`, `iterable` and
+                        // `\Traversable`). The field is `mixed`, so that nothing that fits is reported.
+                        $field_types[$key] = MixedType::instance(false)->asPHPDocUnionType()->withIsPossiblyUndefined($is_possibly_undefined);
+                        continue;
+                    }
+                    // With too many combinations of shapes the keys are not known:
+                    // a plain array, and not the first type, which lacks the keys of the other one.
+                    $nested = self::intersectShapeAlternatives($left_shapes, $right_shapes)
+                        ?? ArrayType::instance(false)->asPHPDocUnionType();
+                    if ($is_field_nullable) {
+                        $nested = $nested->nullableClone();
+                    }
+                    $field_types[$key] = $nested->withIsPossiblyUndefined($is_possibly_undefined);
+                    continue;
+                }
+                $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
+            }
+        }
+        return self::fromFieldTypes($field_types, $is_nullable);
+    }
+
+    /**
+     * The intersection of two fields that are array shapes, or unions of array shapes:
+     * `array{id:int}` and `array{name:string}` is `array{id:int,name:string}`, and
+     * `array{id:int}|array{alt:string}` and `array{name:string}` is `array{id:int,name:string}|array{alt:string,name:string}`.
+     *
+     * @param list<Type> $left
+     * @param list<Type> $right
+     * @return ?UnionType null if a type is not an array shape, or if there are too many combinations
+     */
+    private static function intersectShapeAlternatives(array $left, array $right): ?UnionType
+    {
+        if (!$left || !$right || \count($left) * \count($right) > 8) {
+            return null;
+        }
+        $result = [];
+        foreach ($left as $left_type) {
+            foreach ($right as $right_type) {
+                $shape = self::intersectShapes([$left_type, $right_type]);
+                if (!$shape) {
+                    return null;
+                }
+                $result[] = $shape;
+            }
+        }
+        return UnionType::of($result, []);
+    }
+
+    /**
      * Computes the union of two array shape types.
      *
      * E.g. array{0: string} + array{0:stdClass,1:int} === array{0:string,1:int}
