@@ -111,6 +111,11 @@ final class IntersectionType extends Type
         if (count($new_types) === 1) {
             return reset($new_types);
         }
+        $merged_shape = ArrayShapeType::intersectShapes($new_types);
+        if ($merged_shape) {
+            // array{a:int}&array{b:string} is written in Psalm/PHPStan to extend a shape: treat it as array{a:int,b:string}
+            return $merged_shape;
+        }
         // NOTE: This is not useful for intersection types created in the parse phase,
         // because those were already parsed
         if ($code_base) {

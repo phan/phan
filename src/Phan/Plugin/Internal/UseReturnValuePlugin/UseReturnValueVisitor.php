@@ -110,7 +110,16 @@ class UseReturnValueVisitor extends PluginAwarePostAnalysisVisitor
 
     private function isUsedExpressionInExprList(Node $node, Node $parent): bool
     {
-        return $node === \end($parent->children) && $parent === (\prev($this->parent_node_list)->children['cond'] ?? null);
+        $grandparent = \prev($this->parent_node_list);
+        if (!$grandparent instanceof Node) {
+            return false;
+        }
+        if ($grandparent->kind === ast\AST_MATCH_ARM) {
+            // `match (true) { is_string($v), is_int($v) => ... }`: each condition of an arm is compared with the subject.
+            return true;
+        }
+        // In the condition list of a `for`, only the last value is used.
+        return $node === \end($parent->children) && $parent === ($grandparent->children['cond'] ?? null);
     }
 
     public function visitExit(Node $node): void
