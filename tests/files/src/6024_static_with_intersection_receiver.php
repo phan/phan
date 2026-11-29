@@ -37,3 +37,20 @@ function f6024(): void {
     '@phan-debug-var $z';
     var_dump($all, $y, $c, $z);
 }
+
+/**
+ * A receiver that has template parameters already, and another class: they are not kept for the result
+ * @param Coll6024<int,string>&Countable $c
+ */
+function test_parameterized_6024($c): void {
+    $mapped = $c->map(fn (string $s) => 1);
+    '@phan-debug-var $mapped';
+}
+/**
+ * The other part of the receiver says nothing about the result
+ * @param Coll6024<int,string>&iterable<string> $c
+ */
+function test_other_part_6024($c): void {
+    $mapped = $c->map(fn (string $s) => 1);
+    '@phan-debug-var $mapped';
+}
