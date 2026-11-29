@@ -18,3 +18,7 @@
 %s:92 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type int|string
 %s:95 PhanUndeclaredFunction Call to undeclared function \undeclared_after_alias()
 %s:107 PhanTypeMismatchArgumentInternal Argument 1 ($filename) is 42 of type int (value: 42) but \mime_content_type() takes resource|string
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type int|string
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array{item:array{id:int,name:string},opt?:array{a:int,b:int}}(real=array)
+%s:131 PhanTypeInvalidDimOffset Invalid offset "nope" of $x['item'] of array type array{id:int,name:string}
+%s:131 PhanTypeSuspiciousEcho Suspicious argument $x['item']['nope'] of type null for an echo/print statement

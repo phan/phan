@@ -810,7 +810,8 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
     /**
      * If every type in $types is an array shape, returns one array shape with the fields of all of them
      * (the intersection of the shapes, e.g. array{a:int}&array{b:string} is array{a:int,b:string}).
-     * A field that is in more than one shape keeps the type from the first shape and is required if any shape requires it.
+     * A field that is in more than one shape keeps the type from the first shape (or, for array shapes, their intersection)
+     * and is required if any shape requires it.
      * Returns null if any of the types is not an array shape.
      *
      * @param list<Type> $types
@@ -828,9 +829,18 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                 $existing = $field_types[$key] ?? null;
                 if (!$existing instanceof UnionType) {
                     $field_types[$key] = $field_type;
-                } elseif (!$field_type->isPossiblyUndefined()) {
-                    $field_types[$key] = $existing->withIsPossiblyUndefined(false);
+                    continue;
                 }
+                $is_possibly_undefined = $existing->isPossiblyUndefined() && $field_type->isPossiblyUndefined();
+                if ($existing->typeCount() === 1 && $field_type->typeCount() === 1) {
+                    // `array{item:array{id:int}}&array{item:array{name:string}}`: the field has the keys of both
+                    $nested = self::intersectShapes(\array_merge($existing->getTypeSet(), $field_type->getTypeSet()));
+                    if ($nested) {
+                        $field_types[$key] = $nested->asPHPDocUnionType()->withIsPossiblyUndefined($is_possibly_undefined);
+                        continue;
+                    }
+                }
+                $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
             }
         }
         return self::fromFieldTypes($field_types, $is_nullable);

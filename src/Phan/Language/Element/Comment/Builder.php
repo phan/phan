@@ -3172,8 +3172,9 @@ final class Builder
     private static function joinMultilineTypes(string $comment): string
     {
         $comment = \str_replace("\r", '', $comment);
-        // The closure below only changes an annotation that has an opening bracket and more than one line.
-        if (!str_contains($comment, "\n") || \strpbrk($comment, '<{[(') === false) {
+        // The closure below only changes an annotation that has an opening bracket and more than one line,
+        // or a type alias with its type in the next line (`(at)phan-type IntOrString =`).
+        if (!str_contains($comment, "\n") || (\strpbrk($comment, '<{[(') === false && !str_contains($comment, '-type'))) {
             return $comment;
         }
         // An `@` in a key in quotes does not start an annotation: `array{'user@example.com': string}`
@@ -3319,7 +3320,12 @@ final class Builder
                                 // No bracket is open at the end of the first line.
                                 return null;
                             }
-                            // `(at)psalm-type Name =` and the type on the next line
+                            // `(at)psalm-type Name =` and the type on the next line.
+                            // (Not when the next line is empty, the end of the comment or another annotation)
+                            $next = \ltrim(\substr($annotation, $i + 1, 200), " \t*");
+                            if ($next === '' || $next[0] === "\n" || $next[0] === '@' || $next[0] === '/') {
+                                return null;
+                            }
                         } elseif (!self::isTypeContinuedAt($annotation, $i, $buffer)) {
                             return $buffer . \substr($annotation, $i);
                         }

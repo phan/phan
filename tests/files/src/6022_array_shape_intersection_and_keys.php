@@ -106,3 +106,27 @@ function mime(): void
     echo mime_content_type('/tmp/x');
     echo mime_content_type(42);
 }
+
+/**
+ * A type alias without brackets, with its type in the next line
+ * @phan-type IntOrString6022 =
+ *   int|string
+ */
+class Nested6022 {
+    /** @param IntOrString6022 $value */
+    public function alias($value): void {
+        '@phan-debug-var $value';
+    }
+    /**
+     * A field that is an array shape in both parts has the keys of both
+     * @return array{item: array{id: int}, opt?: array{a: int}}&array{item: array{name: string}, opt?: array{b: int}}
+     */
+    public function nested(): array {
+        return ['item' => ['id' => 1, 'name' => '']];
+    }
+}
+function test_nested_6022(Nested6022 $n): void {
+    $x = $n->nested();
+    '@phan-debug-var $x';
+    echo $x['item']['name'], $x['item']['id'], $x['item']['nope'];
+}
