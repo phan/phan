@@ -191,7 +191,7 @@ function test_fields_6022(): void {
 }
 
 /**
- * A type that is not an array shape and that both fields have is kept
+ * A type that is not an array shape next to the shapes: what fits both fields is not worked out, the field is mixed
  * @return array{item: int|array{id: int}}&array{item: int|array{name: string}}
  */
 function shared_other_type_6022(): array {
@@ -203,7 +203,7 @@ function test_shared_other_type_6022(): void {
 }
 
 /**
- * An array that is not an array shape next to the shapes, in either part: the keys are not known
+ * An array that is not an array shape next to the shapes, in either part: the field is mixed
  * @return array{item: array<string,string>|array{id: int}}&array{item: array{name: string}}
  */
 function generic_array_first_6022(): array {
@@ -214,7 +214,7 @@ function generic_array_second_6022(): array {
     return ['item' => ['name' => 'x']];
 }
 /**
- * Types that are not arrays: those of both parts
+ * Types that are not arrays, different in the two parts: the field is mixed
  * @return array{item: object|string|array{id: int}}&array{item: \stdClass|string|array{name: string}}
  */
 function other_types_6022(): array {
@@ -228,7 +228,7 @@ function test_mixed_fields_6022(): void {
 }
 
 /**
- * A type that an array can be a value of, next to a shape: the keys are not known
+ * A type that an array can be a value of, next to a shape: the field is mixed
  * @return array{item: iterable<string,string>|array{id: int}}&array{item: array{name: string}}
  */
 function iterable_field_6022(): array {
@@ -237,4 +237,12 @@ function iterable_field_6022(): array {
 /** @return array{item: mixed|array{id: int}}&array{item: array{name: string}} */
 function mixed_field_6022(): array {
     return ['item' => ['name' => 'x']];
+}
+/** @return array{item: mixed|array{id: int}}&array{item: object|array{name: string}} */
+function object_in_mixed_field_6022(): array {
+    return ['item' => new \stdClass()];
+}
+/** @return array{item: iterable|array{id: int}}&array{item: \Traversable|array{name: string}} */
+function traversable_field_6022(): array {
+    return ['item' => new \ArrayIterator([])];
 }

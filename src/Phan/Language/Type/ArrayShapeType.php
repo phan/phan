@@ -859,27 +859,18 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                             $right_others[] = $alternative;
                         }
                     }
-                    // Arrays that are not array shapes (`array<string,string>|array{id:int}`, `iterable|array{id:int}`) are not combined with the shapes:
-                    // the keys are not known then, as with too many combinations of shapes. That is a plain array,
-                    // and not the first type, which lacks the keys of the other one.
-                    // (Also a type that an array can be a value of: `iterable`, `callable`, `mixed`)
-                    $is_other_array = static function (Type $other): bool {
-                        return $other instanceof ArrayType || !($other->isScalar() || $other->isObject());
-                    };
-                    $has_other_arrays = \count(\array_filter($left_others, $is_other_array)) + \count(\array_filter($right_others, $is_other_array)) > 0;
-                    $nested = ($has_other_arrays ? null : self::intersectShapeAlternatives($left_shapes, $right_shapes))
-                        ?? ArrayType::instance(false)->asPHPDocUnionType();
-                    // The types that are not arrays (`int|array{id:int}`), when both fields have some: those of both fields.
-                    // (More than the intersection, which would need `\stdClass` for `object` and `\stdClass`: nothing that fits is left out.)
-                    $left_others = \array_values(\array_filter($left_others, static function (Type $other) use ($is_other_array): bool {
-                        return !$is_other_array($other);
-                    }));
-                    $right_others = \array_values(\array_filter($right_others, static function (Type $other) use ($is_other_array): bool {
-                        return !$is_other_array($other);
-                    }));
-                    if ($left_others && $right_others) {
-                        $nested = $nested->withUnionType(UnionType::of(\array_merge($left_others, $right_others), []));
+                    if ($left_others || $right_others) {
+                        // A type that is not an array shape next to the shapes, in either field
+                        // (`array<string,string>|array{id:int}`, `mixed|array{id:int}`, `resource|array{id:int}`):
+                        // what fits both fields takes more than the shapes to tell (`object` and `\stdClass`, `iterable` and
+                        // `\Traversable`). The field is `mixed`, so that nothing that fits is reported.
+                        $field_types[$key] = MixedType::instance(false)->asPHPDocUnionType()->withIsPossiblyUndefined($is_possibly_undefined);
+                        continue;
                     }
+                    // With too many combinations of shapes the keys are not known:
+                    // a plain array, and not the first type, which lacks the keys of the other one.
+                    $nested = self::intersectShapeAlternatives($left_shapes, $right_shapes)
+                        ?? ArrayType::instance(false)->asPHPDocUnionType();
                     if ($is_field_nullable) {
                         $nested = $nested->nullableClone();
                     }

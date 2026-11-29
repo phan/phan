@@ -31,11 +31,11 @@
 %s:188 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{item:array{id:int,name:string}}(real=array)
 %s:188 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type array{item:?array{id:int,name:string}}(real=array)
 %s:188 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type array{item:array}(real=array)
-%s:201 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array{item:array{id:int,name:string}|int}(real=array)
+%s:201 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array{item:mixed}(real=array)
 %s:201 PhanUnusedVariable Unused definition of variable $x
 %s:224 PhanUnusedVariable Unused definition of variable $a
 %s:225 PhanUnusedVariable Unused definition of variable $b
-%s:226 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{item:array}(real=array)
-%s:226 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type array{item:array}(real=array)
-%s:226 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type array{item:\stdClass|array{id:int,name:string}|object|string}(real=array)
+%s:226 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{item:mixed}(real=array)
+%s:226 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type array{item:mixed}(real=array)
+%s:226 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type array{item:mixed}(real=array)
 %s:226 PhanUnusedVariable Unused definition of variable $c
