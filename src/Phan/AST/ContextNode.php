@@ -2930,7 +2930,8 @@ class ContextNode
         $kind = $node->kind;
         switch ($kind) {
             case ast\AST_ARRAY:
-                if (($flags & self::RESOLVE_ARRAYS) === 0) {
+                if (($flags & self::RESOLVE_ARRAYS) === 0 || ASTSimplifier::isTrimmedArray($node)) {
+                    // A trimmed array does not have all of the elements of the array in the code (see ast_trim_max_elements_per_level)
                     return $node;
                 }
                 $elements = $this->getEquivalentPHPArrayElements($node, $flags);

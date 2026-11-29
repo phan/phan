@@ -3156,8 +3156,11 @@ class AssignmentVisitor extends AnalysisVisitor
     {
         // Whether the write may create the element: the element or an array on the path to it may be null, false or undefined.
         $element_may_be_created = false;
-        $old_container_types = $this->getOldTypeSetOfDimWithLiteralKeys($container_node, $element_may_be_created);
-        if (!$old_container_types) {
+        $old_container_types = $this->getOldTypeSetOfDim($container_node, $element_may_be_created);
+        if ($old_container_types === null) {
+            // The old value of the element is unknown, so it may have had other keys.
+            $old_container_types = [MixedType::instance(false)];
+        } elseif (!$old_container_types) {
             return $right_type;
         }
         $phpdoc_fallback_types = [];
@@ -3230,8 +3233,8 @@ class AssignmentVisitor extends AnalysisVisitor
 
     /**
      * Returns the PHPDoc types that the array element $node (e.g. $x['a']['b']) had before an assignment to one of its keys,
-     * taken from the type of the variable $x, or null if they are not known:
-     * the keys on the path are not all literals, or the root of the path is not a variable.
+     * taken from the type of the variable $x, or null if they are not known (the root of the path is not a variable).
+     * For a key that is not a literal (e.g. $x[$k]['b']), the types of all of the elements of the array are used.
      * Returns an empty list if the element did not exist or was null or false (the write then creates a new array).
      *
      * @param Node $node a node of kind ast\AST_DIM
@@ -3239,31 +3242,34 @@ class AssignmentVisitor extends AnalysisVisitor
      * the write then creates the element (and not only when the returned list is empty)
      * @return ?list<Type> the types of the element, with mixed for an element of unknown type
      */
-    private function getOldTypeSetOfDimWithLiteralKeys(Node $node, bool &$may_be_created = false): ?array
+    private function getOldTypeSetOfDim(Node $node, bool &$may_be_created = false): ?array
     {
         $keys = [];
         while ($node->kind === ast\AST_DIM) {
             $dim = $node->children['dim'];
-            if (!\is_int($dim) && !\is_string($dim)) {
-                return null;
+            if ($dim === null) {
+                // $x[]['b'] = 1 appends a new element.
+                return [];
             }
-            $keys[] = self::normalizeScalarArrayKey($dim);
+            // (null for a key that is not a literal)
+            $keys[] = \is_scalar($dim) ? self::normalizeScalarArrayKey($dim) : null;
             $node = $node->children['expr'];
             if (!$node instanceof Node) {
                 return null;
             }
         }
-        if ($node->kind !== ast\AST_VAR) {
-            return null;
-        }
-        $variable_name = $node->children['name'];
-        if (!\is_string($variable_name)) {
-            return null;
-        }
         $keys = \array_reverse($keys);
+        $variable_name = $node->kind === ast\AST_VAR ? $node->children['name'] : null;
         $scope = $this->context->getScope();
         $global_name = $variable_name === 'GLOBALS' ? ($keys[0] ?? null) : null;
-        if (\is_string($global_name) && $scope->hasGlobalVariableWithName($global_name)) {
+        if ($node->kind === ast\AST_PROP) {
+            $union_type = $this->getOldTypeOfThisProperty($node);
+            if (!$union_type) {
+                return null;
+            }
+        } elseif (!\is_string($variable_name)) {
+            return null;
+        } elseif (\is_string($global_name) && $scope->hasGlobalVariableWithName($global_name)) {
             // $GLOBALS['cache'] is the global variable $cache: use its type, not the element type of $GLOBALS (mixed),
             // so that after `$GLOBALS['cache'] = []`, a write to $GLOBALS['cache']['ok'] keeps $cache a closed array shape.
             $union_type = $scope->getGlobalVariableByName($global_name)->getUnionType();
@@ -3281,7 +3287,12 @@ class AssignmentVisitor extends AnalysisVisitor
         $may_be_created = $union_type->isPossiblyUndefined() || self::hasTypeReplacedByWrite($types);
         foreach ($keys as $key) {
             $may_be_absent = false;
-            $types = self::getTypeSetOfOldElement($types, $key, $may_be_absent);
+            if ($key === null) {
+                $types = self::getTypeSetOfOldElementWithUnknownKey($types);
+                $may_be_absent = true;
+            } else {
+                $types = self::getTypeSetOfOldElement($types, $key, $may_be_absent);
+            }
             if (!$types) {
                 return [];
             }
@@ -3307,6 +3318,67 @@ class AssignmentVisitor extends AnalysisVisitor
             }
         }
         return false;
+    }
+
+    /**
+     * Returns the type of the property $this->name of the class in scope before an assignment to one of its keys,
+     * or null if it is not known (a property of another object, a dynamic name, a magic or static property, or a template type).
+     *
+     * @param Node $node a node of kind ast\AST_PROP
+     */
+    private function getOldTypeOfThisProperty(Node $node): ?UnionType
+    {
+        $expr = $node->children['expr'];
+        $name = $node->children['prop'];
+        if (!$expr instanceof Node || $expr->kind !== ast\AST_VAR || $expr->children['name'] !== 'this' || !\is_string($name)) {
+            return null;
+        }
+        $override_type = $this->context->getThisPropertyIfOverridden($name);
+        if ($override_type) {
+            $union_type = $override_type;
+        } else {
+            if (!$this->context->isInClassScope()) {
+                return null;
+            }
+            $class = $this->context->getClassInScope($this->code_base);
+            if (!$class->hasPropertyWithName($this->code_base, $name)) {
+                return null;
+            }
+            $property = $class->getPropertyByName($this->code_base, $name);
+            if ($property->isStatic() || $property->isFromPHPDoc() || $property->isDynamicProperty()) {
+                return null;
+            }
+            $union_type = $property->getUnionType();
+        }
+        if ($union_type->isEmpty() || $union_type->hasTemplateTypeRecursive()) {
+            return null;
+        }
+        return $union_type;
+    }
+
+    /**
+     * Returns the PHPDoc types of the elements of the arrays of the types in $types, for a key that is unknown,
+     * with mixed for an element of unknown type.
+     *
+     * @param list<Type> $types
+     * @return list<Type>
+     */
+    private static function getTypeSetOfOldElementWithUnknownKey(array $types): array
+    {
+        $result = [];
+        foreach ($types as $type) {
+            if ($type instanceof ArrayShapeType) {
+                foreach ($type->getFieldTypes() as $field_type) {
+                    \array_push($result, ...($field_type->isEmpty() ? [MixedType::instance(false)] : $field_type->getTypeSet()));
+                }
+            } elseif ($type instanceof GenericArrayInterface) {
+                $element_type = $type->genericArrayElementUnionType();
+                \array_push($result, ...($element_type->isEmpty() ? [MixedType::instance(false)] : $element_type->getTypeSet()));
+            } elseif ($type instanceof ArrayType || $type instanceof MixedType) {
+                $result[] = MixedType::instance(false);
+            }
+        }
+        return $result;
     }
 
     /**
