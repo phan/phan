@@ -131,3 +131,14 @@ function read_in_name339(): void {
     }
 }
 read_in_name339();
+// The key is a copy, also when a reference target reads it as an index
+function key_read_by_reference_target339(array $pairs339): array {
+    $out339 = [];
+    foreach ($pairs339 as $n339 => &$out339[$n339]) {
+        while ($n339 > 0) {
+            $n339--;
+        }
+    }
+    return $out339;
+}
+var_dump(key_read_by_reference_target339([1]));

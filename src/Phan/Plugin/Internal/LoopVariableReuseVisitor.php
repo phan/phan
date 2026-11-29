@@ -209,11 +209,12 @@ class LoopVariableReuseVisitor extends PluginAwarePostAnalysisVisitor
         if (!$node instanceof Node) {
             return [];
         }
+        // Only the variable that is bound by reference, not one that the target reads (the index in `&$dest[$i]`).
         if ($node->kind === ast\AST_REF) {
-            return $this->extractVariables($node->children['var']);
+            return $this->extractAssignedVariables($node->children['var']);
         }
         if ($node->kind === ast\AST_ARRAY_ELEM && ($node->flags & ast\flags\ARRAY_ELEM_REF)) {
-            return $this->extractVariables($node->children['value']);
+            return $this->extractAssignedVariables($node->children['value']);
         }
         if ($node->kind !== ast\AST_ARRAY && $node->kind !== ast\AST_ARRAY_ELEM) {
             return [];
