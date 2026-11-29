@@ -1209,12 +1209,69 @@ class UnionTypeVisitor extends AnalysisVisitor
     {
         // TODO: Support inferring the type from the conditional
         $union_types = [];
+        /**
+         * Collects the names of variables assigned in an arm expression (not in closures, etc.)
+         * @param array<string,true> $names
+         */
+        $collect_assigned_variable_names = static function (Node $n, array &$names, bool $is_assignment_target = false) use (&$collect_assigned_variable_names): void {
+            $kind = $n->kind;
+            if ($is_assignment_target) {
+                if ($kind === ast\AST_VAR) {
+                    if (\is_string($n->children['name'])) {
+                        $names[$n->children['name']] = true;
+                    }
+                    return;
+                }
+                if ($kind === ast\AST_DIM) {
+                    // `$x['key'] = expr` defines $x
+                    $expr = $n->children['expr'];
+                    if ($expr instanceof Node) {
+                        $collect_assigned_variable_names($expr, $names, true);
+                    }
+                    return;
+                }
+                if ($kind !== ast\AST_ARRAY && $kind !== ast\AST_ARRAY_ELEM) {
+                    return;
+                }
+            } elseif (\in_array($kind, PhanAnnotationAdder::SCOPE_START_LIST, true)) {
+                return;
+            }
+            foreach ($n->children as $key => $child) {
+                if ($child instanceof Node) {
+                    $collect_assigned_variable_names(
+                        $child,
+                        $names,
+                        $is_assignment_target ? $key === 'value' || $kind === ast\AST_ARRAY : ($key === 'var' && ($kind === ast\AST_ASSIGN || $kind === ast\AST_ASSIGN_REF))
+                    );
+                }
+            }
+        };
         foreach ($node->children['stmts']->children as $arm_node) {
             if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($arm_node, $this->code_base, $this->context)) {
+                $arm_context = clone($this->context);
+                $arm_expr = $arm_node->children['expr'];
+                if ($arm_expr instanceof Node) {
+                    // This is evaluated in the context after the match, where a variable assigned in only some arms is possibly undefined.
+                    // A variable assigned within this arm (e.g. `'a' => [$x = f(), $x->prop]`) was defined when that arm was analyzed.
+                    $assigned_names = [];
+                    $collect_assigned_variable_names($arm_expr, $assigned_names);
+                    foreach ($assigned_names as $name => $_) {
+                        if (!$arm_context->getScope()->hasVariableWithName($name)) {
+                            continue;
+                        }
+                        $variable = $arm_context->getScope()->getVariableByName($name);
+                        $variable_type = $variable->getUnionType();
+                        if ($variable_type->isPossiblyUndefined()) {
+                            $variable = clone($variable);
+                            $variable->setUnionType($variable_type->withIsPossiblyUndefined(false));
+                            $arm_context = $arm_context->withScopeVariable($variable);
+                        }
+                    }
+                }
                 $union_types[] = UnionTypeVisitor::unionTypeFromNode(
                     $this->code_base,
-                    clone($this->context),
-                    $arm_node->children['expr'],
+                    $arm_context,
+                    $arm_expr,
                     $this->should_catch_issue_exception
                 );
             }

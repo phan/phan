@@ -1,0 +1,163 @@
+<?php
+
+// 1. A declared parameter type is not replaced by the type of its default value
+// when a caller omits the argument.
+class Entry6031 {
+    /** @param array $content */
+    public function updateEntry(array $content = []): void {
+        $s = trim($content['html'] ?? '');
+        if ($s !== '') {
+            echo strlen($content['html']);  // no PhanTypeInvalidDimOffset
+        }
+    }
+
+    public function nullableDefault(?string $s = null): void {
+        echo strlen($s);  // still reported: $s may be null
+    }
+
+    public function intDefault(int $n = 0): void {
+        echo strlen($n);  // still reported: int is not a string
+    }
+
+    public function undeclaredDefault($u = 'x'): void {
+        echo intdiv($u, 2);  // still reported: the default 'x' is not an int
+    }
+}
+function caller6031(Entry6031 $e): void {
+    $e->updateEntry();
+    $e->nullableDefault();
+    $e->intDefault();
+    $e->undeclaredDefault();
+}
+
+// 2. !empty($x['k']) narrows the element of a list or generic array, as if ($x['k']) does.
+/** @param list<?string> $data */
+function emptyList6031(array $data): void {
+    if (!empty($data[5])) {
+        json_decode($data[5], true);
+    }
+    if (!empty($data[1])) {
+        echo intdiv($data[1], 2);  // still reported: a string is not an int
+    }
+}
+/** @param array<string,?string> $d */
+function emptyGeneric6031(array $d): void {
+    if (!empty($d['k'])) {
+        echo strlen($d['k']);
+    }
+    if (empty($d['early'])) {
+        return;
+    }
+    echo strlen($d['early']);
+}
+/** @param array<string,array<string,?string>> $a */
+function emptyNested6031(array $a): void {
+    if (!empty($a['x']['y'])) {
+        echo strlen($a['x']['y']);
+    }
+}
+class EmptyProperty6031 {
+    /** @var array<string,?string> */
+    public array $arr = [];
+
+    public function check(): void {
+        if (!empty($this->arr['k'])) {
+            echo strlen($this->arr['k']);
+        }
+    }
+}
+/** @param list<int> $l */
+function emptyStillReported6031(array $l, mixed $m, string $s): void {
+    if (!empty($l[0])) {
+        echo strlen($l[0]);  // still reported: an int is not a string
+    }
+    if (!empty($m['k'])) {
+        '@phan-debug-var $m';  // mixed is not narrowed
+    }
+    if (!empty($s['x'])) {
+        echo $s;
+    }
+}
+
+// 3. array_merge($shape, $untyped) can contain other keys and other values.
+function mergeUntyped6031(array $details): void {
+    $details = array_merge(['class' => 'Foo', 'factory' => ['a', 'b']], $details);
+    echo $details['alias'];
+}
+function mergeChecked6031($obj, $optKey): void {
+    $options = ['attr' => null, 'option.attr' => null, 'option.label' => null];
+    if (\is_array($optKey)) {
+        $options = array_merge($options, $optKey);
+    }
+    if ($options['attr'] !== null) {
+        $obj->{$options['option.attr']} = $options['attr'];
+    }
+}
+/** @param array{x:int} $s2 */
+function mergeShapes6031(array $s2, array $untyped): void {
+    $shape = ['class' => 'Foo', 'n' => 1];
+    $a = array_merge($shape, $s2);
+    echo $a['missing'];  // still reported: both shapes are known
+    $b = array_merge($shape, ['n' => 'str']);
+    echo intdiv($b['n'], 2);  // still reported: 'str' overrides 1
+    $c = array_replace($shape, $untyped);
+    '@phan-debug-var $c';
+    $d = array_merge($shape, $untyped, ['n' => 'str']);
+    '@phan-debug-var $d';
+}
+
+// 4. mixed + mixed may be an array.
+function addMixed6031($options = [], mixed $cfg = []): array {
+    return $options + $cfg + ['timeout' => 30];
+}
+function addMixedUnset6031(mixed $a, mixed $b): array {
+    $merged = $a + $b;
+    unset($merged['k']);
+    return $merged;
+}
+function addAssignMixed6031(mixed $a, mixed $b): void {
+    $a += $b;
+    '@phan-debug-var $a';
+}
+function addNumeric6031(int $i, mixed $m, float $f): void {
+    $x = $i + $m;
+    $y = $f + $m;
+    '@phan-debug-var $x';
+    '@phan-debug-var $y';
+    $z = [] + 5;  // still reported
+    echo count($z);
+}
+function addListDefaults6031(string $address): string {
+    [$local, $domain] = explode('@', $address, 2) + ['', ''];
+    return $local . $domain . json_encode([1, 2] + [3, 4]);  // still reported: PhanUselessBinaryAddRight
+}
+
+// 5. A variable assigned in a match arm is defined in that arm.
+class Status6031 { public int $id = 1; }
+function findStatus6031(): ?Status6031 { return new Status6031(); }
+function match6031(string $t): void {
+    [$obj, $id] = match ($t) {
+        'a' => [$post = findStatus6031(), $post?->id],
+        'b' => [$undefinedInArm6031, null],  // still reported, once
+        'c' => [$k6031['x'] = 1, $k6031],
+        'd' => $undefinedInArm6031b,  // still reported, once
+        default => [null, null],
+    };
+    var_dump($obj, $id);
+}
+
+// 2b. !empty() on a nested optional field of an array shape (Nextcloud's AppManager)
+/** @return array{id:string,activity?:array{settings?:list<non-empty-string>,filters?:list<non-empty-string>}}|null */
+function getInfo6031() { return null; }
+function emptyNestedShape6031(): void {
+    $info = getInfo6031();
+    if (!empty($info['activity'])) {
+        if (!empty($info['activity']['filters'])) {
+            foreach ($info['activity']['filters'] as $f) { echo $f; }
+        }
+        if (!empty($info['activity']['settings'])) {
+            foreach ($info['activity']['settings'] as $f) { echo $f; }
+        }
+        echo count($info['activity']['missing']);  // still reported
+    }
+}
