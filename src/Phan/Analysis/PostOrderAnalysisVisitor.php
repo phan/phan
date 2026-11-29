@@ -500,6 +500,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // I think DollarDollarPlugin already warns, so don't warn here.
         } elseif ($kind === ast\AST_DIM) {
             $this->analyzeUnsetDim($var_node);
+            // (The context is replaced when what was narrowed about a property is forgotten)
+            $context = $this->context;
         } elseif ($kind === ast\AST_PROP) {
             return $this->analyzeUnsetProp($var_node);
         } elseif ($kind === ast\AST_STATIC_PROP) {
@@ -580,6 +582,32 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return;
         }
 
+        if ($expr_node->kind === ast\AST_PROP) {
+            // `unset($x->prop['field'])`, `unset($this->prop['field'])`: the field is no longer in what a condition
+            // narrowed the property to (`isset($x->prop['field'])`). The rest of what was narrowed is kept.
+            $object_node = $expr_node->children['expr'];
+            $property_name = $expr_node->children['prop'];
+            $dim = $node->children['dim'];
+            if ($dim instanceof Node) {
+                // `$key = 'field'; unset($x->prop[$key]);`, a class constant
+                $dim = (new ContextNode($this->code_base, $this->context, $dim))->getEquivalentPHPScalarValue();
+            }
+            if ($object_node instanceof Node && $object_node->kind === ast\AST_VAR && \is_string($property_name) && (\is_string($dim) || \is_int($dim))) {
+                $var_name = $object_node->children['name'];
+                if ($var_name === 'this') {
+                    $narrowed_type = $this->context->getThisPropertyIfOverridden($property_name);
+                    if ($narrowed_type !== null) {
+                        $this->context = $this->context->withThisPropertySetToTypeByName($property_name, $narrowed_type->withoutArrayShapeField($dim));
+                    }
+                } elseif (\is_string($var_name)) {
+                    $narrowed_type = $this->context->getVariablePropertyIfOverridden($var_name, $property_name);
+                    if ($narrowed_type !== null) {
+                        $this->context = $this->context->withVariablePropertySetToTypeByName($var_name, $property_name, $narrowed_type->withoutArrayShapeField($dim));
+                    }
+                }
+            }
+            return;
+        }
         // For now, just handle a single level of dimensions for unset($x['field']);
         if ($expr_node->kind === ast\AST_VAR) {
             $var_name = $expr_node->children['name'];

@@ -116,13 +116,25 @@ final class ClassStringType extends StringType
     }
 
     /**
-     * @param CodeBase $code_base may be used for resolving inheritance @phan-unused-param
+     * @param CodeBase $code_base used to check whether a string literal names a declared class
      * @param TemplateType $template_type the template type that this union type is being searched for
      *
      * @return ?Closure(UnionType, \Phan\Language\Context):UnionType a closure to determine the union type(s) that are in the same position(s) as the template type.
      * This is overridden in subclasses.
      */
     public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type): ?Closure
+    {
+        return $this->getTemplateTypeExtractorClosureForClassNames($code_base, $template_type, false);
+    }
+
+    /**
+     * @param bool $only_declared_classes if true, a string literal that is not the name of a declared class is not
+     * treated as a class. This is used when the parameter also accepts plain strings
+     * (e.g. `class-string<T>|string`), where such a literal is just a string.
+     *
+     * @return ?Closure(UnionType, \Phan\Language\Context):UnionType
+     */
+    public function getTemplateTypeExtractorClosureForClassNames(CodeBase $code_base, TemplateType $template_type, bool $only_declared_classes): ?Closure
     {
         $template_union_type = $this->template_parameter_type_list[0] ?? null;
         if (!$template_union_type) {
@@ -132,7 +144,7 @@ final class ClassStringType extends StringType
             return null;
         }
         // @phan-suppress-next-line PhanUnusedClosureParameter - Context parameter required for parent signature compatibility
-        return static function (UnionType $type, \Phan\Language\Context $_context): UnionType {
+        return static function (UnionType $type, \Phan\Language\Context $_context) use ($code_base, $only_declared_classes): UnionType {
             $result = UnionType::empty();
             foreach ($type->getTypeSet() as $inner_type) {
                 if ($inner_type instanceof ClassStringType) {
@@ -144,6 +156,9 @@ final class ClassStringType extends StringType
                 try {
                     $fqsen = FullyQualifiedClassName::fromFullyQualifiedString($string);
                 } catch (\Exception) {
+                    continue;
+                }
+                if ($only_declared_classes && !$code_base->hasClassWithFQSEN($fqsen)) {
                     continue;
                 }
                 // Include the type, which may or may not be undefined

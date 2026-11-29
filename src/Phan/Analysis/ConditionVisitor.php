@@ -502,7 +502,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($has_prop_access) {
             // For `$x->prop['field'][0]`, $parent_node would be `$x->prop`.
             // And for that expression, phan would infer that $var_name was non-null AND an object.
-            return $this->withSetVariable($var_name, $parent_node, $node);
+            $context = $this->withSetVariable($var_name, $parent_node, $node);
+            return $this->withSetArrayShapeKeyOfProperty($node, $parent_node, $context);
         }
 
         // This is $x['field'] or $x[$i][something]
@@ -580,6 +581,53 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         }
         $this->context = $context;
         return $context;
+    }
+
+    /**
+     * From isset($x->prop['key']) or isset($this->prop['key']), infer that the array shape of the property has the key 'key'
+     * (and that the property is not null).
+     *
+     * @param Node $node the argument of isset()
+     * @param Node $prop_node the node of kind ast\AST_PROP of $x->prop or $this->prop
+     */
+    private function withSetArrayShapeKeyOfProperty(Node $node, Node $prop_node, Context $context): Context
+    {
+        // Find the offset applied directly to the property, e.g. 'key' in $x->prop['key'][0]
+        $dim_node = $node;
+        while ($dim_node->kind === ast\AST_DIM) {
+            $expr = $dim_node->children['expr'];
+            if ($expr === $prop_node) {
+                break;
+            }
+            if (!$expr instanceof Node) {
+                return $context;
+            }
+            $dim_node = $expr;
+        }
+        if ($dim_node->kind !== ast\AST_DIM) {
+            return $context;
+        }
+        $dim = $dim_node->children['dim'];
+        if ($dim === null) {
+            return $context;
+        }
+        return $this->modifyComplexExpression(
+            $prop_node,
+            /**
+             * @param list<mixed> $unused_args
+             * @unused-param $unused_code_base
+             * @unused-param $unused_args
+             */
+            function (CodeBase $unused_code_base, Context $inner_context, Variable $variable, array $unused_args) use ($dim): void {
+                $type = $variable->getUnionType();
+                if (!$type->hasTopLevelArrayShapeTypeInstances()) {
+                    return;
+                }
+                $variable->setUnionType($this->withSetArrayShapeTypes($type->nonNullableClone(), $dim, $inner_context, true));
+            },
+            $context,
+            []
+        );
     }
 
     /**
