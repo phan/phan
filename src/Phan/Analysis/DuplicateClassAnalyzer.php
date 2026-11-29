@@ -90,8 +90,13 @@ class DuplicateClassAnalyzer
             // If there are 3 classes with the same namespace and name,
             // warn *once* about the first (user-defined) class being a duplicate.
             // NOTE: This won't work very well in language server mode.
-            if (\count($conflicting_classes) === 1) {
-                if (!$original_class->checkHasSuppressIssueAndIncrementCount(Issue::RedefineClass)) {
+            // (When the earlier declarations are all in different branches of one `if`, none of them conflicts with another one,
+            // so warn about each of them here.)
+            if (self::areAllGuardedPairs($conflicting_classes)) {
+                foreach ($conflicting_classes as $original_class) {
+                    if ($original_class->checkHasSuppressIssueAndIncrementCount(Issue::RedefineClass)) {
+                        continue;
+                    }
                     Issue::maybeEmit(
                         $code_base,
                         $original_class->getContext(),
@@ -109,6 +114,23 @@ class DuplicateClassAnalyzer
         }
 
         return;
+    }
+
+    /**
+     * @param non-empty-list<Clazz> $classes
+     * @return bool true if there is one class, or if every pair of the classes is a guarded pair (see isGuardedPair())
+     */
+    private static function areAllGuardedPairs(array $classes): bool
+    {
+        $count = \count($classes);
+        for ($i = 1; $i < $count; $i++) {
+            for ($j = 0; $j < $i; $j++) {
+                if (!self::isGuardedPair($classes[$j], $classes[$i])) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**

@@ -4085,6 +4085,28 @@ class Clazz extends AddressableElement
         }
     }
 
+    /**
+     * @return ?array{0:Clazz,1:Clazz} two declarations of the class-like $fqsen (with any alternate id)
+     * that are not in different branches of the same `if` statement, or null if there are none.
+     */
+    private static function findAmbiguousPairOfAlternates(CodeBase $code_base, FullyQualifiedClassName $fqsen): ?array
+    {
+        $canonical_fqsen = $fqsen->withAlternateId(0);
+        $classes = [];
+        for ($alternate_id = 0; $code_base->hasClassWithFQSEN($canonical_fqsen->withAlternateId($alternate_id)); $alternate_id++) {
+            $classes[] = $code_base->getClassByFQSEN($canonical_fqsen->withAlternateId($alternate_id));
+        }
+        $class_count = count($classes);
+        for ($i = 1; $i < $class_count; $i++) {
+            for ($j = 0; $j < $i; $j++) {
+                if (!$classes[$j]->isInOtherBranchOfSameIfAs($classes[$i])) {
+                    return [$classes[$j], $classes[$i]];
+                }
+            }
+        }
+        return null;
+    }
+
     private function warnAboutAmbiguousInheritance(
         CodeBase $code_base,
         Clazz $inherited_class,
@@ -4093,7 +4115,12 @@ class Clazz extends AddressableElement
         $alternate_class = $code_base->getClassByFQSEN($alternate_class_fqsen);
         if ($inherited_class->isInOtherBranchOfSameIfAs($alternate_class)) {
             // `if (cond) { trait T {...} } else { trait T {...} }`: only one of the two is declared.
-            return;
+            // Warn about another pair of the declarations if one of them can be declared along with the other.
+            $conflicting_pair = self::findAmbiguousPairOfAlternates($code_base, $alternate_class_fqsen);
+            if (!$conflicting_pair) {
+                return;
+            }
+            [$inherited_class, $alternate_class] = $conflicting_pair;
         }
         if ($inherited_class->isTrait()) {
             $issue_type = Issue::RedefinedUsedTrait;

@@ -117,3 +117,44 @@ class Repository6026 {
         }
     }
 }
+
+// 4. (continued) still reported: a third declaration outside of the if/else, and an if/else in a loop (both branches can run)
+if (\interface_exists(Dependency6026::class)) {
+    class Third6026 {}
+    trait ThirdTrait6026 {}
+} else {
+    class Third6026 {}
+    trait ThirdTrait6026 {}
+}
+class Third6026 {}
+trait ThirdTrait6026 {}
+class ThirdUser6026 extends Third6026 { use ThirdTrait6026; }
+foreach ([true, false] as $flag6026) {
+    if ($flag6026) {
+        class InLoop6026 {}
+    } else {
+        class InLoop6026 {}
+    }
+}
+
+// 5. (continued) a conditional (at)return of a generator
+class ConditionalRepository6026 {
+    /** @return ($flag is true ? Generator : Product6026) */
+    public function items(bool $flag) {
+        yield 1;
+    }
+
+    /** @return ($flag is true ? array : Product6026) */
+    public function notGenerator(bool $flag) {
+        return $flag ? [] : [1];
+    }
+
+    public function run(): void {
+        foreach ($this->items(false) as $p) {
+            echo $p;
+        }
+        foreach ($this->notGenerator(false) as $p) {  // still reported: no yield
+            echo $p;
+        }
+    }
+}

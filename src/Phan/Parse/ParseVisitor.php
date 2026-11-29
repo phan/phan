@@ -1981,6 +1981,38 @@ class ParseVisitor extends ScopeVisitor
     private static $if_statement_id = 0;
 
     /**
+     * @var ?WeakMap<Node,true> the `if` statements in loops outside of functions (see markIfStatementsInLoop)
+     */
+    private static $if_statements_in_loops = null;
+
+    /**
+     * Records the `if` statements in the body of this loop (outside of functions and classes),
+     * so that markIfBranchDeclarations() does not treat their branches as mutually exclusive.
+     *
+     * @param Node $node an AST_FOR, AST_FOREACH, AST_WHILE or AST_DO_WHILE node outside of a function
+     */
+    public static function markIfStatementsInLoop(Node $node): void
+    {
+        foreach ($node->children as $child) {
+            if (!($child instanceof Node)) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_CLASS:
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                    continue 2;
+                case ast\AST_IF:
+                    self::$if_statements_in_loops ??= new WeakMap();
+                    self::$if_statements_in_loops[$child] = true;
+                    break;
+            }
+            self::markIfStatementsInLoop($child);
+        }
+    }
+
+    /**
      * Records the class-likes that are declared in the branches of this `if`/`elseif`/`else` statement
      * (directly, or in nested `if` statements of the branch: `elseif` is parsed as an `if` in the `else` branch).
      *
@@ -1994,6 +2026,10 @@ class ParseVisitor extends ScopeVisitor
     private static function markIfBranchDeclarations(Context $context, Node $node): void
     {
         if (\count($node->children) < 2) {
+            return;
+        }
+        if (self::$if_statements_in_loops !== null && isset(self::$if_statements_in_loops[$node])) {
+            // In a loop, more than one branch can run (on different iterations).
             return;
         }
         $if_id = ++self::$if_statement_id;

@@ -19,3 +19,14 @@
 %s:87 PhanRedefineClass Class \SeparateIf6026 defined at %s:87 was previously defined as Class \SeparateIf6026 at %s:84
 %s:99 PhanTypeMismatchReturn Returning (a Generator due to existence of yield statements) of type \Generator but only() is declared to return \Product6026
 %s:115 PhanTypeNoPropertiesForeach Class \Product6026 was passed to foreach, but it does not extend Traversable and doesn't have any declared properties. (This check excludes dynamic properties)
+%s:123 PhanRedefineClass Class \Third6026 defined at %s:123 was previously defined as Class \Third6026 at %s:129
+%s:124 PhanRedefineClass Trait \ThirdTrait6026 defined at %s:124 was previously defined as Trait \ThirdTrait6026 at %s:130
+%s:126 PhanRedefineClass Class \Third6026 defined at %s:126 was previously defined as Class \Third6026 at %s:129
+%s:127 PhanRedefineClass Trait \ThirdTrait6026 defined at %s:127 was previously defined as Trait \ThirdTrait6026 at %s:130
+%s:129 PhanRedefineClass Class \Third6026 defined at %s:129 was previously defined as Class \Third6026 at %s:123
+%s:130 PhanRedefineClass Trait \ThirdTrait6026 defined at %s:130 was previously defined as Trait \ThirdTrait6026 at %s:124
+%s:131 PhanRedefinedExtendedClass \ThirdUser6026 extends Class \Third6026 declared at %s:123 which is also declared at %s:129. This may lead to confusing errors. It may be possible to exclude the class that isn't used with exclude_file_list.
+%s:131 PhanRedefinedUsedTrait \ThirdUser6026 uses Trait \ThirdTrait6026 declared at %s:124 which is also declared at %s:130. This may lead to confusing errors.
+%s:134 PhanRedefineClass Class \InLoop6026 defined at %s:134 was previously defined as Class \InLoop6026 at %s:136
+%s:136 PhanRedefineClass Class \InLoop6026 defined at %s:136 was previously defined as Class \InLoop6026 at %s:134
+%s:156 PhanTypeNoPropertiesForeach Class \Product6026 was passed to foreach, but it does not extend Traversable and doesn't have any declared properties. (This check excludes dynamic properties)

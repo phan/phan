@@ -1402,8 +1402,12 @@ trait FunctionTrait
     private function withoutTypesIncompatibleWithRealReturnType(CodeBase $code_base, UnionType $union_type): UnionType
     {
         $real_return_type = $this->getRealReturnType();
-        if ($real_return_type->isEmpty() || $union_type->isEmpty()) {
+        if ($union_type->isEmpty()) {
             return $union_type;
+        }
+        if ($real_return_type->isEmpty()) {
+            // A generator without a real return type: as for a plain (at)return, see analyzeReturnTypesInner()
+            return $this->hasYield() ? self::withoutTypesThatCannotBeGenerators($code_base, $union_type) : $union_type;
         }
         $context = $this instanceof Method ? $this->getDeclaringClassContext() : $this->getContext();
         return self::withoutTypesNotCastableToSignatureType($code_base, $context, $real_return_type, $union_type);
@@ -2019,7 +2023,10 @@ trait FunctionTrait
                 }
             }
         } elseif ($this->hasYield() && $real_return_type->isEmpty()) {
-            $this->removeReturnTypesThatCannotBeGenerators($code_base, $return_type);
+            $generator_return_type = self::withoutTypesThatCannotBeGenerators($code_base, $return_type);
+            if ($generator_return_type !== $return_type) {
+                $this->setUnionType($generator_return_type);
+            }
         }
         $lookup = EmitOnlyChecks::modeForClassLookup($emit_only_checks, 'real return', $real_return_type);
         if ($lookup === EmitOnlyChecks::RUN) {
@@ -2042,10 +2049,11 @@ trait FunctionTrait
 
     /**
      * A function-like containing `yield` always returns a \Generator.
-     * Remove the phpdoc return types that cannot be a \Generator (e.g. `array` in `(at)return Generator|array`),
-     * so that callers don't see them. (PreOrderAnalysisVisitor warns about the declaration using the phpdoc return type.)
+     * Returns $return_type without the phpdoc return types that cannot be a \Generator (e.g. `array` in `(at)return Generator|array`),
+     * so that callers don't see them, or $return_type itself if there are none.
+     * (PreOrderAnalysisVisitor warns about the declaration using the phpdoc return type.)
      */
-    private function removeReturnTypesThatCannotBeGenerators(CodeBase $code_base, UnionType $return_type): void
+    private static function withoutTypesThatCannotBeGenerators(CodeBase $code_base, UnionType $return_type): UnionType
     {
         $generator_type = Type::fromNamespaceAndName('\\', 'Generator', false);
         $generator_union_type = $generator_type->asPHPDocUnionType();
@@ -2056,7 +2064,7 @@ trait FunctionTrait
             }
         }
         if (count($kept_types) === count($return_type->getTypeSet())) {
-            return;
+            return $return_type;
         }
         // `(at)return Generator|int[]` is an alternate syntax for `Generator<int>`: keep the types of the yielded keys and values.
         $generator_template_type = $return_type->asGeneratorTemplateType();
@@ -2066,7 +2074,7 @@ trait FunctionTrait
             }));
             $kept_types[] = $generator_template_type;
         }
-        $this->setUnionType($kept_types ? UnionType::of($kept_types) : $generator_union_type);
+        return $kept_types ? UnionType::of($kept_types) : $generator_union_type;
     }
 
     /**

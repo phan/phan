@@ -446,6 +446,9 @@ class Analysis
             if ($kind === ast\AST_IF && !$context->isInFunctionLikeScope()) {
                 // Find the declarations in `if (!function_exists('f')) { function f() {} }`
                 ParseVisitor::markGuardedDeclarations($context, $node);
+            } elseif (($kind === ast\AST_FOREACH || $kind === ast\AST_WHILE || $kind === ast\AST_DO_WHILE) && !$context->isInFunctionLikeScope()) {
+                // Several branches of an `if` in a loop can run.
+                ParseVisitor::markIfStatementsInLoop($node);
             }
             $child_context = $context;
             foreach ($node->children as $child_node) {
@@ -464,6 +467,10 @@ class Analysis
         // (E.g. on a large number of the analyzed project's vendor dependencies,
         // proportionally to the node count in the files), so code style was sacrificed for performance.
         // Equivalent to (new ParseVisitor(...))($node), which uses ParseVisitor->__invoke
+        if ($kind === ast\AST_FOR && !$context->isInFunctionLikeScope()) {
+            // Several branches of an `if` in a loop can run.
+            ParseVisitor::markIfStatementsInLoop($node);
+        }
         $inner_context = (new ParseVisitor(
             $code_base,
             $context
