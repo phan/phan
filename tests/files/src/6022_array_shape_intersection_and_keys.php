@@ -160,3 +160,32 @@ function test_union_field_6022(): void {
     '@phan-debug-var $x';
     echo $x['item']['name'], $x['item']['nope'];
 }
+
+/**
+ * A field that can be null in one part only is not null
+ * @return array{item: array{id: int}|null}&array{item: array{name: string}}
+ */
+function nullable_field_6022(): array {
+    return ['item' => ['id' => 1, 'name' => '']];
+}
+/**
+ * A field that can be null in both parts
+ * @return array{item: array{id: int}|null}&array{item: array{name: string}|null}
+ */
+function nullable_in_both_6022(): array {
+    return ['item' => null];
+}
+/**
+ * Too many combinations to list: the keys of the field are not known
+ * @return array{item: array{a: int}|array{b: int}|array{c: int}}&array{item: array{x: int}|array{y: int}|array{z: int}}
+ */
+function many_shapes_6022(): array {
+    return ['item' => ['a' => 1, 'x' => 1]];
+}
+function test_fields_6022(): void {
+    $a = nullable_field_6022();
+    $b = nullable_in_both_6022();
+    $c = many_shapes_6022();
+    '@phan-debug-var $a, $b, $c';
+    echo $a['item']['name'], $c['item']['x'];
+}

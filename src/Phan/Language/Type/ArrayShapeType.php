@@ -837,8 +837,19 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                     $field_types[$key] = $existing->withIsPossiblyUndefined($is_possibly_undefined);
                     continue;
                 }
-                $nested = self::intersectShapeAlternatives($existing->getTypeSet(), $field_type->getTypeSet());
-                if ($nested) {
+                if ($existing->hasArrayShapeTypeInstances() && $field_type->hasArrayShapeTypeInstances()) {
+                    // (`array{id:int}|null`: null is in the intersection only when both fields can be null)
+                    $is_field_nullable = $existing->containsNullable() && $field_type->containsNullable();
+                    $nested = self::intersectShapeAlternatives(
+                        $existing->nonNullableClone()->getTypeSet(),
+                        $field_type->nonNullableClone()->getTypeSet()
+                    );
+                    // With something that is not an array shape, or with too many combinations, the keys are not known:
+                    // a plain array, and not the first type, which lacks the keys of the other one.
+                    $nested ??= ArrayType::instance(false)->asPHPDocUnionType();
+                    if ($is_field_nullable) {
+                        $nested = $nested->nullableClone();
+                    }
                     $field_types[$key] = $nested->withIsPossiblyUndefined($is_possibly_undefined);
                     continue;
                 }
