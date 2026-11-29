@@ -64,3 +64,5 @@
 %s:278 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int|string
 %s:278 PhanUnusedVariable Unused definition of variable $c
 %s:286 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m['values'] of type array{0:'one',1:'two'} but \intdiv() takes int
+%s:292 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared
+%s:292 PhanUnusedVariable Unused definition of variable $x

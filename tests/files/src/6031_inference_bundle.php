@@ -285,3 +285,12 @@ function mergeIntOnlyMiddle6031(array $intItems6031): void {
     $m = array_merge(['values' => ['one', 'two']], $intItems6031, ['name' => 'str']);
     echo intdiv($m['values'], 2);  // still reported: the shape of 'values' is kept
 }
+
+function matchTargetProperty6031(string $t, stdClass $obj): void {
+    // PHP evaluates the right-hand side before the property name of a destructuring target: $x is read before it is assigned.
+    $r = match ($t) {
+        'a' => ([$obj->{$x = 'foo'}] = [$x]),
+        default => null,
+    };
+    var_dump($r);
+}

@@ -1311,8 +1311,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 }
                                 break;
                             default:
-                                // e.g. `$obj->prop = expr`: does not define a variable
-                                $collect_assigned_variable_names($target, $assigned, $read, $is_conditional);
+                                // e.g. `$obj->prop = expr`: does not define a variable.
+                                // As for offsets, an assignment in any other part of a target (`$obj->{$x = 'p'}`) does not count.
+                                $collect_assigned_variable_names($target, $assigned, $read, true);
                         }
                     }
                     $collect_assigned_variable_names($c['expr'], $assigned, $read, $is_conditional);
