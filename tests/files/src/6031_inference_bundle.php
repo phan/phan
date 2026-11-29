@@ -255,3 +255,33 @@ function replaceKeepsIntKeys6031(array $later): void {
     '@phan-debug-var $r';
     echo $r[-5];
 }
+
+// Review round 5: assignments in the offsets of assignment targets do not count.
+function matchTargetOffset6031(string $t): mixed {
+    return match ($t) { 'a' => ([$target6031[$offset6031 = 0]] = [$offset6031]), default => null };  // still reported
+}
+/**
+ * @param array<string,array<string,int>> $nested6031
+ */
+function mergeRecursiveNested6031(array $nested6031): void {
+    $m = array_merge_recursive(['cfg' => ['x' => 'hello']], $nested6031);
+    '@phan-debug-var $m';
+    $n = array_replace_recursive(['cfg' => ['x' => 'hello']], $nested6031);
+    '@phan-debug-var $n';
+}
+/**
+ * @param non-empty-list<string> $defaults6031
+ * @param array<string,array{0:int}> $overrides6031
+ */
+function mergeShapeValues6031(array $defaults6031, array $overrides6031): void {
+    $m = array_merge(['config' => $defaults6031], $overrides6031);
+    $c = $m['config'][0];
+    '@phan-debug-var $c';
+}
+/**
+ * @param list<int> $intItems6031
+ */
+function mergeIntOnlyMiddle6031(array $intItems6031): void {
+    $m = array_merge(['values' => ['one', 'two']], $intItems6031, ['name' => 'str']);
+    echo intdiv($m['values'], 2);  // still reported: the shape of 'values' is kept
+}

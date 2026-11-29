@@ -54,3 +54,13 @@
 %s:247 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m[0] of type string but \intdiv() takes int
 %s:248 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $m[5] of type int but \strlen() takes string
 %s:254 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array<int,'kept'>|array<int,int>|array{name:'hello'}(real=?array)
+%s:261 PhanPossiblyUndeclaredVariable Variable $offset6031 is possibly undeclared
+%s:261 PhanUndeclaredVariableDim Variable $target6031 was undeclared, but array fields are being added to it.
+%s:261 PhanUnusedVariable Unused definition of variable $offset6031
+%s:267 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type array<string,array<string,int>>|array{cfg:array|int[]}(real=?array)
+%s:267 PhanUnusedVariable Unused definition of variable $m
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type array<string,array<string,int>>|array{cfg:array|array<string,int>}(real=?array)
+%s:269 PhanUnusedVariable Unused definition of variable $n
+%s:278 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int|string
+%s:278 PhanUnusedVariable Unused definition of variable $c
+%s:286 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m['values'] of type array{0:'one',1:'two'} but \intdiv() takes int

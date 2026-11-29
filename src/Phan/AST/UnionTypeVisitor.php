@@ -1279,7 +1279,8 @@ class UnionTypeVisitor extends AnalysisVisitor
                     return;
                 case ast\AST_ASSIGN:
                 case ast\AST_ASSIGN_REF:
-                    // Offsets in the target are counted as read before the right-hand side (the safe direction).
+                    // Offsets in the target are counted as reads before the right-hand side (the safe direction),
+                    // and assignments in them are treated as conditional.
                     $targets = [$c['var']];
                     $target_names = [];
                     while ($targets) {
@@ -1296,13 +1297,15 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 }
                                 break;
                             case ast\AST_DIM:
-                                $collect_assigned_variable_names($target->children['dim'], $assigned, $read, $is_conditional);
+                                // PHP may evaluate the offsets of a target after the right-hand side (e.g. in destructuring),
+                                // so an assignment in an offset does not count; a read there still counts.
+                                $collect_assigned_variable_names($target->children['dim'], $assigned, $read, true);
                                 $targets[] = $target->children['expr'];
                                 break;
                             case ast\AST_ARRAY:
                                 foreach ($target->children as $elem) {
                                     if ($elem instanceof Node) {
-                                        $collect_assigned_variable_names($elem->children['key'], $assigned, $read, $is_conditional);
+                                        $collect_assigned_variable_names($elem->children['key'], $assigned, $read, true);
                                         $targets[] = $elem->children['value'];
                                     }
                                 }
