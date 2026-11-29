@@ -1,6 +1,6 @@
 <?php
 // #[\Override] on a method of a trait is checked in each class that uses the trait
-// @phan-file-suppress PhanUnreferencedClass, PhanUnreferencedPublicMethod
+// @phan-file-suppress PhanUnreferencedClass, PhanUnreferencedPublicMethod, PhanEmptyPublicMethod, PhanPluginUseReturnValueNoopVoid
 interface HasM6023 { public function m(): int; }
 trait T6023 {
     #[\Override]
@@ -41,3 +41,20 @@ trait Inner6023 {
 }
 trait Outer6023 { use Inner6023; }
 class UsesOuter6023 { use Outer6023; }
+
+// PHP checks #[\Override] against declared methods: a method from an (at)method tag does not count
+/** @method void w() */
+interface DocW6023 {}
+trait TW6023 {
+    #[\Override]
+    public function w(): void {}  // warns for UsesTW6023
+}
+class UsesTW6023 implements DocW6023 { use TW6023; }
+class DeclaresW6023 implements DocW6023 {
+    #[\Override]
+    public function w(): void {}  // warns
+}
+interface RealW6023 { public function w(): void; }
+/** @method void w() */
+interface DocAndRealW6023 extends RealW6023 {}
+class RealAndDocW6023 implements DocAndRealW6023 { use TW6023; }

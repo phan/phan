@@ -116,3 +116,21 @@ class GetParent6023 {
 }
 /** @method Bar6023 get6023() */
 class GetChild6023 extends GetParent6023 {}  // warns
+
+// B (review 2): a phpdoc parameter type incompatible with an (at)method tag, when the real type is compatible
+class A6023 {}
+class B6023 {}
+/**
+ * @method f2_6023(int $x)
+ * @method g2_6023(A6023 $x)
+ * @method h2_6023(int ...$x)
+ */
+class DocParent2_6023 {}
+class DocChild2_6023 extends DocParent2_6023 {
+    /** @param string $x */
+    public function f2_6023(int|string $x) { var_dump($x); }  // warns
+    /** @param B6023 $x */
+    public function g2_6023(object $x) { var_dump($x); }  // warns
+    /** @param string ...$x */
+    public function h2_6023(...$x) { var_dump($x); }  // warns
+}
