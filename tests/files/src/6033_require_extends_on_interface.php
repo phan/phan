@@ -71,3 +71,14 @@ function staticCalls6033(string $class, StaticChildAuditable6033 $object): int {
     $n += StaticChildAuditable6033::query6033();
     return $n;
 }
+
+interface HasName6033 {
+    public function name6033(): string;
+}
+/** @phpstan-require-implements HasName6033 */
+interface NeedsName6033 {}
+class WithName6033 implements NeedsName6033, HasName6033 {
+    public function name6033(): string { return 'x'; }
+}
+// Does not implement the required interface: should warn.
+class WithoutName6033 implements NeedsName6033 {}
