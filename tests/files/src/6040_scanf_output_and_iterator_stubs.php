@@ -8,6 +8,14 @@ function parseLine6040(string $line, $fh): ?int {
     return is_int($n) ? $n : null;
 }
 
+// An output variable is only replaced when its conversion succeeds, so it keeps the type it had before
+function partialScan6040(string $line): void {
+    $obj = new stdClass();
+    $s = null;
+    sscanf($line, '%s %d %d', $s, $obj, $new);
+    '@phan-debug-var $s, $obj, $new';
+}
+
 class R6040 extends RecursiveFilterIterator {
     public function accept(): bool { return true; }
     public function getChildren(): ?RecursiveFilterIterator { return null; }
