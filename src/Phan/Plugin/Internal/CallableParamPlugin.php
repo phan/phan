@@ -18,6 +18,8 @@ use Phan\Language\Type;
 use Phan\Language\Type\CallableInterface;
 use Phan\Language\Type\ClassStringType;
 use Phan\Language\Type\ClosureType;
+use Phan\Language\Type\TemplateType;
+use Phan\Language\UnionType;
 use Phan\Plugin\ConfigPluginSet;
 use Phan\PluginV3;
 use Phan\PluginV3\AnalyzeFunctionCallCapability;
@@ -125,7 +127,16 @@ final class CallableParamPlugin extends PluginV3 implements
                 if (!$references) {
                     // It's not a valid callable and/or class-string, but before we emit issues,
                     // first check if we're dealing with a union type where some other types are valid.
-                    $other_param_types = $param->getUnionType()->eraseRealTypeSet()->makeFromFilter(static function (Type $type) use ($flags): bool {
+                    $param_types = $param->getUnionType()->eraseRealTypeSet();
+                    if ($param_types->isEmpty()) {
+                        // The parameter of the called method has no type. This happens for a copy of an inherited method
+                        // that was made before the method it was copied from inherited the phpdoc types of the method
+                        // it overrides (the copy shares that method's closure, see getAnalyzeFunctionCallClosuresStatic()).
+                        // Nothing says that the argument must be a callable or a class name here.
+                        continue;
+                    }
+                    // (The bound of a template is looked at like the other types: `TName of class-string` is not a plain string)
+                    $other_param_types = self::replaceTemplateTypesWithBounds($param_types)->makeFromFilter(static function (Type $type) use ($flags): bool {
                         if ($type instanceof CallableInterface && ($flags & self::PARAM_HAS_CALLABLE)) {
                             return false;
                         }
@@ -152,6 +163,29 @@ final class CallableParamPlugin extends PluginV3 implements
 
         $cache[$key] = $closure;
         return $closure;
+    }
+
+    /**
+     * Replaces template types that have a bound with that bound, e.g. for `class-string<TModel>|TTable`
+     * with `(at)template TTable of string|null`, a string argument is valid as TTable.
+     */
+    private static function replaceTemplateTypesWithBounds(UnionType $union_type): UnionType
+    {
+        if (!$union_type->hasTemplateType()) {
+            return $union_type;
+        }
+        $result = UnionType::empty();
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type instanceof TemplateType) {
+                $bound = $type->getBoundUnionType();
+                if ($bound && !$bound->isEmpty()) {
+                    $result = $result->withUnionType($bound);
+                    continue;
+                }
+            }
+            $result = $result->withType($type);
+        }
+        return $result;
     }
 
     /**

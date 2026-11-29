@@ -1284,6 +1284,8 @@ class AssignmentVisitor extends AnalysisVisitor
                 $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $property_name);
             }
             $this->handleThisPropertyAssignmentInLocalScopeByName($node, $property_name);
+        } elseif (!$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR) {
+            $this->updateNarrowedTypeOfVariableProperty($expr_node->children['name'], $property_name);
         }
 
         if (Config::get_strict_object_checking()) {
@@ -1830,6 +1832,27 @@ class AssignmentVisitor extends AnalysisVisitor
             }
         }
         $this->context = $this->context->withThisPropertySetToTypeByName($prop_name, $new_type);
+    }
+
+    /**
+     * After `$x->prop = expr;`, a type of $x->prop that a condition narrowed earlier in this scope
+     * (e.g. `if (isset($x->prop['key']))`) no longer applies: use the type of expr instead.
+     */
+    private function updateNarrowedTypeOfVariableProperty(mixed $variable_name, string $property_name): void
+    {
+        if (!\is_string($variable_name)) {
+            return;
+        }
+        if (!\in_array($property_name, $this->context->getVariablePropertyOverrideNames($variable_name), true)) {
+            return;
+        }
+        if ($this->dim_depth > 0 || $this->right_type->isEmpty()) {
+            // `$x->prop['key'] = expr;` changes a part of the value: what was narrowed is forgotten,
+            // and the declared type of the property is used again.
+            $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
+            return;
+        }
+        $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $this->right_type);
     }
 
     /**
