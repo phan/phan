@@ -44,3 +44,8 @@
 %s:205 PhanTypeInvalidLeftOperandOfAdd Invalid operator: left operand of + is TAny6031 (expected array or number)
 %s:205 PhanUnusedVariable Unused definition of variable $y
 %s:212 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m['name'] of type string but \intdiv() takes int
+%s:222 PhanPossiblyUndeclaredVariable Variable $dynName6031 is possibly undeclared
+%s:223 PhanPossiblyUndeclaredVariable Variable $staticArg6031 is possibly undeclared
+%s:232 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m[0] of type string but \intdiv() takes int
+%s:233 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array<string,string>|array{tags:'default'[]|array{0:'default'}|string[]}(real=?array)
+%s:233 PhanUnusedVariable Unused definition of variable $r

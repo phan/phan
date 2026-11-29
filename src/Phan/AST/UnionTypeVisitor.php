@@ -1225,26 +1225,46 @@ class UnionTypeVisitor extends AnalysisVisitor
             if (!$n instanceof Node) {
                 return;
             }
-            // Returns true if the receiver chain of a call, property access or dim contains `?->`,
-            // in which case the arguments, property name or offset are not evaluated when that link is null.
-            $has_nullsafe_link = static function (Node|float|int|string|null $receiver): bool {
-                while ($receiver instanceof Node) {
-                    switch ($receiver->kind) {
-                        case ast\AST_NULLSAFE_METHOD_CALL:
-                        case ast\AST_NULLSAFE_PROP:
-                            return true;
-                        case ast\AST_METHOD_CALL:
-                        case ast\AST_PROP:
-                        case ast\AST_DIM:
-                        case ast\AST_CALL:
-                            $receiver = $receiver->children['expr'];
-                            break;
-                        default:
-                            return false;
+            // A call, static call, new, property, static property, dim or class constant whose receiver chain
+            // (the `expr` or `class` child, followed through those same kinds) contains `?->` may stop at that link.
+            // Then only the innermost receiver is evaluated unconditionally, and everything else in the chain
+            // (method and property names, arguments, offsets, at every level) is conditional.
+            static $receiver_child_of_kind = [
+                ast\AST_CALL => 'expr',
+                ast\AST_METHOD_CALL => 'expr',
+                ast\AST_NULLSAFE_METHOD_CALL => 'expr',
+                ast\AST_PROP => 'expr',
+                ast\AST_NULLSAFE_PROP => 'expr',
+                ast\AST_DIM => 'expr',
+                ast\AST_STATIC_CALL => 'class',
+                ast\AST_NEW => 'class',
+                ast\AST_STATIC_PROP => 'class',
+                ast\AST_CLASS_CONST => 'class',
+            ];
+            if (isset($receiver_child_of_kind[$n->kind])) {
+                $chain = [];
+                $has_nullsafe = false;
+                $receiver = $n;
+                while ($receiver instanceof Node && isset($receiver_child_of_kind[$receiver->kind])) {
+                    $chain[] = $receiver;
+                    if ($receiver->kind === ast\AST_NULLSAFE_METHOD_CALL || $receiver->kind === ast\AST_NULLSAFE_PROP) {
+                        $has_nullsafe = true;
                     }
+                    $receiver = $receiver->children[$receiver_child_of_kind[$receiver->kind]];
                 }
-                return false;
-            };
+                if ($has_nullsafe) {
+                    $collect_assigned_variable_names($receiver, $assigned, $read, $is_conditional);
+                    foreach (\array_reverse($chain) as $link) {
+                        $receiver_key = $receiver_child_of_kind[$link->kind];
+                        foreach ($link->children as $key => $child) {
+                            if ($key !== $receiver_key) {
+                                $collect_assigned_variable_names($child, $assigned, $read, true);
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
             $c = $n->children;
             switch ($n->kind) {
                 case ast\AST_VAR:
@@ -1321,36 +1341,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                     $collect_assigned_variable_names($c['value'], $assigned, $read, $is_conditional);
                     return;
                 case ast\AST_METHOD_CALL:
-                case ast\AST_NULLSAFE_METHOD_CALL:
-                    $collect_assigned_variable_names($c['expr'], $assigned, $read, $is_conditional);
-                    $collect_assigned_variable_names($c['method'], $assigned, $read, $is_conditional);
-                    $collect_assigned_variable_names(
-                        $c['args'],
-                        $assigned,
-                        $read,
-                        $is_conditional || $n->kind === ast\AST_NULLSAFE_METHOD_CALL || $has_nullsafe_link($c['expr'])
-                    );
-                    return;
                 case ast\AST_PROP:
-                case ast\AST_NULLSAFE_PROP:
-                    $collect_assigned_variable_names($c['expr'], $assigned, $read, $is_conditional);
-                    $collect_assigned_variable_names(
-                        $c['prop'],
-                        $assigned,
-                        $read,
-                        $is_conditional || $n->kind === ast\AST_NULLSAFE_PROP || $has_nullsafe_link($c['expr'])
-                    );
-                    return;
                 case ast\AST_DIM:
                 case ast\AST_CALL:
-                    $collect_assigned_variable_names($c['expr'], $assigned, $read, $is_conditional);
-                    $collect_assigned_variable_names(
-                        $c[$n->kind === ast\AST_DIM ? 'dim' : 'args'],
-                        $assigned,
-                        $read,
-                        $is_conditional || $has_nullsafe_link($c['expr'])
-                    );
-                    return;
                 case ast\AST_ARRAY:
                 case ast\AST_ARG_LIST:
                 case ast\AST_ENCAPS_LIST:

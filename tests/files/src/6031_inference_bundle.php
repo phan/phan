@@ -211,3 +211,25 @@ function mergeIntKeyField6031(array $items): void {
     $m = array_merge(['name' => 'hello', 0 => 1], $items);
     echo intdiv($m['name'], 2);  // still reported: 'hello'
 }
+
+// Review round 3: everything in a receiver chain with `?->`, other than the innermost receiver, is conditional.
+class Nullsafe6031 {
+    public function next(): ?Nullsafe6031 { return null; }
+    public function foo(): int { return 1; }
+    public static function consume(int $x): int { return $x; }
+}
+function matchNullsafeChain6031(string $t, ?Nullsafe6031 $obj): array {
+    $a = match ($t) { 'a' => [$obj?->{($dynName6031 = 'foo')}(), $dynName6031], default => null };  // still reported
+    $b = match ($t) { 'a' => [$obj?->next()::consume($staticArg6031 = 1), $staticArg6031], default => null };  // still reported
+    return [$a, $b];
+}
+/**
+ * @param array<string,int> $byName6031
+ * @param array<string,string> $extras6031
+ */
+function mergeStringKeyedLater6031(array $byName6031, array $extras6031): void {
+    $m = array_merge(['name' => 'hello', 5 => 'kept'], $byName6031);
+    echo intdiv($m[0], 2);  // still reported: 'kept', renumbered to 0
+    $r = array_merge_recursive(['tags' => ['default']], $extras6031);
+    '@phan-debug-var $r';
+}
