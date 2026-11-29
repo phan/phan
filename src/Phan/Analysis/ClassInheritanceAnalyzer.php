@@ -91,6 +91,22 @@ class ClassInheritanceAnalyzer
             }
         }
 
+        if (!$clazz->isInterface() && !$clazz->isTrait()) {
+            $visited_interface_requirements = [];
+            foreach ($clazz->getInterfaceFQSENList() as $fqsen) {
+                if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                    continue;
+                }
+                self::enforceInterfaceRequirements(
+                    $code_base,
+                    $clazz,
+                    $code_base->getClassByFQSEN($fqsen),
+                    $clazz->getLinenoOfAncestorReference($fqsen),
+                    $visited_interface_requirements
+                );
+            }
+        }
+
         foreach ($clazz->getRequiredExtendsFQSENList() as $fqsen) {
             self::analyzeRequiredAncestor($code_base, $clazz, $fqsen, true);
         }
@@ -229,6 +245,70 @@ class ClassInheritanceAnalyzer
                 $code_base,
                 $using_class,
                 $code_base->getClassByFQSEN($nested_fqsen),
+                $lineno,
+                $visited
+            );
+        }
+    }
+
+    /**
+     * Checks the `@require-extends`/`@require-implements` annotations of an interface implemented by $implementing_class
+     * (and of the interfaces that interface extends).
+     * Interfaces inherited from the parent class are checked when analyzing the parent class.
+     *
+     * @param array<string,bool> $visited
+     */
+    private static function enforceInterfaceRequirements(
+        CodeBase $code_base,
+        Clazz $implementing_class,
+        Clazz $interface,
+        int $lineno,
+        array &$visited
+    ): void {
+        $interface_key = \strtolower((string)$interface->getFQSEN());
+        if (isset($visited[$interface_key]) || !$interface->isInterface()) {
+            return;
+        }
+        $visited[$interface_key] = true;
+        $required_extends = $interface->getRequiredExtendsFQSENList();
+        $required_implements = $interface->getRequiredImplementsFQSENList();
+        $ancestor_set = ($required_extends || $required_implements) ? self::getClassAndAncestorSet($code_base, $implementing_class) : [];
+        foreach ($required_extends as $required_fqsen) {
+            if (isset($ancestor_set[\strtolower((string)$required_fqsen)])) {
+                continue;
+            }
+            Issue::maybeEmit(
+                $code_base,
+                $implementing_class->getInternalContext(),
+                Issue::InterfaceRequireExtendsMissing,
+                $lineno,
+                (string)$interface->getFQSEN(),
+                (string)$implementing_class->getFQSEN(),
+                (string)$required_fqsen
+            );
+        }
+        foreach ($required_implements as $required_fqsen) {
+            if (isset($ancestor_set[\strtolower((string)$required_fqsen)])) {
+                continue;
+            }
+            Issue::maybeEmit(
+                $code_base,
+                $implementing_class->getInternalContext(),
+                Issue::InterfaceRequireImplementsMissing,
+                $lineno,
+                (string)$interface->getFQSEN(),
+                (string)$implementing_class->getFQSEN(),
+                (string)$required_fqsen
+            );
+        }
+        foreach ($interface->getInterfaceFQSENList() as $parent_fqsen) {
+            if (!$code_base->hasClassWithFQSEN($parent_fqsen)) {
+                continue;
+            }
+            self::enforceInterfaceRequirements(
+                $code_base,
+                $implementing_class,
+                $code_base->getClassByFQSEN($parent_fqsen),
                 $lineno,
                 $visited
             );
