@@ -8,6 +8,7 @@ use AssertionError;
 use ast;
 use ast\Node;
 use Exception;
+use Phan\Analysis\PHPVersionGuard;
 use Phan\AST\ArrowFunc;
 use Phan\AST\ASTReverter;
 use Phan\AST\UnionTypeVisitor;
@@ -117,6 +118,20 @@ final class VariableTrackerElementVisitor extends PluginAwarePostAnalysisVisitor
         $this->warnAboutVariableGraph($node, $variable_graph, $issue_categories);
     }
 
+    /**
+     * Emits an issue about a loop, hidden if the loop cannot run on any targeted PHP version (see PHPVersionGuard)
+     */
+    private function emitLoopIssue(VariableTrackerVisitor $variable_tracker_visitor, Node $loop_node, string $issue_type, string ...$parameters): void
+    {
+        if (!$variable_tracker_visitor->isHiddenLoopNode($loop_node)) {
+            $this->emitIssue($issue_type, $loop_node->lineno, ...$parameters);
+            return;
+        }
+        PHPVersionGuard::withHiddenIssues(function () use ($issue_type, $loop_node, $parameters): void {
+            $this->emitIssue($issue_type, $loop_node->lineno, ...$parameters);
+        });
+    }
+
     private function checkSideEffectFreeLoopNodes(
         VariableGraph $variable_graph,
         VariableTrackerVisitor $variable_tracker_visitor
@@ -129,9 +144,10 @@ final class VariableTrackerElementVisitor extends PluginAwarePostAnalysisVisitor
         $combined_def_uses = $variable_graph->computeCombinedDefUses();
         foreach ($loop_nodes as $loop_node) {
             if (!self::definitionInsideNodeHasUseOutsideNode($combined_def_uses, $loop_node)) {
-                $this->emitIssue(
-                    self::SIDE_EFFECT_FREE_LOOP_ISSUE[$loop_node->kind] ?? Issue::SideEffectFreeForBody,
-                    $loop_node->lineno
+                $this->emitLoopIssue(
+                    $variable_tracker_visitor,
+                    $loop_node,
+                    self::SIDE_EFFECT_FREE_LOOP_ISSUE[$loop_node->kind] ?? Issue::SideEffectFreeForBody
                 );
             }
         }
@@ -193,9 +209,10 @@ final class VariableTrackerElementVisitor extends PluginAwarePostAnalysisVisitor
                 continue;
             }
 
-            $this->emitIssue(
+            $this->emitLoopIssue(
+                $variable_tracker_visitor,
+                $loop_node,
                 Issue::PossiblyInfiniteLoop,
-                $loop_node->lineno,
                 ASTReverter::toShortString($cond)
             );
         }

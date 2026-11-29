@@ -178,3 +178,35 @@ function local_function(): void {
         undefined_function_6025_global_function_hidden();
     }
 }
+
+namespace NS6025\Round2;
+
+function takes_string_6025($x): void {
+    strlen($x);
+}
+
+function analyzed_with_hidden_issues_first(): void {
+    // A call in code that cannot run is analyzed with its issues hidden;
+    // the same call in live code is still analyzed and reported.
+    if (PHP_VERSION_ID < 80000) {
+        takes_string_6025([]);
+    }
+    takes_string_6025([]);
+}
+
+function conditions_with_dead_operands(array $a, bool $flag): void {
+    if (PHP_VERSION_ID >= 80000 || each($a)) {
+        echo 1;
+    }
+    $v = (PHP_VERSION_ID >= 80000 || each($a)) ? 1 : 2;
+    $w = (PHP_VERSION_ID < 80000 && each($a)) ? 1 : 2;
+    echo $v, $w;
+    if (PHP_VERSION_ID < 80000) {
+        while ($flag) {
+            echo '.';
+        }
+    }
+    while ($flag) {
+        echo '.';
+    }
+}

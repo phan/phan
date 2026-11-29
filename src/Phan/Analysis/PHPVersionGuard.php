@@ -6,9 +6,11 @@ namespace Phan\Analysis;
 
 use ast;
 use ast\Node;
+use Closure;
 use Phan\CodeBase;
 use Phan\Config;
 use Phan\Exception\FQSENException;
+use Phan\Issue;
 use Phan\Language\Context;
 use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\FQSEN\FullyQualifiedGlobalConstantName;
@@ -103,6 +105,24 @@ final class PHPVersionGuard
             return self::decide($possible, $satisfying);
         }
         return null;
+    }
+
+    /**
+     * Calls $analyze with issues hidden (Issue::$is_hiding_issues), for code that cannot run on any targeted PHP version.
+     *
+     * @template T
+     * @param Closure():T $analyze
+     * @return T
+     */
+    public static function withHiddenIssues(Closure $analyze): mixed
+    {
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        Issue::$is_hiding_issues = true;
+        try {
+            return $analyze();
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
+        }
     }
 
     /**

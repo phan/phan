@@ -20,3 +20,5 @@
 %s:162 PhanRedundantValueComparison Redundant comparison of PHP_VERSION_ID of type int (value: 70400) to 80000 of type int (value: 80000) with operator '<' (the comparison is always true)
 %s:163 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_imported_constant()
 %s:175 PhanUndeclaredFunction Call to undeclared function \undefined_function_6025_local_function()
+%s:185 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type array but \strlen() takes string
+%s:209 PhanPossiblyInfiniteLoop The loop condition $flag does not seem to change within the loop and nothing seems to exit the loop

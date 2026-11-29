@@ -71,6 +71,12 @@ final class VariableTrackerVisitor extends AnalysisVisitor
      */
     private $possibly_infinite_loop_nodes = [];
 
+    /**
+     * @var array<int,true> the spl_object_id() of the loop nodes of the two lists above that are in code
+     * that cannot run on any targeted PHP version (their issues are hidden, see PHPVersionGuard)
+     */
+    private $hidden_loop_node_ids = [];
+
     public function __construct(CodeBase $code_base, Context $context, VariableTrackingScope $scope)
     {
         parent::__construct($code_base, $context);
@@ -138,6 +144,14 @@ final class VariableTrackerVisitor extends AnalysisVisitor
     public function getPossiblyInfiniteLoopNodes(): array
     {
         return $this->possibly_infinite_loop_nodes;
+    }
+
+    /**
+     * @return bool true if the issues about this loop node (from the two lists above) are hidden
+     */
+    public function isHiddenLoopNode(Node $node): bool
+    {
+        return isset($this->hidden_loop_node_ids[\spl_object_id($node)]);
     }
 
     /**
@@ -1248,6 +1262,9 @@ final class VariableTrackerVisitor extends AnalysisVisitor
 
     private function checkIsSideEffectFreeLoopNode(Node $node): void
     {
+        if (Issue::$is_hiding_issues) {
+            $this->hidden_loop_node_ids[\spl_object_id($node)] = true;
+        }
         if (isset($node->has_loop_body_without_side_effects)) {
             $this->side_effect_free_loop_nodes[] = $node;
         }

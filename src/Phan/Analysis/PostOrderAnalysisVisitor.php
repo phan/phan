@@ -4640,7 +4640,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $method->analyze($method->getContext(), $this->code_base);
         $node = $method->getNode();
-        if ($node instanceof Node) {
+        // An analysis whose issues were hidden (a call in code that cannot run on any targeted PHP version)
+        // must not replace the analysis of the method where it is declared.
+        if ($node instanceof Node && !Issue::$is_hiding_issues) {
             BlockAnalysisVisitor::markMethodNodeAsAlreadyAnalyzed($node);
         }
     }
