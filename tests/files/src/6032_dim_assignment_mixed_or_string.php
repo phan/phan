@@ -34,3 +34,15 @@ function mixedOrString6032($m, string $s, ?string $n): void {
     $t = 'abc';
     $t['k'] = 'x';  // should warn
 }
+
+/**
+ * @param mixed|string $m
+ * @param ?mixed|string $nm
+ * @param ?mixed|string $nm2
+ */
+function appendMixedOrString6032($m, $nm, $nm2, string $s): void {
+    $m[] = 'x';  // no warning
+    $nm['k'] = 'x';  // should warn: the mixed part is nullable, so the string part is checked
+    $nm2[] = 'x';  // should warn
+    $s[] = 'x';  // should warn
+}
