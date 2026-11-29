@@ -125,6 +125,10 @@ class AbstractMethodAnalyzer
             if (!$code_base->hasClassWithFQSEN($trait_fqsen)) {
                 continue;
             }
+            if ($class->isTraitMethodHidden($trait_fqsen, $name)) {
+                // Left out with `insteadof`.
+                continue;
+            }
             $trait = $code_base->getClassByFQSEN($trait_fqsen);
             $method = null;
             if ($trait->hasMethodWithName($code_base, $name, true)) {

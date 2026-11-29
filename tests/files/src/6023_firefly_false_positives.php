@@ -207,3 +207,15 @@ class DeclaresStop6023 implements DocStop6023 {
     public function stop(): void {
     }
 }
+// The class itself leaves out the method of the trait that has a body: the abstract one is left
+class MissingExcludedHere6023 implements DocGo6023 {
+    use GoesT6023, AbstractGoU6023 {
+        AbstractGoU6023::go insteadof GoesT6023;
+    }
+}
+// The other way around: the method with a body is the one that stays
+class KeepsGoes6023 implements DocGo6023 {
+    use GoesT6023, AbstractGoU6023 {
+        GoesT6023::go insteadof AbstractGoU6023;
+    }
+}
