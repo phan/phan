@@ -77,6 +77,17 @@ final class PHPVersionGuardTest extends CodeBaseAwareTestBase
             [true, '8.1', '8.4', "version_compare(PHP_VERSION, '8.1', '>=')"],
             [false, '8.1', '8.4', "version_compare(PHP_VERSION, '8.1', '==')"],
             [null, '8.1', '8.4', "version_compare(PHP_VERSION, '8.1.0-dev', '<')"],
+            // A prerelease of the minimum version ('8.6.0-dev', '8.6.0RC1') is below '8.6.0' and above '8.6' and '8.5.99'
+            [null, '8.6', '8.6', "version_compare(PHP_VERSION, '8.6.0', '<')"],
+            [null, '8.6', '8.6', "version_compare(PHP_VERSION, '8.6.0', '>=')"],
+            [null, '8.6', '8.6', "version_compare('8.6.0', PHP_VERSION, '>')"],
+            [false, '8.6', '8.6', "version_compare(PHP_VERSION, '8.6', '<')"],
+            [false, '8.6', '8.6', "version_compare(PHP_VERSION, '8.5.99', '<=')"],
+            [true, '8.6', '8.6', "version_compare(PHP_VERSION, '8.5.99', '>')"],
+            [null, '8.1', '8.4', "version_compare(PHP_VERSION, '8.1.0', '<')"],
+            [false, '8.1', '8.4', "version_compare(PHP_VERSION, '8.0.0', '<')"],
+            [false, '8.1', '8.4', "version_compare(PHP_VERSION, '8.0.99') < 0"],
+            [false, '8.6', '8.6', 'PHP_VERSION_ID < 80600'],
             // Not the global constants or function
             [null, '8.1', '8.4', 'namespace\PHP_VERSION_ID < 80000'],
             [null, '8.1', '8.4', "namespace\\version_compare(PHP_VERSION, '8.0', '<')"],

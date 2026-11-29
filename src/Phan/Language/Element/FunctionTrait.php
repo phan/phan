@@ -205,14 +205,6 @@ trait FunctionTrait
     private $checked_parameter_list_hashes = [];
 
     /**
-     * @var array<int,int>
-     * @phan-var associative-array<int,int>
-     * Like $checked_parameter_list_hashes, for the analyses whose issues were hidden (Issue::$is_hiding_issues,
-     * code that cannot run on any targeted PHP version). Those do not stop an analysis of the same types whose issues are reported.
-     */
-    private $hidden_checked_parameter_list_hashes = [];
-
-    /**
      * @var list<Parameter>
      * The list of *real* (not from phpdoc) parameters for this method.
      * This does not change after initialization.
@@ -1229,6 +1221,11 @@ trait FunctionTrait
      */
     public function analyzeWithNewParams(Context $context, CodeBase $code_base, array $parameter_list): Context
     {
+        if (Issue::$is_hiding_issues) {
+            // A call in code that cannot run on any targeted PHP version (see PHPVersionGuard) does not analyze the body of the function again:
+            // an analysis whose issues are hidden must not mark the body (or the nodes in it) as checked for a later call in live code.
+            return $context;
+        }
         $hash = self::computeParameterListHash($parameter_list);
         $has_pass_by_reference_variable = null;
         // Nothing to do, except if PassByReferenceVariable was used
@@ -1242,14 +1239,7 @@ trait FunctionTrait
         // Check if we've already analyzed this method with those given types,
         // with as much or even more depth left in the recursion.
         // (getRecursionDepth() increases as the program recurses downward)
-        $is_hiding_issues = Issue::$is_hiding_issues;
         $old_recursion_depth_for_hash = $this->checked_parameter_list_hashes[$hash] ?? null;
-        if ($is_hiding_issues) {
-            $hidden_depth = $this->hidden_checked_parameter_list_hashes[$hash] ?? null;
-            if ($hidden_depth !== null && ($old_recursion_depth_for_hash === null || $hidden_depth < $old_recursion_depth_for_hash)) {
-                $old_recursion_depth_for_hash = $hidden_depth;
-            }
-        }
         $new_recursion_depth_for_hash = $this->getRecursionDepth();
         if ($old_recursion_depth_for_hash !== null) {
             if ($new_recursion_depth_for_hash >= $old_recursion_depth_for_hash) {
@@ -1263,11 +1253,7 @@ trait FunctionTrait
         // Record the fact that it has already been analyzed,
         // along with the depth of recursion so far.
         $this->bumpStateVersion();
-        if ($is_hiding_issues) {
-            $this->hidden_checked_parameter_list_hashes[$hash] = $new_recursion_depth_for_hash;
-        } else {
-            $this->checked_parameter_list_hashes[$hash] = $new_recursion_depth_for_hash;
-        }
+        $this->checked_parameter_list_hashes[$hash] = $new_recursion_depth_for_hash;
         return $this->analyze($context, $code_base);
     }
 

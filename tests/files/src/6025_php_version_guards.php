@@ -19,7 +19,7 @@ function each_spelling(array $a): void {
     if (\version_compare(\PHP_VERSION, '8.0.0', 'lt')) { each($a); }
     if (version_compare(PHP_VERSION, '8.0') < 0) { each($a); }
     if (version_compare(PHP_VERSION, '8') === -1) { each($a); }
-    if (version_compare('8.1.0', PHP_VERSION, '>')) { each($a); }
+    if (version_compare('8.0.5', PHP_VERSION, '>')) { each($a); }
     if (0 > version_compare(PHP_VERSION, '7.4.0')) { each($a); }
 }
 
@@ -208,5 +208,26 @@ function conditions_with_dead_operands(array $a, bool $flag): void {
     }
     while ($flag) {
         echo '.';
+    }
+}
+
+namespace NS6025\Round3;
+
+function dead_self_call_6025($x): bool {
+    return PHP_VERSION_ID < 80000 ? dead_self_call_6025($x) : false;
+}
+
+function dead_self_call_else_6025($x): bool {
+    return PHP_VERSION_ID >= 80000 ? false : dead_self_call_else_6025($x);
+}
+
+function prerelease_of_minimum_version(array $a): void {
+    // PHP 8.1.0RC1 is below '8.1.0', so this is live for the 8.1 target
+    if (version_compare(PHP_VERSION, '8.1.0', '<')) {
+        undefined_function_6025_prerelease();
+    }
+    // and this is dead: every 8.1 version, prereleases included, is above '8.1'
+    if (version_compare(PHP_VERSION, '8.1', '<')) {
+        each($a);
     }
 }

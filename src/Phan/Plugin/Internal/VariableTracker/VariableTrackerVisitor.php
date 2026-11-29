@@ -223,6 +223,13 @@ final class VariableTrackerVisitor extends AnalysisVisitor
         if ($allows_shared_state_guard && self::$variable_graph->hasVariableModification('this')) {
             return;
         }
+        if (isset($node->check_infinite_recursion_hidden)) {
+            // The call cannot run on any targeted PHP version (see PHPVersionGuard)
+            PHPVersionGuard::withHiddenIssues(function () use ($node, $method_name): void {
+                $this->emitIssue(Issue::PossibleInfiniteRecursionSameParams, $node->lineno, $method_name);
+            });
+            return;
+        }
         $this->emitIssue(
             Issue::PossibleInfiniteRecursionSameParams,
             $node->lineno,

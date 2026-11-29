@@ -418,7 +418,9 @@ final class PHPVersionGuard
             return null;
         }
         [$low, $high] = self::doubledVersionIdRange();
-        $possible = self::possibleComparisons($low, $high, $other);
+        // PHP_VERSION can be a prerelease of the minimum version (e.g. '8.6.0-dev' or '8.6.0RC1' for PHP_VERSION_ID 80600),
+        // which version_compare() puts below '8.6.0' and above '8.6' and '8.5.99'. One below the doubled id is between those.
+        $possible = self::possibleComparisons($low - 1, $high, $other);
         if ($reversed) {
             // version_compare('8.0', PHP_VERSION) compares in the other direction.
             $possible = ($possible & self::EQUAL) | (($possible & self::LESS) ? self::GREATER : 0) | (($possible & self::GREATER) ? self::LESS : 0);

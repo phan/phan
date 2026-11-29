@@ -4627,6 +4627,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     private function ensureStaticPropertyModificationsComputed(Method $method): void
     {
+        if (Issue::$is_hiding_issues) {
+            // Do not analyze the method from code that cannot run on any targeted PHP version (see FunctionTrait::analyzeWithNewParams())
+            return;
+        }
         $key = (string)$method->getFQSEN();
         if (isset(self::$checked_methods_for_static_property_modifications[$key])) {
             return;
@@ -4640,9 +4644,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $method->analyze($method->getContext(), $this->code_base);
         $node = $method->getNode();
-        // An analysis whose issues were hidden (a call in code that cannot run on any targeted PHP version)
-        // must not replace the analysis of the method where it is declared.
-        if ($node instanceof Node && !Issue::$is_hiding_issues) {
+        if ($node instanceof Node) {
             BlockAnalysisVisitor::markMethodNodeAsAlreadyAnalyzed($node);
         }
     }
@@ -6966,6 +6968,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 // Defer the decision to VariableTrackerVisitor so that it can check if $this was modified.
                 // @phan-suppress-next-line PhanUndeclaredProperty
                 $node->check_infinite_recursion = [[], $method->getNameForIssue(), true];
+                if (Issue::$is_hiding_issues) {
+                    // @phan-suppress-next-line PhanUndeclaredProperty the call cannot run on any targeted PHP version (see PHPVersionGuard)
+                    $node->check_infinite_recursion_hidden = true;
+                }
                 return;
             }
             $this->emitIssue(
@@ -7011,6 +7017,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         // @phan-suppress-next-line PhanUndeclaredProperty
         $node->check_infinite_recursion = [$arg_names, $method->getNameForIssue()];
+        if (Issue::$is_hiding_issues) {
+            // @phan-suppress-next-line PhanUndeclaredProperty the call cannot run on any targeted PHP version (see PHPVersionGuard)
+            $node->check_infinite_recursion_hidden = true;
+        }
     }
 
     /**
