@@ -26,3 +26,4 @@
 %s:50 PhanCommentUnknownPseudoType Unknown type postive-int in a doc comment: treating it as int (did you mean positive-int)
 %s:57 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type int
 %s:57 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string
+%s:141 PhanCommentUnknownPseudoType Unknown type non-emtpy-string in a doc comment: treating it as string (did you mean non-empty-string)

@@ -211,6 +211,11 @@ final class IntRangeType extends IntType
         if ($type instanceof NonZeroIntType) {
             return $this->isWithinBounds(1, null) || $this->isWithinBounds(null, -1);
         }
+        if ($type instanceof LiteralFloatType) {
+            // `3.0` for `int<1, 5>`, but not `1.5` or `99.0`
+            $value = $type->getValue();
+            return \floor($value) === $value && \abs($value) < 2 ** 53 && $this->containsValue((int)$value);
+        }
         if ($type instanceof IntType || $type instanceof FloatType) {
             return true;
         }

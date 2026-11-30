@@ -812,7 +812,14 @@ final class Builder
     private function buildWithTemplateTypes(): Comment
     {
         $old_scope = $this->context->getScope();
-        $resolved_template_types = $this->templateTypesWithSiblingBoundsResolved($old_scope);
+        // (A misspelled pseudo-type in a bound is reported by the builder below, which parses the `(at)template` line again)
+        $outer_reports = Type::$misspelled_pseudo_type_reports;
+        Type::$misspelled_pseudo_type_reports = [];
+        try {
+            $resolved_template_types = $this->templateTypesWithSiblingBoundsResolved($old_scope);
+        } finally {
+            Type::$misspelled_pseudo_type_reports = $outer_reports;
+        }
         $new_scope = new TemplateScope($old_scope, $resolved_template_types);
         $new_context = $this->context->withScope($new_scope);
         // $result = Type::fromStringInContext('T', $new_context, Type::FROM_PHPDOC, $this->code_base);
@@ -3593,9 +3600,12 @@ final class Builder
         // The quoted strings of a line are matched from its start, so that a quote of the other kind in one is a part of it.
         // (Annotations start at the start of a line: one in quotes in a description does not end the annotation before it either)
         $has_quoted_at = false;
-        if ((str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/[\'"][^\n]*@/', $comment)) {
+        // (Also an `@` in a comment to the end of the line in a type on several lines, as PHPStan allows: `id: int, // @see Foo`.
+        // Not `//` after `:` or a word, as in a URL `https://x` or a literal `'a//b'`)
+        $has_line_comment_at = str_contains($comment, '//') && \preg_match('/(?<![:a-zA-Z0-9_\x7f-\xff\/])\/\/[^\n]*@/', $comment);
+        if ($has_line_comment_at || ((str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/[\'"][^\n]*@/', $comment))) {
             $comment = \preg_replace_callback(
-                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"/',
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"' . ($has_line_comment_at ? '|(?<![:a-zA-Z0-9_\x7f-\xff\/])\/\/[^\n]*' : '') . '/',
                 /** @param array{0:string} $match */
                 static function (array $match) use (&$has_quoted_at): string {
                     if (!str_contains($match[0], '@')) {

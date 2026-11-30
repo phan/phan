@@ -103,3 +103,17 @@ function useNullable($maybe_non_zero, $maybe_range, ?int $maybe_int): void {
     needInt($maybe_range);  // reported
     oneToTen($maybe_int);  // reported
 }
+
+// A literal float accepts a range only if the range has its value.
+/**
+ * @param 1.5 $a
+ * @param 99.0 $b
+ * @param 3.0 $c
+ */
+function literalFloats(float $a, float $b, float $c): void {}
+
+/** @param int<1, 5> $r */
+function passRange($r, int $i): void {
+    literalFloats($r, $r, $r);  // reported for 1.5 and 99.0
+    literalFloats($i, $i, $i);  // (an int for a literal float is not checked, as before)
+}

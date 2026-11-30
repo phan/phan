@@ -12,3 +12,7 @@
 %s:52 PhanTypeMismatchArgument Argument 1 ($options) is ['files'=>'a.txt'] of type array{files:'a.txt'} but \NS6077\upload() takes array{files?:list<string>} defined at %s:36
 %s:54 PhanTypeMismatchArgument Argument 1 ($person) is ['name'=>'x','age'=>'old'] of type array{name:'x',age:'old'} but \NS6077\person() takes array{name:string,age?:int} defined at %s:44
 %s:56 PhanTypeMismatchArgument Argument 1 ($pair) is ['a',1] of type array{0:'a',1:1} but \NS6077\pair() takes array{0:int,1:string} defined at %s:47
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $hash_comment - it has union type array(real=array)
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $with_at - it has union type array{id:int,url:'http://example.com',a//b?:string,name:string}(real=array)
+%s:73 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @param array{# not a comment id: int} $hash_comment': after array, did not see an element name (will guess based on comment order)
+%s:73 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @param array{# not a comment id: int} $hash_comment': after array, saw '{'

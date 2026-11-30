@@ -55,3 +55,21 @@ function test(): void {
     pair([1, 'a']);
     pair(['a', 1]);  // reported
 }
+
+/**
+ * An `@` in a comment in an array shape does not start an annotation, and `//` in a literal or a URL is not a comment.
+ * (PHPStan has comments with `//` only: `#` is not one)
+ * @param array{
+ *     id: int, // @see Shapes
+ *     url: 'http://example.com', // a URL in a literal
+ *     'a//b'?: string,
+ *     name: string // @deprecated use title
+ * } $with_at See https://example.com/@user for more
+ * @param array{
+ *     # not a comment
+ *     id: int,
+ * } $hash_comment
+ */
+function atInComments(array $with_at, array $hash_comment): void {
+    '@phan-debug-var $with_at, $hash_comment';
+}

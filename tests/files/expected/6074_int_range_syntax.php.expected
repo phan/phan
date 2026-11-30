@@ -26,3 +26,5 @@
 %s:101 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_non_zero of type ?non-zero-int but \NS6074\nonZeroOnly() takes negative-int|positive-int defined at %s:91 (expected type to be non-nullable)
 %s:103 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_range of type ?int-range<1, 5> but \NS6074\needInt() takes int defined at %s:54 (expected type to be non-nullable)
 %s:104 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_int of type ?int but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32 (expected type to be non-nullable)
+%s:117 PhanTypeMismatchArgument Argument 1 ($a) is $r of type int-range<1, 5> but \NS6074\literalFloats() takes float (value: 1.5) defined at %s:113
+%s:117 PhanTypeMismatchArgument Argument 2 ($b) is $r of type int-range<1, 5> but \NS6074\literalFloats() takes float (value: 99.0) defined at %s:113

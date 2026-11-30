@@ -127,3 +127,17 @@ function known($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p, $
  * @return no-return
  */
 function known2($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p, $q, $r, $s, $t, $u, $v, $w, $x, $y, $z) { exit(1); }
+
+/**
+ * A typo in the bound of a template type that refers to another one is suppressed, and reported once otherwise.
+ * @template U
+ * @template T of U|non-emtpy-string
+ * @suppress PhanCommentUnknownPseudoType
+ */
+class SuppressedBound {}
+
+/**
+ * @template U
+ * @template T of U|non-emtpy-string
+ */
+class ReportedBound {}
