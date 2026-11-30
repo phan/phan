@@ -13,6 +13,7 @@ use Phan\Analysis\AssignmentVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\ContextMergeVisitor;
+use Phan\Analysis\LoopCarriedVariables;
 use Phan\Analysis\LoopConditionVisitor;
 use Phan\Analysis\NegatedConditionVisitor;
 use Phan\Analysis\PHPVersionGuard;
@@ -983,9 +984,13 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         );
 
         $context = $this->analyzeAndGetUpdatedContext(
-            $context->withScope(
-                new BranchScope($context->getScope())
-            )->withLineNumberStart($stmts_node->lineno),
+            LoopCarriedVariables::addToContext(
+                $context->withScope(
+                    new BranchScope($context->getScope())
+                )->withLineNumberStart($stmts_node->lineno),
+                $node,
+                [$stmts_node, $node->children['loop'], $condition_node]
+            ),
             $node,
             $stmts_node
         );
@@ -999,6 +1004,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             );
         }
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$context], $node->phan_loop_contexts ?? []));
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this for loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1009,6 +1015,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if (!$always_iterates_at_least_once) {
             $context = (new ContextMergeVisitor($context, [$context, $original_context], $this->code_base))->combineChildContextList();
         }
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         // Check if this is side effect free with the variable types inferred by analyzing the loop body (heuristic).
         if (Config::getValue('unused_variable_detection') &&
@@ -1135,13 +1142,18 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         );
 
         $context = $this->analyzeAndGetUpdatedContext(
-            $context->withScope(
-                new BranchScope($context->getScope())
-            )->withLineNumberStart($stmts_node->lineno),
+            LoopCarriedVariables::addToContext(
+                $context->withScope(
+                    new BranchScope($context->getScope())
+                )->withLineNumberStart($stmts_node->lineno),
+                $node,
+                [$stmts_node, $condition_node]
+            ),
             $node,
             $stmts_node
         );
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$context], $node->phan_loop_contexts ?? []));
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1152,6 +1164,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if (!$always_iterates_at_least_once) {
             $context = (new ContextMergeVisitor($context, [$context, $original_context], $this->code_base))->combineChildContextList();
         }
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         // Check if this is side effect free with the variable types inferred by analyzing the loop body (heuristic).
         if (Config::getValue('unused_variable_detection') &&
@@ -1360,7 +1373,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $stmts_node = $node->children['stmts'];
         if ($stmts_node instanceof Node) {
-            $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $stmts_node);
+            $inner_context = $this->analyzeAndGetUpdatedContext(LoopCarriedVariables::addToContext($inner_context, $node, [$stmts_node]), $node, $stmts_node);
         }
 
         // TODO: Also warn about object types when iterating over that class should not have side effects
@@ -1373,6 +1386,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             VariableTrackerVisitor::recordHasLoopBodyWithoutSideEffects($node);
         }
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$inner_context], $node->phan_loop_contexts ?? []));
         if ($has_at_least_one_iteration) {
             $context = $inner_context;
             $context_list = [$inner_context];
@@ -1407,6 +1421,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $context_list = [$context, $context_inside_loop_start];
             $context = (new ContextMergeVisitor($context, $context_list, $this->code_base))->combineChildContextList();
         }
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         return $this->postOrderAnalyze($context, $node);
     }
@@ -1731,7 +1746,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         // (copied from visit(), this ensures plugins and other code get called)
         $stmts_node = $node->children['stmts'];
         if ($stmts_node instanceof Node) {
-            $context = $this->analyzeAndGetUpdatedContext($context, $node, $stmts_node);
+            $context = $this->analyzeAndGetUpdatedContext(LoopCarriedVariables::addToContext($context, $node, [$stmts_node, $node->children['cond']]), $node, $stmts_node);
         }
         $cond_node = $node->children['cond'];
         if ($cond_node instanceof Node) {
@@ -1748,12 +1763,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             ))->checkRedundantOrImpossibleTruthyCondition($cond_node, $context, null, false);
         }
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$context], $node->phan_loop_contexts ?? []));
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this do-while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
             unset($node->phan_loop_contexts);
         }
         $context = $context->withExitLoop($node);
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         // Check if this is side effect free with the variable types inferred by analyzing the loop body (heuristic).
         if (Config::getValue('unused_variable_detection') &&
@@ -2692,7 +2709,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     // e.g. "if (!is_string($x)) { return; }" or break
                     $excluded_elem_count++;
                     if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($stmts_node, $this->code_base, $child_context)) {
-                        $this->recordLoopContextForBreakOrContinue($child_context);
+                        $this->recordLoopContextForBreakOrContinue($child_context, $stmts_node);
                     }
                 } else {
                     $child_context_list[] = $child_context;
@@ -2958,17 +2975,25 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * TODO: This is a heuristic that could be improved (differentiate break/continue, check if all branches are already handled, etc.)
      * @suppress PhanUndeclaredProperty
      */
-    private function recordLoopContextForBreakOrContinue(Context $child_context): void
+    private function recordLoopContextForBreakOrContinue(Context $child_context, Node|float|int|string|null $stmts_node = null): void
     {
+        $is_break_only = null;
         for ($i = \count($this->parent_node_list) - 1; $i >= 0; $i--) {
             $node = $this->parent_node_list[$i];
             switch ($node->kind) {
-                // switch handles continue/break the same way as regular loops. (in PostOrderAnalysisVisitor::visitSwitch)
-                case ast\AST_SWITCH:
                 case ast\AST_FOR:
                 case ast\AST_WHILE:
                 case ast\AST_DO_WHILE:
                 case ast\AST_FOREACH:
+                    // Whether the statements only exit the loop with `break` (if they don't exit an inner switch/loop instead).
+                    // Then this context does not reach the next iteration of the loop (see LoopCarriedVariables::reportReadsOfUnassigned)
+                    $is_break_only ??= $stmts_node instanceof Node && self::isBreakOnly($this->code_base, $this->context, $stmts_node);
+                    if ($is_break_only) {
+                        LoopCarriedVariables::recordBreakOnlyContext($node, $child_context);
+                    }
+                    // fall through
+                // switch handles continue/break the same way as regular loops. (in PostOrderAnalysisVisitor::visitSwitch)
+                case ast\AST_SWITCH:
                     if (isset($node->phan_loop_contexts)) {
                         $node->phan_loop_contexts[] = $child_context;
                     } else {
@@ -2984,6 +3009,18 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     return;
             }
         }
+    }
+
+    /**
+     * Whether the statements $stmts_node exit with `break` (of the innermost loop or switch), and not with `continue`, `break 2`, `goto`, etc.
+     */
+    private static function isBreakOnly(CodeBase $code_base, Context $context, Node $stmts_node): bool
+    {
+        $status = (new BlockExitStatusChecker($code_base, $context))->__invoke($stmts_node);
+        return ($status & BlockExitStatusChecker::STATUS_BREAK) !== 0 &&
+            ($status & (BlockExitStatusChecker::STATUS_MAYBE_PROCEED | BlockExitStatusChecker::STATUS_GOTO | BlockExitStatusChecker::STATUS_CONTINUE |
+                BlockExitStatusChecker::STATUS_BREAK_2 | BlockExitStatusChecker::STATUS_CONTINUE_2 |
+                BlockExitStatusChecker::STATUS_BREAK_3 | BlockExitStatusChecker::STATUS_CONTINUE_3)) === 0;
     }
 
     /**
@@ -3350,7 +3387,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             if ($catch_stmts_node instanceof Node && BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($catch_stmts_node, $this->code_base, $catch_context)) {
                 // e.g. "} catch (Exception $e) { break; }"
                 if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($catch_stmts_node, $this->code_base, $catch_context)) {
-                    $this->recordLoopContextForBreakOrContinue($catch_context);
+                    $this->recordLoopContextForBreakOrContinue($catch_context, $catch_stmts_node);
                 }
             } else {
                 $all_catches_skip_remaining = false;

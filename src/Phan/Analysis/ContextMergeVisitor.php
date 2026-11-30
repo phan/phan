@@ -449,6 +449,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
             $type_list = [];
             $saw_unknown = false;
             $saw_known = false;
+            $saw_loop_carried = false;
                 // Get a list of all variables with the given name from
                 // each scope
                 foreach ($scopes as $scope) {
@@ -458,6 +459,12 @@ class ContextMergeVisitor extends KindVisitorImplementation
                     }
 
                     $type = $variable->getUnionType();
+                    if (LoopCarriedVariables::isSeedType($type)) {
+                        // A loop-carried variable that was not assigned on this branch contributes nothing but "possibly undefined",
+                        // like a branch on which the variable does not exist.
+                        $saw_loop_carried = true;
+                        continue;
+                    }
                     if (self::isUnknownType($type)) {
                         $saw_unknown = true;
                     } elseif (self::isKnownType($type)) {
@@ -473,6 +480,9 @@ class ContextMergeVisitor extends KindVisitorImplementation
                 }
 
                 if (\count($type_list) < 2) {
+                    if (!$type_list && $saw_loop_carried) {
+                        return LoopCarriedVariables::seedType();
+                    }
                     return $type_list[0] ?? UnionType::empty();
                 } else {
                     // compute the un-normalized types

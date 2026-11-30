@@ -93,6 +93,12 @@ class Context extends FileRef
     protected $loop_nodes = [];
 
     /**
+     * @var array<string,int> the names of the loop-carried variables (see LoopCarriedVariables) of the loops that this context is in,
+     * mapped to the number of loops that this context was in when they were added
+     */
+    protected $loop_carried_variable_names = [];
+
+    /**
      * @var array<int,array<string,bool>>
      * Tracks per-loop metadata such as which array variables have been written to via dimension assignment.
      * Keyed by spl_object_id($loop_node).
@@ -400,6 +406,13 @@ class Context extends FileRef
             }
             self::clearLoopDimWritesForLoop($popped_node);
             if ($popped_node === $node) {
+                if ($context->loop_carried_variable_names) {
+                    $depth = \count($context->loop_nodes);
+                    $context->loop_carried_variable_names = \array_filter(
+                        $context->loop_carried_variable_names,
+                        static fn(int $loop_depth): bool => $loop_depth <= $depth
+                    );
+                }
                 if (\count($context->loop_nodes) === 0) {
                     // @phan-suppress-next-line PhanUndeclaredProperty
                     foreach ($node->phan_deferred_checks ?? [] as $cb) {
@@ -424,6 +437,41 @@ class Context extends FileRef
             }
             $node->phan_deferred_checks[] = $closure;
         }
+    }
+
+    /**
+     * Returns a context in which the variables named $names are loop-carried variables of the innermost loop
+     * (see LoopCarriedVariables)
+     * @param list<string> $names
+     */
+    public function withLoopCarriedVariableNames(array $names): Context
+    {
+        $context = clone($this);
+        $depth = \count($this->loop_nodes);
+        foreach ($names as $name) {
+            $context->loop_carried_variable_names[$name] = $depth;
+        }
+        return $context;
+    }
+
+    /**
+     * Whether $name is a loop-carried variable of a loop that this context is in (see LoopCarriedVariables)
+     */
+    public function isLoopCarriedVariableName(string $name): bool
+    {
+        return isset($this->loop_carried_variable_names[$name]);
+    }
+
+    /**
+     * Returns the loop that the loop-carried variable $name was added for, if this context is in that loop (see LoopCarriedVariables)
+     */
+    public function getLoopNodeOfLoopCarriedVariable(string $name): ?Node
+    {
+        $depth = $this->loop_carried_variable_names[$name] ?? null;
+        if ($depth === null) {
+            return null;
+        }
+        return $this->loop_nodes[$depth - 1] ?? null;
     }
 
     /**
@@ -474,6 +522,7 @@ class Context extends FileRef
     {
         $context = clone($this);
         $context->loop_nodes = [];
+        $context->loop_carried_variable_names = [];
         return $context;
     }
 

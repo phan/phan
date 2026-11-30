@@ -1,0 +1,14 @@
+%s:6 PhanUnusedVariable Unused definition of variable $x
+%s:7 PhanTypeSuspiciousEcho Suspicious argument $z of type null for an echo/print statement
+%s:7 PhanUndeclaredVariable Variable $z is undeclared (Did you mean $x)
+%s:14 PhanUnusedVariable Unused definition of variable $w
+%s:17 PhanUndeclaredVariable Variable $w is undeclared (Did you mean $x)
+%s:24 PhanUndeclaredVariable Variable $last is undeclared
+%s:31 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:37 PhanUndeclaredVariable Variable $prev is undeclared
+%s:39 PhanUnusedVariable Unused definition of variable $prev
+%s:46 PhanTypeSuspiciousEcho Suspicious argument $c of type null for an echo/print statement
+%s:46 PhanUndeclaredVariable Variable $c is undeclared (Did you mean $x)
+%s:56 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
+%s:57 PhanUndeclaredVariableAssignOp Variable $s was undeclared, but it is being used as the left-hand side of an assignment operation (Did you mean $x or $xs)
+%s:66 PhanPossiblyUndeclaredVariable Variable $y is possibly undeclared

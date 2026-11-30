@@ -1,0 +1,6 @@
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $result - it has union type array<int,\NS6068\Special>(real=array)
+%s:21 PhanUnusedVariable Unused definition of variable $result
+%s:29 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method nullableBound()
+%s:45 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method nonNullBound()
+%s:46 PhanTypeMismatchArgument Argument 1 ($s) is $value of type T but \NS6068\takesString() takes string defined at %s:49
+%s:63 PhanTypeNonVarReturnByRef Only variables can be returned by reference in \NS6068\notAGenerator()

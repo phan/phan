@@ -418,6 +418,22 @@ final class TemplateType extends Type
     }
 
     /**
+     * Returns $union_type with each template type in it replaced by the bound of that template type
+     * (with the template types of the class of a method replaced by their types in the method's class),
+     * or null if a member of $union_type is a template type that can be any type.
+     *
+     * This is used to check the declared type of a parameter outside of the function, e.g. `TList` for
+     * `(at)template TList of array<T>|null` is checked as `array<T's bound>|null`.
+     */
+    public static function unionTypeWithTemplateTypesReplacedByBounds(UnionType $union_type, FunctionInterface $function): ?UnionType
+    {
+        if (!$union_type->hasTemplateTypeRecursive()) {
+            return $union_type;
+        }
+        return self::boundWithTemplateTypesReplacedByTheirBounds($union_type, self::getTemplateParameterTypeMapForFunction($function));
+    }
+
+    /**
      * Whether the bound has the type `mixed` (or `?mixed`), which any type satisfies (not `non-empty-mixed` or `non-null-mixed`)
      */
     private static function boundIsMixed(UnionType $bound): bool
@@ -578,6 +594,12 @@ final class TemplateType extends Type
         // T of Bound casts to the target union if every type in the bound
         // can cast to at least one type in the target set.
         foreach ($this->bound_union_type->getTypeSet() as $bound_type) {
+            if ($bound_type instanceof NullType && $this->boundHasNonNullType()) {
+                // `T of array|null` may be instantiated without null, and Phan can't narrow the template type itself
+                // when null is ruled out (`if ($x === null) { return; }`), so the `null` of the bound is not checked.
+                // (`?T` is still checked against targets that do not accept null, above)
+                continue;
+            }
             if (!$bound_type->canCastToAnyTypeInSet($target_type_set, $code_base)) {
                 return false;
             }
@@ -606,11 +628,27 @@ final class TemplateType extends Type
         // T of Bound casts to the target union if every type in the bound
         // can cast to at least one type in the target set.
         foreach ($this->bound_union_type->getTypeSet() as $bound_type) {
+            if ($bound_type instanceof NullType && $this->boundHasNonNullType()) {
+                // `T of array|null` may be instantiated without null, and Phan can't narrow the template type itself
+                // when null is ruled out (`if ($x === null) { return; }`), so the `null` of the bound is not checked.
+                // (`?T` is still checked against targets that do not accept null, above)
+                continue;
+            }
             if (!$bound_type->canCastToAnyTypeInSetWithoutConfig($target_type_set, $code_base)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private function boundHasNonNullType(): bool
+    {
+        foreach ($this->bound_union_type?->getTypeSet() ?? [] as $type) {
+            if (!$type instanceof NullType) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
