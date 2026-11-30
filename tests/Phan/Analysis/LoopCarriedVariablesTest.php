@@ -110,4 +110,82 @@ EOT
         );
         $this->assertSame(['4 PhanUndeclaredVariable'], $issues);
     }
+
+    private const LOOP_KINDS = [
+        'foreach' => ['foreach ($xs as $x) {', '}'],
+        'for' => ['for ($i = 0; $i < 9; $i++) {', '}'],
+        'while' => ['while ($c) {', '}'],
+        'do-while' => ['do {', '} while ($c);'],
+    ];
+
+    /**
+     * The end of a loop body (after `if ($c) { echo $v; }`, which reads $v),
+     * and whether the read is reported (true when no path that reaches the next iteration assigns $v).
+     */
+    private const BODY_ENDS = [
+        'fallthrough' => ['$v = 1;', false],
+        'continue' => ['$v = 1; continue;', false],
+        'conditional continue' => ['if ($c) { $v = 1; continue; } return;', false],
+        'continue 2 from a nested loop' => ['foreach ($xs as $y) { if ($c) { $v = 1; continue 2; } } return;', false],
+        'break' => ['$v = 1; break;', true],
+        'conditional break' => ['if ($c) { $v = 1; break; }', true],
+        'break 2 from a nested do-while' => ['do { if ($c) { $v = 1; break 2; } break; } while (true); break;', true],
+        'return' => ['$v = 1; return;', true],
+        'throw' => ['$v = 1; throw new \\RuntimeException();', true],
+        'call that never returns' => ['$v = 1; loop_test_never();', true],
+        'exit' => ['$v = 1; exit(1);', true],
+        'unset' => ['$v = 1; unset($v);', true],
+        'goto (not followed: treated as completing)' => ['$v = 1; goto end;', false],
+        'switch with break' => ['switch ($x) { case 1: $v = 1; break; default: break; }', false],
+        'switch with continue (acts like break)' => ['switch ($x) { case 1: $v = 1; continue; default: break; }', false],
+        'switch with continue 2 (continues the loop)' => ['switch ($x) { case 1: $v = 1; continue 2; default: return; } return;', false],
+        'switch with break 2 (leaves the loop)' => ['switch ($x) { case 1: $v = 1; break 2; default: return; } return;', true],
+        'match' => ['$z = match ($x) { 1 => $v = 1, default => 0 }; echo $z;', false],
+        'break in finally' => ['try { $v = 1; } finally { break; }', true],
+    ];
+
+    /**
+     * @return array<string,array{0:string,1:string,2:string,3:bool}>
+     */
+    public static function backEdgeProvider(): array
+    {
+        $result = [];
+        foreach (self::LOOP_KINDS as $kind => [$start, $end]) {
+            foreach (self::BODY_ENDS as $name => [$body_end, $is_reported]) {
+                if ($name === 'call that never returns' && ($kind === 'for' || $kind === 'while')) {
+                    // Known limitation: BlockAnalysisVisitor computes (and caches on the nodes) the exit status of the body of
+                    // a `for` or `while` loop without the code base before analyzing it, so the call is not known to never return.
+                    $is_reported = false;
+                }
+                $result["$kind, $name"] = [$start, $end, $body_end, $is_reported];
+            }
+        }
+        // Loops whose condition is a constant
+        $result['do-while (false)'] = ['do {', '} while (false);', '$v = 1;', true];
+        $result['do-while (0) with continue'] = ['do {', '} while (0);', '$v = 1; continue;', true];
+        $result['do-while (false) used as a block with break'] = ['do {', '} while (false);', 'if ($c) { $v = 1; break; } $v = 2;', true];
+        $result['while (false)'] = ['while (false) {', '}', '$v = 1;', true];
+        $result['while (true) with break'] = ['while (true) {', '}', '$v = 1; break;', true];
+        $result['while (true) with conditional break'] = ['while (true) {', '}', '$v = 1; if ($c) { break; }', false];
+        $result['for (;;)'] = ['for (;;) {', '}', '$v = 1; if ($c) { break; }', false];
+        $result['for with a variable condition'] = ['for ($i = 0; $i < 1; $i++) {', '}', '$v = 1;', false];
+        return $result;
+    }
+
+    /**
+     * @dataProvider backEdgeProvider
+     */
+    public function testBackEdges(string $loop_start, string $loop_end, string $body_end, bool $is_reported): void
+    {
+        $code = "<?php\nfunction loop_test_never(): never { exit(1); }\n"
+            . "function loop_test_fn(bool \$c, array \$xs, int \$x): void {\n"
+            . "    $loop_start\n"
+            . "        if (\$c) { echo \$v; }\n"
+            . "        $body_end\n"
+            . "    $loop_end\n"
+            . "    end:\n"
+            . "}\n";
+        $issues = $this->analyze($code);
+        $this->assertSame($is_reported, \in_array('5 PhanUndeclaredVariable', $issues, true), "Issues for\n$code\n" . \implode("\n", $issues));
+    }
 }

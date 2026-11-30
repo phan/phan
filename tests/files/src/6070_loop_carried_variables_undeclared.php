@@ -66,3 +66,24 @@ function sameIteration(array $xs): void {
         echo $y;  // should warn: possibly undeclared
     }
 }
+
+function doWhileFalse(): void {
+    do {
+        echo $previous;  // should warn: there is no second iteration
+        $previous = 1;
+    } while (false);
+}
+
+function breakTwo(bool $c): void {
+    do {
+        do {
+            echo $y;  // should warn: break 2 does not reach the next iteration of either loop
+            if ($c) {
+                $y = 1;
+                break 2;
+            }
+            break;
+        } while (true);
+        break;
+    } while (true);
+}

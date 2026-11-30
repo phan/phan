@@ -6,6 +6,7 @@ namespace Phan\Analysis;
 
 use ast;
 use ast\Node;
+use Phan\AST\ContextNode;
 use Phan\AST\PhanAnnotationAdder;
 use Phan\CodeBase;
 use Phan\Config;
@@ -52,8 +53,8 @@ final class LoopCarriedVariables
     /** @var ?WeakMap<Node,array<string,array<int,array{0:Context,1:?\Phan\Suggestion}>>> the reads of loop-carried variables before they were assigned, by variable name and line */
     private static $reads_of_unassigned = null;
 
-    /** @var ?WeakMap<Node,list<Context>> the contexts of statements that exit the loop with `break` */
-    private static $break_only_contexts = null;
+    /** @var ?WeakMap<Node,list<Context>> the contexts of statements that exit with a `continue` targeting the loop */
+    private static $continue_contexts = null;
 
     /**
      * The type of a loop-carried variable that has not been assigned on the paths from the start of the loop body.
@@ -163,34 +164,48 @@ final class LoopCarriedVariables
 
     /**
      * Reports the reads of loop-carried variables recorded by recordReadOfUnassigned() for variables that are not assigned
-     * on any path through the body of the loop that may reach the next iteration (the end of the body, `continue`, etc.)
+     * on any path through the body of the loop that reaches the next iteration of the loop.
+     *
+     * The contexts that reach the next iteration of the loop $loop_node ("back edge") are exactly:
+     * 1. the context at the end of the body, if the body can complete normally (BlockExitStatusChecker::STATUS_PROCEED)
+     *    or ends with a `continue` of this loop (STATUS_CONTINUE at the top level of the body, which also covers
+     *    `continue 2` in a `switch` in the body);
+     * 2. the contexts of the statements that exit with a `continue` targeting this loop (recordContinueContext():
+     *    `continue` in the body, `continue 2` in a loop or switch in the body, etc.);
+     * and none at all if the condition of the loop is a constant that is always false (`do { } while (false);`, `while (0)`).
+     *
+     * Nothing else reaches it: `break N` for any N (also a `break` of an inner loop or switch, whose context reaches
+     * the end of the body through the statements after it, which item 1 covers), `return`, `throw`, `exit`,
+     * a call that never returns, and a `continue` targeting an inner loop or an outer loop.
+     * `goto` is treated like completing normally (Phan does not follow it), which reports less.
+     *
+     * A read of a variable that an outer loop also tracks is passed on to that loop when this loop does not set it.
      *
      * @param Context $body_end_context the context at the end of the body (and the update expression of a `for` loop,
      *        or the condition of a `do`-`while` loop)
-     * @param list<Context> $loop_contexts the contexts at break/continue statements in the body
      */
-    public static function reportReadsOfUnassigned(CodeBase $code_base, Node $loop_node, Context $body_end_context, array $loop_contexts): void
+    public static function reportReadsOfUnassigned(CodeBase $code_base, Node $loop_node, Context $body_end_context): void
     {
-        $break_only_contexts = null;
-        if (self::$break_only_contexts !== null && isset(self::$break_only_contexts[$loop_node])) {
-            $break_only_contexts = self::$break_only_contexts[$loop_node];
-            unset(self::$break_only_contexts[$loop_node]);
+        $continue_contexts = [];
+        if (self::$continue_contexts !== null && isset(self::$continue_contexts[$loop_node])) {
+            $continue_contexts = self::$continue_contexts[$loop_node];
+            unset(self::$continue_contexts[$loop_node]);
         }
         if (self::$reads_of_unassigned === null || !isset(self::$reads_of_unassigned[$loop_node])) {
             return;
         }
         $reads = self::$reads_of_unassigned[$loop_node];
         unset(self::$reads_of_unassigned[$loop_node]);
-        // The contexts of `break;` statements exiting this loop don't reach the next iteration.
-        $end_contexts = $break_only_contexts
-            ? \array_filter($loop_contexts, static fn(Context $c): bool => !\in_array($c, $break_only_contexts, true))
-            : $loop_contexts;
-        // Neither does the end of a body that always ends with `break`, `return`, `throw`, `exit`, `continue 2`, a call that never returns, etc.
-        // (A `continue` of this loop does)
-        $stmts_node = $loop_node->children['stmts'] ?? null;
-        if (!$stmts_node instanceof Node ||
-            ((new BlockExitStatusChecker($code_base, $body_end_context))->__invoke($stmts_node) & (BlockExitStatusChecker::STATUS_PROCEED | BlockExitStatusChecker::STATUS_CONTINUE))) {
-            $end_contexts[] = $body_end_context;
+        if (self::hasConstantFalseCondition($code_base, $loop_node, $body_end_context)) {
+            $end_contexts = [];
+        } else {
+            $end_contexts = $continue_contexts;
+            $stmts_node = $loop_node->children['stmts'] ?? null;
+            if (!$stmts_node instanceof Node ||
+                ((new BlockExitStatusChecker($code_base, $body_end_context))->__invoke($stmts_node) &
+                    (BlockExitStatusChecker::STATUS_PROCEED | BlockExitStatusChecker::STATUS_CONTINUE | BlockExitStatusChecker::STATUS_GOTO))) {
+                $end_contexts[] = $body_end_context;
+            }
         }
         foreach ($reads as $name => $read_contexts) {
             $name = (string)$name;
@@ -226,15 +241,50 @@ final class LoopCarriedVariables
     }
 
     /**
-     * Records that $context is the context of statements in the body of $loop_node that exit the loop with `break`,
-     * which does not reach the next iteration of the loop.
+     * Records that $context is the context of statements that exit with a `continue` targeting the loop $loop_node,
+     * which reaches the next iteration of that loop.
      */
-    public static function recordBreakOnlyContext(Node $loop_node, Context $context): void
+    public static function recordContinueContext(Node $loop_node, Context $context): void
     {
-        $map = self::$break_only_contexts ??= new WeakMap();
+        $map = self::$continue_contexts ??= new WeakMap();
         $contexts = $map[$loop_node] ?? [];
         $contexts[] = $context;
         $map[$loop_node] = $contexts;
+    }
+
+    /**
+     * Whether the condition of the `while`, `do`-`while` or `for` loop $loop_node is a constant (without variables)
+     * that is always false, so that there is no next iteration.
+     */
+    private static function hasConstantFalseCondition(CodeBase $code_base, Node $loop_node, Context $context): bool
+    {
+        switch ($loop_node->kind) {
+            case ast\AST_WHILE:
+            case ast\AST_DO_WHILE:
+                $cond = $loop_node->children['cond'];
+                break;
+            case ast\AST_FOR:
+                $cond_list = $loop_node->children['cond'];
+                if (!$cond_list instanceof Node || !$cond_list->children) {
+                    // `for (;;)`
+                    return false;
+                }
+                $cond = \end($cond_list->children);
+                break;
+            default:
+                return false;
+        }
+        if ($cond instanceof Node) {
+            if (RedundantCondition::getVariableSet($cond)) {
+                // Only constant conditions: a variable may have another value after the body.
+                return false;
+            }
+            $cond = (new ContextNode($code_base, $context, $cond))->getEquivalentPHPValueForControlFlowAnalysis();
+            if ($cond instanceof Node) {
+                return false;
+            }
+        }
+        return !$cond;
     }
 
     /**

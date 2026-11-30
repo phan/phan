@@ -12,3 +12,6 @@
 %s:56 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
 %s:57 PhanUndeclaredVariableAssignOp Variable $s was undeclared, but it is being used as the left-hand side of an assignment operation (Did you mean $x or $xs)
 %s:66 PhanPossiblyUndeclaredVariable Variable $y is possibly undeclared
+%s:72 PhanUndeclaredVariable Variable $previous is undeclared
+%s:74 PhanImpossibleCondition Impossible attempt to cast false of type false to truthy
+%s:80 PhanUndeclaredVariable Variable $y is undeclared (Did you mean $c)

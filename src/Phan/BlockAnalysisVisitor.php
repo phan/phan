@@ -1273,7 +1273,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             );
         }
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context, $node->phan_loop_contexts ?? []);
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this for loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1422,7 +1422,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $stmts_node
         );
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context, $node->phan_loop_contexts ?? []);
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1663,7 +1663,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             VariableTrackerVisitor::recordHasLoopBodyWithoutSideEffects($node);
         }
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $inner_context, $node->phan_loop_contexts ?? []);
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $inner_context);
         if ($has_at_least_one_iteration) {
             $context = $inner_context;
             $context_list = [$inner_context];
@@ -2040,7 +2040,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             ))->checkRedundantOrImpossibleTruthyCondition($cond_node, $context, null, false);
         }
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context, $node->phan_loop_contexts ?? []);
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this do-while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -3254,7 +3254,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      */
     private function recordLoopContextForBreakOrContinue(Context $child_context, Node|float|int|string|null $stmts_node = null): void
     {
-        $is_break_only = null;
+        // The `continue` statements in $stmts_node, by the number of loops/switches that they leave (`continue 2` is 2),
+        // for LoopCarriedVariables (a `continue` targeting a loop reaches the next iteration of that loop)
+        $continue_levels = null;
+        $level = 0;
         for ($i = \count($this->parent_node_list) - 1; $i >= 0; $i--) {
             $node = $this->parent_node_list[$i];
             switch ($node->kind) {
@@ -3262,15 +3265,21 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 case ast\AST_WHILE:
                 case ast\AST_DO_WHILE:
                 case ast\AST_FOREACH:
-                    // Whether the statements only exit the loop with `break` (if they don't exit an inner switch/loop instead).
-                    // Then this context does not reach the next iteration of the loop (see LoopCarriedVariables::reportReadsOfUnassigned)
-                    $is_break_only ??= $stmts_node instanceof Node && self::isBreakOnly($this->code_base, $this->context, $stmts_node);
-                    if ($is_break_only) {
-                        LoopCarriedVariables::recordBreakOnlyContext($node, $child_context);
+                    $level++;
+                    $continue_levels ??= $stmts_node instanceof Node ? self::getContinueLevels($this->code_base, $this->context, $stmts_node) : [];
+                    if (isset($continue_levels[$level])) {
+                        LoopCarriedVariables::recordContinueContext($node, $child_context);
                     }
-                    // fall through
+                    if (isset($node->phan_loop_contexts)) {
+                        $node->phan_loop_contexts[] = $child_context;
+                    } else {
+                        $node->phan_loop_contexts = [$child_context];
+                    }
+                    break;
                 // switch handles continue/break the same way as regular loops. (in PostOrderAnalysisVisitor::visitSwitch)
                 case ast\AST_SWITCH:
+                    // (PHP counts a switch for `break N` and `continue N`. `continue` targeting a switch acts like `break`.)
+                    $level++;
                     if (isset($node->phan_loop_contexts)) {
                         $node->phan_loop_contexts[] = $child_context;
                     } else {
@@ -3289,15 +3298,24 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * Whether the statements $stmts_node exit with `break` (of the innermost loop or switch), and not with `continue`, `break 2`, `goto`, etc.
+     * Returns the levels of the `continue` statements that the statements $stmts_node may exit with
+     * (1 for `continue`, 2 for `continue 2`, 3 for `continue 3`), relative to the innermost loop or switch around them.
+     * @return array<int,true>
      */
-    private static function isBreakOnly(CodeBase $code_base, Context $context, Node $stmts_node): bool
+    private static function getContinueLevels(CodeBase $code_base, Context $context, Node $stmts_node): array
     {
         $status = (new BlockExitStatusChecker($code_base, $context))->__invoke($stmts_node);
-        return ($status & BlockExitStatusChecker::STATUS_BREAK) !== 0 &&
-            ($status & (BlockExitStatusChecker::STATUS_MAYBE_PROCEED | BlockExitStatusChecker::STATUS_GOTO | BlockExitStatusChecker::STATUS_CONTINUE |
-                BlockExitStatusChecker::STATUS_BREAK_2 | BlockExitStatusChecker::STATUS_CONTINUE_2 |
-                BlockExitStatusChecker::STATUS_BREAK_3 | BlockExitStatusChecker::STATUS_CONTINUE_3)) === 0;
+        $levels = [];
+        if ($status & BlockExitStatusChecker::STATUS_CONTINUE) {
+            $levels[1] = true;
+        }
+        if ($status & BlockExitStatusChecker::STATUS_CONTINUE_2) {
+            $levels[2] = true;
+        }
+        if ($status & BlockExitStatusChecker::STATUS_CONTINUE_3) {
+            $levels[3] = true;
+        }
+        return $levels;
     }
 
     /**
