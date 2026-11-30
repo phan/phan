@@ -358,7 +358,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                         if ($child_node->kind !== ast\AST_STATIC && $child_node->kind !== ast\AST_GLOBAL) {
                             $declaration_list = [];
                         }
-                        [$context, $after, $inline_vars_pending] = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $comments, $declaration_list);
+                        [$context, $after, $inline_vars_pending] = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $comments, $declaration_list, $this->code_base);
                         $inline_vars_after = \array_merge($inline_vars_after, $after);
                         $inline_vars_pending_kind = $child_node->kind;
                         $inline_vars_pending_remaining = \count($declaration_list) - 1;
@@ -371,7 +371,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             try {
                 $updated_context = $this->analyzeAndGetUpdatedContext($context, $node, $child_node);
                 foreach ($inline_vars_after as [$var_name, $type_string]) {
-                    $updated_context = self::applyInlineVar($updated_context, $var_name, $type_string);
+                    $updated_context = self::applyInlineVar($updated_context, $var_name, $type_string, $this->code_base);
                 }
 
                 // Don't propagate the internal scope of closures, arrow functions, functions, methods,
@@ -628,7 +628,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 $annotation_name = $group[1];
                 $type_string = $group[2];
                 $var_name = $group[16];
-                $type = UnionType::fromStringInContext($type_string, $context, Type::FROM_PHPDOC);
+                $type = UnionType::fromStringInContext($type_string, $context, Type::FROM_PHPDOC, $code_base);
                 self::createVarForInlineComment($code_base, $context, $var_name, $type, $annotation_name === 'phan-var-force');
             }
         }
@@ -750,7 +750,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * the context with the tags that apply before $stmt, the [variable name, type] pairs to apply after $stmt is analyzed (for the variables it assigns),
      * and the pairs for variables that the following `static` or `global` statements of the same list declare
      */
-    private static function applyInlineVarCommentsBeforeStatement(Context $context, Node $stmt, array $comments, array $declaration_list): array
+    private static function applyInlineVarCommentsBeforeStatement(Context $context, Node $stmt, array $comments, array $declaration_list, ?CodeBase $code_base = null): array
     {
         $after = [];
         $pending = [];
@@ -799,7 +799,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 // `static $a = null, $b = null;` and `global $a, $b;` are several statements: the tag is for a later one.
                 $pending[] = [$var_name, $type_string];
             } else {
-                $context = self::applyInlineVar($context, $var_name, $type_string);
+                $context = self::applyInlineVar($context, $var_name, $type_string, $code_base);
             }
         }
         if ($stmt->kind === ast\AST_FOREACH) {
@@ -872,10 +872,11 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * Unlike the `'(at)phan-var T $x'` string literal statement, this does not warn about undefined variables
      * (and only creates them in the global scope, e.g. for templates).
      */
-    private static function applyInlineVar(Context $context, string $var_name, string $type_string): Context
+    private static function applyInlineVar(Context $context, string $var_name, string $type_string, ?CodeBase $code_base = null): Context
     {
         try {
-            $type = UnionType::fromStringInContext($type_string, $context, Type::FROM_PHPDOC);
+            // (The code base is used to report a misspelled pseudo-type such as `non-emtpy-string`)
+            $type = UnionType::fromStringInContext($type_string, $context, Type::FROM_PHPDOC, $code_base);
         } catch (\Exception) {
             return $context;
         }
@@ -1624,7 +1625,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $inline_vars = $node->phan_inline_vars ?? null;
         if ($inline_vars) {
             foreach ($inline_vars as [$var_name, $type_string]) {
-                $inner_context = self::applyInlineVar($inner_context, $var_name, $type_string);
+                $inner_context = self::applyInlineVar($inner_context, $var_name, $type_string, $this->code_base);
             }
         }
 

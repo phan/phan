@@ -85,3 +85,21 @@ function useRange($limit, $offset, string $file): void {
     nonZero($offset);  // reported: 0 is in the range
     nonZero(0);  // reported
 }
+
+// Nullable values are still checked.
+/** @param positive-int|negative-int $x */
+function nonZeroOnly(int $x): void {}
+
+/** @param positive-int|negative-int|null $x */
+function nonZeroOrNull(?int $x): void {}
+
+/**
+ * @param ?non-zero-int $maybe_non_zero
+ * @param ?int<1, 5> $maybe_range
+ */
+function useNullable($maybe_non_zero, $maybe_range, ?int $maybe_int): void {
+    nonZeroOnly($maybe_non_zero);  // reported
+    nonZeroOrNull($maybe_non_zero);
+    needInt($maybe_range);  // reported
+    oneToTen($maybe_int);  // reported
+}

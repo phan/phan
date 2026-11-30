@@ -1,0 +1,28 @@
+%s:10 PhanCommentUnknownPseudoType Unknown type non-emtpy-string in a doc comment: treating it as string (did you mean non-empty-string)
+%s:11 PhanCommentUnknownPseudoType Unknown type postive-int in a doc comment: treating it as int (did you mean positive-int)
+%s:12 PhanCommentUnknownPseudoType Unknown type clas-string in a doc comment: treating it as string (did you mean class-string)
+%s:13 PhanCommentUnknownPseudoType Unknown type non-empty-lsit in a doc comment: treating it as mixed (did you mean non-empty-list)
+%s:14 PhanCommentUnknownPseudoType Unknown type non-emtpy-string in a doc comment: treating it as string (did you mean non-empty-string)
+%s:15 PhanCommentUnknownPseudoType Unknown type postive-int in a doc comment: treating it as int (did you mean positive-int)
+%s:16 PhanCommentUnknownPseudoType Unknown type non-negativ-int in a doc comment: treating it as int (did you mean non-negative-int)
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type string
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type string
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type mixed
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type array<string,string>|null
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type array{id:int,name:string}
+%s:24 PhanCommentUnknownPseudoType Unknown type non-falsy-strng in a doc comment: treating it as mixed (did you mean non-falsy-string)
+%s:28 PhanCommentUnknownPseudoType Unknown type clas-string in a doc comment: treating it as string (did you mean class-string)
+%s:31 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method make()
+%s:35 PhanCommentUnknownPseudoType Unknown type non-empty-arary in a doc comment: treating it as mixed (did you mean non-empty-array)
+%s:36 PhanCommentUnknownPseudoType Unknown type postive-int in a doc comment: treating it as int (did you mean positive-int)
+%s:42 PhanCommentUnknownPseudoType Unknown type non-emtpy-string in a doc comment: treating it as string (did you mean non-empty-string)
+%s:42 PhanUnusedVariable Unused definition of variable $s
+%s:43 PhanCommentUnknownPseudoType Unknown type postive-int in a doc comment: treating it as int (did you mean positive-int)
+%s:43 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type int
+%s:43 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type string
+%s:43 PhanUnusedVariable Unused definition of variable $n
+%s:49 PhanCommentUnknownPseudoType Unknown type non-emtpy-string in a doc comment: treating it as string (did you mean non-empty-string)
+%s:50 PhanCommentUnknownPseudoType Unknown type postive-int in a doc comment: treating it as int (did you mean positive-int)
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type int
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string

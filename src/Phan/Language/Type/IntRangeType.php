@@ -172,7 +172,18 @@ final class IntRangeType extends IntType
         if ($type instanceof self) {
             return $this->isWithinBounds($type->lower_bound, $type->upper_bound);
         }
-        return $this->canCastToIntType($type) ?? parent::isSubtypeOfNonNullableType($type, $code_base);
+        // (Not canCastToIntType(): a range can be used as a float or as a range with some of its values, but it is not a subtype of those)
+        if ($type instanceof PositiveIntType) {
+            return $this->isWithinBounds(1, null);
+        }
+        if ($type instanceof NegativeIntType) {
+            return $this->isWithinBounds(null, -1);
+        }
+        if ($type instanceof NonZeroIntType) {
+            return $this->isWithinBounds(1, null) || $this->isWithinBounds(null, -1);
+        }
+        // `int`, `scalar` and `mixed`
+        return parent::isSubtypeOfNonNullableType($type, $code_base);
     }
 
     /**

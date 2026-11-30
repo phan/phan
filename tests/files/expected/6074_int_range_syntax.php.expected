@@ -23,3 +23,6 @@
 %s:81 PhanTypeMismatchArgument Argument 1 ($x) is $limit of type int-range<1, 30> but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32
 %s:85 PhanTypeMismatchArgument Argument 1 ($x) is $offset of type int-range<-3, 3> but \NS6074\nonZero() takes negative-int|positive-int|string defined at %s:60
 %s:86 PhanTypeMismatchArgument Argument 1 ($x) is 0 of type int (value: 0) but \NS6074\nonZero() takes negative-int|positive-int|string defined at %s:60
+%s:101 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_non_zero of type ?non-zero-int but \NS6074\nonZeroOnly() takes negative-int|positive-int defined at %s:91 (expected type to be non-nullable)
+%s:103 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_range of type ?int-range<1, 5> but \NS6074\needInt() takes int defined at %s:54 (expected type to be non-nullable)
+%s:104 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_int of type ?int but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32 (expected type to be non-nullable)

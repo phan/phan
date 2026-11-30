@@ -20,6 +20,7 @@ use Phan\Exception\InvalidFQSENException;
 use Phan\Exception\IssueException;
 use Phan\Exception\RecursionDepthException;
 use Phan\Issue;
+use Phan\IssueFixSuggester;
 use Phan\Language\Element\Comment\Builder;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
@@ -1588,6 +1589,105 @@ class Type implements Stringable
         return GenericMultiType::fromTypeSet($types);
     }
 
+    /**
+     * The names with a `-` of the types of PHPStan, Psalm and Larastan that Phan reads (with a type of its own or a wider type),
+     * other than the names in `_internal_type_set`. A name that is not one of these and is close to one of them is reported as a typo
+     * (`non-emtpy-string`), instead of being read silently as the type that its last part names.
+     * The values are the names as they are usually written.
+     */
+    private const KNOWN_FOREIGN_PSEUDO_TYPE_NAMES = [
+        // Read with a type of Phan, or as another spelling of one (typeFromForeignDocSyntax())
+        'non-negative-int' => 'non-negative-int',
+        'non-positive-int' => 'non-positive-int',
+        'truthy-string' => 'truthy-string',
+        'literal-string' => 'literal-string',
+        'non-empty-literal-string' => 'non-empty-literal-string',
+        'non-empty-numeric-string' => 'non-empty-numeric-string',
+        'interface-string' => 'interface-string',
+        'trait-string' => 'trait-string',
+        'enum-string' => 'enum-string',
+        'closed-resource' => 'closed-resource',
+        'finite-float' => 'finite-float',
+        'int-mask' => 'int-mask',
+        'int-mask-of' => 'int-mask-of',
+        'class-string-map' => 'class-string-map',
+        'properties-of' => 'properties-of',
+        'public-properties-of' => 'public-properties-of',
+        'protected-properties-of' => 'protected-properties-of',
+        'private-properties-of' => 'private-properties-of',
+        'model-property' => 'model-property',
+        'stringable-object' => 'stringable-object',
+        'pure-callable' => 'pure-callable',
+        'pure-closure' => 'pure-Closure',
+        // Read as the type that the last part of the name names (typeFromUnknownPseudoType())
+        'view-string' => 'view-string',
+        'html-escaped-string' => 'html-escaped-string',
+        'uppercase-string' => 'uppercase-string',
+        'non-empty-uppercase-string' => 'non-empty-uppercase-string',
+        'decimal-int-string' => 'decimal-int-string',
+        'non-decimal-int-string' => 'non-decimal-int-string',
+        'literal-int' => 'literal-int',
+        'non-empty-scalar' => 'non-empty-scalar',
+        'empty-scalar' => 'empty-scalar',
+        'open-resource' => 'open-resource',
+        'template-type' => 'template-type',
+    ];
+
+    /**
+     * While Comment\Builder parses a line of a doc comment, the names that warnAboutMisspelledPseudoType() would report,
+     * with the type that they are read as and the suggestion. (null when they are reported directly)
+     * @var ?list<array{0:string,1:string,2:string}>
+     * @internal
+     */
+    public static $misspelled_pseudo_type_reports = null;
+
+    /**
+     * Reports `non-emtpy-string`, `postive-int`, `clas-string<Foo>`: a name with a `-` that is not the name of a type
+     * that Phan reads, but is close to one. (A name that is not close to one, such as the name of a type of another tool, is not reported)
+     * This is only called for the names with a `-` that typeFromForeignDocSyntax() reads.
+     *
+     * @param Type|string $type the type that the name is read as, or its spelling
+     */
+    private static function warnAboutMisspelledPseudoType(CodeBase $code_base, Context $context, string $type_string, Type|string $type): void
+    {
+        if (!\preg_match('/^\\\\?([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:-[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)+)(?=$|[<{(])/D', $type_string, $match)) {
+            return;
+        }
+        $name = \strtolower($match[1]);
+        if (\array_key_exists($name, self::_internal_type_set) || \array_key_exists($name, self::KNOWN_FOREIGN_PSEUDO_TYPE_NAMES)) {
+            return;
+        }
+        static $known_names = null;
+        if ($known_names === null) {
+            $known_names = self::KNOWN_FOREIGN_PSEUDO_TYPE_NAMES;
+            foreach (self::_internal_type_set as $internal_name => $_) {
+                if (\str_contains($internal_name, '-') && $internal_name !== 'phan-intersection-type') {
+                    $known_names[$internal_name] = $internal_name;
+                }
+            }
+        }
+        $suggestions = IssueFixSuggester::getSuggestionsForStringSet($name, $known_names);
+        if (!$suggestions) {
+            return;
+        }
+        $type_string = \is_string($type) ? $type : $type->__toString();
+        $suggestion = \implode(' or ', \array_values($suggestions));
+        if (\is_array(self::$misspelled_pseudo_type_reports)) {
+            // Comment\Builder reports it at the line of the annotation, unless the issue is suppressed by the doc comment.
+            self::$misspelled_pseudo_type_reports[] = [$match[1], $type_string, $suggestion];
+            return;
+        }
+        Issue::maybeEmit(
+            $code_base,
+            $context,
+            Issue::CommentUnknownPseudoType,
+            $context->getLineNumberStart(),
+            $match[1],
+            $type_string,
+            $suggestion
+        );
+    }
+
     /** The most values that `int-mask<...>` is read as before it is read as `int` */
     private const MAX_INT_MASK_VALUES = 32;
 
@@ -1939,6 +2039,9 @@ class Type implements Stringable
                         $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
                     }
                 }
+            }
+            if ($foreign_type !== null && $code_base !== null && \str_contains($trim_string, '-')) {
+                self::warnAboutMisspelledPseudoType($code_base, $context, $trim_string, $foreign_type);
             }
             if ($foreign_type instanceof Type) {
                 return $foreign_type;

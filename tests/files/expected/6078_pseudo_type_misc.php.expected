@@ -6,3 +6,8 @@
 %s:35 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int|string
 %s:35 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type string
 %s:37 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int|string
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int|string
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int|string
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int|null|string
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type int|list<string>
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type int-range<1, 5>|string

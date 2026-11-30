@@ -474,7 +474,7 @@ final class Builder
      * @internal
      */
     public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|\b(?:closed-resource|finite-float)\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))'
-        . '|(?<![-\\\\$\'"a-zA-Z0-9_])(?!(?:array-key|associative-array|callable-(?:string|object|array)|key-of|value-of|non-(?:empty-(?:string|array|list|mixed|associative-array)|null-mixed|falsy-string|zero-int|negative-int|positive-int)|truthy-string|positive-int|negative-int|no-return|never-returns?|phan-intersection-type)(?![-a-zA-Z0-9_]))[a-zA-Z_][a-zA-Z0-9_]*(?:-[a-zA-Z_][a-zA-Z0-9_]*)+(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
+        . '|(?<![-$\'"a-zA-Z0-9_])\\\\?(?!(?:array-key|associative-array|callable-(?:string|object|array)|key-of|value-of|non-(?:empty-(?:string|array|list|mixed|associative-array)|null-mixed|falsy-string|zero-int|negative-int|positive-int)|truthy-string|positive-int|negative-int|no-return|never-returns?|phan-intersection-type)(?![-a-zA-Z0-9_]))[a-zA-Z_][a-zA-Z0-9_]*(?:-[a-zA-Z_][a-zA-Z0-9_]*)+(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
 
     /**
      * Parses `($name is [not] Type ? Branch : Branch)` starting at $offset.
@@ -722,8 +722,18 @@ final class Builder
             }
             $tag_lines[$i] = [$line, $trimmed];
         }
-        foreach (self::withTypeAliasLinesFirst($tag_lines) as $i => [$line, $trimmed]) {
-            $this->parseCommentLine($i, $line, $trimmed);
+        $outer_reports = Type::$misspelled_pseudo_type_reports;
+        try {
+            foreach (self::withTypeAliasLinesFirst($tag_lines) as $i => [$line, $trimmed]) {
+                Type::$misspelled_pseudo_type_reports = [];
+                $this->parseCommentLine($i, $line, $trimmed);
+                foreach (Type::$misspelled_pseudo_type_reports as [$name, $type_string, $suggestion]) {
+                    // `non-emtpy-string`: reported at the line of the annotation, and only if the comment does not suppress it.
+                    $this->emitIssue(Issue::CommentUnknownPseudoType, $this->guessActualLineLocation($i), $name, $type_string, $suggestion);
+                }
+            }
+        } finally {
+            Type::$misspelled_pseudo_type_reports = $outer_reports;
         }
 
         if (\count($this->template_type_list)) {

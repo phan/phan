@@ -39,3 +39,36 @@ function test($a, $b, $c): void {
     }
     '@phan-debug-var $a, $b';
 }
+
+// The opposite of a type that Phan reads as a wider one is not used, with any spelling of it.
+/** @phpstan-assert !\view-string $value */
+function assertNotQualifiedView(mixed $value): void {}
+
+/** @phpstan-assert !?view-string $value */
+function assertNotNullableView(mixed $value): void {}
+
+/** @phpstan-assert !view-string|null $value */
+function assertNotViewOrNull(mixed $value): void {}
+
+/** @phpstan-assert !list<view-string> $value */
+function assertNotViewList(mixed $value): void {}
+
+/** @phpstan-assert !float $value */
+function assertNotFloat(mixed $value): void {}
+
+/**
+ * @param string|int $a
+ * @param string|int $b
+ * @param string|int|null $c
+ * @param list<string>|int $d
+ * @param int<1, 5>|string $e
+ */
+function testNegations($a, $b, $c, $d, $e): void {
+    assertNotQualifiedView($a);
+    assertNotNullableView($b);
+    assertNotViewOrNull($c);
+    assertNotViewList($d);
+    // (A range is not a float, even though it can be passed where a float is expected)
+    assertNotFloat($e);
+    '@phan-debug-var $a, $b, $c, $d, $e';
+}

@@ -162,7 +162,9 @@ class NonZeroIntType extends IntType
      */
     public function canCastToAnyTypeInSet(array $target_type_set, CodeBase $code_base): bool
     {
-        return parent::canCastToAnyTypeInSet($target_type_set, $code_base) || self::hasPositiveAndNegativeIntTypes($target_type_set);
+        return parent::canCastToAnyTypeInSet($target_type_set, $code_base)
+            || (self::hasPositiveAndNegativeIntTypes($target_type_set)
+                && (!$this->is_nullable || Config::get_null_casts_as_any_type() || self::acceptsNull($target_type_set)));
     }
 
     /**
@@ -170,7 +172,22 @@ class NonZeroIntType extends IntType
      */
     public function canCastToAnyTypeInSetWithoutConfig(array $target_type_set, CodeBase $code_base): bool
     {
-        return parent::canCastToAnyTypeInSetWithoutConfig($target_type_set, $code_base) || self::hasPositiveAndNegativeIntTypes($target_type_set);
+        return parent::canCastToAnyTypeInSetWithoutConfig($target_type_set, $code_base)
+            || (self::hasPositiveAndNegativeIntTypes($target_type_set) && (!$this->is_nullable || self::acceptsNull($target_type_set)));
+    }
+
+    /**
+     * Whether a null value can be used as one of these types (`?positive-int|negative-int`, `positive-int|negative-int|null`)
+     * @param Type[] $type_set
+     */
+    private static function acceptsNull(array $type_set): bool
+    {
+        foreach ($type_set as $type) {
+            if ($type->isNullable()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
