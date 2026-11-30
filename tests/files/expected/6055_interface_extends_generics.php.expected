@@ -1,0 +1,43 @@
+%s:122 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \NS6055\Suite|false
+%s:122 PhanUnusedVariable Unused definition of variable $first
+%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $values - it has union type array<int,\NS6055\Suite>
+%s:124 PhanUnusedVariable Unused definition of variable $values
+%s:126 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type string
+%s:126 PhanDebugAnnotation @phan-debug-var requested for variable $suite - it has union type \NS6055\Suite
+%s:126 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $suite as the value of a foreach loop that included keys
+%s:126 PhanUnusedVariable Unused definition of variable $key
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $element - it has union type \NS6055\Suite
+%s:129 PhanUnusedVariable Unused definition of variable $element
+%s:131 PhanTypeMismatchArgumentInternalReal Argument 1 ($num1) is $this->getRequired('x') of type \NS6055\Suite but \intdiv() takes int
+%s:140 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type int
+%s:140 PhanDebugAnnotation @phan-debug-var requested for variable $suite - it has union type \NS6055\Suite
+%s:140 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $suite as the value of a foreach loop that included keys
+%s:140 PhanUnusedVariable Unused definition of variable $key
+%s:143 PhanDebugAnnotation @phan-debug-var requested for variable $element - it has union type \NS6055\Suite
+%s:143 PhanUnusedVariable Unused definition of variable $element
+%s:146 PhanTypeMismatchArgumentProbablyReal Argument 1 ($element) is 'suite' of type string but \NS6055\Collection::add() takes \NS6055\Suite (no real type) defined at %s:34 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:147 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \NS6055\Suite|false
+%s:147 PhanUnusedVariable Unused definition of variable $first
+%s:189 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \ArrayObject
+%s:189 PhanUnusedVariable Unused definition of variable $value
+%s:198 PhanGenericMissingParameters Class \NS6055\PlainBox must substitute all 1 template parameters when inheriting \NS6055\Box (found 0) defined at %s:156 (use @extends or @inherit)
+%s:208 PhanCommentExtendsUnrelatedInterface Saw an @extends annotation for \ArrayAccess<int,T> on interface \NS6055\WrongBox, but the interfaces it extends do not include that interface
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type \ArrayObject
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Suite
+%s:245 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:245 PhanUnusedVariable Unused definition of variable $key
+%s:261 PhanDebugAnnotation @phan-debug-var requested for variable $suite - it has union type \NS6055\Suite
+%s:261 PhanTypeMismatchDimFetch When fetching an array index from a value of type \NS6055\IntSuites, found an array index of type 'key', but expected the index to be of type int
+%s:261 PhanUnusedVariable Unused definition of variable $suite (Did you mean $suites)
+%s:304 PhanDebugAnnotation @phan-debug-var requested for variable $dog - it has union type \NS6055\Dog(real=\NS6055\Dog)
+%s:304 PhanUnusedVariable Unused definition of variable $dog (Did you mean $dogs)
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type int
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Dog(real=\NS6055\Dog)
+%s:306 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:306 PhanUnusedVariable Unused definition of variable $key
+%s:309 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type int
+%s:309 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Dog
+%s:309 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:309 PhanUnusedVariable Unused definition of variable $key
+%s:321 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\SingleParamValue
+%s:321 PhanUnusedVariable Unused definition of variable $value

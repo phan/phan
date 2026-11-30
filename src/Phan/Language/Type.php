@@ -2907,6 +2907,23 @@ class Type implements Stringable
         if (!$code_base->hasClassWithFQSEN($fqsen)) {
             return null;
         }
+        $method_result = $this->iterableKeyUnionTypeFromMethods($code_base, $fqsen);
+        $traversable_type = $this->getInstantiatedTraversableAncestorType($code_base, $fqsen);
+        if ($traversable_type) {
+            $result = $traversable_type->keyTypeOfTraversable();
+            // (If this is mixed, e.g. for a parent class without template parameter types, the methods of the class are used)
+            if ($result && !$result->isEmpty() && !$result->hasMixedOrNonEmptyMixedType()) {
+                return self::moreSpecificIterableType($code_base, $result, $method_result);
+            }
+        }
+        return $method_result;
+    }
+
+    /**
+     * @return ?UnionType the type of the keys of this type from the methods of its class (`getIterator()`, `key()`)
+     */
+    private function iterableKeyUnionTypeFromMethods(CodeBase $code_base, FullyQualifiedClassName $fqsen): ?UnionType
+    {
         static $iterator_fqsen;
         static $iterator_aggregate_fqsen;
         if ($iterator_fqsen === null) {
@@ -3012,6 +3029,23 @@ class Type implements Stringable
         if (!$code_base->hasClassWithFQSEN($fqsen)) {
             return null;
         }
+        $method_result = $this->iterableValueUnionTypeFromMethods($code_base, $fqsen);
+        $traversable_type = $this->getInstantiatedTraversableAncestorType($code_base, $fqsen);
+        if ($traversable_type) {
+            $result = $traversable_type->valueTypeOfTraversable();
+            // (If this is mixed, e.g. for a parent class without template parameter types, the methods of the class are used)
+            if ($result && !$result->isEmpty() && !$result->hasMixedOrNonEmptyMixedType()) {
+                return self::moreSpecificIterableType($code_base, $result, $method_result);
+            }
+        }
+        return $method_result;
+    }
+
+    /**
+     * @return ?UnionType the type of the values of this type from the methods of its class (`getIterator()`, `current()`)
+     */
+    private function iterableValueUnionTypeFromMethods(CodeBase $code_base, FullyQualifiedClassName $fqsen): ?UnionType
+    {
         static $iterator_fqsen;
         static $iterator_aggregate_fqsen;
         if ($iterator_fqsen === null) {
@@ -3113,6 +3147,58 @@ class Type implements Stringable
                 return $template_value_type;
             }
             return $result;
+        }
+        return null;
+    }
+
+    /**
+     * Returns the type of the keys or values from the `(at)extends` and `(at)implements` annotations of the ancestors ($annotation_type),
+     * unless the methods of the class declare a more specific one ($method_type), e.g. `current(): Dog` in a subclass of a class
+     * with `(at)implements Iterator<int, Animal>`.
+     */
+    private static function moreSpecificIterableType(CodeBase $code_base, UnionType $annotation_type, ?UnionType $method_type): UnionType
+    {
+        if ($method_type && !$method_type->isEmpty() && !$method_type->hasMixedOrNonEmptyMixedType() && !$method_type->hasTemplateTypeRecursive() &&
+            $method_type->isStrictSubtypeOf($code_base, $annotation_type)) {
+            return $method_type;
+        }
+        return $annotation_type;
+    }
+
+    /**
+     * Returns the type `\Iterator<K, V>`, `\IteratorAggregate<K, V>` or `\Traversable<K, V>` that the class of this type
+     * inherits through the `(at)extends` and `(at)implements` annotations of its ancestors
+     * (e.g. `(at)extends ArrayCollection<string, Item>` on this class, `(at)implements Collection<TKey, T>` on ArrayCollection
+     * and `(at)extends IteratorAggregate<TKey, T>` on Collection), with the template types of this type mapped.
+     * Returns null if no such ancestor with template parameter types is found,
+     * or if the class itself implements `\Iterator` or `\IteratorAggregate` with template parameter types (that is checked elsewhere).
+     * (An interface with `(at)extends Traversable<K, V>` has no methods that give the types)
+     */
+    private function getInstantiatedTraversableAncestorType(CodeBase $code_base, FullyQualifiedClassName $fqsen): ?Type
+    {
+        static $ancestor_fqsens = null;
+        // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+        $ancestor_fqsens ??= \array_map(static fn(string $name): FullyQualifiedClassName => FullyQualifiedClassName::fromFullyQualifiedString($name), ['\Iterator', '\IteratorAggregate', '\Traversable']);
+        $class = $code_base->getClassByFQSEN($fqsen);
+        if ($class->isPHPInternal()) {
+            return null;
+        }
+        foreach ($ancestor_fqsens as $ancestor_fqsen) {
+            if ($ancestor_fqsen->getName() !== 'Traversable' && $class->getInterfaceType($ancestor_fqsen)->isDefined()) {
+                // The class implements `Iterator<K, V>` or `IteratorAggregate<K, V>` itself (its methods are used).
+                return null;
+            }
+        }
+        // The template types of a generic class without template parameter types (`ArrayCollection`) are mixed
+        $template_parameter_type_map = $class->getTemplateTypeMap() ? $this->getTemplateParameterTypeMap($code_base) : [];
+        foreach ($ancestor_fqsens as $ancestor_fqsen) {
+            $visited = [];
+            $ancestor_type = $class->getInstantiatedAncestorType($code_base, $ancestor_fqsen, $template_parameter_type_map, $visited, true);
+            // (`Traversable<V>` gives the value type only)
+            $count = $ancestor_type ? \count($ancestor_type->template_parameter_type_list) : 0;
+            if ($ancestor_type && ($count === 2 || $count === 1)) {
+                return $ancestor_type;
+            }
         }
         return null;
     }
@@ -3234,9 +3320,16 @@ class Type implements Stringable
             $this->template_parameter_type_list;
 
         $map = [];
+        $template_type_default_map = $class->getTemplateTypeDefaultMap();
         foreach (\array_keys($class->getTemplateTypeMap()) as $i => $identifier) {
             if (isset($template_parameter_type_list[$i])) {
                 $map[$identifier] = $template_parameter_type_list[$i];
+            } elseif (!$omit_missing && isset($template_type_default_map[$identifier])) {
+                // `(at)template T of Base = Impl`: the default may refer to the template types before it (`(at)template TValue = TKey`)
+                // (Not when omitting the missing template types: those are not known yet, e.g. for `new Foo(...)`, which infers them)
+                $default = $template_type_default_map[$identifier];
+                // (A template type before it without a type leaves it without a type: `(at)template U = T|string`)
+                $map[$identifier] = $map && $default->hasTemplateTypeRecursive() ? $default->withTemplateParameterTypeMapKeepingUnknownMembers($map) : $default;
             } elseif (!$omit_missing) {
                 $map[$identifier] = MixedType::instance(false)->asPHPDocUnionType();
             }

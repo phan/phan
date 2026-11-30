@@ -183,6 +183,7 @@ final class StateVersionTest extends CodeBaseAwareTestBase
             'ensureClonesReturnType' => static fn(Method $m) => $m->ensureClonesReturnType(self::makeMethod('original')),
             'setInheritedThrowsUnionType' => static fn(Method $m) => $m->setInheritedThrowsUnionType(self::intType()),
             'setReturnTypeLinkForLazyCopy' => static fn(Method $m) => $m->setReturnTypeLinkForLazyCopy(self::makeMethod('original')),
+            'addReturnTypeLinkTemplateParameterTypeMap' => static fn(Method $m) => $m->addReturnTypeLinkTemplateParameterTypeMap(['T' => self::intType()]),
             'recordStaticPropertyModification' => static fn(Method $m) => $m->recordStaticPropertyModification(
                 FullyQualifiedClassName::fromFullyQualifiedString('\StateVersionTest\C'),
                 'prop',
