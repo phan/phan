@@ -6672,9 +6672,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         Parameter $parameter,
         UnionType $variable_type
     ): void {
-        switch ($method->getFQSEN()->__toString()) {
+        // (For a method, use the class that declares it, so that subclasses of SplFileObject are covered)
+        switch (($method instanceof Method ? $method->getDefiningFQSEN() : $method->getFQSEN())->__toString()) {
             case '\sscanf':
             case '\fscanf':
+            case '\SplFileObject::fscanf':
+            case '\SplTempFileObject::fscanf':
                 // The value of an output variable is not read, but it is only replaced when its conversion succeeds:
                 // `sscanf('ok', '%s %d', $a, $b)` leaves `$b` unchanged, so the type it had before is kept.
                 // (A variable of unknown type, or one that the reference creates, gets the types of the outputs, as before:

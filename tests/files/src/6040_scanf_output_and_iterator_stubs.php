@@ -33,3 +33,15 @@ class I6040 implements RecursiveIterator {
 
 var_dump(uploadprogress_get_info('k'));
 var_dump(uploadprogress_get_info());  // should warn
+
+class MyFile6040 extends SplFileObject {}
+
+function splScan6040(SplFileObject $f, MyFile6040 $g): void {
+    $obj = new stdClass();
+    $s = null;
+    $f->fscanf('%s %d', $s, $obj);
+    '@phan-debug-var $s, $obj';
+    $obj2 = new stdClass();
+    $g->fscanf('%d', $obj2);
+    '@phan-debug-var $obj2';
+}

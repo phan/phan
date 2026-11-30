@@ -51,3 +51,14 @@ class UsesHasMeta6038 {
 }
 
 $g6038 = function (self $x): void { var_dump($x); };  // should warn: no class scope
+
+// A closure created in a trait and called outside of any class: `self` is not looked up in the caller's scope
+function callClosure6038($c) {
+    $r = $c();
+    return $r->n();
+}
+trait MakesClosure6038 {
+    public function go() { return callClosure6038(fn(): self => $this); }
+    public function n(): int { return 1; }
+}
+class UsesMakesClosure6038 { use MakesClosure6038; }
