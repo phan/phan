@@ -20,7 +20,7 @@ function assertions(int $x, ?object $o): void {
 /** @param int $i */
 function takesInt($i): void {}
 function intervalFromString(string $s): void {
-    // DateInterval|false before PHP 8.4 (PHP 8.3 throws instead of returning false, but its signature still includes false)
+    // DateInterval|false before PHP 8.3, which throws instead of returning false. The function still returns false.
     takesInt(\DateInterval::createFromDateString($s));
     takesInt(date_interval_create_from_date_string($s));
 }

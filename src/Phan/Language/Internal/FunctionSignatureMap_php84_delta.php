@@ -72,10 +72,6 @@ return [
           'old' => ['string', 'domain'=>'string', 'directory'=>'?string'],
           'new' => ['string', 'domain'=>'string', 'directory='=>'?string'],
       ],
-      'DateInterval::createFromDateString' => [
-          'old' => ['DateInterval|false', 'datetime'=>'string'],
-          'new' => ['DateInterval', 'datetime'=>'string'],
-      ],
       'exit' => [
           'old' => ['', 'status='=>'string|int'],
           'new' => ['never', 'status='=>'string|int'],
