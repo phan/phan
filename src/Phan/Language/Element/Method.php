@@ -582,6 +582,7 @@ class Method extends ClassElement implements FunctionInterface
         $method->setPhanFlags($this->getPhanFlags() & ~(Flags::IS_OVERRIDE | Flags::IS_OVERRIDDEN_BY_ANOTHER));
         // A trait method specialized with `@use T<...>` keeps its parameters of its own when adapted into the using class.
         $method->is_template_specialized = $this->is_template_specialized;
+        $method->template_specialization_map = $this->template_specialization_map;
         $method->has_static_keyword_without_return_type = $this->has_static_keyword_without_return_type;
         $method->is_static_for_call_static = $this->is_static_for_call_static;
         switch ($new_visibility_flags) {
@@ -1539,9 +1540,8 @@ class Method extends ClassElement implements FunctionInterface
         UnionType $object_union_type
     ): Method {
         if ($this->hasTemplateType()) {
-            $clone = $this->cloneWithTemplateParameterTypeMap(
-                $object_union_type->getTemplateParameterTypeMap($code_base, true)
-            );
+            $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base, true);
+            $clone = $this->cloneWithTemplateParameterTypeMap($template_type_map);
             if (!$clone->hasTemplateType()) {
                 // If resolved all of the template types, return the clone with concrete types.
                 if (Config::get_track_references()) {
@@ -1555,8 +1555,49 @@ class Method extends ClassElement implements FunctionInterface
             }
             // TODO: What should happen if we resolved only some of the types, or if we resolved none of them?
             // Returning the original for now since that causes fewest test failures, but I'm not sure if it's correct.
+            if ($template_type_map && $this->hasTemplateBoundReferringToTemplateType()) {
+                // Keep the types of the template types of the class for the bounds of the template types of the method
+                // (`(at)template T of TElement`, called on a `Collection<Delivery>`), but nothing else of the clone.
+                $copy = clone($this);
+                foreach ($copy->template_specialization_map as $name => $type) {
+                    $copy->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
+                }
+                $copy->template_specialization_map += $template_type_map;
+                if (Config::get_track_references()) {
+                    $copy->reference_list = &$this->reference_list;
+                }
+                return $copy;
+            }
         }
         return $this;
+    }
+
+    /**
+     * @var array<string,UnionType> the types of the template types of the class that cloneWithTemplateParameterTypeMap() substituted
+     * in this clone (for the bounds of the template types of the method that refer to them: `(at)template T of TElement`)
+     */
+    private $template_specialization_map = [];
+
+    /**
+     * Whether a template type of this method has a bound that refers to a template type (`(at)template T of TElement`)
+     */
+    private function hasTemplateBoundReferringToTemplateType(): bool
+    {
+        foreach ($this->comment?->getTemplateTypeList() ?? [] as $template_type) {
+            if ($template_type->getBoundUnionType()?->hasTemplateTypeRecursive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return array<string,UnionType> the types of the template types of the class that were substituted in this clone of a method
+     * (empty for a method that is not such a clone)
+     */
+    public function getTemplateSpecializationMap(): array
+    {
+        return $this->template_specialization_map;
     }
 
     /**
@@ -1590,6 +1631,14 @@ class Method extends ClassElement implements FunctionInterface
         // Early exit: if no template types to substitute, return clone
         if (!$template_type_map) {
             return $method;
+        }
+        if ($method->template_specialization_map) {
+            foreach ($method->template_specialization_map as $name => $type) {
+                $method->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
+            }
+            $method->template_specialization_map += $template_type_map;
+        } else {
+            $method->template_specialization_map = $template_type_map;
         }
 
         // Check if this method actually has any template types that need substitution

@@ -1,0 +1,11 @@
+%s:6 PhanDebugAnnotation @phan-debug-var requested for variable $plain - it has union type false|list<string>(real=array|false)
+%s:8 PhanDebugAnnotation @phan-debug-var requested for variable $offsets - it has union type false|list<array{0:string,1:int}>(real=array|false)
+%s:10 PhanDebugAnnotation @phan-debug-var requested for variable $no_empty - it has union type false|list<string>(real=array|false)
+%s:10 PhanUnusedVariable Unused definition of variable $no_empty
+%s:12 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type false|list<array{0:string,1:int}>|list<string>(real=array|false)
+%s:12 PhanUnusedVariable Unused definition of variable $unknown
+%s:21 PhanTypeInvalidExpressionArrayDestructuring Invalid value (unknown) of type string in an array destructuring assignment, expected array|ArrayAccess
+%s:37 PhanImpossibleTypeComparison Impossible attempt to check if $a of type array is identical to false of type false
+%s:37 PhanTypeComparisonFromArray array to false comparison
+%s:38 PhanTypeComparisonFromArray array to false comparison
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $errors - it has union type array{warning_count:int,warnings:array<int,string>,error_count:int,errors:array<int,string>}|false(real=array|false)

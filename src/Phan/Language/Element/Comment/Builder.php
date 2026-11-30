@@ -16,6 +16,7 @@ use Phan\Language\Element\Comment;
 use Phan\Language\Element\Flags;
 use Phan\Language\FQSEN;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\Scope;
 use Phan\Language\Scope\TemplateScope;
 use Phan\Language\Type;
 use Phan\Language\Type\GenericMultiType;
@@ -65,6 +66,10 @@ final class Builder
     public $parameter_list = [];
     /** @var array<string,TemplateType> the list of extracted (at)template annotations */
     public $template_type_list = [];
+    /** @var array<string,string> the bound of each (at)template annotation with a bound (`of ...`), as it is written */
+    private $template_bound_strings = [];
+    /** @var array<string,TemplateType> for the second pass, the template types of this comment with the bounds that refer to each other resolved */
+    private $resolved_template_types = [];
     /** @var Option<Type> the (at)inherits annotation */
     public $inherited_type;
     /** @var list<Type> the list of (at)implements annotations with template parameters */
@@ -777,17 +782,90 @@ final class Builder
     private function buildWithTemplateTypes(): Comment
     {
         $old_scope = $this->context->getScope();
-        $new_scope = new TemplateScope($old_scope, $this->template_type_list);
+        $resolved_template_types = $this->templateTypesWithSiblingBoundsResolved($old_scope);
+        $new_scope = new TemplateScope($old_scope, $resolved_template_types);
         $new_context = $this->context->withScope($new_scope);
         // $result = Type::fromStringInContext('T', $new_context, Type::FROM_PHPDOC, $this->code_base);
-        return (new self(
+        $builder = new self(
             $this->comment,
             $this->code_base,
             $new_context,
             $this->lineno,
             $this->comment_type,
             true
-        ))->build();
+        );
+        // The template types of the comment are the ones in the scope of its annotations (`(at)param T $x`, `(at)return T`)
+        $builder->resolved_template_types = $resolved_template_types;
+        return $builder->build();
+    }
+
+    /**
+     * The bound of a template type was read before the other template types of this comment were in scope,
+     * so a bound that refers to another one (`(at)template TValue of TException|class-string<TException>`) has a class `\TException`.
+     * Read the bounds again with the template types of this comment in scope, so that the template types that the second pass
+     * finds in the scope for `(at)param TValue $x` have the right bounds.
+     *
+     * The bounds are read in the order of the template types that they refer to (`T0 of T1`, `T1 of T2`, `T2 of \Throwable`).
+     * In a bound that refers back to a template type that is being read (`T of \Iterator<T>`, or `A of B[]` and `B of A`),
+     * that template type has no bound: the rest of the bound is kept (`\Iterator<mixed>`).
+     *
+     * @return array<string,TemplateType>
+     */
+    private function templateTypesWithSiblingBoundsResolved(Scope $old_scope): array
+    {
+        $template_type_list = $this->template_type_list;
+        if (!$this->template_bound_strings) {
+            return $template_type_list;
+        }
+        // The template types of this comment that each bound refers to
+        $dependencies = [];
+        foreach ($this->template_bound_strings as $name => $bound_string) {
+            $dependencies[$name] = [];
+            if (\preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?![a-zA-Z0-9_\x7f-\xff\\\\-]|::)/', self::withoutQuotedLiterals($bound_string), $matches) > 0) {
+                foreach ($matches[0] as $word) {
+                    if (isset($template_type_list[$word])) {
+                        $dependencies[$name][$word] = true;
+                    }
+                }
+            }
+        }
+        if (!\array_filter($dependencies)) {
+            return $template_type_list;
+        }
+        $resolved = [];
+        foreach ($template_type_list as $name => $_) {
+            $this->resolveTemplateTypeBound($name, $old_scope, $dependencies, $resolved, []);
+        }
+        return $resolved + $template_type_list;
+    }
+
+    /**
+     * @param array<string,array<string,true>> $dependencies the template types that the bound of each template type refers to
+     * @param array<string,TemplateType> $resolved the template types with resolved bounds
+     * @param array<string,true> $visiting the template types whose bounds are being read
+     */
+    private function resolveTemplateTypeBound(string $name, Scope $old_scope, array $dependencies, array &$resolved, array $visiting): TemplateType
+    {
+        if (isset($resolved[$name])) {
+            return $resolved[$name];
+        }
+        $template_type = $this->template_type_list[$name];
+        $bound_string = $this->template_bound_strings[$name] ?? null;
+        if ($bound_string === null || !($dependencies[$name] ?? [])) {
+            // No bound, or a bound that does not refer to template types of this comment
+            return $resolved[$name] = $template_type;
+        }
+        $visiting[$name] = true;
+        $scope_template_types = $this->template_type_list;
+        foreach ($dependencies[$name] as $dependency => $_) {
+            $scope_template_types[$dependency] = isset($visiting[$dependency])
+                // A bound that refers back to a template type whose bound is being read: no bound for that reference
+                ? TemplateType::instanceForId($dependency, false, null, $this->template_type_list[$dependency]->getVariance())
+                : $this->resolveTemplateTypeBound($dependency, $old_scope, $dependencies, $resolved, $visiting);
+        }
+        $context = $this->context->withScope(new TemplateScope($old_scope, $scope_template_types));
+        $bound = UnionType::fromStringInContext($bound_string, $context, Type::FROM_PHPDOC, $this->code_base);
+        return $resolved[$name] = TemplateType::instanceForId($name, false, $bound, $template_type->getVariance());
     }
 
     private function parseCommentLine(int $i, string $line, string $trimmed): void
@@ -1036,6 +1114,19 @@ final class Builder
         }
         $alias_name = $matches[1];
         $union_type_string = $matches[2];
+        // The type ends where the regular expression stops matching: report what follows it if that cannot start a description,
+        // instead of silently reading only the start of the type (`'a'|'b@c'` was read as `'a'` before `@` was accepted in a literal).
+        $end_offset = (int)\strpos($line, $matches[0]) + \strlen($matches[0]);
+        $char_at_end_offset = $line[$end_offset] ?? ' ';
+        if (\ord($char_at_end_offset) > 32 && !\preg_match('@^\*+/$@D', \substr($line, $end_offset))) {  // Not a control character or space
+            $this->emitIssue(
+                Issue::UnextractableAnnotationSuffix,
+                $lineno,
+                \trim($line),
+                $union_type_string,
+                $char_at_end_offset
+            );
+        }
         self::addTypeAliasMapping($this->code_base, (clone $this->context)->withLineNumberStart($lineno), $alias_name, $union_type_string, $line);
         $this->declared_type_alias_names[] = $alias_name;
     }
@@ -1212,7 +1303,16 @@ final class Builder
             if ($this->checkCompatible("@$tag_name", Comment::HAS_TEMPLATE_ANNOTATION, $i)) {
                 $template_info = self::templateTypeFromCommentLine($line);
                 if ($template_info) {
-                    [$template_identifier, $variance, $constraint_string] = $template_info;
+                    [$template_identifier, $variance, $constraint_string, $end_offset] = $template_info;
+                    $rest = \substr($line, $end_offset);
+                    if (\preg_match('/^[^\s*]/', $rest) || ($constraint_string === null && \preg_match('/^\s+of\s+[^\s*]/i', $rest))) {
+                        // A bound that Phan cannot read (`(at)template T of (int`), instead of a template type without a bound.
+                        $this->emitIssue(
+                            Issue::UnextractableAnnotation,
+                            $this->guessActualLineLocation($i),
+                            \trim($line)
+                        );
+                    }
                     $constraint_union_type = null;
                     if ($constraint_string !== null && $constraint_string !== '') {
                         $constraint_union_type = UnionType::fromStringInContext(
@@ -1223,6 +1323,10 @@ final class Builder
                         );
                     }
                     $template_type = TemplateType::instanceForId($template_identifier, false, $constraint_union_type, $variance);
+                    $resolved_template_type = $this->resolved_template_types[$template_identifier] ?? null;
+                    if ($resolved_template_type && $resolved_template_type->getVariance() === $variance) {
+                        $template_type = $resolved_template_type;
+                    }
                     $name = $template_type->getName();
                     $is_phpstan = \stripos($line, '@phpstan-template') !== false;
                     if (isset($this->template_type_list[$name])) {
@@ -1239,6 +1343,11 @@ final class Builder
                         }
                     }
                     $this->template_type_list[$name] = $template_type;
+                    if ($constraint_union_type !== null && $constraint_string !== null) {
+                        $this->template_bound_strings[$name] = $constraint_string;
+                    } else {
+                        unset($this->template_bound_strings[$name]);
+                    }
                     if ($is_phpstan) {
                         $this->phpstan_template_names[$name] = true;
                     } else {
@@ -2492,14 +2601,25 @@ final class Builder
      * wasn't found.
      */
     /**
-     * @return ?array{0:string,1:int,2:?string}
+     * @return ?array{0:string,1:int,2:?string,3:int} the name, the variance, the bound and the offset of the end of the annotation
      */
     private static function templateTypeFromCommentLine(
         string $line
     ): ?array {
         // Backslashes or nested templates wouldn't make sense, so use WORD_REGEX.
         $match = [];
-        if (Type::pregMatch('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
+        if (\preg_match('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match, \PREG_OFFSET_CAPTURE)
+            || (\preg_last_error() === \PREG_JIT_STACKLIMIT_ERROR
+                && \preg_match('/(*NO_JIT)@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match, \PREG_OFFSET_CAPTURE))) {
+            $end_offset = $match[0][1] + \strlen($match[0][0]);
+            $groups = [];
+            foreach ($match as $key => [$text, $offset]) {
+                if ($offset >= 0) {
+                    // (The groups that matched)
+                    $groups[$key] = $text;
+                }
+            }
+            $match = $groups;
             $constraint = $match['constraint'] ?? null;
             $variance = TemplateType::VARIANCE_INVARIANT;
             $variance_keyword = strtolower($match['variance'] ?? '');
@@ -2509,7 +2629,7 @@ final class Builder
                 $variance = TemplateType::VARIANCE_CONTRAVARIANT;
             }
             $identifier = $match['identifier'] ?? $match[1] ?? '';
-            return [$identifier, $variance, $constraint];
+            return [$identifier, $variance, $constraint, $end_offset];
         }
 
         return null;
@@ -3068,18 +3188,23 @@ final class Builder
         if (!\str_contains($comment, '@')) {
             return $comment;
         }
-        if (\str_contains($comment, "'") && \strpbrk($comment, '<>|') !== false) {
-            // A literal after a tag, after the name of a type alias (`(at)phpstan-type Arrow '->'`), after the start of a part of a type,
+        if (\strpbrk($comment, '\'"') !== false) {
+            // A literal after a tag, after the name of a type alias (`(at)phpstan-type Arrow '->'`), after `(at)template T of`, after the start of a part of a type,
             // or before `|`. (Not `the '<' character` in a description.)
             $comment = \preg_replace_callback(
-                '/((?:[|<,:({?]|@[a-zA-Z-]+-type[ \t]+[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*[ \t]*=?|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\')|(\'(?:[^\'\\\\\n]|\\\\.)*\')(?=[ \t]*\|)/',
+                '/((?:[|<,:({?]|@[a-zA-Z-]+-type[ \t]+[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*[ \t]*=?|@[a-zA-Z-]*template[a-zA-Z-]*[ \t]+[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*[ \t]+of|@[a-zA-Z-]+)[ \t]*)(\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\\\\\n]*")(?=([ \t]*\??[ \t]*:(?!:))?)|(\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\\\\\n]*")(?=[ \t]*\|)/',
                 /** @param array<int,string> $match */
                 static function (array $match): string {
-                    $literal = $match[3] ?? $match[2];
-                    if (\strpbrk($literal, '<>|') === false) {
+                    if (($match[4] ?? '') !== '') {
+                        $escaped = self::escapeLiteral($match[4]);
+                        return $escaped ?? $match[0];
+                    }
+                    if (($match[3] ?? '') !== '' && \in_array(\trim($match[1]), ['{', ','], true)) {
+                        // The quoted key of an array shape (`array{'user@example.com': string}`), which is not a literal type.
                         return $match[0];
                     }
-                    return ($match[3] ?? '') !== '' ? self::escapeLiteral($literal) : $match[1] . self::escapeLiteral($literal);
+                    $escaped = self::escapeLiteral($match[2]);
+                    return $escaped === null ? $match[0] : $match[1] . $escaped;
                 },
                 $comment
             ) ?? $comment;
@@ -3091,6 +3216,26 @@ final class Builder
                 /** @param array{0:string,1:string,2:string} $match */
                 static function (array $match): string {
                     return $match[1] . \str_replace(['{', '}'], ['\\x7b', '\\x7d'], $match[2]);
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '{') && \preg_match('/[ \t],|,[ \t]*\}/', $comment)) {
+            // `array{a: string , b: int}` and `array{a: string, b: int,}`: a space before a comma, and a comma before the `}`.
+            // (In a line with a tag and `{`, after the `{`. A literal string is matched first and kept: `'a ,b'`)
+            $comment = \preg_replace_callback(
+                '/^([^\n{]*@[a-zA-Z][^\n{]*\{)([^\n]*)/m',
+                /** @param array{0:string,1:string,2:string} $match */
+                static function (array $match): string {
+                    return $match[1] . (\preg_replace_callback(
+                        '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|[ \t]+(?=,)|,[ \t]*(?=\})/',
+                        /** @param array{0:string} $inner */
+                        static function (array $inner): string {
+                            $c = $inner[0][0];
+                            return $c === "'" || $c === '"' ? $inner[0] : '';
+                        },
+                        $match[2]
+                    ) ?? $match[2]);
                 },
                 $comment
             ) ?? $comment;
@@ -3145,11 +3290,38 @@ final class Builder
     }
 
     /**
-     * @param string $literal a string literal in single quotes
+     * @param string $literal a string literal in single or double quotes
+     * @return ?string the literal in single quotes with the characters that the regular expressions of Phan for types do not accept
+     * in a literal, and `,` (which separates the parts of a type), written as `\xNN` (`'fundamentals@framework'`, `'a~b'`, `'->'`, `'c(d)'`, `'x ,y'`),
+     * or null if nothing needs to change
      */
-    private static function escapeLiteral(string $literal): string
+    private static function escapeLiteral(string $literal): ?string
     {
-        return \str_replace(['<', '>', '|'], ['\\x3c', '\\x3e', '\\x7c'], $literal);
+        $inner = \substr($literal, 1, -1);
+        if ($literal[0] === '"') {
+            if (!\preg_match('/[^- .\/?:;!#%^*_+=a-zA-Z0-9_\x80-\xff]/', $inner)) {
+                // Phan already reads this literal.
+                return null;
+            }
+            // There are no escape sequences in this literal
+            $pattern = '/[^- .\/?:;"!#$%^&*_+=a-zA-Z0-9_\x80-\xff]/';
+        } else {
+            // Keep the escape sequences that Phan reads (`\'`, `\\` and `\xNN`), and write any other `\` as `\x5c`.
+            $pattern = '/\\\\(?:[\'\\\\]|x[0-9a-fA-F]{2})|[^- .\/?:;"!#$%^&*_+=a-zA-Z0-9_\x80-\xff]/';
+        }
+        $escaped = \preg_replace_callback(
+            $pattern,
+            /** @param array{0:string} $match */
+            static function (array $match): string {
+                return \strlen($match[0]) > 1 ? $match[0] : \sprintf('\\x%02x', \ord($match[0]));
+            },
+            $inner
+        );
+        if (!\is_string($escaped)) {
+            return null;
+        }
+        $escaped = "'" . $escaped . "'";
+        return $escaped !== $literal ? $escaped : null;
     }
 
     /**
@@ -3256,13 +3428,20 @@ final class Builder
         if (!str_contains($comment, "\n") || (\strpbrk($comment, '<{[(') === false && \stripos($comment, '-type') === false)) {
             return $comment;
         }
-        // An `@` in a key in quotes does not start an annotation: `array{'user@example.com': string}`
-        $has_quoted_at = (str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/([\'"])[^\'"\n@]*@[^\'"\n]*\1\s*\??\s*:/', $comment) > 0;
-        if ($has_quoted_at) {
+        // An `@` in quotes does not start an annotation: in a key (`array{'user@example.com': string}`) or a literal string
+        // in a type (`array{pkg: 'fundamentals@framework',`, `(at)return 'a@b'|array{`, `email: "user's@example.com"`).
+        // The quoted strings of a line are matched from its start, so that a quote of the other kind in one is a part of it.
+        // (Annotations start at the start of a line: one in quotes in a description does not end the annotation before it either)
+        $has_quoted_at = false;
+        if ((str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/[\'"][^\n]*@/', $comment)) {
             $comment = \preg_replace_callback(
-                '/([\'"])[^\'"\n@]*@[^\'"\n]*\1(?=\s*\??\s*:)/',
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"/',
                 /** @param array{0:string} $match */
-                static function (array $match): string {
+                static function (array $match) use (&$has_quoted_at): string {
+                    if (!str_contains($match[0], '@')) {
+                        return $match[0];
+                    }
+                    $has_quoted_at = true;
                     return \str_replace('@', "\0", $match[0]);
                 },
                 $comment
@@ -3363,6 +3542,12 @@ final class Builder
                     if ($has_joined) {
                         // `name: string,` and then `}`
                         $buffer = \rtrim($buffer, ' ,');
+                    }
+                    break;
+                case ',':
+                    if ($depth > 0) {
+                        // `path: string ,`
+                        $buffer = \rtrim($buffer, " \t");
                     }
                     break;
                 case "'":

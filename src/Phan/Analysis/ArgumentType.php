@@ -1541,7 +1541,8 @@ final class ArgumentType
                 }
                 $argument_fragment_cache[$name] = $argument_fragment;
             }
-            if (!TemplateType::unionTypeSatisfiesBound($code_base, $argument_fragment, $constraint)) {
+            $constraint = TemplateType::boundForFunction($constraint, $function);
+            if (!TemplateType::unionTypeSatisfiesBound($code_base, $argument_fragment, $constraint, [], TemplateType::getTemplateParameterTypeMapForFunction($function))) {
                 $usage = 'call to ' . $function->getRepresentationForIssue();
                 Issue::maybeEmit(
                     $code_base,

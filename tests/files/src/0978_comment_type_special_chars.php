@@ -1,7 +1,7 @@
 <?php
 
-// This test documents known limitations of the union type parser such as #4814 and #2597.
-// It can be turned into a regression test when those limitations are addressed.
+// Special characters in string literals in doc comment types (#4814, #2597).
+// Phan writes the characters that its type regexes do not accept as `\xNN` before parsing the comment.
 
 namespace NS978;
 

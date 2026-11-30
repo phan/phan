@@ -1,0 +1,10 @@
+%s:27 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method chained()
+%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6048\Delivery|null
+%s:44 PhanUnusedVariable Unused definition of variable $r
+%s:47 PhanTemplateTypeConstraintViolation Template type T of \NS6048\DeliveryCol::same() must be compatible with \NS6048\Delivery, but \NS6048\Order was provided in call to \NS6048\DeliveryCol::same()
+%s:49 PhanTemplateTypeConstraintViolation Template type T of \NS6048\DeliveryCol::chained() must be compatible with U, but \NS6048\Order was provided in call to \NS6048\DeliveryCol::chained()
+%s:55 PhanTemplateTypeConstraintViolation Template type T of \NS6048\Col::same() must be compatible with \NS6048\Delivery, but \NS6048\Order was provided in call to \NS6048\Col::same()
+%s:75 PhanTemplateTypeConstraintViolation Template type TEntityCollection of \NS6048\BaseProvider must be compatible with \NS6048\EntityCol<\NS6048\CustEntity>, but \NS6048\OtherCol was provided in \NS6048\BadProvider
+%s:77 PhanTemplateTypeConstraintViolation Template type TEntityCollection of \NS6048\BaseProvider must be compatible with \NS6048\EntityCol<\NS6048\CustEntity>, but \stdClass was provided in \NS6048\BadProvider2
+%s:119 PhanTemplateTypeConstraintViolation Template type TObj of \NS6048\Runner::traceObject() must be compatible with object, but T was provided in call to \NS6048\Runner::traceObject()
+%s:135 PhanTemplateTypeConstraintViolation Template type T of \NS6048\DeliveryRepo::same() must be compatible with \NS6048\Delivery, but \NS6048\Order was provided in call to \NS6048\DeliveryRepo::same()

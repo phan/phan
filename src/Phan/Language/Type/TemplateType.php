@@ -7,6 +7,8 @@ namespace Phan\Language\Type;
 use Closure;
 use Phan\CodeBase;
 use Phan\Language\Context;
+use Phan\Language\Element\FunctionInterface;
+use Phan\Language\Element\Method;
 use Phan\Language\Type;
 use Phan\Language\UnionType;
 
@@ -292,15 +294,44 @@ final class TemplateType extends Type
     }
 
     /**
+     * Returns the types of the template types of the class of a method that were substituted in this method
+     * (for a method of a class with `(at)extends Collection<Delivery>`, or called on a `Collection<Delivery>`)
+     *
+     * @return array<string,UnionType>
+     */
+    public static function getTemplateParameterTypeMapForFunction(FunctionInterface $function): array
+    {
+        return $function instanceof Method ? $function->getTemplateSpecializationMap() : [];
+    }
+
+    /**
+     * Returns the bound of a template type of a function or method, with the types of the template types of the class
+     * of a method that were substituted in it (`(at)template T of TElement` in a class with `(at)extends Collection<Delivery>`).
+     */
+    public static function boundForFunction(UnionType $bound, FunctionInterface $function): UnionType
+    {
+        if ($function instanceof Method && $bound->hasTemplateTypeRecursive()) {
+            $template_type_map = $function->getTemplateSpecializationMap();
+            if ($template_type_map) {
+                return $bound->withTemplateParameterTypeMap($template_type_map);
+            }
+        }
+        return $bound;
+    }
+
+    /**
      * Checks whether an instantiated template argument union satisfies a declared bound.
      *
      * @param array<string,bool> $seen_template_names used to prevent infinite recursion when templates reference each other
+     * @param array<string,UnionType> $template_type_map the known types of template types that the bound may refer to
+     * (the template types of the class of a method, see getTemplateParameterTypeMapForFunction())
      */
     public static function unionTypeSatisfiesBound(
         CodeBase $code_base,
         UnionType $actual,
         UnionType $bound,
-        array $seen_template_names = []
+        array $seen_template_names = [],
+        array $template_type_map = []
     ): bool {
         if ($bound->isEmpty()) {
             return true;
@@ -317,10 +348,38 @@ final class TemplateType extends Type
         if ($actual->hasMixedOrNonEmptyMixedType()) {
             return true;
         }
+        // Any type satisfies `of mixed` (`(at)template TReturn of mixed`), including a template type without a bound.
+        if (self::boundIsMixed($bound)) {
+            return true;
+        }
+        $bound_template_types = [];
+        if ($bound->hasTemplateTypeRecursive()) {
+            // The bound refers to another template type (`(at)template TValue of TException|class-string<TException>|string`)
+            // that the caller did not replace with its type: use the bound of that template type instead.
+            foreach ($bound->getTypeSet() as $bound_type) {
+                if ($bound_type instanceof self) {
+                    // (Only a template type that is a member of the bound, not one in `TItem[]`)
+                    $bound_template_types[] = $bound_type;
+                }
+            }
+            $bound_without_templates = self::boundWithTemplateTypesReplacedByTheirBounds($bound, $template_type_map);
+            if ($bound_without_templates === null) {
+                // A member of the bound is a template type without a bound, which can be any type.
+                return true;
+            }
+            $bound = $bound_without_templates;
+            if ($bound->isEmpty() || self::boundIsMixed($bound)) {
+                return true;
+            }
+        }
 
         foreach ($actual->getTypeSet() as $type) {
             if ($type instanceof self) {
                 $name = $type->getName();
+                if ($bound_template_types && self::isMemberOfBound($type, $bound_template_types)) {
+                    // `TElement` for `(at)template T of TElement`
+                    continue;
+                }
                 if (isset($seen_template_names[$name])) {
                     // Avoid infinite recursion; assume satisfied if already checked.
                     continue;
@@ -330,7 +389,7 @@ final class TemplateType extends Type
                     return false;
                 }
                 $seen_template_names[$name] = true;
-                if (!self::unionTypeSatisfiesBound($code_base, $template_bound, $bound, $seen_template_names)) {
+                if (!self::unionTypeSatisfiesBound($code_base, $template_bound, $bound, $seen_template_names, $template_type_map)) {
                     return false;
                 }
                 unset($seen_template_names[$name]);
@@ -340,7 +399,7 @@ final class TemplateType extends Type
             if ($type instanceof ClassStringType) {
                 $class_union_type = $type->getClassUnionType();
                 if (!$class_union_type->isEmpty()) {
-                    if (self::unionTypeSatisfiesBound($code_base, $class_union_type, $bound, $seen_template_names)) {
+                    if (self::unionTypeSatisfiesBound($code_base, $class_union_type, $bound, $seen_template_names, $template_type_map)) {
                         continue;
                     }
                     // Fall through to the generic check below if the class-string itself may still match.
@@ -356,6 +415,79 @@ final class TemplateType extends Type
         }
 
         return true;
+    }
+
+    /**
+     * Whether the bound has the type `mixed` (or `?mixed`), which any type satisfies (not `non-empty-mixed` or `non-null-mixed`)
+     */
+    private static function boundIsMixed(UnionType $bound): bool
+    {
+        foreach ($bound->getTypeSet() as $type) {
+            if (\get_class($type) === MixedType::class) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the bound with each template type in it replaced by the bound of that template type
+     * (`TException|class-string<TException>` for `(at)template TException of \Throwable` is `\Throwable|class-string<\Throwable>`),
+     * or by its type in $known_template_type_map, or by `mixed` if it has no bound.
+     * Returns null if a member of the bound can be any type.
+     *
+     * @param array<string,UnionType> $known_template_type_map the known types of template types
+     * @param array<string,true> $path the template types whose bounds are being replaced (for bounds that refer to themselves)
+     */
+    private static function boundWithTemplateTypesReplacedByTheirBounds(UnionType $bound, array $known_template_type_map = [], array $path = []): ?UnionType
+    {
+        $template_type_map = [];
+        foreach ($bound->getTypesRecursively() as $type) {
+            if (!($type instanceof self) || isset($template_type_map[$type->template_type_identifier])) {
+                continue;
+            }
+            $name = $type->template_type_identifier;
+            $known_type = $known_template_type_map[$name] ?? null;
+            if ($known_type !== null && !$known_type->isEmpty() && !isset($path[$name])) {
+                // The type of a template type of the class of the method (`TElement` of `Collection<Delivery>`)
+                $template_bound = $known_type->hasTemplateTypeRecursive()
+                    ? self::boundWithTemplateTypesReplacedByTheirBounds($known_type, $known_template_type_map, $path + [$name => true])
+                    : $known_type;
+            } elseif ($type->bound_union_type !== null && !$type->bound_union_type->isEmpty() && !isset($path[$name])) {
+                $template_bound = $type->bound_union_type;
+                if ($template_bound->hasTemplateTypeRecursive()) {
+                    $template_bound = self::boundWithTemplateTypesReplacedByTheirBounds($template_bound, $known_template_type_map, $path + [$name => true]);
+                }
+            } else {
+                // A template type without a bound (or one that is in its own bound) can be any type:
+                // `mixed` in its place keeps the structure around it (`T[]` is `mixed[]`, not anything).
+                $template_bound = null;
+            }
+            $template_type_map[$name] = $template_bound ?? MixedType::instance(false)->asPHPDocUnionType();
+        }
+        foreach ($bound->getTypeSet() as $type) {
+            if ($type instanceof self && self::boundIsMixed($template_type_map[$type->template_type_identifier])) {
+                // The bound is or has a member that can be any type.
+                return null;
+            }
+        }
+        return $bound->withTemplateParameterTypeMap($template_type_map);
+    }
+
+    /**
+     * Whether the template type $type is one of the template types that are members of a bound (the same template type,
+     * not another one with the same name, such as a template type of the caller)
+     *
+     * @param list<TemplateType> $bound_template_types
+     */
+    private static function isMemberOfBound(TemplateType $type, array $bound_template_types): bool
+    {
+        foreach ($bound_template_types as $bound_type) {
+            if ($type === $bound_type || ($bound_type->is_nullable && $type === $bound_type->withIsNullable(false))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

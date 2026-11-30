@@ -537,8 +537,46 @@ final class DependentReturnTypeOverridePlugin extends PluginV3 implements
             return $result;
         };
 
-        // TODO: Handle flags of preg_split.
+        $preg_split_string_types = UnionType::fromFullyQualifiedPHPDocAndRealString('list<string>|false', 'array|false');
+        $preg_split_offset_capture_types = UnionType::fromFullyQualifiedPHPDocAndRealString('list<array{0:string,1:int}>|false', 'array|false');
+        $preg_split_any_types = UnionType::fromFullyQualifiedPHPDocAndRealString('list<string>|list<array{0:string,1:int}>|false', 'array|false');
+        /**
+         * @param array<int,Node|int|float|string> $args
+         */
+        $preg_split_handler = static function (
+            CodeBase $code_base,
+            Context $context,
+            Func $function,
+            array $args
+        ) use (
+            $preg_split_string_types,
+            $preg_split_offset_capture_types,
+            $preg_split_any_types
+        ): UnionType {
+            // preg_split(string $pattern, string $subject, int $limit = -1, int $flags = 0): list<string>|false
+            // With PREG_SPLIT_OFFSET_CAPTURE in $flags, each element is [string $piece, int $offset].
+            // (PREG_SPLIT_NO_EMPTY and PREG_SPLIT_DELIM_CAPTURE do not change the type of the elements)
+            if (!$function->isPHPInternal()) {
+                return $function->getUnionType();
+            }
+            foreach ($args as $arg) {
+                if ($arg instanceof Node && ($arg->kind === \ast\AST_UNPACK || $arg->kind === \ast\AST_NAMED_ARG)) {
+                    // (Phan does not check here which parameter a named argument is for)
+                    return $preg_split_any_types;
+                }
+            }
+            if (!array_key_exists(3, $args)) {
+                return $preg_split_string_types;
+            }
+            $flags = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $args[3])->asSingleScalarValueOrNull();
+            if (!is_int($flags)) {
+                return $preg_split_any_types;
+            }
+            return ($flags & \PREG_SPLIT_OFFSET_CAPTURE) !== 0 ? $preg_split_offset_capture_types : $preg_split_string_types;
+        };
+
         return [
+            'preg_split'                  => $preg_split_handler,
             'clamp'                       => $clamp_handler,
             // commonly used functions where the return type depends on a passed in boolean
             'var_export'                  => $string_if_2_true,

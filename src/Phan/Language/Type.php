@@ -155,6 +155,7 @@ class Type implements Stringable
      * A literal integer or string.
      *
      * Note that string literals can only contain a whitelist of characters.
+     * Comment\Builder::withForeignTypeSyntaxNormalized() writes the other characters of a literal in a doc comment as `\xNN`.
      * NOTE: The / is escaped
      */
     public const noncapturing_literal_regex =
