@@ -117,3 +117,33 @@ function mixedTemplateArgument6041(object $x): void {
         '@phan-debug-var $x';
     }
 }
+
+// Constrained arguments are restrictions: the intersection is kept.
+/** @param Marker6041|Box6041<non-null-mixed> $x */
+function nonNullMixedTemplateArgument6041(object $x): void {
+    if ($x instanceof Box6041) {
+        '@phan-debug-var $x';
+    }
+}
+
+/**
+ * @template U
+ * @param Marker6041|Box6041<U[]> $x
+ * @param U $u
+ */
+function nestedTemplateArgument6041(object $x, $u): void {
+    if ($x instanceof Box6041) {
+        '@phan-debug-var $x';
+    }
+}
+
+/**
+ * @template U
+ * @param Marker6041|Box6041<U> $x
+ * @param U $u
+ */
+function topLevelTemplateArgument6041(object $x, $u): void {
+    if ($x instanceof Box6041) {
+        '@phan-debug-var $x';
+    }
+}

@@ -1232,8 +1232,12 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         }
         $template_types = \array_values($code_base->getClassByFQSEN($fqsen)->getTemplateTypeMap());
         foreach ($template_parameter_type_list as $i => $parameter_type) {
-            if ($parameter_type->hasMixedOrNonEmptyMixedType() || $parameter_type->hasTemplateTypeRecursive()) {
-                continue;
+            // Only an unrestricted argument covers every instantiation: plain `mixed` or a top-level template type.
+            // `non-null-mixed` or `T[]` are restrictions, and are compared against the bound below.
+            foreach ($parameter_type->getTypeSet() as $inner_type) {
+                if (\get_class($inner_type) === MixedType::class || $inner_type instanceof TemplateType) {
+                    continue 2;
+                }
             }
             $bound = ($template_types[$i] ?? null)?->getBoundUnionType();
             if (!$bound || !$bound->isEqualTo($parameter_type)) {
