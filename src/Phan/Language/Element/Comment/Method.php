@@ -50,6 +50,14 @@ class Method
     private $line;
 
     /**
+     * @var bool
+     * Whether this was written as `(at)method static name(...)` without a return type.
+     * That is parsed as an instance method returning `static`,
+     * unless the class has `__callStatic` (e.g. Laravel facades), see Clazz::resolveMagicMethodsWithStaticKeywordWithoutReturnType()
+     */
+    private $has_static_keyword_without_return_type;
+
+    /**
      * @param string $name
      * The name of the method
      *
@@ -67,6 +75,9 @@ class Method
      *
      * @param int $line
      * The line of this method
+     *
+     * @param bool $has_static_keyword_without_return_type
+     * Whether this was written as `(at)method static name(...)` without a return type
      */
     public function __construct(
         string $name,
@@ -74,7 +85,8 @@ class Method
         array $parameters,
         bool $is_static,
         bool $is_returns_ref,
-        int $line
+        int $line,
+        bool $has_static_keyword_without_return_type = false
     ) {
         $this->name = $name;
         $this->type = $type;
@@ -82,6 +94,16 @@ class Method
         $this->is_static = $is_static;
         $this->is_returns_ref = $is_returns_ref;
         $this->line = $line;
+        $this->has_static_keyword_without_return_type = $has_static_keyword_without_return_type;
+    }
+
+    /**
+     * Returns true if this was written as `(at)method static name(...)` without a return type.
+     * (Parsed as an instance method returning `static`)
+     */
+    public function hasStaticKeywordWithoutReturnType(): bool
+    {
+        return $this->has_static_keyword_without_return_type;
     }
 
     /**

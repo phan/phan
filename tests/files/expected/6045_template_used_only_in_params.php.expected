@@ -1,0 +1,32 @@
+%s:20 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $res of type null|string but \intdiv() takes int
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $r2 - it has union type 5|string
+%s:21 PhanUnusedVariable Unused definition of variable $r2 (Did you mean $r3)
+%s:24 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $r3 of type false|float|float (value: 1.5)|float (value: 2.5) but \intdiv() takes int
+%s:49 PhanTemplateTypeNotUsedInFunctionReturn Template type TPivotModel not used in return value of function/method belongsToMany()
+%s:49 PhanTemplateTypeNotUsedInFunctionReturn Template type TPivotTable not used in return value of function/method belongsToMany()
+%s:59 PhanTemplateTypeNotUsedInFunctionReturn Template type TPivotTable not used in return value of function/method pivot()
+%s:64 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->belongsToMany(Post6045::class)->get() of type \Model6045|\Post6045 but \intdiv() takes int
+%s:65 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->belongsToMany(Post6045::class, 'post_user')->get() of type \Model6045|\Post6045 but \intdiv() takes int
+%s:66 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->pivot(MyPivot6045::class)->get() of type \Model6045|\MyPivot6045|\Pivot6045 but \intdiv() takes int
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type (empty union type)
+%s:67 PhanUnusedVariable Unused definition of variable $p
+%s:96 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method first_6045()
+%s:100 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is first_6045('x', 1.5) of type string but \intdiv() takes int
+%s:109 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method unused_6045()
+%s:112 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is unused_6045('x') of type string but \intdiv() takes int
+%s:124 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is last_or_6045(['x'], new stdClass()) of type \stdClass|string but \intdiv() takes int
+%s:153 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is return_nullable_6045(new stdClass()) of type ?\stdClass but \intdiv() takes int
+%s:158 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type (empty union type)
+%s:160 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 'fallback'|'x'|null
+%s:194 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type 1|2|null
+%s:197 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is ArrHelper6045::last(['x']) of type null|string but \intdiv() takes int
+%s:224 PhanDebugAnnotation @phan-debug-var requested for variable $picked - it has union type null|string
+%s:224 PhanUnusedVariable Unused definition of variable $picked
+%s:228 PhanDebugAnnotation @phan-debug-var requested for variable $known - it has union type array{value:'x'|null,maybe:?'x',list:array<int,'x'>,map:array<string,'x'>,box:\Box6045<'x'|null>}
+%s:228 PhanUnusedVariable Unused definition of variable $known
+%s:248 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method pick_third_6045()
+%s:255 PhanDebugAnnotation @phan-debug-var requested for variable $known - it has union type array{value?:?'x'}
+%s:257 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type array{value?:mixed}
+%s:259 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'value' of $known of array type array{value?:?'x'}
+%s:259 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'value' of $unknown of array type array{value?:mixed}
+%s:260 PhanDebugAnnotation @phan-debug-var requested for variable $picked - it has union type 'x'|\stdClass|null

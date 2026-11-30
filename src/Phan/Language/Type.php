@@ -4722,7 +4722,8 @@ class Type implements Stringable
         }
         $new_type_list = [];
         foreach ($this->template_parameter_type_list as $type) {
-            $new_type_list[] = $type->withTemplateParameterTypeMap($template_parameter_type_map);
+            // A type argument that has a template type with an unknown type is unknown (empty), not the remaining types: `Box<T|null>`
+            $new_type_list[] = $type->withTemplateParameterTypeMapKeepingUnknownMembers($template_parameter_type_map);
         }
         if ($new_type_list === $this->template_parameter_type_list) {
             return $this->asPHPDocUnionType();

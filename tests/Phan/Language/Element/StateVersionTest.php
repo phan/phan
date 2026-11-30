@@ -142,6 +142,8 @@ final class StateVersionTest extends CodeBaseAwareTestBase
             'setDefiningFQSEN' => static fn(Method $m) => $m->setDefiningFQSEN($fqsen),
             'setSelfClassFQSEN' => static fn(Method $m) => $m->setSelfClassFQSEN($fqsen->getFullyQualifiedClassName()),
             'setIsPHPDocAbstract' => static fn(Method $m) => $m->setIsPHPDocAbstract(true),
+            'setHasStaticKeywordWithoutReturnType' => static fn(Method $m) => $m->setHasStaticKeywordWithoutReturnType(true),
+            'markAsStaticForCallStatic' => static fn(Method $m) => $m->markAsStaticForCallStatic(),
             'setIsOverrideIntended' => static fn(Method $m) => $m->setIsOverrideIntended(true),
             // HasAttributesTrait, ClosedScopeElement, Analyzable
             'setAttributeList' => static fn(Method $m) => $m->setAttributeList([]),

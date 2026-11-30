@@ -15,7 +15,5 @@
 %s:108 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Box6041&\Marker6041)|\Box6041<int>(real=object)
 %s:116 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Box6041<mixed>(real=object)
 %s:124 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Box6041&\Marker6041)|\Box6041<non-null-mixed>(real=object)
-%s:134 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method nestedTemplateArgument6041()
 %s:135 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Box6041&\Marker6041)|\Box6041<U[]>(real=object)
-%s:145 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method topLevelTemplateArgument6041()
 %s:146 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Box6041&\Marker6041)|\Box6041<U>(real=object)
