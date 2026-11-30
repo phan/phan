@@ -502,7 +502,7 @@ final class InlineVarComments
     /**
      * What may follow the type of a tag: a variable name (and a description after it)
      */
-    private const NAME_REGEX = '/^\s+&?\$(' . Builder::WORD_REGEX . ')(?=\s|$)/D';
+    private const NAME_REGEX = '/^\s+&?\$(' . Builder::WORD_REGEX . ')(?![a-zA-Z0-9_\x7f-\xff]|\[|->|\?->|::|\(|\{)/';
 
     /**
      * @return list<array{0:string,1:string}> the [variable name or '', type string] pairs of the `@var` tags in $comment.

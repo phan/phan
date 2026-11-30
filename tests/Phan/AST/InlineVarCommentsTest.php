@@ -250,6 +250,10 @@ EOT;
         // Tags for an array element or a property are not read
         $this->assertSame([], InlineVarComments::parseTags('/** @var int $items[0] */'));
         $this->assertSame([], InlineVarComments::parseTags('/** @var Foo $obj->prop */'));
+        $this->assertSame([], InlineVarComments::parseTags('/** @var Foo $obj?->prop */'));
+        $this->assertSame([], InlineVarComments::parseTags('/** @var Foo $class::$prop */'));
+        // Punctuation after the name is a description
+        $this->assertSame([['feeds', 'array']], InlineVarComments::parseTags('/** @var array $feeds; */'));
         $this->assertSame([['x', '(int|string)']], InlineVarComments::parseTags('/** @var (int|string) $x */'));
         // A tag without a name may have a description
         $this->assertSame([['', 'int']], InlineVarComments::parseTags('/** @var int the count */'));
