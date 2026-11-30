@@ -11,3 +11,5 @@
 %s:89 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6063\Impl->id defined at %s:81
 %s:90 PhanTypeMismatchReturn Returning $i->id of type string but t7() is declared to return int
 %s:108 PhanTypeMismatchReturn Returning $u->val of type int but t8() is declared to return string
+%s:128 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6063\G10->value defined at %s:123
+%s:143 PhanAccessReadOnlyProperty Cannot modify read-only property \NS6063\R11->id defined at %s:137

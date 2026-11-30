@@ -384,6 +384,14 @@ class Property extends ClassElement
     }
 
     /**
+     * Returns the real, non-public property that this magic property replaces in a subclass, if there is one.
+     */
+    public function getRealPropertyForAccessibleScope(): ?Property
+    {
+        return $this->real_property_for_accessible_scope;
+    }
+
+    /**
      * Records the real, non-public property that this magic property replaces in a subclass.
      */
     public function setRealPropertyForAccessibleScope(Property $real_property): void

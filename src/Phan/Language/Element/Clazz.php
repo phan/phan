@@ -1038,6 +1038,13 @@ class Clazz extends AddressableElement
                         return;
                     }
                 }
+            } elseif ($existing_property->isMagicPropertyFromClassDocComment() && $property->isMagicPropertyFromClassDocComment()) {
+                // The magic property of this class replaces an inherited magic property that replaced a real property of an ancestor:
+                // keep the link to that real property (and the type of the nearer annotation).
+                $inherited_real_property = $property->getRealPropertyForAccessibleScope();
+                if ($inherited_real_property && !$existing_property->getRealPropertyForAccessibleScope()) {
+                    $existing_property->setRealPropertyForAccessibleScope($inherited_real_property);
+                }
             } elseif ($property->isMagicPropertyFromClassDocComment() && $existing_property->canHaveMagicPropertyForInaccessibleScope()) {
                 // This class already has a magic property for its real property
                 self::checkPropertyCompatibility($code_base, $property, $existing_property);
@@ -1125,6 +1132,10 @@ class Clazz extends AddressableElement
             ? $magic_property->cloneWithTemplateParameterTypeMap($type_option->get()->getTemplateParameterTypeMap($code_base))
             : clone($magic_property);
         $copy->setFQSEN($property_fqsen);
+        if ($copy->hasStaticInUnionType()) {
+            // As for the inherited property itself: `static` in the type is the class of the object.
+            $copy->inheritStaticUnionType($magic_property->getFQSEN()->getFullyQualifiedClassName(), $property_fqsen->getFullyQualifiedClassName());
+        }
         return $copy;
     }
 
@@ -2998,6 +3009,11 @@ class Clazz extends AddressableElement
             }
         }
         $property = $this->getPropertyByName($code_base, $prop_name);
+        if ($property->getMagicPropertyForInaccessibleScope() && !$property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), false)) {
+            // Where the real property is inaccessible, the magic property that the doc comment of the class declares for it is
+            // modified instead (through __set() or __unset()).
+            return false;
+        }
         if ($property->isReadOnlyReal()) {
             // A `readonly` property can only be mutated from within the declaration's own class scope.
             // (even public properties)
