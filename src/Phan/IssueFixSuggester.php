@@ -175,7 +175,7 @@ class IssueFixSuggester
         if ($filter) {
             $suggested_fqsens = \array_filter($suggested_fqsens, $filter);
         }
-        $suggested_fqsens = \array_merge(self::suggestStubForClass($class_fqsen), $suggested_fqsens);
+        $suggested_fqsens = \array_merge(self::suggestClassAliasSupport($code_base, $class_fqsen), self::suggestStubForClass($class_fqsen), $suggested_fqsens);
 
         if (count($suggested_fqsens) === 0) {
             return null;
@@ -204,6 +204,19 @@ class IssueFixSuggester
         $suggestion_text = $prefix . ' ' . \implode(' or ', \array_map($generate_type_representation, $suggested_fqsens));
 
         return Suggestion::fromString($suggestion_text);
+    }
+
+    /**
+     * @return array{0?:string} an optional suggestion to enable `enable_class_alias_support`,
+     * if a class_alias() call in the global scope that Phan did not read because that setting is off creates $fqsen
+     */
+    public static function suggestClassAliasSupport(CodeBase $code_base, FullyQualifiedClassName $fqsen): array
+    {
+        $location = $code_base->getIgnoredClassAliasLocation($fqsen);
+        if ($location === null) {
+            return [];
+        }
+        return ["to set 'enable_class_alias_support' => true in the config (while it is false, Phan ignores the class_alias() call at $location that creates this class)"];
     }
 
     /**

@@ -20,6 +20,8 @@ use Phan\Phan;
  */
 final class CLITest extends TestBase
 {
+    use TemporaryFileTreeTrait;
+
     public function setUp(): void
     {
         parent::setUp();
@@ -30,6 +32,7 @@ final class CLITest extends TestBase
     {
         parent::tearDown();
         Config::reset();
+        $this->removeTemporaryFileTrees();
     }
 
     /**
@@ -328,6 +331,54 @@ final class CLITest extends TestBase
                 continue;
             }
             $this->assertLessThan(0, \version_compare($version, \str_replace('-dev', '', $versions[$i - 1])), "unexpected order of $version and {$versions[$i - 1]}");
+        }
+    }
+
+    public function testWarningForDirectoryWithoutFiles(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'packages/core/src/Core.php' => "<?php\n",
+            'packages/core/composer.json' => "{}\n",
+            'packages/http/src/Http.php' => "<?php\n",
+            'legacy/includes/common.inc' => "<?php\n",
+            'legacy/node.module' => "<?php\n",
+            'legacy/README.txt' => "<?php\n",
+            'assets/app.js' => "\n",
+        ]);
+        $original_cwd = \getcwd();
+        \chdir($root);
+        try {
+            // A lookahead that does not prevent the regex from matching the directory packages/core/ itself
+            Config::setValue('exclude_file_regex', '@packages/[^/]+/(?!src/)@');
+            $this->assertSame(
+                'The directory "packages" of directory_list yielded no files to parse, although it contains 2 files with an extension of analyzed_file_extensions: ' .
+                'exclude_file_regex "@packages/[^/]+/(?!src/)@" matches "packages/core/". ' .
+                "(exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
+                CLI::getWarningForDirectoryWithoutFiles('packages')
+            );
+            $this->assertSame(
+                'The directory "legacy" of directory_list yielded no files to parse, although it contains PHP files with other extensions (1 .inc and 1 .module). ' .
+                'Add these extensions to analyzed_file_extensions to analyze them.',
+                CLI::getWarningForDirectoryWithoutFiles('legacy')
+            );
+            $this->assertNull(CLI::getWarningForDirectoryWithoutFiles('assets'));
+            $this->assertNull(CLI::getWarningForDirectoryWithoutFiles('missing'));
+
+            // The same regex written so that it doesn't match the directories
+            Config::setValue('exclude_file_regex', '@packages/[^/]+/(?!src(?:/|$))[^/]+@');
+            Config::setValue('analyzed_file_extensions', ['php', 'inc', 'module']);
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $cli = CLI::fromRawValues(['no-config-file' => false, 'directory' => ['packages', 'legacy', 'assets']], []);
+            $this->assertSame([
+                'packages/core/src/Core.php',
+                'packages/http/src/Http.php',
+                'legacy/includes/common.inc',
+                'legacy/node.module',
+            ], $cli->getFileList());
+        } finally {
+            if (\is_string($original_cwd)) {
+                \chdir($original_cwd);
+            }
         }
     }
 

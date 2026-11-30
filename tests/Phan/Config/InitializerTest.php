@@ -6,6 +6,8 @@ namespace Phan\Tests\Config;
 
 use Phan\Config;
 use Phan\Config\Initializer;
+use Phan\Daemon\ExitException;
+use Phan\Tests\TemporaryFileTreeTrait;
 use Phan\Tests\TestBase;
 
 /**
@@ -13,6 +15,114 @@ use Phan\Tests\TestBase;
  */
 final class InitializerTest extends TestBase
 {
+    use TemporaryFileTreeTrait;
+
+    /** @var string|false the working directory before the test */
+    private $original_cwd = false;
+
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->original_cwd = \getcwd();
+    }
+
+    public function tearDown(): void
+    {
+        if (\is_string($this->original_cwd)) {
+            \chdir($this->original_cwd);
+        }
+        $this->removeTemporaryFileTrees();
+        parent::tearDown();
+    }
+
+    /**
+     * A project without composer.json whose PHP code is in .inc/.module/.install files (as in Drupal 7 and Backdrop)
+     */
+    public function testNonComposerProjectWithOtherPHPExtensions(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'index.php' => "<?php\nrequire 'includes/bootstrap.inc';\n",
+            'includes/bootstrap.inc' => "<?php\nfunction bootstrap() {}\n",
+            'includes/common.inc' => "<?php\nfunction common() {}\n",
+            'modules/node/node.module' => "<?php\nfunction node_menu() {}\n",
+            'modules/node/node.install' => "<?php\nfunction node_install() {}\n",
+            'modules/node/node.tpl.php' => "<div><?php print \$title; ?></div>\n",
+            'modules/node/tests/node.test' => "<?php\nclass NodeTest {}\n",
+            'modules/node/tests/fixture.inc' => "<?php\n",
+            'misc/notes.inc' => "not PHP\n",
+        ]);
+        \chdir($root);
+        $this->assertSame(['inc' => 2, 'install' => 1, 'module' => 1], Initializer::detectOtherPHPFileExtensions(['.']));
+        $this->assertSame(['inc' => 2], Initializer::detectOtherPHPFileExtensions(['includes', 'vendor/foo/bar']));
+        \ob_start();
+        try {
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $settings_object = Initializer::createPhanSettingsForComposerSettings([], null, []);
+        } finally {
+            $output = (string)\ob_get_clean();
+        }
+        $this->assertStringContainsString("Found 2 .inc, 1 .install and 1 .module PHP files; adding them to analyzed_file_extensions\n", $output);
+        $settings = $settings_object->settings;
+        $this->assertSame(['.'], $settings['directory_list']);
+        $this->assertSame(['php', 'inc', 'install', 'module'], $settings['analyzed_file_extensions']);
+        $this->assertArrayHasKey('minimum_target_php_version', $settings);
+        $this->assertNull($settings['minimum_target_php_version']);
+        $this->assertSame([], Config::getConfigErrors($settings));
+        $this->assertSame([], Config::getUnknownConfigSettingWarnings($settings, 'config.php'));
+
+        $contents = Initializer::generatePhanConfigFileContents($settings_object);
+        $this->assertStringContainsString("// Added by 'phan --init', which found PHP files with these extensions in directory_list (2 .inc, 1 .install and 1 .module)\n", $contents);
+        $this->assertStringContainsString("    'analyzed_file_extensions' => [\n        'php',\n        'inc',\n        'install',\n        'module',\n    ],\n", $contents);
+        $this->assertStringContainsString("// TODO: Set this to the oldest PHP version that this project supports", $contents);
+        $this->assertStringContainsString("// TODO: Exclude what should not be parsed at all", $contents);
+        // The generated file must be valid PHP that returns the settings.
+        $config_path = "$root/generated_config.php";
+        \file_put_contents($config_path, $contents);
+        $this->assertSame($settings, require($config_path));
+    }
+
+    /**
+     * Nothing changes for a project whose PHP files all end in .php
+     */
+    public function testProjectWithOnlyPHPExtension(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'src/Foo.php' => "<?php\nclass Foo {}\n",
+            'src/view.html' => "<?php echo 1;\n",
+            'vendor/legacy/lib/lib.inc' => "<?php\n",
+        ]);
+        \chdir($root);
+        \ob_start();
+        try {
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $settings = Initializer::createPhanSettingsForComposerSettings(
+                ['autoload' => ['psr-4' => ['Foo\\' => 'src/']]],
+                "$root/vendor",
+                ['init-analyze-dir' => 'vendor/legacy']
+            )->settings;
+        } finally {
+            $output = (string)\ob_get_clean();
+        }
+        $this->assertStringNotContainsString('analyzed_file_extensions', $output);
+        $this->assertSame(['php'], $settings['analyzed_file_extensions']);
+        $this->assertArrayNotHasKey('minimum_target_php_version', $settings);
+    }
+
+    public function testInitRefusesToOverwriteConfig(): void
+    {
+        $root = $this->createTemporaryFileTree(['.phan/config.php' => "<?php return [];\n"]);
+        \chdir($root);
+        try {
+            Initializer::initPhanConfig([]);
+            $this->fail('Expected an ExitException');
+        } catch (ExitException $e) {
+            $this->assertSame(1, $e->getCode());
+            $this->assertStringContainsString("phan --init refuses to run: The Phan config already exists at '$root/.phan/config.php'\n", $e->getMessage());
+            $this->assertStringContainsString("(Pass --init-overwrite to overwrite that file", $e->getMessage());
+        }
+        $this->assertSame("<?php return [];\n", \file_get_contents("$root/.phan/config.php"));
+    }
+
     public function testInitializesValid(): void
     {
         for ($init_level = 1; $init_level <= 5; $init_level++) {

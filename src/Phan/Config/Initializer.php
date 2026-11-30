@@ -15,9 +15,11 @@ use Phan\AST\TolerantASTConverter\ParseException;
 use Phan\CLI;
 use Phan\CodeBase;
 use Phan\Config;
+use Phan\Daemon\ExitException;
 use Phan\Exception\UsageException;
 use Phan\Issue;
 use Phan\Language\Context;
+use Phan\Library\PHPFileFinder;
 use Phan\Library\StringUtil;
 
 use function count;
@@ -40,6 +42,7 @@ class Initializer
      * @param array{init-overwrite?:mixed,init-no-composer?:mixed,init-level?:(int|string)} $opts
      * Returns
      * @throws UsageException with a process exit code for `phan --init`
+     * @throws ExitException if the config file already exists
      */
     public static function initPhanConfig(array $opts): void
     {
@@ -52,7 +55,11 @@ class Initializer
         $config_path = "$cwd/.phan/config.php";
         if (!isset($opts['init-overwrite'])) {
             if (\file_exists($config_path)) {
-                throw new UsageException("phan --init refuses to run: The Phan config already exists at '$config_path'(Can pass --init-overwrite to force Phan to overwrite that file)", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+                throw new ExitException(
+                    CLI::colorizeHelpSectionIfSupported('ERROR: ') . "phan --init refuses to run: The Phan config already exists at '$config_path'\n" .
+                    "(Pass --init-overwrite to overwrite that file, or see 'phan --help' for the other --init options)\n",
+                    EXIT_FAILURE
+                );
             }
         }
         // Auto-detect project type: check for composer.json
@@ -337,6 +344,15 @@ EOT;
 
         $phan_settings = [
             'target_php_version'       => $target_php_version,
+        ];
+        if ($vendor_path === null) {
+            // Without composer.json, there is nothing to infer the oldest supported PHP version from.
+            $phan_settings['minimum_target_php_version'] = null;
+            $comments['minimum_target_php_version'] = [
+                "TODO: Set this to the oldest PHP version that this project supports (e.g. '8.1'), or leave as null and remove this comment",
+            ];
+        }
+        $phan_settings += [
             'allow_missing_properties' => $is_weak_level,
             'null_casts_as_any_type'   => $is_weak_level,
             'null_casts_as_array'      => $is_average_level,
@@ -376,6 +392,16 @@ EOT;
             'analyzed_file_extensions' => ['php'],
             'plugins' => $plugins,
         ];
+        if ($vendor_path === null) {
+            $comments['exclude_file_regex'] = [
+                'TODO: Exclude what should not be parsed at all, such as templates, tests and examples',
+                "(e.g. '@\\.tpl\\.php$|(?:^|/)tests?/@', which excludes the directories named test and tests with everything in them)",
+            ];
+            $comments['exclude_analysis_directory_list'] = [
+                'TODO: Add the directories of third party code that is copied into the project:',
+                'it is parsed, so that its classes and functions are known, but issues in it are not reported',
+            ];
+        }
 
         $phan_directory_list = $project_directory_list;
         $phan_file_list = $project_file_list;
@@ -457,6 +483,17 @@ EOT;
 
         $phan_settings['directory_list'] = \array_unique($phan_directory_list);
         $phan_settings['file_list'] = \array_unique($phan_file_list);
+
+        $extension_counts = self::detectOtherPHPFileExtensions(\array_values($phan_settings['directory_list']));
+        if (count($extension_counts) > 0) {
+            $description = PHPFileFinder::describeCounts($extension_counts);
+            echo "Found $description PHP files; adding them to analyzed_file_extensions\n";
+            $phan_settings['analyzed_file_extensions'] = \array_merge(['php'], \array_keys($extension_counts));
+            $comments['analyzed_file_extensions'] = [
+                "Added by 'phan --init', which found PHP files with these extensions in directory_list ($description)",
+                '(not counting directories named vendor, tests, test or fixtures, and directories starting with a dot)',
+            ];
+        }
 
         // Phan automatically loads bundled stubs for common extensions with template type support.
         // See Config::getDefaultInternalStubConfiguration() for the full list.
@@ -679,6 +716,35 @@ EOT;
         }
 
         return false;
+    }
+
+    /**
+     * Counts the PHP files (files starting with `<?php`) with the extensions of PHPFileFinder::OTHER_PHP_SOURCE_EXTENSIONS
+     * (e.g. `.inc` and `.module` in Drupal 7 and Backdrop) in the directories that `phan --init` is about to add to `directory_list`.
+     * Composer dependencies in vendor/ are not looked at.
+     *
+     * @param list<string> $directory_list relative to the current working directory
+     * @return array<string,int> maps extensions to the number of PHP files with them, from the most common to the least common
+     * @internal
+     */
+    public static function detectOtherPHPFileExtensions(array $directory_list): array
+    {
+        $directories = [];
+        foreach ($directory_list as $directory) {
+            $normalized = \str_replace('\\', '/', $directory);
+            if ($normalized === 'vendor' || \str_starts_with($normalized, 'vendor/')) {
+                continue;
+            }
+            $directories[] = $directory;
+        }
+        if (count($directories) === 0) {
+            return [];
+        }
+        $counts = PHPFileFinder::countPHPFilesByExtension($directories);
+        if (PHPFileFinder::reachedLimit()) {
+            echo "Stopped looking for PHP files with extensions other than .php after " . PHPFileFinder::DEFAULT_MAX_ENTRIES . " files and directories\n";
+        }
+        return $counts;
     }
 
     /**

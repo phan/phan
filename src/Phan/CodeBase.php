@@ -125,6 +125,13 @@ class CodeBase
     private $fqsen_alias_map;
 
     /**
+     * @var array<string,string>
+     * Maps the lowercase FQSEN of an alias in a class_alias('Original', 'Alias') call with literal arguments in the global scope,
+     * which was not read because enable_class_alias_support is false, to the location of the call (used for suggestions)
+     */
+    private $ignored_class_alias_locations = [];
+
+    /**
      * @var ?array<string,list<FullyQualifiedClassName>>
      * The result of getDirectChildClassIndex(), until a class or a class alias is added or removed
      */
@@ -1040,6 +1047,7 @@ class CodeBase
             clone($this->fqsen_class_map_reflection);
         $code_base->fqsen_alias_map =
             clone($this->fqsen_alias_map);
+        $code_base->ignored_class_alias_locations = $this->ignored_class_alias_locations;
 
         $code_base->fqsen_global_constant_map =
             clone($this->fqsen_global_constant_map);
@@ -1222,6 +1230,35 @@ class CodeBase
                 $inner->direct_child_class_index = null;
             });
         }
+    }
+
+    /**
+     * Records a class_alias() call with literal arguments in the global scope that was not read
+     * because `enable_class_alias_support` is false, so that issues about the undeclared alias can suggest that setting.
+     */
+    public function recordIgnoredClassAlias(FullyQualifiedClassName $alias, Context $context, int $lineno): void
+    {
+        $key = \strtolower($alias->__toString());
+        if (isset($this->ignored_class_alias_locations[$key])) {
+            return;
+        }
+        $this->ignored_class_alias_locations[$key] = $context->getFile() . ':' . $lineno;
+        if ($this->undo_tracker) {
+            $this->undo_tracker->recordUndo(static function (CodeBase $inner) use ($key): void {
+                unset($inner->ignored_class_alias_locations[$key]);
+            });
+        }
+    }
+
+    /**
+     * Returns the location of a class_alias() call that would create $alias if `enable_class_alias_support` was true, or null.
+     */
+    public function getIgnoredClassAliasLocation(FullyQualifiedClassName $alias): ?string
+    {
+        if (\count($this->ignored_class_alias_locations) === 0) {
+            return null;
+        }
+        return $this->ignored_class_alias_locations[\strtolower($alias->__toString())] ?? null;
     }
 
     /**

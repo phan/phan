@@ -34,6 +34,65 @@ final class ConfigTest extends TestBase
         $this->assertSame($expected_errors, Config::getConfigErrors($config), 'Should warn for invalid settings');
     }
 
+    public function testUnknownConfigSettingWarnings(): void
+    {
+        $config = [
+            'directory_list' => ['src'],
+            'backward_compatibility_checks' => false,
+            'dead_code_detecton' => true,
+            'progress_bar_sample_rate' => 0.1,
+            'plugin' => [],
+            'totally_custom_setting' => 1,
+            '__analyze_twice' => false,
+            'plugin_config' => ['custom_plugin_setting' => 1],
+            0 => 'value with an integer key',
+        ];
+        $this->assertSame([
+            "Unknown config setting 'backward_compatibility_checks' in config.php: removed in Phan 6 (there is no separate backward compatibility check any more), it has no effect",
+            "Unknown config setting 'dead_code_detecton' in config.php (did you mean 'dead_code_detection'?): it has no effect",
+            "Unknown config setting 'progress_bar_sample_rate' in config.php: removed in Phan 1.0 (replaced by 'progress_bar_sample_interval', in seconds), it has no effect",
+            "Unknown config setting 'plugin' in config.php (did you mean 'plugin_config' or 'plugins'?): it has no effect",
+            "Unknown config setting 'totally_custom_setting' in config.php: it has no effect",
+            "Unknown config setting '0' in config.php: it has no effect",
+        ], Config::getUnknownConfigSettingWarnings($config, 'config.php'));
+
+        $config['skip_unknown_config_settings_warning'] = true;
+        $this->assertSame([], Config::getUnknownConfigSettingWarnings($config, 'config.php'));
+        $this->assertSame([], Config::getUnknownConfigSettingWarnings(Config::DEFAULT_CONFIGURATION, 'config.php'));
+    }
+
+    public function testExplainedConfigSettingsAreUnknown(): void
+    {
+        foreach (Config::UNKNOWN_CONFIG_SETTING_EXPLANATIONS as $name => $_) {
+            $this->assertArrayNotHasKey($name, Config::DEFAULT_CONFIGURATION);
+        }
+    }
+
+    /**
+     * Phan's own config and the configs used by the tests must not have settings that Phan does not know.
+     */
+    public function testRepositoryConfigsHaveNoUnknownSettings(): void
+    {
+        $root = \dirname(__DIR__, 2);
+        $config_files = \array_merge(
+            [$root . '/.phan/config.php'],
+            \glob($root . '/tests/*/config.php') ?: [],
+            \glob($root . '/tests/*/.phan/config.php') ?: [],
+            \glob($root . '/tests/*/*/.phan/config.php') ?: [],
+            \glob($root . '/tests/.phan_for_test/config.php') ?: [],
+            \glob($root . '/tests/multi_files/src/*_config.php') ?: []
+        );
+        $this->assertGreaterThan(20, count($config_files));
+        $this->assertNotEmpty($config_files);
+        foreach ($config_files as $config_file) {
+            $config = require($config_file);
+            if (!\is_array($config)) {
+                continue;
+            }
+            $this->assertSame([], Config::getUnknownConfigSettingWarnings($config, $config_file));
+        }
+    }
+
     /**
      * @dataProvider warnsEnableCompletionProvider
      */

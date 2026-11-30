@@ -2614,8 +2614,12 @@ class ParseVisitor extends ScopeVisitor
             } elseif ($function_name === 'define') {
                 $this->analyzeDefine($node);
             } elseif ($function_name === 'class_alias') {
-                if (Config::getValue('enable_class_alias_support') && $this->context->isInGlobalScope()) {
-                    $this->recordClassAlias($node);
+                if ($this->context->isInGlobalScope()) {
+                    if (Config::getValue('enable_class_alias_support')) {
+                        $this->recordClassAlias($node);
+                    } else {
+                        $this->recordIgnoredClassAlias($node);
+                    }
                 }
             }
         }
@@ -3027,6 +3031,36 @@ class ParseVisitor extends ScopeVisitor
         // Add the class alias during parse phase.
         // Figure out if any of the aliases are wrong after analysis phase.
         $this->code_base->addClassAlias($original_fqsen, $alias_fqsen, $context, $node->lineno ?? 0);
+    }
+
+    /**
+     * Records the alias of a `class_alias('Original', 'Alias')` call with literal arguments,
+     * which is not read because `enable_class_alias_support` is false,
+     * so that the issues about the undeclared alias can suggest enabling that setting.
+     *
+     * @param Node $node - An AST_CALL node with name 'class_alias'
+     */
+    private function recordIgnoredClassAlias(Node $node): void
+    {
+        $args = $node->children['args']->children ?? [];
+        if (\count($args) < 2 || \count($args) > 3) {
+            return;
+        }
+        foreach ([$args[0], $args[1]] as $arg) {
+            if (!\is_string($arg) && !($arg instanceof Node && $arg->kind === ast\AST_CLASS_NAME)) {
+                // enable_class_alias_support would not help with class_alias($name, 'Alias')
+                return;
+            }
+        }
+        $alias_node = $args[1];
+        try {
+            $alias_fqsen = (new ContextNode($this->code_base, $this->context, $alias_node))->resolveClassNameInContext();
+        } catch (IssueException) {
+            return;
+        }
+        if ($alias_fqsen !== null) {
+            $this->code_base->recordIgnoredClassAlias($alias_fqsen, $this->context, $node->lineno);
+        }
     }
 
     /**
