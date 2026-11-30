@@ -1029,7 +1029,11 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
         }
         $field_types = $this->field_types;
         foreach ($field_types as $i => $type) {
-            $new_type = $type->withTemplateParameterTypeMap($template_parameter_type_map);
+            // A field whose type has a template type with an unknown type is unknown (mixed), not the remaining types: `array{value:T|null}`
+            $new_type = $type->withTemplateParameterTypeMapKeepingUnknownMembers($template_parameter_type_map);
+            if ($new_type->isEmpty() && !$type->isEmpty()) {
+                $new_type = MixedType::instance(false)->asPHPDocUnionType();
+            }
             if ($new_type !== $type) {
                 $field_types[$i] = $new_type;
             }

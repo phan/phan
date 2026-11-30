@@ -196,3 +196,35 @@ function test_unknown_6045($mixed, object $o, $untyped): void {
     echo intdiv($first, 2);
     echo intdiv(ArrHelper6045::last(['x']), 2);
 }
+
+/**
+ * @template T
+ * @param ?string $first
+ * @param T $value
+ * @return T
+ */
+function pick_6045($first = null, $value = null) {
+    var_dump($first);
+    return $value;
+}
+
+/**
+ * @template T
+ * @param T $value
+ * @return array{value:T|null,maybe:?T,list:list<T|null>,map:array<string,T|null>,box:Box6045<T|null>}
+ */
+function wrap_6045($value) {
+    throw new RuntimeException(var_export($value, true));
+}
+
+// An unknown type of a template is unknown in nested types too, not the remaining types (null)
+/** @param list<string> $strings */
+function test_nested_unknown_6045($untyped, array $strings): void {
+    echo pick_6045(...$untyped)->prop;  // unknown elements: not the default value null
+    $picked = pick_6045(...$strings);
+    '@phan-debug-var $picked';
+    $w = wrap_6045($untyped);
+    echo $w['value']->prop, $w['maybe']->prop, $w['list'][0]->prop, $w['map']['k']->prop, $w['box']->get()->prop;
+    $known = wrap_6045('x');
+    '@phan-debug-var $known';
+}

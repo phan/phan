@@ -2302,7 +2302,8 @@ trait FunctionTrait
                         if ($parameter->isVariadic()) {
                             break;
                         }
-                        $args_types[$j] = $parameter->hasDefaultValue() ? $unpacked_type->withUnionType($parameter->getDefaultValueLiteralType()) : $unpacked_type;
+                        // (If the type of the elements is unknown, so is the type of this parameter)
+                        $args_types[$j] = $parameter->hasDefaultValue() && !$unpacked_type->isEmpty() ? $unpacked_type->withUnionType($parameter->getDefaultValueLiteralType()) : $unpacked_type;
                     }
                     break;
                 }
