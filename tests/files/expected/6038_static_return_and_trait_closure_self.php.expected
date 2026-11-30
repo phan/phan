@@ -3,3 +3,4 @@
 %s:32 PhanParamSignatureRealMismatchReturnType Declaration of function k() : static should be compatible with function k() : \stdClass (method where the return type in the real signature is 'static' cannot override method where the return type in the real signature is '\stdClass') defined in %s:28
 %s:40 PhanTypeMismatchReturnReal Returning 1 of type int (value: 1) but Closure(self $m) : self is declared to return \HasMeta6038
 %s:53 PhanUndeclaredTypeParameter Parameter $x has undeclared type self
+%s:80 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type static(real=static)

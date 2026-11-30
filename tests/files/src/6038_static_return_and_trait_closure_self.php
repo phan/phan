@@ -62,3 +62,31 @@ trait MakesClosure6038 {
     public function n(): int { return 1; }
 }
 class UsesMakesClosure6038 { use MakesClosure6038; }
+
+// Members that only the class using the trait declares
+function callClosureMember6038($c) {
+    $r = $c();
+    echo $r->propC;
+    return $r->onlyC();
+}
+abstract class Base6038 {
+    public $propB = 1;
+    public function onlyB(): int { return 1; }
+}
+/** @phpstan-require-extends Base6038 */
+trait Factory6038 {
+    public function inTrait(): int {
+        $s = fn(): static => $this;
+        $x = $s();
+        '@phan-debug-var $x';
+        echo $x->propB;
+        callClosureMember6038($s);
+        callClosureMember6038(fn(): self => $this);
+        return $x->onlyB();
+    }
+}
+class UsesFactory6038 extends Base6038 {
+    use Factory6038;
+    public $propC = 1;
+    public function onlyC(): int { return 1; }
+}

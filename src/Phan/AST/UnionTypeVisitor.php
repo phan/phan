@@ -3969,10 +3969,22 @@ class UnionTypeVisitor extends AnalysisVisitor
             $function->analyzeReturnTypes($this->code_base);  // For daemon/server mode, call this to consistently ensure accurate return types.
 
             $function_types = $this->getDependentReturnTypeOfCall($function, $node);
-            if ($function instanceof Func && $function->isClosure() && !$function_types->isStaticResolutionNoOp() && $function->getContext()->getScope()->isInTraitScope()) {
-                // `self` and `static` in the signature of a closure declared in a trait are left unresolved (they refer to the class using the trait).
-                // Resolve them where the closure was declared, so that a call of the closure from outside of that class does not look up `self` in the caller's scope.
-                $function_types = $function_types->withStaticResolvedInContext($function->getContext());
+            if ($function instanceof Func
+                && !$this->context->isInClassScope()
+                && $function->isClosure()
+                && !$function_types->isStaticResolutionNoOp()
+                && $function->getContext()->getScope()->isInTraitScope()) {
+                // `self` and `static` in the signature of a closure declared in a trait are left unresolved: they refer to the class using the trait.
+                // In a class (or the trait), they are resolved where the closure is called, as before.
+                // Outside of a class, that class is not known (and it is not the trait), so leave those types out
+                // instead of reporting PhanContextNotObject or looking up members on the trait.
+                $function_types = $function_types->makeFromFilter(static function (Type $type): bool {
+                    return !($type instanceof StaticOrSelfType);
+                });
+                if (!$function_types->isStaticResolutionNoOp()) {
+                    // e.g. `self[]`
+                    $function_types = UnionType::empty();
+                }
             }
             if ($possible_types) {
                 '@phan-var UnionType $possible_types';
