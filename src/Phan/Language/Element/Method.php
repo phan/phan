@@ -1533,9 +1533,8 @@ class Method extends ClassElement implements FunctionInterface
         UnionType $object_union_type
     ): Method {
         if ($this->hasTemplateType()) {
-            $clone = $this->cloneWithTemplateParameterTypeMap(
-                $object_union_type->getTemplateParameterTypeMap($code_base, true)
-            );
+            $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base, true);
+            $clone = $this->cloneWithTemplateParameterTypeMap($template_type_map);
             if (!$clone->hasTemplateType()) {
                 // If resolved all of the template types, return the clone with concrete types.
                 if (Config::get_track_references()) {
@@ -1549,6 +1548,19 @@ class Method extends ClassElement implements FunctionInterface
             }
             // TODO: What should happen if we resolved only some of the types, or if we resolved none of them?
             // Returning the original for now since that causes fewest test failures, but I'm not sure if it's correct.
+            if ($template_type_map && $this->hasTemplateBoundReferringToTemplateType()) {
+                // Keep the types of the template types of the class for the bounds of the template types of the method
+                // (`(at)template T of TElement`, called on a `Collection<Delivery>`), but nothing else of the clone.
+                $copy = clone($this);
+                foreach ($copy->template_specialization_map as $name => $type) {
+                    $copy->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
+                }
+                $copy->template_specialization_map += $template_type_map;
+                if (Config::get_track_references()) {
+                    $copy->reference_list = &$this->reference_list;
+                }
+                return $copy;
+            }
         }
         return $this;
     }
@@ -1558,6 +1570,19 @@ class Method extends ClassElement implements FunctionInterface
      * in this clone (for the bounds of the template types of the method that refer to them: `(at)template T of TElement`)
      */
     private $template_specialization_map = [];
+
+    /**
+     * Whether a template type of this method has a bound that refers to a template type (`(at)template T of TElement`)
+     */
+    private function hasTemplateBoundReferringToTemplateType(): bool
+    {
+        foreach ($this->comment?->getTemplateTypeList() ?? [] as $template_type) {
+            if ($template_type->getBoundUnionType()?->hasTemplateTypeRecursive()) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * @return array<string,UnionType> the types of the template types of the class that were substituted in this clone of a method

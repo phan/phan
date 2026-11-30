@@ -58,7 +58,9 @@ function arrays($values): void {}
  * @template T0 of T1
  * @template T1 of T2
  * @template T2 of T3
- * @template T3 of \Throwable
+ * @template T3 of T4
+ * @template T4 of T5
+ * @template T5 of \Throwable
  * @param T0 $e
  * @return T0
  */
@@ -78,6 +80,23 @@ function cycle($a) {
 }
 
 /**
+ * A bound that refers to itself keeps the rest of the bound
+ * @template T of \Iterator<T>
+ * @template U
+ * @param T $it
+ * @param U $other
+ */
+function selfRecursive($it, $other): void {}
+
+/**
+ * @template A of B[]
+ * @template B of A
+ * @param A $a
+ * @param B $b
+ */
+function mutual($a, $b): void {}
+
+/**
  * @template TItem
  * @param TItem $item
  */
@@ -91,6 +110,10 @@ function test(bool $b, \ArrayObject $o): void {
     echo get_class(chain(new \RuntimeException('x')));
     chain(new \stdClass());  // must still be reported
     cycle(1);
+    selfRecursive(new \ArrayIterator([]), 1);
+    selfRecursive(1, 1);  // must still be reported
+    mutual([1], [2]);
+    mutual(1, 2);  // must still be reported
     my_throw_if(true, new \RuntimeException('oops'));
     my_throw_if(true, \RuntimeException::class);
     my_throw_if(true, 'msg');

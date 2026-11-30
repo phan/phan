@@ -13,6 +13,9 @@ namespace NS6047;
  *     webpack: string|null,
  * }
  * @phpstan-type OneLine array{a: string , b: int, c: 'x ,y',}
+ * @phpstan-type MultiLinePkg array{pkg: 'fundamentals@framework',
+ *     other: 'a@b'|'c',
+ * }
  * @phpstan-type Commented array{
  *     type?: string, // @deprecated make this required
  * }
@@ -46,6 +49,15 @@ class PkgAttr {
         '@phan-debug-var $one_line';
     }
 
+    /** @param MultiLinePkg $pkg */
+    public function multiLinePkg($pkg): void {
+        '@phan-debug-var $pkg';
+    }
+
+    /** @param 'x ,y' $comma */
+    public function comma($comma): void {
+    }
+
     /** @param \Closure('a(b)'):void $c */
     public function closure($c): void {
         '@phan-debug-var $c';
@@ -72,6 +84,12 @@ function test(PkgAttr $attr): void {
     $attr->sym('App\Models\User');
     $attr->sym('(y)');
     $attr->sym('(z)');  // must still be reported
+    $attr->comma('x ,y');
+    $attr->comma('x,y');  // must still be reported
+    $attr->oneLine(['a' => 'a', 'b' => 1, 'c' => 'x ,y']);
+    $attr->oneLine(['a' => 'a', 'b' => 1, 'c' => 'x,y']);  // must still be reported
+    $attr->multiLinePkg(['pkg' => 'fundamentals@framework', 'other' => 'a@b']);
+    $attr->multiLinePkg(['pkg' => 'framework', 'other' => 'a@b']);  // must still be reported
     $k = keyed();
     '@phan-debug-var $k';
 }

@@ -19,6 +19,14 @@ class Col {
     public function same($x) { return $x; }
 
     /**
+     * @template U of TElement
+     * @template T of U
+     * @param T $x
+     * @return T
+     */
+    public function chained($x) { return $x; }
+
+    /**
      * @param TElement $x
      * @return TElement
      */
@@ -35,6 +43,14 @@ class DeliveryCol extends Col {}
 function f(DeliveryCol $c): void {
     $r = $c->firstWhere(static fn (Delivery $d): bool => true);
     '@phan-debug-var $r';
+    $c->same(new Delivery());
+    $c->same(new Order());  // must still be reported
+    $c->chained(new Delivery());
+    $c->chained(new Order());  // must still be reported
+}
+
+/** @param Col<Delivery> $c */
+function parameterized(Col $c): void {
     $c->same(new Delivery());
     $c->same(new Order());  // must still be reported
 }
