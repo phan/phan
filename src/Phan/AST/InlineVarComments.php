@@ -59,6 +59,22 @@ final class InlineVarComments
     private static $parsed_tags_cache = [];
 
     /**
+     * Returns false if $contents can't contain an `(at)var`, `(at)phan-var`, `(at)phpstan-var` or `(at)psalm-var` tag.
+     */
+    public static function mayContainVarTags(string $contents): bool
+    {
+        return str_contains($contents, '@var') || str_contains($contents, '-var');
+    }
+
+    /**
+     * Forget anything recorded for $file_path (e.g. when the file is parsed again with different contents in daemon mode).
+     */
+    public static function forgetFile(string $file_path): void
+    {
+        unset(self::$comments_for_file[$file_path], self::$comment_set_for_file[$file_path]);
+    }
+
+    /**
      * Scan the contents of $file_path and record its statement-level doc comments with `@var` tags.
      * Replaces anything previously recorded for $file_path.
      */
@@ -68,7 +84,7 @@ final class InlineVarComments
         if ($result) {
             [self::$comments_for_file[$file_path], self::$comment_set_for_file[$file_path]] = $result;
         } else {
-            unset(self::$comments_for_file[$file_path], self::$comment_set_for_file[$file_path]);
+            self::forgetFile($file_path);
         }
     }
 
@@ -80,7 +96,7 @@ final class InlineVarComments
      */
     public static function scan(string $contents): ?array
     {
-        if (!str_contains($contents, '@var') && !str_contains($contents, '-var')) {
+        if (!self::mayContainVarTags($contents)) {
             return null;
         }
         if (!preg_match_all(self::CANDIDATE_REGEX, $contents, $matches, \PREG_OFFSET_CAPTURE)) {

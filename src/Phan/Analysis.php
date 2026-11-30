@@ -150,13 +150,16 @@ class Analysis
             $pre_parse_snapshot = self::snapshotCodeBaseState($code_base);
         }
 
-        if (!$is_php_internal_stub && Config::getValue('enable_inline_var_comments')) {
+        if (!$is_php_internal_stub) {
             // Record statement-level `/** @var T $x */` doc comments for the analysis phase (php-ast doesn't include them in the AST).
             // Function bodies in files that are excluded from analysis are never analyzed.
-            if (Phan::isExcludedAnalysisFile($file_path)) {
-                InlineVarComments::recordFile($file_path, '');
-            } else {
+            // (The cheapest check is first: most files don't contain any `@var`)
+            if (InlineVarComments::mayContainVarTags($file_contents) &&
+                    Config::getValue('enable_inline_var_comments') &&
+                    !Phan::isExcludedAnalysisFile($file_path)) {
                 InlineVarComments::recordFile($file_path, $file_contents);
+            } else {
+                InlineVarComments::forgetFile($file_path);
             }
         }
 
