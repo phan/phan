@@ -1,0 +1,1 @@
+src/001_loop_carried_global_variables.php:15: [W11018] PhanUndeclaredVariable: Variable $z is undeclared (Did you mean $x)

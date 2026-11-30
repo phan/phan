@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phan;
 
 use Closure;
+use Phan\Analysis\LoopCarriedVariables;
 use Phan\Language\Context;
 use Phan\Language\Element\ClassConstant;
 use Phan\Language\Element\Clazz;
@@ -743,6 +744,10 @@ class IssueFixSuggester
         $suggestions = [];
         $variable_candidates = $context->getScope()->getVariableMap();
         if (count($variable_candidates) <= Config::getValue('suggestion_check_limit')) {
+            // Loop-carried variables that are not assigned yet are not suggested
+            $variable_candidates = \array_filter($variable_candidates, static function (Variable $variable): bool {
+                return !LoopCarriedVariables::isSeedType($variable->getUnionType());
+            });
             $variable_candidates = \array_merge($variable_candidates, Variable::_BUILTIN_SUPERGLOBAL_TYPES);
             $variable_suggestions = self::getSuggestionsForStringSet($variable_name, $variable_candidates);
 

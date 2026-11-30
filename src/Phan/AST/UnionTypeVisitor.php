@@ -13,6 +13,7 @@ use Phan\Analysis\AssignOperatorFlagVisitor;
 use Phan\Analysis\BinaryOperatorFlagVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
+use Phan\Analysis\LoopCarriedVariables;
 use Phan\Analysis\NegatedConditionVisitor;
 use Phan\Analysis\PHPVersionGuard;
 use Phan\AST\Visitor\Element;
@@ -3301,6 +3302,13 @@ class UnionTypeVisitor extends AnalysisVisitor
             );
             $union_type = $variable->getUnionType();
             if ($union_type->isPossiblyUndefined()) {
+                if (LoopCarriedVariables::isSeedType($union_type)) {
+                    LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $node->lineno, $node->flags);
+                    // A variable that is assigned later in the body of a loop and not yet on this path:
+                    // it is set by an earlier iteration (e.g. in a state machine), or it is undefined in the first iteration.
+                    // Phan can't tell which, and does not know its type.
+                    return UnionType::empty();
+                }
                 if (\Phan\Analysis\ConditionVisitor::isInRecursiveConditionalAnalysis()) {
                     return $union_type->withIsPossiblyUndefined(false);
                 }
