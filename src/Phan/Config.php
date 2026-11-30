@@ -675,6 +675,7 @@ class Config
         // Like `'@phan-var T $x';`, the annotated type replaces the inferred type of the variable.
         // A tag for a variable that is not defined is ignored in a function, and defines the variable in the global scope
         // (also `$this`, for templates that are included from a method).
+        // In the global scope, the annotated variables are local to the file: other files don't see them.
         //
         // This is not done when `read_type_annotations` is false.
         'enable_inline_var_comments' => true,

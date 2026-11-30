@@ -1794,10 +1794,12 @@ class TolerantASTConverter
                     }
 
                     $assignment = $var->assignment;
+                    // php-ast uses the line of the variable (not of the end of the initializer, for `static $x =\n    null;`)
+                    $var_line = static::getStartLine($var) ?: $start_line;
                     $static_nodes[] = new ast\Node(ast\AST_STATIC, 0, [
-                        'var' => new ast\Node(ast\AST_VAR, 0, ['name' => static::phpParserNodeToAstNode($var->variableName)], static::getEndLine($var) ?: $start_line),
+                        'var' => new ast\Node(ast\AST_VAR, 0, ['name' => static::phpParserNodeToAstNode($var->variableName)], $var_line),
                         'default' => $assignment !== null ? static::phpParserNodeToAstNode($assignment) : null,
-                    ], static::getEndLine($var) ?: $start_line);
+                    ], $var_line);
                 }
                 return \count($static_nodes) === 1 ? $static_nodes[0] : $static_nodes;
             },

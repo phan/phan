@@ -63,3 +63,31 @@
 %s:170 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 42
 %s:170 PhanUnusedVariableStatic Unreferenced definition of variable $b as a static variable
 %s:172 PhanTypeSuspiciousEcho Suspicious argument $a of type null for an echo/print statement
+%s:196 PhanUndeclaredClassAttribute Reference to undeclared class \Pure in an attribute
+%s:206 PhanUnusedVariable Unused definition of variable $k1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:209 PhanUnusedVariableStatic Unreferenced definition of variable $s1 as a static variable
+%s:213 PhanUnusedVariableStatic Unreferenced definition of variable $s3 as a static variable
+%s:217 PhanUnusedVariableGlobal Unreferenced definition of variable $g4 as a global variable
+%s:220 PhanUnusedVariable Unused definition of variable $f1
+%s:222 PhanUnusedVariable Unused definition of variable $r1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:226 PhanUnusedVariable Unused definition of variable $m1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:227 PhanNoopMatchArms This match expression only has the default arm in match (true) { default => g6065() }
+%s:232 PhanUnusedVariable Unused definition of variable $h1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:237 PhanUnusedVariable Unused definition of variable $w1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:238 PhanDebugAnnotation @phan-debug-var requested for variable $w1 - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:244 PhanUnusedVariable Unused definition of variable $i1 (Did you mean $e1 or $f1 or $s1)
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $i1 - it has union type \ArrayObject<int,int>(real=non-empty-mixed)
+%s:250 PhanUnusedVariable Unused definition of variable $t1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:255 PhanNoopSwitchCases This switch statement only has the default case
+%s:255 PhanUnusedVariable Unused definition of variable $sw (Did you mean $s1 or $s2 or $s3)
+%s:257 PhanDebugAnnotation @phan-debug-var requested for variable $sw - it has union type mixed(real=mixed)
+%s:262 PhanSideEffectFreeForBody Saw a for loop which probably has no side effects
+%s:263 PhanDebugAnnotation @phan-debug-var requested for variable $fo - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $g4 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $h1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $k1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $m1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $r1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s3 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $t1 - it has union type mixed(real=mixed)

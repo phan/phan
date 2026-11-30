@@ -61,44 +61,23 @@ final class InlineVarComments
     ];
 
     /**
-     * Tokens that may start a statement but are not where php-ast takes the statement's line number from.
-     * (php-ast uses the line number of the first child node, e.g. `return\n    $x;` is on the line of `$x`)
+     * How many lines after the first token of a statement the line of its AST node can be.
+     * (php-ast takes the line of a statement from its first child: `return\n    $x;` and `foreach (\n    $values as $v)` are on the line of
+     * the expression, `[\n    'key' =>\n        $a,\n] = f();` on the line of `$a`. The polyfill parser uses the line of `foreach`.)
      */
-    private const SKIP_FOR_LINE_TOKENS = [
-        \T_RETURN => true,
-        \T_ECHO => true,
-        \T_PRINT => true,
-        \T_THROW => true,
-        \T_YIELD => true,
-        \T_YIELD_FROM => true,
-        \T_NEW => true,
-        \T_CLONE => true,
-        \T_FOREACH => true,
-        \T_IF => true,
-        \T_ELSEIF => true,
-        \T_WHILE => true,
-        \T_SWITCH => true,
-        \T_FOR => true,
-        \T_UNSET => true,
-        \T_GLOBAL => true,
-        \T_STATIC => true,
-        \T_INCLUDE => true,
-        \T_INCLUDE_ONCE => true,
-        \T_REQUIRE => true,
-        \T_REQUIRE_ONCE => true,
-        \T_WHITESPACE => true,
-        \T_COMMENT => true,
-        \T_DOC_COMMENT => true,
-        40 => true,  // (
-        91 => true,  // [ (`[\n    $a,\n] = f();` is on the line of `$a`)
-        \T_LIST => true,
-        38 => true,  // &
-        64 => true,  // @
-        33 => true,  // !
-    ];
+    private const MAX_STATEMENT_LINE_OFFSET = 20;
 
     /**
-     * @var array<string,array<int,list<string>>> maps file paths to line numbers of statements to the doc comments before those statements.
+     * @var array<string,array{0:array<int,list<int>>,1:list<array{0:string,1:int,2:int,3:list<string>}>}>
+     * maps file paths to the statement-level doc comments of that file:
+     *
+     * - a map from line numbers to the indexes of the comments that a statement on that line may be after, and
+     * - the comments: [the doc comment, the first line of the statement after it, the last line that the AST node of that statement may have,
+     *   the variable names of a `static $a, $b;` or `global $a, $b;` list after it].
+     *
+     * The invariant: a comment belongs to the first statement of a statement list whose line is in that range of lines,
+     * unless a node that encloses the statement list also has a line in that range (then it belongs to that node's statement).
+     * Each comment is used for one statement of one statement list (BlockAnalysisVisitor::visitStmtList()).
      */
     private static $comments_for_file = [];
 
@@ -108,12 +87,6 @@ final class InlineVarComments
      * PHP attaches a pending doc comment to the next declaration, even in a later statement, unless a `}` or another doc comment comes first.
      */
     private static $declaration_comments_for_file = [];
-
-    /**
-     * @var array<string,array<int,list<string>>> maps file paths to the lines of `static $a, $b;` and `global $a, $b;` statements
-     * after a statement-level doc comment, to the names of the variables in that list.
-     */
-    private static $declaration_lists_for_file = [];
 
     /**
      * @var array<string,list<array{0:string,1:string}>> cache of parsed tags: comment text => list of [variable name or '', type string]
@@ -133,7 +106,7 @@ final class InlineVarComments
      */
     public static function forgetFile(string $file_path): void
     {
-        unset(self::$comments_for_file[$file_path], self::$declaration_comments_for_file[$file_path], self::$declaration_lists_for_file[$file_path]);
+        unset(self::$comments_for_file[$file_path], self::$declaration_comments_for_file[$file_path]);
     }
 
     /**
@@ -144,11 +117,8 @@ final class InlineVarComments
     {
         $result = self::scan($contents);
         if ($result) {
-            [
-                self::$comments_for_file[$file_path],
-                self::$declaration_comments_for_file[$file_path],
-                self::$declaration_lists_for_file[$file_path],
-            ] = $result;
+            self::$comments_for_file[$file_path] = [$result[0], $result[1]];
+            self::$declaration_comments_for_file[$file_path] = $result[2];
         } else {
             self::forgetFile($file_path);
         }
@@ -245,10 +215,9 @@ final class InlineVarComments
     /**
      * Finds the statement-level doc comments with (at)var tags in $contents.
      *
-     * @return ?array{0:array<int,list<string>>,1:array<int,list<string>>,2:array<int,list<string>>,3:list<string>}
-     * the doc comments by the line number of the statement after them,
+     * @return ?array{0:array<int,list<int>>,1:list<array{0:string,1:int,2:int,3:list<string>}>,2:array<int,list<string>>,3:list<string>}
+     * the indexes of the comments by line (see self::$comments_for_file), the comments,
      * the doc comments by the line number of the declaration that PHP attaches them to,
-     * the variable names of `static`/`global` lists after them by the line number of the statement,
      * and "line:comment" for each comment, with the line of the first token of the statement (for tests)
      */
     public static function scan(string $contents): ?array
@@ -263,8 +232,8 @@ final class InlineVarComments
         $tokens = PhpToken::tokenize($contents);
         $n = count($tokens);
         $by_line = [];
+        $occurrences = [];
         $declarations = [];
-        $declaration_lists = [];
         $found = [];
         foreach ($candidates as $candidate_pos) {
             $i = self::findTokenAt($tokens, $candidate_pos);
@@ -300,7 +269,7 @@ final class InlineVarComments
             }
             if ($next->id === \T_STATIC) {
                 $k = $j + 1;
-                while ($k < $n && $tokens[$k]->id === \T_WHITESPACE) {
+                while ($k < $n && ($tokens[$k]->id === \T_WHITESPACE || $tokens[$k]->id === \T_COMMENT || $tokens[$k]->id === \T_DOC_COMMENT)) {
                     $k++;
                 }
                 if ($k < $n && ($tokens[$k]->id === \T_FUNCTION || $tokens[$k]->id === \T_FN)) {
@@ -312,22 +281,19 @@ final class InlineVarComments
                 continue;
             }
             $statement_start_line = $next->line;
-            $k = $j;
-            while ($k < $n && isset(self::SKIP_FOR_LINE_TOKENS[$tokens[$k]->id])) {
-                $k++;
-            }
-            $line = $k < $n ? $tokens[$k]->line : $statement_start_line;
+            $last_line = \min(self::findStatementHeaderEndLine($tokens, $j), $statement_start_line + self::MAX_STATEMENT_LINE_OFFSET);
             $comment = $token->text;
-            if ($line !== $statement_start_line) {
-                // e.g. `foreach (\n    $values as $v)`: the polyfill parser uses the line of `foreach`, php-ast uses the line of `$values`.
-                // Nothing else can start on the line of the keyword.
-                $by_line[$statement_start_line][] = $comment;
+            $id = count($occurrences);
+            $occurrences[] = [
+                $comment,
+                $statement_start_line,
+                $last_line,
+                ($next->id === \T_STATIC || $next->id === \T_GLOBAL) ? self::getDeclaredVariables($tokens, $j) : [],
+            ];
+            for ($line = $statement_start_line; $line <= $last_line; $line++) {
+                $by_line[$line][] = $id;
             }
-            $by_line[$line][] = $comment;
             $found[] = $statement_start_line . ':' . $comment;
-            if ($next->id === \T_STATIC || $next->id === \T_GLOBAL) {
-                $declaration_lists[$line] = self::getDeclaredVariables($tokens, $j);
-            }
             $declaration_line = self::findAttachedDeclarationLine($tokens, $i);
             if ($declaration_line !== null) {
                 $declarations[$declaration_line][] = $comment;
@@ -336,7 +302,7 @@ final class InlineVarComments
         if (!$by_line) {
             return null;
         }
-        return [$by_line, $declarations, $declaration_lists, $found];
+        return [$by_line, $occurrences, $declarations, $found];
     }
 
     /**
@@ -374,6 +340,39 @@ final class InlineVarComments
             $prev_id = $id;
         }
         return null;
+    }
+
+    /**
+     * Returns the line of the end of the part of the statement starting at $tokens[$j] that comes before its body:
+     * the first `;`, `{`, closing tag or inline HTML outside of parentheses and brackets.
+     * The AST node of the statement has a line between the line of $tokens[$j] and that line.
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private static function findStatementHeaderEndLine(array $tokens, int $j): int
+    {
+        $n = count($tokens);
+        $depth = 0;
+        $line = $tokens[$j]->line;
+        for ($k = $j; $k < $n; $k++) {
+            $token = $tokens[$k];
+            $id = $token->id;
+            if ($id === \T_INLINE_HTML || $id === \T_CLOSE_TAG) {
+                return $token->line;
+            }
+            if ($depth === 0 && ($id === 59 || $id === 123)) {  // ; {
+                return $token->line;
+            }
+            if ($id === 40 || $id === 91 || $id === 123 || $id === \T_CURLY_OPEN || $id === \T_DOLLAR_OPEN_CURLY_BRACES) {  // ( [ {
+                $depth++;
+            } elseif ($id === 41 || $id === 93 || $id === 125) {  // ) ] }
+                if (--$depth < 0) {
+                    return $token->line;
+                }
+            }
+            $line = $token->line;
+        }
+        return $line;
     }
 
     /**
@@ -447,20 +446,12 @@ final class InlineVarComments
     }
 
     /**
-     * @return ?array<int,list<string>> maps line numbers of statements in $file_path to the statement-level doc comments before those statements
+     * @return ?array{0:array<int,list<int>>,1:list<array{0:string,1:int,2:int,3:list<string>}>}
+     * the statement-level doc comments of $file_path (see self::$comments_for_file)
      */
     public static function getCommentsForFile(string $file_path): ?array
     {
         return self::$comments_for_file[$file_path] ?? null;
-    }
-
-    /**
-     * @return ?list<string> the names of the variables of a `static $a, $b;` or `global $a, $b;` statement on $lineno
-     * that a statement-level doc comment is before
-     */
-    public static function getDeclarationList(string $file_path, int $lineno): ?array
-    {
-        return self::$declaration_lists_for_file[$file_path][$lineno] ?? null;
     }
 
     /**

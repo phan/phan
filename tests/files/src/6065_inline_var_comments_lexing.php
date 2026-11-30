@@ -180,3 +180,100 @@ function own_doc_comment_of_closure(): void {
         static function (): string { return $item->format('c'); };
     echo $f(), $item->format('c');
 }
+
+function own_doc_comment_after_static(): void {
+    /** @var DateTime $item */
+    $item = g6065();
+    $f =
+        /** @var DateTime $item */
+        static /* explanation */ function (): string { return $item->format('c'); };
+    $g =
+        /** @var DateTime $item */
+        static
+        fn(): string => $item->format('c');
+    $h =
+        /** @var DateTime $item */
+        #[Pure]
+        function (): string { return $item->format('c'); };
+    echo $f(), $g(), $h(), $item->format('c');
+}
+
+/** @param list<mixed> $items */
+function multiline_shapes(array $items): void {
+    /** @var ArrayObject<int,int> $k1 */
+    [
+        'key' =>
+            $k1,
+    ] = g6065();
+    /** @var ArrayObject<int,int> $s1 */
+    static $s1 =
+        null;
+    /** @var ArrayObject<int,int> $s3 */
+    static $s2 = 1,
+        $s3 =
+            null;
+    /** @var ArrayObject<int,int> $g4 */
+    global $g3,
+        $g4;
+    /** @var string $f1 */
+    foreach (
+        $items as $f1) { $f1 = 42; echo intdiv($f1, 2); }
+    /** @var ArrayObject<int,int> $r1 */
+    $r1 = g6065()
+        ?->foo()
+        ?->bar();
+    /** @var ArrayObject<int,int> $m1 */
+    $m1 = match (
+        true
+    ) {
+        default => g6065(),
+    };
+    /** @var ArrayObject<int,int> $h1 */
+    $h1 = sprintf(<<<EOT
+        %s
+        EOT, 'x');
+    /** @var ArrayObject<int,int> $w1 */
+    while (
+        $w1 = g6065()
+    ) {
+        '@phan-debug-var $w1';
+        break;
+    }
+    /** @var ArrayObject<int,int> $i1 */
+    if (
+        $i1 = g6065()
+    ) {
+        '@phan-debug-var $i1';
+    }
+    /** @var ArrayObject<int,int> $t1 */
+    try {
+        $t1 = g6065();
+    } finally {
+    }
+    /** @var ArrayObject<int,int> $sw */
+    switch (
+        $sw = g6065()
+    ) {
+        default:
+            '@phan-debug-var $sw';
+    }
+    /** @var ArrayObject<int,int> $fo */
+    for (
+        $fo = g6065(); $fo; $fo = null
+    ) {
+        '@phan-debug-var $fo';
+    }
+    $e1 = g6065();
+    /** @var ArrayObject<int,int> $e1 */
+    echo
+        $e1->count();
+    '@phan-debug-var $k1, $s1, $s3, $g4, $r1, $m1, $h1, $t1';
+    echo $s2, $g3;
+}
+
+function return_multiline(): int {
+    $ret = g6065();
+    /** @var ArrayObject<int,int> $ret */
+    return
+        $ret->count();
+}

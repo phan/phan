@@ -80,48 +80,80 @@ EOT;
         return $lines;
     }
 
+    /**
+     * @param ?array{0:array<int,list<int>>,1:list<array{0:string,1:int,2:int,3:list<string>}>,2:array<int,list<string>>,3:list<string>} $result
+     * @return ?array<int,list<string>> the comments by the first line of the statement after them
+     */
+    private static function byFirstLine(?array $result): ?array
+    {
+        if ($result === null) {
+            return null;
+        }
+        $by_line = [];
+        foreach ($result[1] as [$comment, $first_line]) {
+            $by_line[$first_line][] = $comment;
+        }
+        return $by_line;
+    }
+
     public function testScan(): void
     {
         $result = InlineVarComments::scan(self::SOURCE);
         $this->assertNotNull($result);
-        $lines = [];
-        foreach ($result[0] as $line => $comments) {
-            foreach ($comments as $comment) {
-                $lines[] = $line . ':' . \preg_replace('/\s+/', ' ', $comment);
-            }
+        $ranges = [];
+        foreach ($result[1] as [$comment, $first_line, $last_line]) {
+            $ranges[] = "$first_line-$last_line:" . \preg_replace('/\s+/', ' ', $comment);
         }
         $this->assertSame([
-            '3:/** @var Foo $global */',
-            '6:/** @var int $x */',
-            '9:/** @var int $y */',
-            '10:/** @var int $y */',
-            '12:/** @var int $z */',
-            '13:/** @var int $z */',
-            '14:/** @var string $inner */',
-            '21:/** @var int $d */',
-            '21:/** @phpstan-var int $e */',
-            '23:/** @var int $prop */',
-            '25:/** @var int */',
-            '30:/** * @var int $multi1 * @var int $multi2 */',
-        ], $lines);
+            '3-3:/** @var Foo $global */',
+            '6-7:/** @var int $x */',
+            '9-10:/** @var int $y */',
+            '12-13:/** @var int $z */',
+            '14-14:/** @var string $inner */',
+            '21-21:/** @var int $d */',
+            '21-21:/** @phpstan-var int $e */',
+            '23-23:/** @var int $prop */',
+            '25-25:/** @var int */',
+            '30-30:/** * @var int $multi1 * @var int $multi2 */',
+        ], $ranges);
+        self::assertStatementsInRanges(self::SOURCE, $result);
+    }
 
-        // Each line is the line number that php-ast and the polyfill parser use for a statement.
-        $native_lines = self::getStatementLines(\ast\parse_code(self::SOURCE, Config::AST_VERSION));
+    /**
+     * The invariant: for each comment, php-ast and the polyfill parser both put a statement of a statement list
+     * in the range of lines recorded for the statement after the comment.
+     */
+    public function testRangesForBothParsers(): void
+    {
+        $root = \dirname(__DIR__, 3);
+        foreach (['tests/files/src/6059_inline_var_comments.php', 'tests/files/src/6065_inline_var_comments_lexing.php'] as $file) {
+            $contents = (string)\file_get_contents("$root/$file");
+            $result = InlineVarComments::scan($contents);
+            $this->assertNotNull($result, $file);
+            self::assertStatementsInRanges($contents, $result);
+        }
+    }
+
+    /**
+     * @param array{0:array<int,list<int>>,1:list<array{0:string,1:int,2:int,3:list<string>}>,2:array<int,list<string>>,3:list<string>} $result
+     */
+    private static function assertStatementsInRanges(string $contents, array $result): void
+    {
+        $native_lines = self::getStatementLines(\ast\parse_code($contents, Config::AST_VERSION));
         $errors = [];
-        $polyfill_lines = self::getStatementLines((new TolerantASTConverter())->parseCodeAsPHPAST(self::SOURCE, Config::AST_VERSION, $errors));
-        foreach ($result[0] as $line => $_) {
-            if ($line === 9 || $line === 12) {
-                // The line of the keyword of a statement that is split over several lines.
-                // The polyfill uses the line of `foreach` for a foreach statement split over several lines.
-                $this->assertArrayNotHasKey($line, $native_lines, "native line $line");
-                continue;
-            }
-            $this->assertArrayHasKey($line, $native_lines, "native line $line");
-            if ($line !== 13) {
-                $this->assertArrayHasKey($line, $polyfill_lines, "polyfill line $line");
+        $polyfill_lines = self::getStatementLines((new TolerantASTConverter())->parseCodeAsPHPAST($contents, Config::AST_VERSION, $errors));
+        foreach ($result[1] as [$comment, $first_line, $last_line]) {
+            foreach (['native' => $native_lines, 'polyfill' => $polyfill_lines] as $parser => $lines) {
+                $found = false;
+                for ($line = $first_line; $line <= $last_line; $line++) {
+                    if (isset($lines[$line])) {
+                        $found = true;
+                        break;
+                    }
+                }
+                self::assertTrue($found, "$parser: no statement on lines $first_line-$last_line for $comment");
             }
         }
-        $this->assertArrayHasKey(12, $polyfill_lines);
     }
 
     public function testNoCandidates(): void
@@ -133,7 +165,7 @@ EOT;
     public function testTemplate(): void
     {
         $result = InlineVarComments::scan("<?php /** @var Foo \$model */ ?>\n<h1><?= \$model->name ?></h1>\n");
-        $this->assertSame([2 => ['/** @var Foo $model */']], $result[0] ?? null);
+        $this->assertSame([2 => ['/** @var Foo $model */']], self::byFirstLine($result));
         // Not after an opening tag in a string
         $this->assertNull(InlineVarComments::scan("<?php\n\$a = '<?php /** @var Foo \$model */';\n\$model = 1;\n"));
     }
@@ -157,7 +189,7 @@ EOT;
             $code = "<?php\n" . $license . "function lic(): void {}\nfunction t(): void {\n    /** @var string \$x */\n    \$x = 42;\n}\n";
             $result = InlineVarComments::scan($code);
             $this->assertNotNull($result, "size $size");
-            $this->assertSame(['/** @var string $x */'], \array_merge(...\array_values($result[0])), "size $size");
+            $this->assertSame(['/** @var string $x */'], \array_merge(...\array_values(self::byFirstLine($result) ?? [])), "size $size");
 
             // A long doc comment with a tag
             $tags = InlineVarComments::parseTags("/**\n" . \str_repeat(" * Description\n", \intdiv($size, 15)) . " * @var int \$y\n */");
@@ -167,8 +199,8 @@ EOT;
         $code = "<?php\nfunction t(): void {\n" . \str_repeat("    /** @var int \$x */\n    \$x = f();\n    /** Not a tag */\n    \$y = 1;\n", 5000) . "}\n";
         $result = InlineVarComments::scan($code);
         $this->assertNotNull($result);
-        $this->assertCount(5000, $result[0]);
-        $this->assertSame(4, \array_key_first($result[0]));
+        $this->assertCount(5000, $result[1]);
+        $this->assertSame(4, \array_key_first(self::byFirstLine($result) ?? []));
     }
 
     public function testManyDeclarationDocComments(): void
@@ -181,11 +213,25 @@ EOT;
         $this->assertLessThan(3.0, \microtime(true) - $start);
     }
 
+    public function testStatementOnFirstLine(): void
+    {
+        $result = InlineVarComments::scan("<?php /** @var DateTime \$d */ echo \$d->format('c');\n");
+        $this->assertSame([1 => ['/** @var DateTime $d */']], self::byFirstLine($result));
+    }
+
+    public function testDeclarationAfterStaticAndComment(): void
+    {
+        // The doc comment of a closure, not of a statement
+        $this->assertNull(InlineVarComments::scan("<?php\n\$f =\n    /** @var DateTime \$item */\n    static /* explanation */ function () {};\n"));
+        $this->assertNull(InlineVarComments::scan("<?php\n\$f =\n    /** @var DateTime \$item */\n    static\n    fn() => 1;\n"));
+        $this->assertNull(InlineVarComments::scan("<?php\n\$f =\n    /** @var DateTime \$item */\n    #[Pure]\n    function () {};\n"));
+    }
+
     public function testCommentOpenerInString(): void
     {
         // `/**` in a string is not paired with the end of the real doc comment after it
         $result = InlineVarComments::scan("<?php\nfunction f() {\n    \$marker = '/**';\n    /** @var string \$x */\n    \$x = 42;\n}\n");
-        $this->assertSame([5 => ['/** @var string $x */']], $result[0] ?? null);
+        $this->assertSame([5 => ['/** @var string $x */']], self::byFirstLine($result));
     }
 
     public function testTagParsing(): void
@@ -284,7 +330,7 @@ EOT;
             }
             if ($tokens[$j]->is(\T_STATIC)) {
                 $k = $j + 1;
-                while ($k < $n && $tokens[$k]->is(\T_WHITESPACE)) {
+                while ($k < $n && $tokens[$k]->is([\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT])) {
                     $k++;
                 }
                 if ($k < $n && $tokens[$k]->is([\T_FUNCTION, \T_FN])) {
