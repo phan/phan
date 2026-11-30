@@ -1120,7 +1120,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!$new_type_set) {
             return $asserted_object_type;
         }
-        $new_type_set = self::removeIntersectionsSubsumedByAssertedType($new_type_set, $asserted_object_type_instance, $created_intersections);
+        $new_type_set = self::removeIntersectionsSubsumedByAssertedType($code_base, $new_type_set, $asserted_object_type_instance, $created_intersections);
         if (!$asserted_object_type->hasRealTypeSet()) {
             return UnionType::of($new_type_set, $old_type->getRealTypeSet());
         }
@@ -1159,13 +1159,13 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 $new_real_type_set[] = $type;
             }
         }
-        return UnionType::of($new_type_set, self::removeIntersectionsSubsumedByAssertedType($new_real_type_set, $asserted_object_type_instance, $created_real_intersections) ?: $asserted_object_type->getRealTypeSet());
+        return UnionType::of($new_type_set, self::removeIntersectionsSubsumedByAssertedType($code_base, $new_real_type_set, $asserted_object_type_instance, $created_real_intersections) ?: $asserted_object_type->getRealTypeSet());
     }
 
     /**
      * When narrowing `A|B` with `instanceof B`, the result would be `(A&B)|B`, which is equivalent to `B`.
      * Drop the intersection types that this narrowing created (`A&B` for a member A that was not a B)
-     * when the asserted type itself is in the result (with any template parameters, e.g. `(A<T>&B)|B<T>` is `B<T>`),
+     * when the asserted type itself is in the result (see isAssertedClassWithWidestTemplateParameters() for generic classes),
      * so that method calls are not checked against A's methods.
      *
      * Intersections that were already in the original type (e.g. `Marker&Box<string>` in `(Marker&Box<string>)|Box<int>`)
@@ -1175,14 +1175,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
      * @param list<IntersectionType> $created_intersections the intersections created by this narrowing
      * @return list<Type>
      */
-    private static function removeIntersectionsSubsumedByAssertedType(array $type_set, ?Type $asserted_object_type_instance, array $created_intersections): array
+    private static function removeIntersectionsSubsumedByAssertedType(CodeBase $code_base, array $type_set, ?Type $asserted_object_type_instance, array $created_intersections): array
     {
         if (!$asserted_object_type_instance || !$created_intersections || \count($type_set) < 2) {
             return $type_set;
         }
         $has_asserted_type = false;
         foreach ($type_set as $type) {
-            if (!$type instanceof IntersectionType && self::isSameClassAsAssertedType($type, $asserted_object_type_instance)) {
+            if (!$type instanceof IntersectionType && self::isAssertedClassWithWidestTemplateParameters($code_base, $type, $asserted_object_type_instance)) {
                 $has_asserted_type = true;
                 break;
             }
@@ -1201,16 +1201,46 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
     }
 
     /**
-     * True if $type is the class of $asserted_object_type_instance, with any template parameters and nullability.
+     * True if $type is the class of $asserted_object_type_instance (with any nullability), and it is known to be any instance of that class:
+     * it has no template parameters, or each of its template parameters is the widest type that the class allows
+     * (the bound of the template type, `mixed` without a bound, or a template type that is not resolved here).
+     *
+     * E.g. for `@template T of Entity`, `SaveHook<Entity>` is any `SaveHook`, so `(CreateHook&SaveHook)|SaveHook<Entity>` is `SaveHook<Entity>`.
+     * `Box<int>` for a `@template T` is not: `(Marker&Box)|Box<int>` can be a `Box<string>` that implements `Marker`.
      */
-    private static function isSameClassAsAssertedType(Type $type, Type $asserted_object_type_instance): bool
+    private static function isAssertedClassWithWidestTemplateParameters(CodeBase $code_base, Type $type, Type $asserted_object_type_instance): bool
     {
         if ($type === $asserted_object_type_instance) {
             return true;
         }
-        return $type->isObjectWithKnownFQSEN() && !($type instanceof IntersectionType)
-            && \strcasecmp($type->getNamespace(), $asserted_object_type_instance->getNamespace()) === 0
-            && \strcasecmp($type->getName(), $asserted_object_type_instance->getName()) === 0;
+        if (!$type->isObjectWithKnownFQSEN() || $type instanceof IntersectionType
+            || \strcasecmp($type->getNamespace(), $asserted_object_type_instance->getNamespace()) !== 0
+            || \strcasecmp($type->getName(), $asserted_object_type_instance->getName()) !== 0) {
+            return false;
+        }
+        $template_parameter_type_list = $type->getTemplateParameterTypeList();
+        if (!$template_parameter_type_list) {
+            return true;
+        }
+        try {
+            $fqsen = FullyQualifiedClassName::fromType($type);
+        } catch (FQSENException) {
+            return false;
+        }
+        if (!$code_base->hasClassWithFQSEN($fqsen)) {
+            return false;
+        }
+        $template_types = \array_values($code_base->getClassByFQSEN($fqsen)->getTemplateTypeMap());
+        foreach ($template_parameter_type_list as $i => $parameter_type) {
+            if ($parameter_type->hasMixedOrNonEmptyMixedType() || $parameter_type->hasTemplateTypeRecursive()) {
+                continue;
+            }
+            $bound = ($template_types[$i] ?? null)?->getBoundUnionType();
+            if (!$bound || !$bound->isEqualTo($parameter_type)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

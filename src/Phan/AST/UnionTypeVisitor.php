@@ -2328,7 +2328,12 @@ class UnionTypeVisitor extends AnalysisVisitor
                     if ($dim_node instanceof Node) {
                         // e.g. `$options[Ctx::NAME]` should be treated like `$options['context']`
                         try {
-                            $dim_value_for_check = (new ContextNode($code_base, $context, $dim_node))->getEquivalentPHPScalarValue(true);
+                            if ($dim_node->kind === ast\AST_CONST && ($dim_node->children['name']->flags ?? null) === ast\flags\NAME_RELATIVE) {
+                                // `namespace\false` is a constant of the namespace, not the built-in `false`: use its inferred type
+                                $dim_value_for_check = self::unionTypeFromNode($code_base, $context, $dim_node, false)->asSingleScalarValueOrNull();
+                            } else {
+                                $dim_value_for_check = (new ContextNode($code_base, $context, $dim_node))->getEquivalentPHPScalarValue(true);
+                            }
                         } catch (IssueException) {
                         }
                         if (!\is_scalar($dim_value_for_check)) {

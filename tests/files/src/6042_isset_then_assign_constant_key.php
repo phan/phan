@@ -1,4 +1,6 @@
 <?php
+namespace NS6042;
+
 class Ctx6042 { const NAME = 'context'; }
 const KEY6042 = 'key';
 
@@ -38,4 +40,10 @@ function intKeys6042(array $o, bool $c): mixed {
         $o[Ctx6042::NAME] = 1;
     }
     return $o[Ctx6042::NAME];
+}
+
+// Still warns: `namespace\false` is not the built-in false (which would be the int key 0 that list<int> can have)
+/** @param array{0?:int}|list<int> $o */
+function namespacedFalseKey6042(array $o): mixed {
+    return [$o[namespace\false], $o[\false]];
 }

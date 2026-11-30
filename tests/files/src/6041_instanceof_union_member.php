@@ -101,3 +101,19 @@ function existingIntersection6041(object $x): void {
         echo $v;
     }
 }
+
+// The created intersection `Marker6041&Box6041` is kept: a class extending Box6041<string> could implement Marker6041.
+/** @param Marker6041|Box6041<int> $x */
+function concreteTemplateArgument6041(object $x): void {
+    if ($x instanceof Box6041) {
+        '@phan-debug-var $x';
+    }
+}
+
+// Box6041<mixed> is any Box6041: the intersection is dropped.
+/** @param Marker6041|Box6041<mixed> $x */
+function mixedTemplateArgument6041(object $x): void {
+    if ($x instanceof Box6041) {
+        '@phan-debug-var $x';
+    }
+}
