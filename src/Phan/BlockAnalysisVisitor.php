@@ -35,6 +35,7 @@ use Phan\Exception\RecursionDepthException;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
 use Phan\Language\Element\Comment\Builder;
+use Phan\Language\Element\GlobalVariable;
 use Phan\Language\Element\Parameter;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassConstantName;
@@ -754,41 +755,51 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $after = [];
         $pending = [];
         $loop_vars = [];
-        $assigned = null;
+        $assigned = self::getVariablesAssignedByStatement($stmt);
+        // The variable that a nameless `@var T` applies to: the one assigned by `$x = expr;` (not `[$a, $b] = expr;`),
+        // or the one returned by `return $x;`
+        $nameless_target = null;
+        if ($stmt->kind === ast\AST_ASSIGN || $stmt->kind === ast\AST_ASSIGN_REF) {
+            $target = $stmt->children['var'];
+        } elseif ($stmt->kind === ast\AST_RETURN) {
+            $target = $stmt->children['expr'];
+        } else {
+            $target = null;
+        }
+        if ($target instanceof Node && $target->kind === ast\AST_VAR && is_string($target->children['name'])) {
+            $nameless_target = $target->children['name'];
+        }
+        // Pick one tag per variable: `(at)phan-var` takes precedence over `(at)phpstan-var` and `(at)psalm-var`, which take precedence over `(at)var`.
+        // For the same precedence, a tag with the variable name takes precedence over a nameless tag, and otherwise the last tag is used.
+        $tags = [];
         foreach ($comments as $comment) {
-            foreach (InlineVarComments::parseTags($comment) as [$var_name, $type_string]) {
-                $assigned ??= self::getVariablesAssignedByStatement($stmt);
+            foreach (InlineVarComments::parseTagsWithPriority($comment) as [$var_name, $type_string, $priority]) {
+                $rank = $priority * 2 + ($var_name !== '' ? 1 : 0);
                 if ($var_name === '') {
-                    // A nameless `@var T` applies to the variable assigned by `$x = expr;`, or to the variable returned by `return $x;`
-                    if ($stmt->kind === ast\AST_RETURN) {
-                        $expr = $stmt->children['expr'];
-                        if ($expr instanceof Node && $expr->kind === ast\AST_VAR && is_string($expr->children['name'])) {
-                            $context = self::applyInlineVar($context, $expr->children['name'], $type_string);
-                        }
+                    if ($nameless_target === null) {
                         continue;
                     }
-                    if ($stmt->kind !== ast\AST_ASSIGN && $stmt->kind !== ast\AST_ASSIGN_REF) {
-                        continue;
-                    }
-                    // Not for `[$a, $b] = expr;`
-                    $target = $stmt->children['var'];
-                    if (!($target instanceof Node && $target->kind === ast\AST_VAR && is_string($target->children['name']))) {
-                        continue;
-                    }
-                    $var_name = $target->children['name'];
+                    $var_name = $nameless_target;
                 }
-                if (isset($assigned[$var_name])) {
-                    if ($stmt->kind === ast\AST_FOREACH) {
-                        $loop_vars[] = [$var_name, $type_string];
-                    } else {
-                        $after[] = [$var_name, $type_string];
-                    }
-                } elseif (\in_array($var_name, $declaration_list, true)) {
-                    // `static $a = null, $b = null;` and `global $a, $b;` are several statements: the tag is for a later one.
-                    $pending[] = [$var_name, $type_string];
+                if (isset($tags[$var_name]) && $tags[$var_name][1] > $rank) {
+                    continue;
+                }
+                $tags[$var_name] = [$type_string, $rank];
+            }
+        }
+        foreach ($tags as $var_name => [$type_string, $_]) {
+            $var_name = (string)$var_name;
+            if (isset($assigned[$var_name])) {
+                if ($stmt->kind === ast\AST_FOREACH) {
+                    $loop_vars[] = [$var_name, $type_string];
                 } else {
-                    $context = self::applyInlineVar($context, $var_name, $type_string);
+                    $after[] = [$var_name, $type_string];
                 }
+            } elseif (\in_array($var_name, $declaration_list, true)) {
+                // `static $a = null, $b = null;` and `global $a, $b;` are several statements: the tag is for a later one.
+                $pending[] = [$var_name, $type_string];
+            } else {
+                $context = self::applyInlineVar($context, $var_name, $type_string);
             }
         }
         if ($stmt->kind === ast\AST_FOREACH) {
@@ -889,12 +900,27 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
         if ($exists) {
             $variable = clone($scope->getVariableByName($var_name));
-            $variable->setUnionType($type);
+            if ($variable instanceof GlobalVariable) {
+                // `global $x;`: the annotation is for this alias of the global (for the rest of this function or file).
+                // Don't change the type of the global that other functions and files see.
+                $variable->setLocalUnionType($type);
+            } else {
+                $variable->setUnionType($type);
+            }
         } else {
             $variable = new Variable($context, $var_name, $type, 0);
         }
         $context->addScopeVariable($variable);
         return $context;
+    }
+
+    /**
+     * Forget which variables of the global scope of $file_path were set by statement-level (at)var tags.
+     * Called before each analysis of the file (the daemon and the language server analyze a file again after edits).
+     */
+    public static function forgetFileLocalGlobalVariables(string $file_path): void
+    {
+        unset(self::$file_local_global_variables[$file_path]);
     }
 
     /**

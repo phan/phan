@@ -1017,6 +1017,7 @@ class Analysis
     ): Context {
         // Track which file is being analyzed for global variable contribution tracking
         GlobalScope::startAnalyzingFile($file_path);
+        BlockAnalysisVisitor::forgetFileLocalGlobalVariables($file_path);
 
         // Set the file on the context
         $context = (new Context())->withFile($file_path);

@@ -91,3 +91,19 @@
 %s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s1 - it has union type \ArrayObject<int,int>
 %s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s3 - it has union type \ArrayObject<int,int>
 %s:269 PhanDebugAnnotation @phan-debug-var requested for variable $t1 - it has union type mixed(real=mixed)
+%s:284 PhanUnusedVariable Unused definition of variable $items
+%s:287 PhanDebugAnnotation @phan-debug-var requested for variable $items - it has union type array{0:1,1:2}(real=array{0:1,1:2})
+%s:287 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \stdClass(real=\stdClass)
+%s:296 PhanUnusedVariable Unused definition of variable $x
+%s:301 PhanUnusedVariable Unused definition of variable $y
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type int
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type string
+%s:306 PhanUnusedVariable Unused definition of variable $z
+%s:310 PhanNoopStringLiteral Unused result of a string literal "marker" near this line
+%s:312 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 42(real=42)
+%s:312 PhanUnusedVariable Unused definition of variable $x
+%s:318 PhanDebugAnnotation @phan-debug-var requested for variable $gv6065 - it has union type \ArrayObject<int,int>
+%s:318 PhanUnusedVariableGlobal Unreferenced definition of variable $gv6065 as a global variable
+%s:324 PhanDebugAnnotation @phan-debug-var requested for variable $gv6065 - it has union type (empty union type)
+%s:324 PhanUnusedVariableGlobal Unreferenced definition of variable $gv6065 as a global variable

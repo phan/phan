@@ -227,6 +227,13 @@ EOT;
         $this->assertNull(InlineVarComments::scan("<?php\n\$f =\n    /** @var DateTime \$item */\n    #[Pure]\n    function () {};\n"));
     }
 
+    public function testScalarStatement(): void
+    {
+        // `'marker';` uses up the comment, so it isn't recorded for a statement
+        $this->assertNull(InlineVarComments::scan("<?php\nfunction f() {\n    /** @var string */\n    'marker'; \$x = 42;\n}\n"));
+        $this->assertNull(InlineVarComments::scan("<?php\nfunction f() {\n    /** @var string */\n    ; \$x = 42;\n}\n"));
+    }
+
     public function testCommentOpenerInString(): void
     {
         // `/**` in a string is not paired with the end of the real doc comment after it
@@ -240,6 +247,9 @@ EOT;
         $this->assertSame([], InlineVarComments::parseTags('/** @var null | int-mask-of<Foo::*> $flags */'));
         $this->assertSame([], InlineVarComments::parseTags('/** @var int| $x */'));
         $this->assertSame([], InlineVarComments::parseTags('/** @var Foo<Bar $x */'));
+        // Tags for an array element or a property are not read
+        $this->assertSame([], InlineVarComments::parseTags('/** @var int $items[0] */'));
+        $this->assertSame([], InlineVarComments::parseTags('/** @var Foo $obj->prop */'));
         $this->assertSame([['x', '(int|string)']], InlineVarComments::parseTags('/** @var (int|string) $x */'));
         // A tag without a name may have a description
         $this->assertSame([['', 'int']], InlineVarComments::parseTags('/** @var int the count */'));
@@ -325,8 +335,18 @@ EOT;
             while ($j < $n && $tokens[$j]->is([\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT, \T_CLOSE_TAG, \T_OPEN_TAG])) {
                 $j++;
             }
-            if ($j >= $n || $tokens[$j]->is($declarations) || \in_array($tokens[$j]->text, ['}', ')', ']'], true)) {
+            if ($j >= $n || $tokens[$j]->is($declarations) || \in_array($tokens[$j]->text, ['}', ')', ']', ';'], true)) {
                 continue;
+            }
+            if ($tokens[$j]->is([\T_CONSTANT_ENCAPSED_STRING, \T_LNUMBER, \T_DNUMBER])) {
+                // `'marker';` (a statement without an AST node) uses up the comment
+                $k = $j + 1;
+                while ($k < $n && $tokens[$k]->is([\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT])) {
+                    $k++;
+                }
+                if ($k >= $n || $tokens[$k]->text === ';' || $tokens[$k]->is(\T_CLOSE_TAG)) {
+                    continue;
+                }
             }
             if ($tokens[$j]->is(\T_STATIC)) {
                 $k = $j + 1;

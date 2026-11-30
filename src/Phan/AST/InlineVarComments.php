@@ -89,7 +89,7 @@ final class InlineVarComments
     private static $declaration_comments_for_file = [];
 
     /**
-     * @var array<string,list<array{0:string,1:string}>> cache of parsed tags: comment text => list of [variable name or '', type string]
+     * @var array<string,list<array{0:string,1:string,2:int}>> cache of parsed tags: comment text => list of [variable name or '', type string, precedence]
      */
     private static $parsed_tags_cache = [];
 
@@ -277,7 +277,12 @@ final class InlineVarComments
                 }
             }
             $text = $next->text;
-            if ($text === '}' || $text === ')' || $text === ']') {
+            if ($text === '}' || $text === ')' || $text === ']' || $text === ';') {
+                // (`;` is an empty statement, which has no AST node)
+                continue;
+            }
+            if (($next->id === \T_CONSTANT_ENCAPSED_STRING || $next->id === \T_LNUMBER || $next->id === \T_DNUMBER) && self::isScalarStatement($tokens, $j)) {
+                // A statement such as `'marker';` has no AST node, and uses up the comment: the next statement on its line doesn't get it.
                 continue;
             }
             $statement_start_line = $next->line;
@@ -340,6 +345,23 @@ final class InlineVarComments
             $prev_id = $id;
         }
         return null;
+    }
+
+    /**
+     * Returns true if the literal $tokens[$j] is a whole statement (`'marker';`)
+     * @param list<PhpToken> $tokens
+     */
+    private static function isScalarStatement(array $tokens, int $j): bool
+    {
+        $n = count($tokens);
+        for ($k = $j + 1; $k < $n; $k++) {
+            $id = $tokens[$k]->id;
+            if ($id === \T_WHITESPACE || $id === \T_COMMENT || $id === \T_DOC_COMMENT) {
+                continue;
+            }
+            return $id === 59 || $id === \T_CLOSE_TAG;  // ;
+        }
+        return true;
     }
 
     /**
@@ -480,7 +502,7 @@ final class InlineVarComments
     /**
      * What may follow the type of a tag: a variable name (and a description after it)
      */
-    private const NAME_REGEX = '/^\s+&?\$(' . Builder::WORD_REGEX . ')(?![a-zA-Z0-9_\x7f-\xff])/';
+    private const NAME_REGEX = '/^\s+&?\$(' . Builder::WORD_REGEX . ')(?=\s|$)/D';
 
     /**
      * @return list<array{0:string,1:string}> the [variable name or '', type string] pairs of the `@var` tags in $comment.
@@ -492,6 +514,19 @@ final class InlineVarComments
      * A tag without a variable name may be followed by a description that has no `$` (`(at)var int the count`).
      */
     public static function parseTags(string $comment): array
+    {
+        $result = [];
+        foreach (self::parseTagsWithPriority($comment) as [$name, $type]) {
+            $result[] = [$name, $type];
+        }
+        return $result;
+    }
+
+    /**
+     * @return list<array{0:string,1:string,2:int}> the [variable name or '', type string, precedence] of the `@var` tags in $comment
+     * (one per variable name, see parseTags()). The precedence is 2 for `(at)phan-var`, 1 for `(at)phpstan-var` and `(at)psalm-var`, and 0 for `(at)var`.
+     */
+    public static function parseTagsWithPriority(string $comment): array
     {
         $cached = self::$parsed_tags_cache[$comment] ?? null;
         if ($cached !== null) {
@@ -528,8 +563,8 @@ final class InlineVarComments
             }
         }
         $result = [];
-        foreach ($by_name as $name => [$type, $_]) {
-            $result[] = [(string)$name, $type];
+        foreach ($by_name as $name => [$type, $priority]) {
+            $result[] = [(string)$name, $type, $priority];
         }
         if (\count(self::$parsed_tags_cache) > 10000) {
             self::$parsed_tags_cache = [];

@@ -277,3 +277,50 @@ function return_multiline(): int {
     return
         $ret->count();
 }
+
+function unsupported_targets(): void {
+    $items = [1, 2];
+    /** @var int $items[0] */
+    $items[0] = 1;
+    $obj = new stdClass();
+    /** @var ArrayObject<int,int> $obj->prop */
+    $obj->prop = g6065();
+    '@phan-debug-var $items, $obj';
+}
+
+function precedence_of_named_and_nameless_tags(): void {
+    /**
+     * @phan-var string $x
+     * @var int
+     */
+    $x = g6065();
+    /**
+     * @var string $y
+     * @phpstan-var int
+     */
+    $y = g6065();
+    /**
+     * @var int
+     * @var string $z
+     */
+    $z = g6065();
+    '@phan-debug-var $x, $y, $z';
+}
+
+function scalar_statement_uses_up_the_comment(): void {
+    /** @var string */
+    'marker'; $x = 42;
+    '@phan-debug-var $x';
+}
+
+function global_alias_in_function(): void {
+    /** @var ArrayObject<int,int> $gv6065 */
+    global $gv6065;
+    '@phan-debug-var $gv6065';
+}
+
+function global_reader_in_function(): void {
+    // The annotation in global_alias_in_function() doesn't change the type of the global
+    global $gv6065;
+    '@phan-debug-var $gv6065';
+}
