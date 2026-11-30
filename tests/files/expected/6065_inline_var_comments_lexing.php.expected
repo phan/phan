@@ -1,0 +1,50 @@
+%s:7 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 42(real=42)
+%s:7 PhanUnusedVariable Unused definition of variable $x
+%s:11 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type 42(real=42)
+%s:11 PhanUnusedVariable Unused definition of variable $y
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type 42(real=42)
+%s:15 PhanUnusedVariable Unused definition of variable $z
+%s:19 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type 42(real=42)
+%s:19 PhanUnusedVariable Unused definition of variable $w
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type 1(real=1)
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 's'(real='s')
+%s:26 PhanUnusedVariable Unused definition of variable $a
+%s:26 PhanUnusedVariable Unused definition of variable $b
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type null
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \ArrayObject<int,int>
+%s:32 PhanUnusedVariableStatic Unreferenced definition of variable $a as a static variable
+%s:32 PhanUnusedVariableStatic Unreferenced definition of variable $b as a static variable
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $g2 - it has union type \ArrayObject<int,int>
+%s:35 PhanUnusedVariableGlobal Unreferenced definition of variable $g1 as a global variable
+%s:35 PhanUnusedVariableGlobal Unreferenced definition of variable $g2 as a global variable
+%s:41 PhanUnusedVariable Unused definition of variable $other
+%s:43 PhanUnusedVariable Unused definition of variable $p1
+%s:45 PhanUnusedVariable Unused definition of variable $p2
+%s:47 PhanUnusedVariable Unused definition of variable $p3
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $flags - it has union type int(real=int)
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $other - it has union type 5(real=5)
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p1 - it has union type 'x'(real='x')
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p2 - it has union type 'x'(real='x')
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p3 - it has union type int
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p4 - it has union type int|string
+%s:49 PhanUnusedVariable Unused definition of variable $p4
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $row - it has union type array{id:int,name:string}
+%s:63 PhanUnusedVariable Unused definition of variable $row
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type positive-int
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type non-empty-string
+%s:72 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
+%s:72 PhanUnusedVariable Unused definition of variable $k
+%s:72 PhanUnusedVariable Unused definition of variable $v
+%s:81 PhanUnusedVariable Unused definition of variable $x
+%s:83 PhanUnusedVariable Unused definition of variable $y
+%s:85 PhanImpossibleCondition Impossible attempt to cast $c of type null to isset
+%s:85 PhanUnusedVariable Unused definition of variable $c
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type list<int>(real=?array)
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type list<non-empty-string>
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type list<non-empty-string>
+%s:87 PhanUnusedVariable Unused definition of variable $d
+%s:99 PhanDebugAnnotation @phan-debug-var requested for variable $this - it has union type \Child6065
+%s:106 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for staticMethod() at line 103))
+%s:116 PhanUndeclaredThis Variable $this is undeclared
+%s:121 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for Closure() : void at line 119))

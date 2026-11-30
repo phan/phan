@@ -305,6 +305,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         // Statement-level doc comments with (at)var tags in this file, keyed by the line number of the statement after the comment.
         $inline_var_comments = InlineVarComments::getCommentsForFile($context->getFile());
         $inline_var_line = 0;
+        $inline_vars_pending = [];
+        $inline_vars_pending_kind = 0;
         foreach ($node->children as $child_node) {
             // Skip any non Node children.
             if (!($child_node instanceof Node)) {
@@ -313,13 +315,28 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             }
             $context->clearCachedUnionTypes();
 
-            $inline_vars_after = null;
+            $inline_vars_after = [];
             if ($inline_var_comments !== null) {
+                if ($inline_vars_pending) {
+                    // `static $a = null, $b = null;` and `global $a, $b;` are several statements after the same comment.
+                    if ($child_node->kind === $inline_vars_pending_kind) {
+                        $assigned = self::getVariablesAssignedByStatement($child_node);
+                        foreach ($inline_vars_pending as $i => $pair) {
+                            if (isset($assigned[$pair[0]])) {
+                                $inline_vars_after[] = $pair;
+                                unset($inline_vars_pending[$i]);
+                            }
+                        }
+                    } else {
+                        $inline_vars_pending = [];
+                    }
+                }
                 $lineno = $child_node->lineno;
                 if ($lineno !== $inline_var_line && isset($inline_var_comments[$lineno]) && $this->isOwnerOfInlineVarComment($node, $lineno)) {
                     // Only the first statement on that line gets the comment.
                     $inline_var_line = $lineno;
-                    $inline_vars_after = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $inline_var_comments[$lineno]);
+                    [$inline_vars_after, $inline_vars_pending] = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $inline_var_comments[$lineno]);
+                    $inline_vars_pending_kind = $child_node->kind;
                 }
             }
 
@@ -704,11 +721,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * For foreach loops, the tags for the key and value variables are applied at the start of the loop body.
      *
      * @param non-empty-list<string> $comments the doc comments before $stmt
-     * @return list<array{0:string,1:string}> the [variable name, type] pairs to apply after $stmt is analyzed (for the variables it assigns)
+     * @return array{0:list<array{0:string,1:string}>,1:list<array{0:string,1:string}>}
+     * the [variable name, type] pairs to apply after $stmt is analyzed (for the variables it assigns),
+     * and the pairs for variables that the following `static` or `global` statements on the same line may declare
      */
     private static function applyInlineVarCommentsBeforeStatement(Context $context, Node $stmt, array $comments): array
     {
         $after = [];
+        $pending = [];
         $loop_vars = [];
         $assigned = null;
         foreach ($comments as $comment) {
@@ -726,10 +746,12 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     if ($stmt->kind !== ast\AST_ASSIGN && $stmt->kind !== ast\AST_ASSIGN_REF) {
                         continue;
                     }
-                    $var_name = \array_key_first($assigned);
-                    if (!is_string($var_name)) {
+                    // Not for `[$a, $b] = expr;`
+                    $target = $stmt->children['var'];
+                    if (!($target instanceof Node && $target->kind === ast\AST_VAR && is_string($target->children['name']))) {
                         continue;
                     }
+                    $var_name = $target->children['name'];
                 }
                 if (isset($assigned[$var_name])) {
                     if ($stmt->kind === ast\AST_FOREACH) {
@@ -737,6 +759,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     } else {
                         $after[] = [$var_name, $type_string];
                     }
+                } elseif (($stmt->kind === ast\AST_STATIC || $stmt->kind === ast\AST_GLOBAL) && !$context->getScope()->hasVariableWithName($var_name)) {
+                    // `static $a = null, $b = null;` and `global $a, $b;` are several statements: the tag may be for a later one.
+                    $pending[] = [$var_name, $type_string];
                 } else {
                     self::applyInlineVar($context, $var_name, $type_string);
                 }
@@ -746,7 +771,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             // @phan-suppress-next-line PhanUndeclaredProperty read in visitForeach
             $stmt->phan_inline_vars = $loop_vars;
         }
-        return $after;
+        return [$after, $pending];
     }
 
     /**

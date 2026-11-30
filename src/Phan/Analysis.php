@@ -156,6 +156,7 @@ class Analysis
             // (The cheapest check is first: most files don't contain any `@var`)
             if (InlineVarComments::mayContainVarTags($file_contents) &&
                     Config::getValue('enable_inline_var_comments') &&
+                    Config::getValue('read_type_annotations') &&
                     !Phan::isExcludedAnalysisFile($file_path)) {
                 InlineVarComments::recordFile($file_path, $file_contents);
             } else {

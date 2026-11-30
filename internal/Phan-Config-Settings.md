@@ -425,6 +425,10 @@ as PHPStan and Psalm do. php-ast does not attach these doc comments to the AST, 
   A nameless `/** @var T */` before `return $x;` applies to `$x`.
 
 Like `'@phan-var T $x';`, the annotated type replaces the inferred type of the variable.
+A tag for a variable that is not defined is ignored in a function, and defines the variable in the global scope
+(also `$this`, for templates that are included from a method).
+
+This is not done when [`read_type_annotations`](#read_type_annotations) is false.
 
 (Default: `true`)
 

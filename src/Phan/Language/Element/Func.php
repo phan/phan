@@ -195,13 +195,9 @@ class Func extends AddressableElement implements FunctionInterface
         );
         $doc_comment = $node->children['docComment'] ?? '';
         $func->setDocComment($doc_comment);
-        $doc_comment_to_parse = $doc_comment;
-        if ($doc_comment !== '' && $node->kind !== ast\AST_FUNC_DECL &&
-                InlineVarComments::isStatementComment($context->getFile(), $doc_comment, $node->lineno)) {
-            // PHP attaches a statement-level doc comment such as `/** @var list<string> $x *\/` before `$x = array_map(function ...)`
-            // to the closure. Those (at)var tags are for the statement (BlockAnalysisVisitor::visitStmtList), not for the closure.
-            $doc_comment_to_parse = InlineVarComments::removeVarTags($doc_comment);
-        }
+        // PHP attaches a statement-level doc comment such as `/** @var list<string> $x *\/` before `$x = array_map(function ...)`
+        // to the closure (or to the next function). Those (at)var tags are for the statement (BlockAnalysisVisitor::visitStmtList).
+        $doc_comment_to_parse = InlineVarComments::withoutStatementVarTags($context->getFile(), $doc_comment, $node->lineno);
 
         // Parse the comment above the function to get
         // extra meta information about the function.

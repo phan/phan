@@ -149,4 +149,139 @@ EOT;
         $this->assertSame([], InlineVarComments::parseTags('/** @var ($x is int ? int : string) $y */'));
         $this->assertSame([], InlineVarComments::parseTags('/** @var $x Foo */'));
     }
+    public function testLongComments(): void
+    {
+        // A long doc comment before the annotation (e.g. a license header) must not make the scan fail (the JIT stack of PCRE).
+        foreach ([12_000, 100_000] as $size) {
+            $license = "/**\n" . \str_repeat(" * License text License text License text License text\n", \intdiv($size, 55)) . " */\n";
+            $code = "<?php\n" . $license . "function lic(): void {}\nfunction t(): void {\n    /** @var string \$x */\n    \$x = 42;\n}\n";
+            $result = InlineVarComments::scan($code);
+            $this->assertNotNull($result, "size $size");
+            $this->assertSame(['/** @var string $x */'], \array_merge(...\array_values($result[0])), "size $size");
+
+            // A long doc comment with a tag
+            $tags = InlineVarComments::parseTags("/**\n" . \str_repeat(" * Description\n", \intdiv($size, 15)) . " * @var int \$y\n */");
+            $this->assertSame([['y', 'int']], $tags, "size $size");
+        }
+        // Thousands of doc comments
+        $code = "<?php\nfunction t(): void {\n" . \str_repeat("    /** @var int \$x */\n    \$x = f();\n    /** Not a tag */\n    \$y = 1;\n", 5000) . "}\n";
+        $result = InlineVarComments::scan($code);
+        $this->assertNotNull($result);
+        $this->assertCount(5000, $result[0]);
+        $this->assertSame(4, \array_key_first($result[0]));
+    }
+
+    public function testTagParsing(): void
+    {
+        // A type that is not read completely is ignored, instead of using a part of it as a tag without a name
+        $this->assertSame([], InlineVarComments::parseTags('/** @var null | int-mask-of<Foo::*> $flags */'));
+        $this->assertSame([], InlineVarComments::parseTags('/** @var int| $x */'));
+        $this->assertSame([], InlineVarComments::parseTags('/** @var Foo<Bar $x */'));
+        $this->assertSame([['x', '(int|string)']], InlineVarComments::parseTags('/** @var (int|string) $x */'));
+        // A tag without a name may have a description
+        $this->assertSame([['', 'int']], InlineVarComments::parseTags('/** @var int the count */'));
+        $this->assertSame([['x', 'int']], InlineVarComments::parseTags('/** @var int $x the count */'));
+        // A type on several lines
+        $this->assertSame(
+            [['row', 'array{id:int,name:string}']],
+            \array_map(
+                /**
+                 * @param array{0:string,1:string} $tag
+                 * @return array{0:string,1:string}
+                 */
+                static fn(array $tag): array => [$tag[0], \str_replace(' ', '', $tag[1])],
+                InlineVarComments::parseTags("/**\n * @var array{\n *   id: int,\n *   name: string\n * } \$row\n */"))
+        );
+    }
+
+    public function testStringsAndComments(): void
+    {
+        $this->assertNull(InlineVarComments::scan("<?php\n\$s = \"\n    /** @var string \\\$x */\n    \"; \$x = 42;\n"));
+        $this->assertNull(InlineVarComments::scan("<?php\n\$s = <<<EOT\n    /** @var string \\\$x */\n    EOT; \$x = 42;\n"));
+        $this->assertNull(InlineVarComments::scan("<?php\n\$s = <<<'EOT'\n    /** @var string \$x */\n    EOT; \$x = 42;\n"));
+        $this->assertNull(InlineVarComments::scan("<?php\n/*\n/** @var string \$x */\n\$x = 42;\n"));
+        $this->assertNull(InlineVarComments::scan("<p>\n/** @var string \$x */\n<?php \$x = 42;\n"));
+    }
+
+    /**
+     * Compares scan() with a straightforward walk over the tokens of PhpToken::tokenize(), for the files of Phan and its tests,
+     * so that the text search that scan() does before tokenizing can't miss a comment that the tokenizer finds.
+     */
+    public function testSameAsTokenizer(): void
+    {
+        $root = \dirname(__DIR__, 3);
+        $files = [];
+        foreach (['src', 'tests/files/src'] as $dir) {
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator("$root/$dir", \FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
+                    $files[] = (string)$file;
+                }
+            }
+        }
+        $this->assertGreaterThan(1000, \count($files));
+        $total = 0;
+        foreach ($files as $path) {
+            $contents = (string)\file_get_contents($path);
+            $expected = self::findWithTokenizer($contents);
+            $result = InlineVarComments::scan($contents);
+            $actual = [];
+            foreach ($result[1] ?? [] as $comment => $lines) {
+                foreach ($lines as $line) {
+                    $actual[] = "$line:$comment";
+                }
+            }
+            \sort($actual);
+            $this->assertSame($expected, $actual, $path);
+            $total += \count($expected);
+        }
+        $this->assertGreaterThan(10, $total);
+    }
+
+    /**
+     * @return list<string> "line:comment" for the statement-level doc comments with (at)var tags, sorted
+     */
+    private static function findWithTokenizer(string $contents): array
+    {
+        $tokens = \PhpToken::tokenize($contents);
+        $n = \count($tokens);
+        $result = [];
+        $declarations = [\T_ABSTRACT, \T_FINAL, \T_READONLY, \T_PUBLIC, \T_PRIVATE, \T_PROTECTED, \T_VAR, \T_CONST, \T_FUNCTION, \T_FN, \T_CLASS, \T_INTERFACE, \T_TRAIT, \T_ENUM, \T_NAMESPACE, \T_USE, \T_CASE, \T_ATTRIBUTE];
+        foreach ($tokens as $i => $token) {
+            if (!$token->is(\T_DOC_COMMENT) || !\preg_match('/@(?:phan-|phpstan-|psalm-)?var\b/', $token->text)) {
+                continue;
+            }
+            // Only doc comments that begin a line
+            $before = '';
+            for ($k = $i - 1; $k >= 0; $k--) {
+                $before = $tokens[$k]->text . $before;
+                if (\str_contains($before, "\n") || $tokens[$k]->is(\T_OPEN_TAG)) {
+                    break;
+                }
+            }
+            $line_prefix = \substr($before, (int)\strrpos("\n" . $before, "\n"));
+            if ($k >= 0 && !$tokens[$k]->is(\T_OPEN_TAG) && \trim($line_prefix) !== '') {
+                continue;
+            }
+            $j = $i + 1;
+            while ($j < $n && $tokens[$j]->is([\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT, \T_CLOSE_TAG, \T_OPEN_TAG])) {
+                $j++;
+            }
+            if ($j >= $n || $tokens[$j]->is($declarations) || \in_array($tokens[$j]->text, ['}', ')', ']'], true)) {
+                continue;
+            }
+            if ($tokens[$j]->is(\T_STATIC)) {
+                $k = $j + 1;
+                while ($k < $n && $tokens[$k]->is(\T_WHITESPACE)) {
+                    $k++;
+                }
+                if ($k < $n && $tokens[$k]->is([\T_FUNCTION, \T_FN])) {
+                    continue;
+                }
+            }
+            $result[] = $tokens[$j]->line . ':' . $token->text;
+        }
+        \sort($result);
+        return $result;
+    }
 }

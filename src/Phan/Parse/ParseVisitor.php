@@ -13,6 +13,7 @@ use Phan\Analysis\ScopeVisitor;
 use Phan\AST\ASTHasher;
 use Phan\AST\ASTReverter;
 use Phan\AST\ContextNode;
+use Phan\AST\InlineVarComments;
 use Phan\AST\PartialApplication;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
@@ -227,7 +228,7 @@ class ParseVisitor extends ScopeVisitor
 
             // Get a comment on the class declaration
             $comment = Comment::fromStringInContext(
-                $doc_comment,
+                InlineVarComments::withoutStatementVarTags($this->context->getFile(), $doc_comment, $node->lineno),
                 $this->code_base,
                 $class_context,
                 $node->lineno,
