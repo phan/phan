@@ -2199,8 +2199,33 @@ trait FunctionTrait
                 $bounded_template_map[$name] = $template_type;
             }
         }
+        // The template types that are only used by the default of a template type that is used
+        // (`T` for `(at)template T = int`, `(at)template U = T`, `(at)return U`), directly or through other defaults.
+        $template_names_used_by_default = [];
+        $pending_names = [];
+        foreach ($template_type_lookup as $name => $template_type) {
+            if ($this->isTemplateTypeUsed($template_type)) {
+                $pending_names[] = $name;
+            }
+        }
+        while ($pending_names) {
+            $default = $template_type_default_map[\array_pop($pending_names)] ?? null;
+            if (!$default) {
+                continue;
+            }
+            foreach ($default->getTypesRecursively() as $type) {
+                if (!($type instanceof TemplateType)) {
+                    continue;
+                }
+                $name = $type->getName();
+                if (isset($template_type_lookup[$name]) && !isset($template_names_used_by_default[$name])) {
+                    $template_names_used_by_default[$name] = true;
+                    $pending_names[] = $name;
+                }
+            }
+        }
         foreach ($template_type_lookup as $template_type) {
-            if (!$this->isTemplateTypeUsed($template_type)) {
+            if (!$this->isTemplateTypeUsed($template_type) && !isset($template_names_used_by_default[$template_type->getName()])) {
                 // A template that is only used in parameters doesn't affect the return type,
                 // but the templates that are used in the return type are still substituted.
                 // A template used in two or more parameters links the types of those parameters (e.g. `TKey` in

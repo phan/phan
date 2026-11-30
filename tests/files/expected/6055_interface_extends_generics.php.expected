@@ -39,3 +39,5 @@
 %s:309 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Dog
 %s:309 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
 %s:309 PhanUnusedVariable Unused definition of variable $key
+%s:321 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\SingleParamValue
+%s:321 PhanUnusedVariable Unused definition of variable $value

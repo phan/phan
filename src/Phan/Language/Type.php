@@ -3194,7 +3194,9 @@ class Type implements Stringable
         foreach ($ancestor_fqsens as $ancestor_fqsen) {
             $visited = [];
             $ancestor_type = $class->getInstantiatedAncestorType($code_base, $ancestor_fqsen, $template_parameter_type_map, $visited, true);
-            if ($ancestor_type && \count($ancestor_type->template_parameter_type_list) === 2) {
+            // (`Traversable<V>` gives the value type only)
+            $count = $ancestor_type ? \count($ancestor_type->template_parameter_type_list) : 0;
+            if ($ancestor_type && ($count === 2 || $count === 1)) {
                 return $ancestor_type;
             }
         }

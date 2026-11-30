@@ -310,3 +310,15 @@ function test_more_specific(Kennel $kennel, Dogs $dogs): void
         '@phan-debug-var $key, $value';
     }
 }
+
+class SingleParamValue {}
+/**
+ * `Traversable<V>` gives the value type only
+ * @extends \Traversable<SingleParamValue>
+ */
+interface SingleParamItems extends \Traversable {}
+function test_single_param_traversable(SingleParamItems $items): void {
+    foreach ($items as $value) {
+        '@phan-debug-var $value';
+    }
+}

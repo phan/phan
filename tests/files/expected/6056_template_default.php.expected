@@ -44,3 +44,5 @@
 %s:238 PhanUnusedVariable Unused definition of variable $r
 %s:240 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
 %s:240 PhanUnusedVariable Unused definition of variable $r
+%s:252 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:252 PhanUnusedVariable Unused definition of variable $r

@@ -240,3 +240,15 @@ function test_variadic_default($unknown): void
     $r = resolve_names('table_name', $unknown);
     '@phan-debug-var $r';
 }
+
+/**
+ * A template that is only used by the default of another template
+ * @template TOnlyInDefault = int
+ * @template TFromDefault = TOnlyInDefault
+ * @return TFromDefault
+ */
+function default_of_default() { throw new \Exception(); }
+function test_default_of_default(): void {
+    $r = default_of_default();
+    '@phan-debug-var $r';
+}
