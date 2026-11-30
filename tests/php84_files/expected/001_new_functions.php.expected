@@ -4,7 +4,6 @@
 %s:51 PhanTypeMismatchArgumentInternal Argument 1 ($string) is false of type false but \grapheme_str_split() takes string
 %s:57 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is ['array'] of type array{0:'array'} but \mb_trim() takes string
 %s:65 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is ['value'] of type array{0:'value'} but \mb_ucfirst() takes string
-%s:73 PhanInvalidFQSENInCallable Possible call to a function 'not a closure' with an invalid FQSEN.
 %s:73 PhanTypeMismatchArgumentInternalReal Argument 1 ($closure) is 'not a closure' of type string but \opcache_jit_blacklist() takes \Closure
 %s:78 PhanTypeMismatchArgumentInternal%SReal Argument 1 ($process_id) is 'invalid' of type string but \pcntl_getcpuaffinity() takes ?int
 %s:87 PhanTypeMismatchArgumentInternal Argument 3 ($info) is $_pcntl_info of type string but \pcntl_waitid() takes array

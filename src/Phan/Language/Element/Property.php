@@ -15,6 +15,9 @@ use Phan\Language\Element\Comment\CustomAnnotation;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Scope\PropertyScope;
+use Phan\Language\Type;
+use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\NullType;
 use Phan\Language\UnionType;
 use TypeError;
@@ -607,6 +610,20 @@ class Property extends ClassElement
             $union_type = UnionType::empty();
         } else {
             $union_type = $union_type->eraseRealTypeSetRecursively();
+            if ($this->real_union_type->isEmpty()
+                && !$this->isPrivate()
+                && $this->getPHPDocUnionType()->isEmpty()
+                && $union_type->hasTypeMatchingCallback(static function (Type $type): bool {
+                    return $type instanceof ArrayShapeType && !$type->isEmptyArrayShape();
+                })) {
+                // A non-private property with no declared type and no (at)var can be assigned any array
+                // by code that Phan does not see (e.g. other packages or subclasses), so the keys of its default value
+                // are not the only keys it can have.
+                // Treat it like `public array $prop = [...]`, which keeps the types of the known fields
+                // without reporting reads of other fields as invalid offsets (or inferring null for them).
+                // (Phan sees the writes to private properties, and dim assignments such as `$this->prop['key'] = ...` add to their types)
+                $union_type = $union_type->withType(ArrayType::instance(false));
+            }
         }
 
         return $union_type->withRealTypeSet($this->real_union_type->getTypeSet());

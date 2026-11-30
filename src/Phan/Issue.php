@@ -3213,7 +3213,7 @@ class Issue
                 self::AttributeWrongTargetPromotedProperty,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_LOW,
-                'Attribute {CLASS} declared at {FILE}:{LINE} supports {DETAILS} but was used on constructor promoted property {CODE}. Promoted properties require attributes to support both \Attribute::TARGET_PARAMETER and \Attribute::TARGET_PROPERTY for full compatibility',
+                'Attribute {CLASS} declared at {FILE}:{LINE} supports {DETAILS} but was used on constructor promoted property {CODE}. Promoted properties require attributes to support \Attribute::TARGET_PARAMETER or \Attribute::TARGET_PROPERTY',
                 self::REMEDIATION_B,
                 10177
             ),

@@ -40,6 +40,12 @@ final class CallableParamPlugin extends PluginV3 implements
 
     public const PARAM_HAS_CALLABLE = (1 << 0);
     public const PARAM_HAS_CLASSSTRING = (1 << 1);
+    /**
+     * Set when the parameter accepts a `callable` (or a type such as `callable-string`), i.e. when strings and arrays may be callables.
+     * A parameter that only accepts `Closure` gets PARAM_HAS_CALLABLE (to track references to closures and first-class callables)
+     * but not this flag, so that an array or string passed to it is not checked as a callable array or callable string.
+     */
+    public const PARAM_ACCEPTS_CALLABLE_STRING_OR_ARRAY = (1 << 2);
 
     /**
      * @param array<int,int> $params
@@ -150,7 +156,7 @@ final class CallableParamPlugin extends PluginV3 implements
                             ->canCastToUnionType($other_param_types, $code_base);
                     if (!$valid_as_other_types) {
                         // Do it again, emitting issues this time.
-                        if ($flags & self::PARAM_HAS_CALLABLE) {
+                        if ($flags & self::PARAM_ACCEPTS_CALLABLE_STRING_OR_ARRAY) {
                             UnionTypeVisitor::functionLikeListFromNodeAndContext($code_base, $context, $arg, true);
                         }
                         if ($flags & self::PARAM_HAS_CLASSSTRING) {
@@ -201,6 +207,7 @@ final class CallableParamPlugin extends PluginV3 implements
 
         // This runs for every parameter of every function and method: create the (stateless) type matchers once.
         static $is_callable_type = null;
+        static $is_callable_interface_type = null;
         static $is_class_string_type = null;
         $params = [];
         foreach ($parameter_list as $i => $param) {
@@ -218,6 +225,11 @@ final class CallableParamPlugin extends PluginV3 implements
                 return $type instanceof CallableInterface || $type instanceof ClosureType;
             })) {
                 $flags |= self::PARAM_HAS_CALLABLE;
+                if ($union_type->hasTypeMatchingCallback($is_callable_interface_type ??= static function (Type $type): bool {
+                    return $type instanceof CallableInterface;
+                })) {
+                    $flags |= self::PARAM_ACCEPTS_CALLABLE_STRING_OR_ARRAY;
+                }
             }
             if ($union_type->hasTypeMatchingCallback($is_class_string_type ??= static function (Type $type): bool {
                 return $type instanceof ClassStringType;
@@ -283,7 +295,7 @@ final class CallableParamPlugin extends PluginV3 implements
 
         // new ReflectionFunction('my_func') is a usage of my_func()
         // See https://github.com/phan/phan/issues/1204 for note on function_exists() (not supported right now)
-        $result['\\ReflectionFunction::__construct'] = self::generateClosure([0 => self::PARAM_HAS_CALLABLE]);
+        $result['\\ReflectionFunction::__construct'] = self::generateClosure([0 => self::PARAM_HAS_CALLABLE | self::PARAM_ACCEPTS_CALLABLE_STRING_OR_ARRAY]);
         $result['\\ReflectionClass::__construct'] = self::generateClosure([0 => self::PARAM_HAS_CLASSSTRING]);
 
         // Don't do redundant work extracting function definitions for commonly invoked functions.

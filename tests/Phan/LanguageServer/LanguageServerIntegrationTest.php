@@ -1146,7 +1146,7 @@ EOT
 public $propWithDefault
 ```
 
-`@var array{0:2,1:3}` This has a default
+`@var array|array{0:2,1:3}` This has a default
 EOT
             ],
             [

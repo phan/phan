@@ -204,32 +204,20 @@ class AttributeAnalyzer
                 $expected_flags = $class->getAttributeFlags($code_base);
                 $actual_flag = self::getTargetConstantForElement($element);
                 if (!($actual_flag & $expected_flags)) {
-                    // Internal attributes that support either parameters or
-                    // properties can be added to constructor property promotion
-                    // without any errors, see php/php-src#9661. We still need
-                    // the error for userland attributes though, see
-                    // php/php-src#18466
+                    // PHP attaches an attribute on a constructor-promoted property to both
+                    // the property and the parameter, and only validates the target when
+                    // ReflectionAttribute::newInstance() is called on one of them
+                    // (see php/php-src#9661 and php/php-src#18466).
+                    // Libraries commonly use property-only or parameter-only attributes
+                    // on promoted properties and only read them through the matching
+                    // reflection API, so only warn when the attribute supports neither target.
                     $shouldEmit = true;
                     $isPromoted = false;
-                    if ($element instanceof Property
-                        && ($element->getPhanFlags() & Flags::IS_PROMOTED_PROPERTY)
+                    if (($element instanceof Property && ($element->getPhanFlags() & Flags::IS_PROMOTED_PROPERTY))
+                        || ($element instanceof Parameter && ($element->getFlags() & Parameter::PARAM_MODIFIER_FLAGS))
                     ) {
                         $isPromoted = true;
-                        if ($class->isPHPInternal()
-                            && ($actual_flag === Attribute::TARGET_PROPERTY)
-                            && ($expected_flags & Attribute::TARGET_PARAMETER)
-                        ) {
-                            $shouldEmit = false;
-                        }
-                    }
-                    if ($element instanceof Parameter
-                        && ($element->getFlags() & Parameter::PARAM_MODIFIER_FLAGS)
-                    ) {
-                        $isPromoted = true;
-                        if ($class->isPHPInternal()
-                            && ($actual_flag === Attribute::TARGET_PARAMETER)
-                            && ($expected_flags & Attribute::TARGET_PROPERTY)
-                        ) {
+                        if ($expected_flags & (Attribute::TARGET_PARAMETER | Attribute::TARGET_PROPERTY)) {
                             $shouldEmit = false;
                         }
                     }

@@ -1,0 +1,9 @@
+%s:24 PhanParamSignatureRealMismatchReturnType Declaration of function j() : \D6038 should be compatible with function j() : static (method where the return type in the real signature is '\D6038' cannot override method where the return type in the real signature is 'static') defined in %s:18
+%s:32 PhanParamSignatureMismatch Declaration of function k() : static should be compatible with function k() : \stdClass defined in %s:28
+%s:32 PhanParamSignatureRealMismatchReturnType Declaration of function k() : static should be compatible with function k() : \stdClass (method where the return type in the real signature is 'static' cannot override method where the return type in the real signature is '\stdClass') defined in %s:28
+%s:40 PhanTypeMismatchReturnReal Returning 1 of type int (value: 1) but Closure(self $m) : self is declared to return \HasMeta6038
+%s:53 PhanUndeclaredTypeParameter Parameter $x has undeclared type self
+%s:80 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type static(real=static)
+%s:97 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:109 PhanDebugAnnotation @phan-debug-var requested for variable $u - it has union type ?static(real=?static)
+%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
