@@ -2227,9 +2227,9 @@ trait FunctionTrait
                         return $template_type_default;
                     };
                     // (So that a default that refers to another template type (`(at)template U = T`) is resolved below)
-                    $template_type_defaults[$template_type->getName()] = [$template_type_default, []];
+                    $template_type_defaults[$template_type->getName()] = [$template_type_default, [], null];
                 } else {
-                    $template_type_defaults[$template_type->getName()] = [$template_type_default, $this->getIndexesOfParametersUsingTemplateType($code_base, $template_type)];
+                    $template_type_defaults[$template_type->getName()] = [$template_type_default, ...$this->getIndexesOfParametersUsingTemplateType($code_base, $template_type)];
                 }
             }
             if (!$parameter_extractor) {
@@ -2343,10 +2343,10 @@ trait FunctionTrait
             foreach ($parameter_extractor_map as $name => $closure) {
                 $template_type_map[$name] = $closure($args_types, $context);
             }
-            foreach ($template_type_defaults as $name => [$template_type_default, $parameter_indexes]) {
+            foreach ($template_type_defaults as $name => [$template_type_default, $parameter_indexes, $variadic_index]) {
                 // (If the arguments are omitted, this is the default instead of the type inferred from the default values of the parameters)
                 if (($template_type_map[$name]->isEmpty() || self::argumentsAreOmitted($args, $parameter_indexes)) &&
-                    self::argumentsAllowTemplateTypeDefault($args, $args_types, $parameter_indexes)) {
+                    self::argumentsAllowTemplateTypeDefault($args, $args_types, $parameter_indexes, $variadic_index)) {
                     // A default can refer to the template types declared before it: `(at)template U = T`
                     $template_type_map[$name] = $template_type_default->hasTemplateTypeRecursive()
                         ? $template_type_default->withTemplateParameterTypeMap($template_type_map)
@@ -2371,9 +2371,18 @@ trait FunctionTrait
      * @param list<Node|mixed> $args
      * @param array<int,UnionType> $args_types
      * @param list<int> $parameter_indexes
+     * @param ?int $variadic_index the index of the variadic parameter using the template type, if any
      */
-    private static function argumentsAllowTemplateTypeDefault(array $args, array $args_types, array $parameter_indexes): bool
+    private static function argumentsAllowTemplateTypeDefault(array $args, array $args_types, array $parameter_indexes, ?int $variadic_index): bool
     {
+        if ($variadic_index !== null) {
+            // Every argument for the variadic parameter
+            foreach ($args as $i => $_) {
+                if ($i > $variadic_index) {
+                    $parameter_indexes[] = $i;
+                }
+            }
+        }
         foreach ($parameter_indexes as $i) {
             if (!\array_key_exists($i, $args)) {
                 continue;
@@ -2412,17 +2421,22 @@ trait FunctionTrait
     }
 
     /**
-     * @return list<int> the indexes of the parameters whose types a type for $template_type can be inferred from
+     * @return array{0:list<int>,1:?int} the indexes of the parameters whose types a type for $template_type can be inferred from,
+     * and the index of the variadic parameter if it is one of them
      */
     private function getIndexesOfParametersUsingTemplateType(CodeBase $code_base, TemplateType $template_type): array
     {
         $indexes = [];
+        $variadic_index = null;
         foreach ($this->parameter_list as $i => $parameter) {
             if ($parameter->getNonVariadicUnionType()->getTemplateTypeExtractorClosure($code_base, $template_type)) {
                 $indexes[] = $i;
+                if ($parameter->isVariadic()) {
+                    $variadic_index = $i;
+                }
             }
         }
-        return $indexes;
+        return [$indexes, $variadic_index];
     }
 
     /**

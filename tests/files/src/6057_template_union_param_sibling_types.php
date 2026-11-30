@@ -175,3 +175,21 @@ function test_promises(): void
     '@phan-debug-var $p';
     Create::only(new \RuntimeException('x'));  // must still be reported
 }
+
+// A nullable argument: the object goes to the template type with the bound `object`, and null to the other one
+/**
+ * @template T of object = \ArrayObject
+ * @template U
+ * @param T|U $value
+ * @return T
+ */
+function pick_object($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+function test_pick_object(?\stdClass $object): void
+{
+    $r = pick_object($object);
+    '@phan-debug-var $r';
+}

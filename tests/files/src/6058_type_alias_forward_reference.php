@@ -67,3 +67,28 @@ function test_payload(Totals $totals): void
     $t = $totals->get();
     '@phan-debug-var $t';
 }
+
+// An alias imported from a class that is declared later, which uses an alias before declaring it
+/**
+ * @phpstan-import-type SupplierReport from Supplier
+ */
+class Consumer
+{
+    /** @return SupplierReport */
+    public function get(): array
+    {
+        return ['row' => ['id' => 1]];
+    }
+}
+
+/**
+ * @phpstan-type SupplierReport array{row: SupplierRow}
+ * @phpstan-type SupplierRow array{id: int}
+ */
+class Supplier {}
+
+function test_consumer(Consumer $consumer): void
+{
+    $report = $consumer->get();
+    '@phan-debug-var $report';
+}

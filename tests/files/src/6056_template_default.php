@@ -220,3 +220,23 @@ function test_unannotated_defaults(ExtendsDefaultGetter $a, ImplementsDefaultGet
     $x = $c->value;
     '@phan-debug-var $x';
 }
+
+// Every argument for a variadic parameter is checked: an argument of an unknown type leaves the template type unknown
+/**
+ * @template T = int
+ * @param class-string<T>|string ...$names
+ * @return T
+ */
+function resolve_names(...$names)
+{
+    throw new \RuntimeException(\implode(',', $names));
+}
+
+/** @param mixed $unknown */
+function test_variadic_default($unknown): void
+{
+    $r = resolve_names('table_name');
+    '@phan-debug-var $r';
+    $r = resolve_names('table_name', $unknown);
+    '@phan-debug-var $r';
+}

@@ -1284,14 +1284,20 @@ final class Builder
             return [];
         }
         $result = [];
-        foreach (\explode("\n", self::reduceMultiline($doc_comment)) as $line) {
+        $tag_lines = [];
+        foreach (\explode("\n", self::reduceMultiline($doc_comment)) as $i => $line) {
             if (\stripos($line, '-type') === false) {
                 continue;
             }
             // As in build(): a tag starts the line. (`Example: @phpstan-type Token int` in the text is not a declaration)
-            if ((\preg_replace('/^\/?[*\s]+/', '', \trim($line))[0] ?? '') !== '@') {
+            $trimmed = (string)\preg_replace('/^\/?[*\s]+/', '', \trim($line));
+            if (($trimmed[0] ?? '') !== '@') {
                 continue;
             }
+            $tag_lines[$i] = [$line, $trimmed];
+        }
+        // As in build(): imports first, and an alias before the aliases that refer to it
+        foreach (self::withTypeAliasLinesFirst($tag_lines) as [$line, $_]) {
             $matches = [];
             if (Type::pregMatch(self::PHAN_TYPE_ALIAS_REGEX, $line, $matches) || Type::pregMatch(self::FOREIGN_TYPE_ALIAS_REGEX, $line, $matches)) {
                 self::addTypeAliasMapping($code_base, $context, $matches[1], $matches[2], $line);

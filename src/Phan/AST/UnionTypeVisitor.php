@@ -2573,6 +2573,12 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 }
 
                                 if ($ancestor_value_type) {
+                                    // A more specific type declared by offsetGet() (`offsetGet(mixed $offset): Dog` in a subclass of
+                                    // a class with `(at)implements ArrayAccess<int, Animal>`) takes precedence.
+                                    if (!$return_type->isEmpty() && !$return_type->hasMixedOrNonEmptyMixedType() && !$return_type->hasTemplateTypeRecursive() &&
+                                        $return_type->isStrictSubtypeOf($code_base, $ancestor_value_type)) {
+                                        return $return_type;
+                                    }
                                     return $ancestor_value_type;
                                 }
                                 // Use return type from offsetGet() instead of mixed

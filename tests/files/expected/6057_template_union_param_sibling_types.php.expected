@@ -26,3 +26,6 @@
 %s:174 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\RejectedPromise(real=\NS6057\PromiseLike)
 %s:174 PhanUnusedVariable Unused definition of variable $p
 %s:176 PhanTemplateTypeConstraintViolation Template type TPromise of \NS6057\Create::only() must be compatible with \NS6057\PromiseLike<mixed,mixed>, but \RuntimeException was provided in call to \NS6057\Create::only()
+%s:186 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method pick_object()
+%s:193 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \stdClass
+%s:193 PhanUnusedVariable Unused definition of variable $r

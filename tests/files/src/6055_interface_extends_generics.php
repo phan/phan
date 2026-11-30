@@ -272,3 +272,41 @@ class IntSuites extends ArrayCollection
         return parent::offsetGet($offset);
     }
 }
+
+// A more specific type declared by offsetGet() or current() of a subclass takes precedence over the annotations of an ancestor
+class Animal {}
+class Dog extends Animal {}
+
+/**
+ * @implements \ArrayAccess<int, Animal>
+ * @implements \Iterator<int, Animal>
+ */
+abstract class Zoo implements \ArrayAccess, \Iterator {}
+
+abstract class Kennel extends Zoo
+{
+    public function offsetGet(mixed $offset): Dog
+    {
+        return new Dog();
+    }
+
+    public function current(): Dog
+    {
+        return new Dog();
+    }
+}
+
+/** @extends \Traversable<int, Dog> */
+interface Dogs extends \Traversable {}
+
+function test_more_specific(Kennel $kennel, Dogs $dogs): void
+{
+    $dog = $kennel[0];
+    '@phan-debug-var $dog';
+    foreach ($kennel as $key => $value) {
+        '@phan-debug-var $key, $value';
+    }
+    foreach ($dogs as $key => $value) {
+        '@phan-debug-var $key, $value';
+    }
+}

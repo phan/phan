@@ -6974,16 +6974,23 @@ class UnionType implements Serializable, Stringable
                     $kept_types[] = $type;
                     continue;
                 }
-                $type_as_union_type = $type->asPHPDocUnionType();
-                if (!TemplateType::unionTypeSatisfiesBound($code_base, $type_as_union_type, $bound)) {
-                    foreach ($sibling_template_types as $sibling_template_type) {
-                        $sibling_bound = $sibling_template_type->getBoundUnionType();
-                        if (!$sibling_bound || $sibling_bound->isEmpty() || TemplateType::unionTypeSatisfiesBound($code_base, $type_as_union_type, $sibling_bound)) {
-                            // e.g. an exception for `TReason|TPromise`
-                            $changed = true;
-                            continue 2;
-                        }
+                if ($type->isNullable() && !($type instanceof NullType)) {
+                    // `?stdClass` is `stdClass|null`: each part goes to the template type that takes it
+                    $non_null_type = $type->withIsNullable(false);
+                    if (TemplateType::unionTypeSatisfiesBound($code_base, $non_null_type->asPHPDocUnionType(), $bound) &&
+                        !TemplateType::unionTypeSatisfiesBound($code_base, NullType::instance(false)->asPHPDocUnionType(), $bound) &&
+                        self::siblingTemplateTypeAccepts($code_base, NullType::instance(false)->asPHPDocUnionType(), $sibling_template_types)) {
+                        $kept_types[] = $non_null_type;
+                        $changed = true;
+                        continue;
                     }
+                }
+                $type_as_union_type = $type->asPHPDocUnionType();
+                if (!TemplateType::unionTypeSatisfiesBound($code_base, $type_as_union_type, $bound) &&
+                    self::siblingTemplateTypeAccepts($code_base, $type_as_union_type, $sibling_template_types)) {
+                    // e.g. an exception for `TReason|TPromise`
+                    $changed = true;
+                    continue;
                 }
                 $kept_types[] = $type;
             }
@@ -6995,6 +7002,21 @@ class UnionType implements Serializable, Stringable
             }
             return $closure(UnionType::of($kept_types), $context);
         };
+    }
+
+    /**
+     * @param list<TemplateType> $sibling_template_types
+     * @return bool true if one of $sibling_template_types has no bound, or $type satisfies its bound
+     */
+    private static function siblingTemplateTypeAccepts(CodeBase $code_base, UnionType $type, array $sibling_template_types): bool
+    {
+        foreach ($sibling_template_types as $sibling_template_type) {
+            $sibling_bound = $sibling_template_type->getBoundUnionType();
+            if (!$sibling_bound || $sibling_bound->isEmpty() || TemplateType::unionTypeSatisfiesBound($code_base, $type, $sibling_bound)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

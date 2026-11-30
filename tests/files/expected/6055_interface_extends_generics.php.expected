@@ -29,3 +29,13 @@
 %s:261 PhanDebugAnnotation @phan-debug-var requested for variable $suite - it has union type \NS6055\Suite
 %s:261 PhanTypeMismatchDimFetch When fetching an array index from a value of type \NS6055\IntSuites, found an array index of type 'key', but expected the index to be of type int
 %s:261 PhanUnusedVariable Unused definition of variable $suite (Did you mean $suites)
+%s:304 PhanDebugAnnotation @phan-debug-var requested for variable $dog - it has union type \NS6055\Dog(real=\NS6055\Dog)
+%s:304 PhanUnusedVariable Unused definition of variable $dog (Did you mean $dogs)
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type int
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Dog(real=\NS6055\Dog)
+%s:306 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:306 PhanUnusedVariable Unused definition of variable $key
+%s:309 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type int
+%s:309 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Dog
+%s:309 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:309 PhanUnusedVariable Unused definition of variable $key
