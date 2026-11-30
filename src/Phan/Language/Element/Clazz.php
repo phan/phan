@@ -246,6 +246,13 @@ class Clazz extends AddressableElement
     private $enum_type = null;
 
     /**
+     * @var list<string> names of the magic methods of this class declared as `(at)method static name(...)` without a return type.
+     * These are added as instance methods returning `static`,
+     * and changed to static methods with an unknown return type if the class has `__callStatic`.
+     */
+    private $magic_methods_with_static_keyword_without_return_type = [];
+
+    /**
      * @param Context $context
      * The context in which the structural element lives
      *
@@ -1224,8 +1231,48 @@ class Clazz extends AddressableElement
             $method->setSuppressIssueSet($this->getSuppressIssueList());
 
             $this->addMethod($code_base, $method, None::instance());
+            if ($comment_method->hasStaticKeywordWithoutReturnType()) {
+                $this->magic_methods_with_static_keyword_without_return_type[] = $method_name;
+            }
         }
         return true;
+    }
+
+    /**
+     * `(at)method static name(...)` without a return type is parsed as an instance method returning `static` (phpDocumentor's reading).
+     * In a class with `__callStatic` (e.g. a Laravel facade), it is much more likely to be a static method with an omitted return type,
+     * so change those to static methods with an unknown return type.
+     *
+     * This is done after the ancestors were imported, because `__callStatic` may be declared in the class body, a parent class or a trait.
+     */
+    private function resolveMagicMethodsWithStaticKeywordWithoutReturnType(CodeBase $code_base): void
+    {
+        $method_names = $this->magic_methods_with_static_keyword_without_return_type;
+        if (!$method_names) {
+            return;
+        }
+        $this->magic_methods_with_static_keyword_without_return_type = [];
+        $call_static_fqsen = FullyQualifiedMethodName::make($this->fqsen, '__callStatic');
+        if (!$code_base->hasMethodWithFQSEN($call_static_fqsen) || !$code_base->getMethodByFQSEN($call_static_fqsen)->isStatic()) {
+            // (A non-static __callStatic is a compile error in php 8, and can't handle static calls)
+            return;
+        }
+        foreach ($method_names as $method_name) {
+            $method_fqsen = FullyQualifiedMethodName::make($this->fqsen, $method_name);
+            if (!$code_base->hasMethodWithFQSEN($method_fqsen)) {
+                continue;
+            }
+            $method = $code_base->getMethodByFQSEN($method_fqsen);
+            if (!$method->isFromPHPDoc() || (string)$method->getDefiningFQSEN() !== (string)$method_fqsen) {
+                // This was replaced by another method
+                continue;
+            }
+            $method->setFlags($method->getFlags() | \ast\flags\MODIFIER_STATIC);
+            $method->setUnionType(UnionType::empty());
+            if ($method->isPure()) {
+                $method->setPhanFlags($method->getPhanFlags() & ~Flags::IS_SIDE_EFFECT_FREE);
+            }
+        }
     }
 
     public function hasPropertyWithName(
@@ -4617,6 +4664,7 @@ class Clazz extends AddressableElement
         $original_declared_properties = $this->getPropertyMap($code_base);
 
         $this->importAncestorClasses($code_base);
+        $this->resolveMagicMethodsWithStaticKeywordWithoutReturnType($code_base);
 
         self::analyzePropertyOverrides($code_base, $original_declared_properties);
 

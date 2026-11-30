@@ -2158,6 +2158,20 @@ trait FunctionTrait
     }
 
     /**
+     * Returns the number of parameters whose (phpdoc or real) type uses $type
+     */
+    private function countParametersUsingTemplateType(TemplateType $type): int
+    {
+        $count = 0;
+        foreach ($this->parameter_list as $parameter) {
+            if ($parameter->getUnionType()->usesTemplateType($type)) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
      * @param TemplateType[] $template_type_list
      */
     private function addClosureForDependentTemplateType(CodeBase $code_base, Context $context, array $template_type_list): void
@@ -2181,18 +2195,22 @@ trait FunctionTrait
                 $bounded_template_map[$name] = $template_type;
             }
         }
-        $has_all_templates = true;
         foreach ($template_type_lookup as $template_type) {
             if (!$this->isTemplateTypeUsed($template_type)) {
-                Issue::maybeEmit(
-                    $code_base,
-                    $context,
-                    Issue::TemplateTypeNotUsedInFunctionReturn,
-                    $context->getLineNumberStart(),
-                    $template_type,
-                    $this->getNameForIssue()
-                );
-                $has_all_templates = false;
+                // A template that is only used in parameters doesn't affect the return type,
+                // but the templates that are used in the return type are still substituted.
+                // A template used in two or more parameters links the types of those parameters (e.g. `TKey` in
+                // `@param iterable<TKey, TValue> $array` and `@param callable(TValue, TKey): bool $callback`).
+                if ($this->countParametersUsingTemplateType($template_type) < 2) {
+                    Issue::maybeEmit(
+                        $code_base,
+                        $context,
+                        Issue::TemplateTypeNotUsedInFunctionReturn,
+                        $context->getLineNumberStart(),
+                        $template_type,
+                        $this->getNameForIssue()
+                    );
+                }
                 continue;
             }
             $parameter_extractor = $this->getTemplateTypeExtractorClosure($code_base, $template_type);
@@ -2212,7 +2230,8 @@ trait FunctionTrait
             }
             $parameter_extractor_map[$template_type->getName()] = $parameter_extractor;
         }
-        if (!$has_all_templates) {
+        if (!$parameter_extractor_map) {
+            // None of the templates are used in the return type.
             return;
         }
 

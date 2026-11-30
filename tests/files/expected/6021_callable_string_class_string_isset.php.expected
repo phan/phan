@@ -1,5 +1,4 @@
 %s:32 PhanUndeclaredFunctionInCallable Call to undeclared function no_such_function_6021 in callable
-%s:42 PhanTemplateTypeNotUsedInFunctionReturn Template type TRelated not used in return value of function/method belongsToMany()
 %s:42 PhanTemplateTypeNotUsedInFunctionReturn Template type TTable not used in return value of function/method belongsToMany()
 %s:68 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $model of type \Model6021 but \intdiv() takes int
 %s:69 PhanTemplateTypeConstraintViolation Template type TRelated of \Model6021::onlyClassString() must be compatible with \Model6021, but \pivot_table_name was provided in call to \Model6021::onlyClassString()

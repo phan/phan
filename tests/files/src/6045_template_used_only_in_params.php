@@ -1,0 +1,124 @@
+<?php
+// A template that is only used in parameters must not prevent the substitution of the templates used in the return type.
+class ArrHelper6045 {
+    /**
+     * @template TKey
+     * @template TValue
+     * @template TLastDefault
+     * @param iterable<TKey, TValue> $array
+     * @param (callable(TValue, TKey): bool)|null $callback
+     * @param TLastDefault|(\Closure(): TLastDefault) $default
+     * @return TValue|TLastDefault
+     */
+    public static function last($array, ?callable $callback = null, $default = null) {
+        return $default;
+    }
+}
+
+function test_last_6045(string $s): void {
+    $res = ArrHelper6045::last(explode(',', $s));
+    echo intdiv($res, 2);  // null|string, TLastDefault comes from the default value
+    $r2 = ArrHelper6045::last(explode(',', $s), null, 5);
+    '@phan-debug-var $r2';  // 5|string
+    $r3 = ArrHelper6045::last([1.5, 2.5], fn(float $v, int $k): bool => $v > $k, false);
+    echo intdiv($r3, 2);  // float|false
+}
+
+/** @template T */
+class Box6045 {
+    /** @return T */
+    public function get() {
+        throw new RuntimeException('unimplemented');
+    }
+}
+class Model6045 {}
+class Pivot6045 extends Model6045 {}
+class Post6045 extends Model6045 {}
+class MyPivot6045 extends Pivot6045 {}
+
+class User6045 extends Model6045 {
+    /**
+     * A method template only used in one parameter, with the return type using other templates.
+     * @template TRelatedModel of Model6045
+     * @template TPivotModel of Pivot6045
+     * @template TPivotTable of string|null
+     * @param class-string<TRelatedModel> $related
+     * @param class-string<TPivotModel>|TPivotTable $table
+     * @return Box6045<TRelatedModel>
+     */
+    public function belongsToMany($related, $table = null) {
+        throw new RuntimeException("$related $table");
+    }
+
+    /**
+     * @template TPivotModel of Pivot6045
+     * @template TPivotTable of string|null
+     * @param class-string<TPivotModel>|TPivotTable $table
+     * @return Box6045<TPivotModel>
+     */
+    public function pivot($table = null) {
+        throw new RuntimeException("$table");
+    }
+
+    public function test(): void {
+        echo intdiv($this->belongsToMany(Post6045::class)->get(), 2);
+        echo intdiv($this->belongsToMany(Post6045::class, 'post_user')->get(), 2);
+        echo intdiv($this->pivot(MyPivot6045::class)->get(), 2);
+        $p = $this->pivot('pivot_table')->get();  // not inferred, no raw template name
+        '@phan-debug-var $p';
+    }
+}
+
+/**
+ * Templates that link two parameters are not reported.
+ * @template T
+ * @param callable(T): bool $predicate
+ * @param iterable<T> $values
+ */
+function count_matching_6045(callable $predicate, iterable $values): int {
+    $count = 0;
+    foreach ($values as $value) {
+        if ($predicate($value)) {
+            $count++;
+        }
+    }
+    return $count;
+}
+
+/**
+ * Still reported: U is only used in one parameter
+ * @template T
+ * @template U
+ * @param T $a
+ * @param U $b
+ * @return T
+ */
+function first_6045($a, $b) {
+    var_dump($b);
+    return $a;
+}
+echo intdiv(first_6045('x', 1.5), 2);
+
+/**
+ * Still reported: T is not used anywhere but the template list
+ * @template T
+ * @template U
+ * @param U $a
+ * @return U
+ */
+function unused_6045($a) {
+    return $a;
+}
+echo intdiv(unused_6045('x'), 2);
+
+/**
+ * @template T
+ * @template D
+ * @param list<T> $values
+ * @param D $default
+ * @return T|D
+ */
+function last_or_6045(array $values, $default) {
+    return $values ? $values[count($values) - 1] : $default;
+}
+echo intdiv(last_or_6045(['x'], new stdClass()), 2);
