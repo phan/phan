@@ -6260,6 +6260,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 continue;
             }
             $parameter = $method->getParameterForCaller($i);
+            self::clearPropertyReferenceMismatch($argument);
 
             // If the parameter is pass-by-reference and we're
             // passing a variable in, see if we should pass
@@ -7343,6 +7344,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     {
         $map = self::$property_reference_mismatch_arguments ??= new \WeakMap();
         $map[$argument] = true;
+    }
+
+    /**
+     * Forgets the result of an earlier analysis of the same argument node (e.g. of a function analyzed again for another caller)
+     */
+    private static function clearPropertyReferenceMismatch(Node $argument): void
+    {
+        if (self::$property_reference_mismatch_arguments !== null) {
+            unset(self::$property_reference_mismatch_arguments[$argument]);
+        }
     }
 
     private static function hasPropertyReferenceMismatch(Node $argument): bool

@@ -810,6 +810,20 @@ class AssignmentVisitor extends AnalysisVisitor
      *
      * @param Node|string|int|float $node the assignment expression
      */
+    /**
+     * Records that the assignment through $reference_element is reported as $issue_type, unless the issue is not emitted:
+     * in code that cannot run on any targeted PHP version (Issue::$is_hiding_issues) or while issues are discarded.
+     * (A suppression of the issue type applies to every assignment of the same call, since they are reported at the call:
+     * the first assignment is the one that is suppressed)
+     */
+    private static function markWriteBackReported(PassByReferenceVariable $reference_element, string $issue_type): void
+    {
+        if (Issue::$is_hiding_issues || Issue::$is_discarding_issues) {
+            return;
+        }
+        $reference_element->markWriteBackReported($issue_type);
+    }
+
     private static function analyzeSetUnionTypePassByRef(
         CodeBase $code_base,
         Context $context,
@@ -826,9 +840,9 @@ class AssignmentVisitor extends AnalysisVisitor
             $real_union_type = $element->getRealUnionType();
             if (!$real_union_type->isEmpty() && !$new_type->getRealUnionType()->canCastToDeclaredType($code_base, $context, $real_union_type)) {
                 $reference_context = $reference_element->getContextOfCreatedReference();
-                if ($reference_context && $reference_element->shouldReportWriteBack()) {
+                if ($reference_context && $reference_element->shouldReportWriteBack(Issue::TypeMismatchPropertyRealByRef)) {
                     // (Reported once per call that passes the property by reference: for the first incompatible assignment)
-                    $reference_element->markWriteBackReported();
+                    self::markWriteBackReported($reference_element, Issue::TypeMismatchPropertyRealByRef);
                     // Here, we emit the issue at the place where the reference was created,
                     // since that's the code that can be changed or where issues should be suppressed.
                     Issue::maybeEmit(
@@ -848,8 +862,8 @@ class AssignmentVisitor extends AnalysisVisitor
             }
             if (!$new_type->canCastToUnionType($element->getPHPDocUnionType(), $code_base)) {
                 $reference_context = $reference_element->getContextOfCreatedReference();
-                if ($reference_context && $reference_element->shouldReportWriteBack()) {
-                    $reference_element->markWriteBackReported();
+                if ($reference_context && $reference_element->shouldReportWriteBack(Issue::TypeMismatchPropertyByRef)) {
+                    self::markWriteBackReported($reference_element, Issue::TypeMismatchPropertyByRef);
                     Issue::maybeEmit(
                         $code_base,
                         $reference_context,
