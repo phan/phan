@@ -2230,7 +2230,7 @@ trait FunctionTrait
                 // but the templates that are used in the return type are still substituted.
                 // A template used in two or more parameters links the types of those parameters (e.g. `TKey` in
                 // `@param iterable<TKey, TValue> $array` and `@param callable(TValue, TKey): bool $callback`).
-                if ($this->countParametersUsingTemplateType($template_type) < 2) {
+                if ($this->countParametersUsingTemplateType($template_type) < 2 && !$this->isTemplateTypeUsedInBoundOfUsedTemplateType($template_type)) {
                     Issue::maybeEmit(
                         $code_base,
                         $context,
@@ -2653,6 +2653,19 @@ trait FunctionTrait
      */
     public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type, ?int $skip_index = null): ?Closure
     {
+        $closure = $this->getTemplateTypeExtractorClosureFromParameters($code_base, $template_type, $skip_index);
+        if (!$closure && $this->comment) {
+            $closure = $this->getTemplateTypeExtractorClosureFromBounds($code_base, $template_type, $skip_index);
+        }
+        return $closure;
+    }
+
+    /**
+     * Returns a closure extracting $template_type from the arguments of the parameters whose types use $template_type
+     * @return ?Closure(list<Node|string|int|float|UnionType>, Context):UnionType
+     */
+    private function getTemplateTypeExtractorClosureFromParameters(CodeBase $code_base, TemplateType $template_type, ?int $skip_index): ?Closure
+    {
         $closure = null;
         foreach ($this->parameter_list as $i => $parameter) {
             if ($i === $skip_index) {
@@ -2705,6 +2718,73 @@ trait FunctionTrait
             );
         }
         return $closure;
+    }
+
+    /**
+     * Returns a closure extracting $template_type from the arguments through the bound of another template type
+     * that is used in the parameters (`T` for `(at)template TList of array<T>|null` and `(at)param TList $list`:
+     * the type of `T` is extracted from the type that `TList` was inferred to be)
+     *
+     * @param array<string,true> $seen the names of the template types that are being extracted (to avoid infinite recursion)
+     * @return ?Closure(list<Node|string|int|float|UnionType>, Context):UnionType
+     */
+    private function getTemplateTypeExtractorClosureFromBounds(CodeBase $code_base, TemplateType $template_type, ?int $skip_index, array $seen = []): ?Closure
+    {
+        if (!$this->comment) {
+            return null;
+        }
+        $seen[$template_type->getName()] = true;
+        $closure = null;
+        foreach ($this->comment->getTemplateTypeList() as $other_template_type) {
+            if (isset($seen[$other_template_type->getName()])) {
+                continue;
+            }
+            $bound = $other_template_type->getBoundUnionType();
+            if (!$bound || !$bound->usesTemplateType($template_type->withIsNullable(false))) {
+                continue;
+            }
+            $bound_extractor = $bound->getTemplateTypeExtractorClosure($code_base, $template_type);
+            if (!$bound_extractor) {
+                continue;
+            }
+            $other_extractor = $this->getTemplateTypeExtractorClosureFromParameters($code_base, $other_template_type, $skip_index)
+                ?? $this->getTemplateTypeExtractorClosureFromBounds($code_base, $other_template_type, $skip_index, $seen);
+            if (!$other_extractor) {
+                continue;
+            }
+            $closure = TemplateType::combineParameterClosures(
+                $closure,
+                /**
+                 * @param list<Node|UnionType|mixed> $arguments
+                 */
+                static function (array $arguments, Context $context) use ($other_extractor, $bound_extractor): UnionType {
+                    $other_type = $other_extractor($arguments, $context);
+                    if ($other_type->isEmpty()) {
+                        return $other_type;
+                    }
+                    return $bound_extractor($other_type, $context);
+                }
+            );
+        }
+        return $closure;
+    }
+
+    /**
+     * Whether $template_type is used in the bound of a template type of this function that is used in the return type
+     * (`TList` for `(at)template TList of array<T>|null` and `(at)return Generator<T>`: the type of `T` is inferred from `TList`)
+     */
+    private function isTemplateTypeUsedInBoundOfUsedTemplateType(TemplateType $template_type): bool
+    {
+        $bound = $template_type->getBoundUnionType();
+        if (!$bound || !$this->comment) {
+            return false;
+        }
+        foreach ($this->comment->getTemplateTypeList() as $other_template_type) {
+            if ($other_template_type !== $template_type->withIsNullable(false) && $bound->usesTemplateType($other_template_type) && $this->isTemplateTypeUsed($other_template_type)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

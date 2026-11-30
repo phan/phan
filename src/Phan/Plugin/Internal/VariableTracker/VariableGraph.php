@@ -286,6 +286,7 @@ final class VariableGraph
     {
         $combined_def_use_map = [];
         foreach ($this->def_uses as $var_name => $def_use_map) {
+            $var_name = (string)$var_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             $is_used_by_shared_state = (($this->variable_types[$var_name] ?? 0) & self::IS_REFERENCE_OR_GLOBAL_OR_STATIC) !== 0;
             foreach ($def_use_map as $def_id => $use_set) {
                 if (isset($combined_def_use_map[$def_id])) {
@@ -310,6 +311,7 @@ final class VariableGraph
     {
         $combined_use_def_map = [];
         foreach ($this->def_uses as $var_name => $def_use_map) {
+            $var_name = (string)$var_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             $is_used_by_shared_state = (($this->variable_types[$var_name] ?? 0) & self::IS_REFERENCE_OR_GLOBAL_OR_STATIC) !== 0;
             foreach ($def_use_map as $def_id => $use_set) {
                 foreach ($use_set as $use_id => $_) {

@@ -2921,9 +2921,16 @@ class AssignmentVisitor extends AnalysisVisitor
             $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
         }
 
+        $is_unassigned_loop_carried_variable = false;
         if ($this->context->getScope()->hasVariableWithName($variable_name)) {
             $variable = $this->context->getScope()->getVariableByName($variable_name);
-            if ($this->dim_depth > 0 && !$this->is_conditional_check && !$variable->getUnionType()->isObject()) {
+            if (LoopCarriedVariables::isSeedType($variable->getUnionType())) {
+                // A variable that the loop assigns, which is not yet assigned on this path through the loop body:
+                // assign it the same way as a variable that does not exist (a reference to `$a[$k]` is `mixed`, not the unknown type),
+                // except that `$x[] = 1` is not reported, since an earlier iteration may have set $x.
+                $variable = null;
+                $is_unassigned_loop_carried_variable = true;
+            } elseif ($this->dim_depth > 0 && !$this->is_conditional_check && !$variable->getUnionType()->isObject()) {
                 // `$variable['key'] = 1` is the same object, and `$class[0] = 'B'` is the name of another class
                 $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
             }
@@ -3041,7 +3048,7 @@ class AssignmentVisitor extends AnalysisVisitor
         }
 
         // no such variable exists, check for invalid array Dim access
-        if ($this->dim_depth > 0) {
+        if ($this->dim_depth > 0 && !$is_unassigned_loop_carried_variable) {
             $this->emitIssue(
                 Issue::UndeclaredVariableDim,
                 $node->lineno ?? 0,

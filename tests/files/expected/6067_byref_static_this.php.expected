@@ -1,0 +1,3 @@
+%s:11 PhanUndeclaredProperty Reference to undeclared property \NS6067\Handler->missingProperty
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $breadcrumb - it has union type array{}|non-empty-list<?string>
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $self - it has union type static|string

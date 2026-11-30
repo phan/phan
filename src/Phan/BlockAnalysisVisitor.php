@@ -13,6 +13,7 @@ use Phan\Analysis\AssignmentVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\ContextMergeVisitor;
+use Phan\Analysis\LoopCarriedVariables;
 use Phan\Analysis\LoopConditionVisitor;
 use Phan\Analysis\NegatedConditionVisitor;
 use Phan\Analysis\PHPVersionGuard;
@@ -1252,9 +1253,13 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         );
 
         $context = $this->analyzeAndGetUpdatedContext(
-            $context->withScope(
-                new BranchScope($context->getScope())
-            )->withLineNumberStart($stmts_node->lineno),
+            LoopCarriedVariables::addToContext(
+                $context->withScope(
+                    new BranchScope($context->getScope())
+                )->withLineNumberStart($stmts_node->lineno),
+                $node,
+                [$stmts_node, $node->children['loop'], $condition_node]
+            ),
             $node,
             $stmts_node
         );
@@ -1268,6 +1273,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             );
         }
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this for loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1278,6 +1284,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if (!$always_iterates_at_least_once) {
             $context = (new ContextMergeVisitor($context, [$context, $original_context], $this->code_base))->combineChildContextList();
         }
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         // Check if this is side effect free with the variable types inferred by analyzing the loop body (heuristic).
         if (Config::getValue('unused_variable_detection') &&
@@ -1404,13 +1411,18 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         );
 
         $context = $this->analyzeAndGetUpdatedContext(
-            $context->withScope(
-                new BranchScope($context->getScope())
-            )->withLineNumberStart($stmts_node->lineno),
+            LoopCarriedVariables::addToContext(
+                $context->withScope(
+                    new BranchScope($context->getScope())
+                )->withLineNumberStart($stmts_node->lineno),
+                $node,
+                [$stmts_node, $condition_node]
+            ),
             $node,
             $stmts_node
         );
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1421,6 +1433,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if (!$always_iterates_at_least_once) {
             $context = (new ContextMergeVisitor($context, [$context, $original_context], $this->code_base))->combineChildContextList();
         }
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         // Check if this is side effect free with the variable types inferred by analyzing the loop body (heuristic).
         if (Config::getValue('unused_variable_detection') &&
@@ -1637,7 +1650,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $stmts_node = $node->children['stmts'];
         if ($stmts_node instanceof Node) {
-            $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $stmts_node);
+            $inner_context = $this->analyzeAndGetUpdatedContext(LoopCarriedVariables::addToContext($inner_context, $node, [$stmts_node]), $node, $stmts_node);
         }
 
         // TODO: Also warn about object types when iterating over that class should not have side effects
@@ -1650,6 +1663,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             VariableTrackerVisitor::recordHasLoopBodyWithoutSideEffects($node);
         }
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $inner_context);
         if ($has_at_least_one_iteration) {
             $context = $inner_context;
             $context_list = [$inner_context];
@@ -1684,6 +1698,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $context_list = [$context, $context_inside_loop_start];
             $context = (new ContextMergeVisitor($context, $context_list, $this->code_base))->combineChildContextList();
         }
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         return $this->postOrderAnalyze($context, $node);
     }
@@ -2008,7 +2023,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         // (copied from visit(), this ensures plugins and other code get called)
         $stmts_node = $node->children['stmts'];
         if ($stmts_node instanceof Node) {
-            $context = $this->analyzeAndGetUpdatedContext($context, $node, $stmts_node);
+            $context = $this->analyzeAndGetUpdatedContext(LoopCarriedVariables::addToContext($context, $node, [$stmts_node, $node->children['cond']]), $node, $stmts_node);
         }
         $cond_node = $node->children['cond'];
         if ($cond_node instanceof Node) {
@@ -2025,12 +2040,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             ))->checkRedundantOrImpossibleTruthyCondition($cond_node, $context, null, false);
         }
 
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this do-while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
             unset($node->phan_loop_contexts);
         }
         $context = $context->withExitLoop($node);
+        $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         // Check if this is side effect free with the variable types inferred by analyzing the loop body (heuristic).
         if (Config::getValue('unused_variable_detection') &&
@@ -2370,6 +2387,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $stmts_node = $child_node->children['stmts'];
             // @phan-suppress-next-line PhanTypeMismatchArgumentNullable this is never null
             $block_exit_status = (new BlockExitStatusChecker())->__invoke($stmts_node);
+            $this->recordContinueContextOfSwitchCase($child_context, $block_exit_status);
             // equivalent to !willUnconditionallyThrowOrReturn()
             if (($block_exit_status & ~BlockExitStatusChecker::STATUS_THROW_OR_RETURN_BITMASK)) {
                 if ($block_exit_status & BlockExitStatusChecker::STATUS_PROCEED) {
@@ -2969,7 +2987,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     // e.g. "if (!is_string($x)) { return; }" or break
                     $excluded_elem_count++;
                     if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($stmts_node, $this->code_base, $child_context)) {
-                        $this->recordLoopContextForBreakOrContinue($child_context);
+                        $this->recordLoopContextForBreakOrContinue($child_context, $stmts_node);
                     }
                 } else {
                     $child_context_list[] = $child_context;
@@ -3235,17 +3253,34 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * TODO: This is a heuristic that could be improved (differentiate break/continue, check if all branches are already handled, etc.)
      * @suppress PhanUndeclaredProperty
      */
-    private function recordLoopContextForBreakOrContinue(Context $child_context): void
+    private function recordLoopContextForBreakOrContinue(Context $child_context, Node|float|int|string|null $stmts_node = null): void
     {
+        // The `continue` statements in $stmts_node, by the number of loops/switches that they leave (`continue 2` is 2),
+        // for LoopCarriedVariables (a `continue` targeting a loop reaches the next iteration of that loop)
+        $continue_levels = null;
+        $level = 0;
         for ($i = \count($this->parent_node_list) - 1; $i >= 0; $i--) {
             $node = $this->parent_node_list[$i];
             switch ($node->kind) {
-                // switch handles continue/break the same way as regular loops. (in PostOrderAnalysisVisitor::visitSwitch)
-                case ast\AST_SWITCH:
                 case ast\AST_FOR:
                 case ast\AST_WHILE:
                 case ast\AST_DO_WHILE:
                 case ast\AST_FOREACH:
+                    $level++;
+                    $continue_levels ??= $stmts_node instanceof Node ? self::getContinueLevels($this->code_base, $this->context, $stmts_node) : [];
+                    if (isset($continue_levels[$level])) {
+                        LoopCarriedVariables::recordContinueContext($node, $child_context);
+                    }
+                    if (isset($node->phan_loop_contexts)) {
+                        $node->phan_loop_contexts[] = $child_context;
+                    } else {
+                        $node->phan_loop_contexts = [$child_context];
+                    }
+                    break;
+                // switch handles continue/break the same way as regular loops. (in PostOrderAnalysisVisitor::visitSwitch)
+                case ast\AST_SWITCH:
+                    // (PHP counts a switch for `break N` and `continue N`. `continue` targeting a switch acts like `break`.)
+                    $level++;
                     if (isset($node->phan_loop_contexts)) {
                         $node->phan_loop_contexts[] = $child_context;
                     } else {
@@ -3261,6 +3296,72 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     return;
             }
         }
+    }
+
+    /**
+     * Records the context at the end of a `case` of a switch whose statements always end with `continue N` (N >= 2)
+     * targeting a loop around the switch (`case 1: $prev = $x; continue 2;`), unless they return or throw instead,
+     * as a context that reaches the next iteration of that loop (see LoopCarriedVariables::reportReadsOfUnassigned()).
+     * (A `continue` targeting the switch itself acts like `break`, and a `continue` in an `if` in the case is recorded
+     * by recordLoopContextForBreakOrContinue())
+     */
+    private function recordContinueContextOfSwitchCase(Context $case_context, int $status): void
+    {
+        $exit_status = $status & ~BlockExitStatusChecker::STATUS_THROW_OR_RETURN_BITMASK;
+        $target_level = match ($exit_status) {
+            BlockExitStatusChecker::STATUS_CONTINUE_2 => 2,
+            BlockExitStatusChecker::STATUS_CONTINUE_3 => 3,
+            default => null,
+        };
+        if ($target_level === null) {
+            return;
+        }
+        $level = 0;
+        for ($i = \count($this->parent_node_list) - 1; $i >= 0; $i--) {
+            $node = $this->parent_node_list[$i];
+            switch ($node->kind) {
+                case ast\AST_SWITCH:
+                    $level++;
+                    break;
+                case ast\AST_FOR:
+                case ast\AST_WHILE:
+                case ast\AST_DO_WHILE:
+                case ast\AST_FOREACH:
+                    $level++;
+                    if ($level === $target_level) {
+                        LoopCarriedVariables::recordContinueContext($node, $case_context);
+                        return;
+                    }
+                    break;
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                case ast\AST_METHOD:
+                case ast\AST_CLASS:
+                    return;
+            }
+        }
+    }
+
+    /**
+     * Returns the levels of the `continue` statements that the statements $stmts_node may exit with
+     * (1 for `continue`, 2 for `continue 2`, 3 for `continue 3`), relative to the innermost loop or switch around them.
+     * @return array<int,true>
+     */
+    private static function getContinueLevels(CodeBase $code_base, Context $context, Node $stmts_node): array
+    {
+        $status = (new BlockExitStatusChecker($code_base, $context))->__invoke($stmts_node);
+        $levels = [];
+        if ($status & BlockExitStatusChecker::STATUS_CONTINUE) {
+            $levels[1] = true;
+        }
+        if ($status & BlockExitStatusChecker::STATUS_CONTINUE_2) {
+            $levels[2] = true;
+        }
+        if ($status & BlockExitStatusChecker::STATUS_CONTINUE_3) {
+            $levels[3] = true;
+        }
+        return $levels;
     }
 
     /**
@@ -3627,7 +3728,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             if ($catch_stmts_node instanceof Node && BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($catch_stmts_node, $this->code_base, $catch_context)) {
                 // e.g. "} catch (Exception $e) { break; }"
                 if (!BlockExitStatusChecker::willUnconditionallyThrowOrReturn($catch_stmts_node, $this->code_base, $catch_context)) {
-                    $this->recordLoopContextForBreakOrContinue($catch_context);
+                    $this->recordLoopContextForBreakOrContinue($catch_context, $catch_stmts_node);
                 }
             } else {
                 $all_catches_skip_remaining = false;

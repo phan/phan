@@ -40,16 +40,20 @@ class PassByReferenceVariable extends Variable
      * @param TypedElement|UnaddressableTypedElement $element
      * NOTE: Non-null $code_base will be mandatory for $element Property in a future Phan release
      * NOTE: Non-null $context will be mandatory for $element Property in a future Phan release
+     * @param ?UnionType $initial_type if this is non-empty, this is the type of the reference at the start of the function body
+     *        (e.g. the declared type of the parameter) instead of the type of $element.
+     *        Assignments to the reference still update the type of $element.
      */
     public function __construct(
         Variable $parameter,
         $element,
         ?CodeBase $code_base = null,
-        ?Context $context_of_created_reference = null
+        ?Context $context_of_created_reference = null,
+        ?UnionType $initial_type = null
     ) {
         $this->parameter = $parameter;
         $this->element = $element;
-        $this->type = $element->getNonVariadicUnionType();
+        $this->type = $initial_type !== null && !$initial_type->isEmpty() ? $initial_type : $element->getNonVariadicUnionType();
         if ($element instanceof Property) {
             $this->code_base = $code_base;
             $this->context_of_created_reference = $context_of_created_reference;

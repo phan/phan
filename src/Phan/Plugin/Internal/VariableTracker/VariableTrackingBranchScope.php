@@ -59,6 +59,7 @@ class VariableTrackingBranchScope extends VariableTrackingScope
     {
         $defs = $this->parent_scope->getDefinitionsRecursively();
         foreach ($this->defs as $variable_name => $def) {
+            $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             // TODO: Distinguish between being defined in *some* cases and being defined in *all* cases in this branch
             $defs[$variable_name] = $def;
         }

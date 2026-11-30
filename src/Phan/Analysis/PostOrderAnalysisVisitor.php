@@ -60,6 +60,7 @@ use Phan\Language\Type\NonNullMixedType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
 use Phan\Language\Type\StringType;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\Type\VoidType;
 use Phan\Language\UnionType;
 use Phan\Library\StringUtil;
@@ -999,13 +1000,36 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function checkForPossiblyUndeclaredVariableOfDimRead(Node $node): void
     {
-        $issue_type = $this->getIssueTypeForPossiblyUndeclaredVariableOfDimRead($node);
-        if ($issue_type !== null) {
-            $var_node = self::getBaseVariableNodeOfDim($node);
-            if ($var_node) {
-                $this->emitIssue($issue_type, $var_node->lineno, $var_node->children['name']);
-            }
+        $this->emitPossiblyUndeclaredVariableOfDimRead($node, $this->getIssueTypeForPossiblyUndeclaredVariableOfDimRead($node));
+    }
+
+    /**
+     * The value of getIssueTypeForPossiblyUndeclaredVariableOfDimRead() for a read of a loop-carried variable
+     * that is not assigned yet on this path through the loop body (see LoopCarriedVariables)
+     */
+    private const LOOP_CARRIED_VARIABLE_READ = '';
+
+    /**
+     * Emits $issue_type (from getIssueTypeForPossiblyUndeclaredVariableOfDimRead()) for the `$var` of `$var[...]`,
+     * or records the read of a loop-carried variable.
+     *
+     * @param Node $node a node of kind ast\AST_DIM
+     */
+    private function emitPossiblyUndeclaredVariableOfDimRead(Node $node, ?string $issue_type): void
+    {
+        if ($issue_type === null) {
+            return;
         }
+        $var_node = self::getBaseVariableNodeOfDim($node);
+        if (!$var_node) {
+            return;
+        }
+        $variable_name = (string)$var_node->children['name'];
+        if ($issue_type === self::LOOP_CARRIED_VARIABLE_READ) {
+            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $var_node->lineno, $var_node->flags);
+            return;
+        }
+        $this->emitIssue($issue_type, $var_node->lineno, $variable_name);
     }
 
     /**
@@ -1035,10 +1059,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // @phan-suppress-next-line PhanUndeclaredProperty this is added by visitDim()
         $issue_type = $node->possibly_undeclared_variable_issue ?? null;
         if (\is_string($issue_type)) {
-            $var_node = self::getBaseVariableNodeOfDim($node);
-            if ($var_node) {
-                $this->emitIssue($issue_type, $var_node->lineno, $var_node->children['name']);
-            }
+            $this->emitPossiblyUndeclaredVariableOfDimRead($node, $issue_type);
         }
     }
 
@@ -1069,10 +1090,18 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $scope = $this->context->getScope();
         if (!$scope->hasVariableWithName($variable_name)
-            || !$scope->getVariableByName($variable_name)->getUnionType()->isPossiblyUndefined()
             || ConditionVisitor::isInRecursiveConditionalAnalysis()
         ) {
             return null;
+        }
+        $variable_type = $scope->getVariableByName($variable_name)->getUnionType();
+        if (!$variable_type->isPossiblyUndefined()) {
+            return null;
+        }
+        if (LoopCarriedVariables::isSeedType($variable_type)) {
+            // A variable that the loop assigns, which is not assigned yet on this path through the loop body:
+            // not reported, unless no iteration can set it (see LoopCarriedVariables::reportReadsOfUnassigned())
+            return self::LOOP_CARRIED_VARIABLE_READ;
         }
         if ($this->context->isInGlobalScope()) {
             return Config::getValue('ignore_undeclared_variables_in_global_scope') ? null : Issue::PossiblyUndeclaredGlobalVariable;
@@ -2348,10 +2377,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function analyzeReturnsReference(FunctionInterface $method, Node $node): void
     {
+        if ($method->hasYield()) {
+            // In a generator returning by reference, the yielded values are references, not the returned value.
+            // (PHP does not emit "Only variable references should be returned by reference" for `return;` or `return expr;` in a generator)
+            return;
+        }
         $expr = $node->children['expr'];
-        if ($expr instanceof Node && !$method->hasYield()) {
+        if ($expr instanceof Node) {
             // `return $undef;` in a function returning a reference defines `$undef` (as null)
-            // (In a generator, the yielded values are references, not the returned value)
             $this->createReferenceTarget($expr, true);
         }
         if ((!$expr instanceof Node) || !\in_array($expr->kind, ArgumentType::REFERENCE_NODE_KINDS, true)) {
@@ -7158,8 +7191,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $argument_type = $argument_type->withUnionType($argument_types[$i]);
             }
         }
+        // A pass-by-reference parameter is re-analyzed (to update the type of the variable passed in by the caller),
+        // but a declared type of that parameter is kept as its type at the start of the body, the same way as for a parameter passed by value.
+        // (The body is checked against the declared types, so the narrower or unrelated types of a caller's argument
+        // would cause false positives such as impossible comparisons with null, or values of a declared template type not matching a declared template)
+        $keeps_declared_type = $parameter->isPassByReference() && !$parameter->hasEmptyNonVariadicType();
         // $argument_type = $this->filterValidArgumentTypes($argument_type, $non_variadic_parameter_type);
-        if (!$argument_type->isEmpty()) {
+        if (!$argument_type->isEmpty() && !$keeps_declared_type) {
             // Then set the new type on that parameter based
             // on the argument's type. We'll use this to
             // retest the method with the passed in types
@@ -7251,12 +7289,17 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return;
         }
 
+        // The type at the start of the body is the declared type of the parameter, if any, the same as for a parameter passed by value.
+        // Otherwise, it is the type of the caller's variable or property with `static` resolved in the caller's context
+        // (`$this` has the type `static` in the caller's scope, which means something else in the scope of the called function).
+        // Assignments to the parameter in the body still update the caller's variable or property.
         $pass_by_reference_variable =
             new PassByReferenceVariable(
                 $parameter,
                 $variable,
                 $this->code_base,
-                $this->context
+                $this->context,
+                $keeps_declared_type ? $parameter->getNonVariadicUnionType() : $variable->getUnionType()->withStaticResolvedInContext($this->context)
             );
         // Add it to the (cloned) scope of the function wrapped
         // in a way that makes it addressable as the
@@ -7287,6 +7330,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static function checkPassingPropertyByReference(CodeBase $code_base, Context $context, FunctionInterface $method, Parameter $parameter, Node $argument, Property $property, int $parameter_offset): void
     {
         $parameter_type = $parameter->getNonVariadicUnionType();
+        if ($parameter_type->hasTemplateTypeRecursive()) {
+            // Check against the bounds of the template types (`TList` for `(at)template TList of array<T>|null` is checked as `array<T's bound>|null`)
+            $parameter_type = TemplateType::unionTypeWithTemplateTypesReplacedByBounds($parameter_type, $method);
+            if ($parameter_type === null) {
+                // A template type without a bound accepts any type
+                return;
+            }
+        }
         $expr_node = $argument->children['expr'] ?? null;
         if ($expr_node instanceof Node &&
                 $expr_node->kind === ast\AST_VAR &&
