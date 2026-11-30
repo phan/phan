@@ -753,7 +753,7 @@ class Comment
     /**
      * Yield every parameter by reference, allowing the caller to change them.
      * @return Generator<CommentParameter>
-     * @internal For Method::cloneWithTemplateParameterTypeMap()
+     * @internal For Method::cloneWithTemplateParameterTypeMap() and Clazz::withStaticResolvedInMixinParameters()
      */
     public function &getAndMutateParameters(): Generator
     {

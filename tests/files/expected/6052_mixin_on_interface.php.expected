@@ -1,0 +1,18 @@
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type \Workspace6052
+%s:22 PhanUnusedVariable Unused definition of variable $w
+%s:24 PhanDebugAnnotation @phan-debug-var requested for variable $ok - it has union type bool(real=bool)
+%s:24 PhanUnusedVariable Unused definition of variable $ok
+%s:27 PhanUndeclaredMethod Call to undeclared method \HasMedia6052::undefinedMethod6052
+%s:28 PhanAbstractStaticMethodCall Potentially calling an abstract static method \HasMedia6052::query() in HasMedia6052::query()
+%s:30 PhanUndeclaredMethod Call to undeclared method \Plain6052::save
+%s:47 PhanGenericConstructorTypes Missing template parameter for type TV on constructor for generic class \BaseCol6052 defined at %s:35
+%s:56 PhanGenericConstructorTypes Missing template parameter for type TV on constructor for generic class \EloquentCol6052 defined at %s:40
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \EloquentCol6052<\stdClass>
+%s:66 PhanUnusedVariable Unused definition of variable $r
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \EloquentCol6052<mixed>
+%s:68 PhanUnusedVariable Unused definition of variable $s
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type \BaseCol6052<\stdClass>
+%s:70 PhanUnusedVariable Unused definition of variable $t
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $u - it has union type string(real=string)
+%s:72 PhanUnusedVariable Unused definition of variable $u
+%s:74 PhanUndeclaredMethod Call to undeclared method \EloquentBuilderContract6052::undefinedMethod6052

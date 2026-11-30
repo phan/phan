@@ -1294,6 +1294,7 @@ class Method extends ClassElement implements FunctionInterface
 
         $method_list = [];
         $abstract_method_list = [];
+        $is_class_like_implementer = !$class->isInterface();
         // Hunt for any ancestor classes that define a method with
         // the same name as this one.
         foreach ($ancestor_class_list as $ancestor_class) {
@@ -1322,6 +1323,11 @@ class Method extends ClassElement implements FunctionInterface
             }
             if ($method->getDefiningFQSEN() === $defining_fqsen) {
                 // Skip it, this method **is** the one which defined this.
+                continue;
+            }
+            if ($is_class_like_implementer && ($method->getPhanFlags() & Flags::IS_FROM_MIXIN) && $ancestor_class->isInterface()) {
+                // A copy for the (at)mixin of an interface describes the values of the interface type:
+                // a class implementing the interface does not inherit it (see Clazz::importAncestorClass()), and does not override it.
                 continue;
             }
             // We initialize the overridden method's scope to ensure that
