@@ -282,3 +282,187 @@ class ConditionHolder
         $this->normalize(new \stdClass());  // must still be reported
     }
 }
+
+// An argument type is only discarded for the template type if the other type of the parameter accepts all of its values.
+// (Each function has a default for T, so an argument that is discarded gives that default: `float`)
+/**
+ * @template T = float
+ * @param T|array{x:int} $value
+ * @return T
+ */
+function or_required_shape($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|array{x?:int} $value
+ * @return T
+ */
+function or_optional_shape($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|class-string<\Exception> $value
+ * @return T
+ */
+function or_exception_class($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|array<string,int> $value
+ * @return T
+ */
+function or_string_keyed($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|list<int> $value
+ * @return T
+ */
+function or_list($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|non-empty-array<int> $value
+ * @return T
+ */
+function or_non_empty($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|array<int> $value
+ * @return T
+ */
+function or_int_array($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|int $value
+ * @return T
+ */
+function or_int($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|non-empty-string $value
+ * @return T
+ */
+function or_non_empty_string($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|Entity $value
+ * @return T
+ */
+function or_entity($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|iterable<int> $value
+ * @return T
+ */
+function or_iterable($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @param array{x?:int} $optional
+ * @param array<int,int> $int_keyed
+ * @param array<int> $ints
+ * @param array{a:int} $shape
+ * @param list<int> $list
+ */
+function test_wholly_accepted_types(array $optional, array $int_keyed, array $ints, array $shape, array $list, string $string, ?Entity $nullable_entity): void
+{
+    // Stay candidates for T
+    $r = or_required_shape($optional);
+    '@phan-debug-var $r';
+    $r = or_exception_class(\DateTime::class);
+    '@phan-debug-var $r';
+    $r = or_string_keyed($int_keyed);
+    '@phan-debug-var $r';
+    $r = or_list($ints);
+    '@phan-debug-var $r';
+    $r = or_non_empty($ints);
+    '@phan-debug-var $r';
+    $r = or_non_empty([]);
+    '@phan-debug-var $r';
+    $r = or_non_empty_string($string);
+    '@phan-debug-var $r';
+    $r = or_entity($nullable_entity);
+    '@phan-debug-var $r';
+    $r = or_iterable($list);
+    '@phan-debug-var $r';
+    // Discarded (the default `float`)
+    $r = or_optional_shape($optional);
+    '@phan-debug-var $r';
+    $r = or_exception_class(\RuntimeException::class);
+    '@phan-debug-var $r';
+    $r = or_string_keyed($shape);
+    '@phan-debug-var $r';
+    $r = or_list([1, 2]);
+    '@phan-debug-var $r';
+    $r = or_list($list);
+    '@phan-debug-var $r';
+    $r = or_int_array([]);
+    '@phan-debug-var $r';
+    $r = or_int(5);
+    '@phan-debug-var $r';
+    $r = or_entity(new Entity());
+    '@phan-debug-var $r';
+}
+
+/** @template TValue */
+class GenericBox {}
+
+/**
+ * @template T = float
+ * @param T|GenericBox<Entity> $value
+ * @return T
+ */
+function or_entity_box($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @param GenericBox<Entity> $entity_box
+ * @param GenericBox<int> $int_box
+ */
+function test_generic_object(GenericBox $entity_box, GenericBox $int_box): void
+{
+    $r = or_entity_box($entity_box);  // discarded
+    '@phan-debug-var $r';
+    $r = or_entity_box($int_box);  // stays a candidate for T
+    '@phan-debug-var $r';
+}
