@@ -3303,7 +3303,7 @@ class UnionTypeVisitor extends AnalysisVisitor
             $union_type = $variable->getUnionType();
             if ($union_type->isPossiblyUndefined()) {
                 if (LoopCarriedVariables::isSeedType($union_type)) {
-                    LoopCarriedVariables::recordReadOfUnassigned($this->context, $variable_name, $node->lineno);
+                    LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $node->lineno, $node->flags);
                     // A variable that is assigned later in the body of a loop and not yet on this path:
                     // it is set by an earlier iteration (e.g. in a state machine), or it is undefined in the first iteration.
                     // Phan can't tell which, and does not know its type.

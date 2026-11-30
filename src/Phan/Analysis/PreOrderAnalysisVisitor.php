@@ -556,6 +556,13 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                     // doesn't update the outer scope
                     if (!($use->flags & ast\flags\CLOSURE_USE_REF)) {
                         $variable = clone($variable);
+                        if (LoopCarriedVariables::isSeedType($variable->getUnionType())) {
+                            // A variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables):
+                            // `use ($var)` reads it. In the closure, its type is unknown.
+                            // (The context of the closure is not in the loop)
+                            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $use->lineno);
+                            $variable->setUnionType(\Phan\Language\UnionType::empty());
+                        }
                     } else {
                         $union_type = $variable->getUnionType();
                         if ($union_type->isPossiblyUndefined()) {

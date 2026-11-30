@@ -6,7 +6,9 @@ namespace Phan\Analysis;
 
 use ast;
 use ast\Node;
+use Phan\AST\PhanAnnotationAdder;
 use Phan\CodeBase;
+use Phan\Config;
 use Phan\Issue;
 use Phan\IssueFixSuggester;
 use Phan\Language\Context;
@@ -47,7 +49,7 @@ final class LoopCarriedVariables
     /** @var ?WeakMap<Node,array<string,true>> the names of the variables assigned by each loop */
     private static $assigned_variable_names = null;
 
-    /** @var ?WeakMap<Node,array<string,array<int,Context>>> the reads of loop-carried variables before they were assigned, by variable name and line */
+    /** @var ?WeakMap<Node,array<string,array<int,array{0:Context,1:?\Phan\Suggestion}>>> the reads of loop-carried variables before they were assigned, by variable name and line */
     private static $reads_of_unassigned = null;
 
     /** @var ?WeakMap<Node,list<Context>> the contexts of statements that exit the loop with `break` */
@@ -113,11 +115,24 @@ final class LoopCarriedVariables
      * Records a read of the loop-carried variable $name before it was assigned on the current path through the loop body.
      *
      * The read is reported as an undeclared variable when the loop is done if no path through the body that may
-     * reach the next iteration assigns the variable. (e.g. `$x = 1; return;` in a branch of the body)
+     * reach the next iteration assigns the variable (e.g. `$x = 1; return;` in a branch of the body).
+     * It is only recorded if the same read of a variable that does not exist would be reported
+     * (see UnionTypeVisitor::visitVar()): not in the global scope with `ignore_undeclared_variables_in_global_scope`,
+     * not for `$x ?? default` (or `isset()`, etc.) in the global scope, and not for `$x ??= value`.
+     *
+     * @param int $flags the flags of the node of the variable (PhanAnnotationAdder::FLAG_IGNORE_UNDEF, etc.)
      */
-    public static function recordReadOfUnassigned(Context $context, string $name, int $lineno): void
+    public static function recordReadOfUnassigned(CodeBase $code_base, Context $context, string $name, int $lineno, int $flags = 0): void
     {
-        if (Issue::$is_discarding_issues || Issue::$is_hiding_issues) {
+        if (Issue::$is_discarding_issues || Issue::$is_hiding_issues || ConditionVisitor::isInRecursiveConditionalAnalysis()) {
+            return;
+        }
+        if ($context->isInGlobalScope()) {
+            if (Config::getValue('ignore_undeclared_variables_in_global_scope') || ($flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF)) {
+                return;
+            }
+        } elseif (($flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) && ($flags & PhanAnnotationAdder::FLAG_INITIALIZES)) {
+            // `$x ??= value` is not reported in a loop
             return;
         }
         $loop_node = $context->getLoopNodeOfLoopCarriedVariable($name);
@@ -126,7 +141,8 @@ final class LoopCarriedVariables
         }
         $reads = self::$reads_of_unassigned ??= new WeakMap();
         $reads_for_loop = $reads[$loop_node] ?? [];
-        $reads_for_loop[$name][$lineno] ??= $context->withLineNumberStart($lineno);
+        // (The suggestion is computed now: the scope of $context may be modified by the statements after the read)
+        $reads_for_loop[$name][$lineno] ??= [$context->withLineNumberStart($lineno), IssueFixSuggester::suggestVariableTypoFix($code_base, $context, $name)];
         $reads[$loop_node] = $reads_for_loop;
     }
 
@@ -134,9 +150,11 @@ final class LoopCarriedVariables
      * Reports the reads of loop-carried variables recorded by recordReadOfUnassigned() for variables that are not assigned
      * on any path through the body of the loop that may reach the next iteration (the end of the body, `continue`, etc.)
      *
-     * @param list<Context> $end_contexts the contexts at the end of the body and at break/continue statements in the body
+     * @param Context $body_end_context the context at the end of the body (and the update expression of a `for` loop,
+     *        or the condition of a `do`-`while` loop)
+     * @param list<Context> $loop_contexts the contexts at break/continue statements in the body
      */
-    public static function reportReadsOfUnassigned(CodeBase $code_base, Node $loop_node, array $end_contexts): void
+    public static function reportReadsOfUnassigned(CodeBase $code_base, Node $loop_node, Context $body_end_context, array $loop_contexts): void
     {
         $break_only_contexts = null;
         if (self::$break_only_contexts !== null && isset(self::$break_only_contexts[$loop_node])) {
@@ -149,8 +167,15 @@ final class LoopCarriedVariables
         $reads = self::$reads_of_unassigned[$loop_node];
         unset(self::$reads_of_unassigned[$loop_node]);
         // The contexts of `break;` statements exiting this loop don't reach the next iteration.
-        if ($break_only_contexts) {
-            $end_contexts = \array_filter($end_contexts, static fn(Context $c): bool => !\in_array($c, $break_only_contexts, true));
+        $end_contexts = $break_only_contexts
+            ? \array_filter($loop_contexts, static fn(Context $c): bool => !\in_array($c, $break_only_contexts, true))
+            : $loop_contexts;
+        // Neither does the end of a body that always ends with `break`, `return`, `throw`, `exit`, `continue 2`, a call that never returns, etc.
+        // (A `continue` of this loop does)
+        $stmts_node = $loop_node->children['stmts'] ?? null;
+        if (!$stmts_node instanceof Node ||
+            ((new BlockExitStatusChecker($code_base, $body_end_context))->__invoke($stmts_node) & (BlockExitStatusChecker::STATUS_PROCEED | BlockExitStatusChecker::STATUS_CONTINUE))) {
+            $end_contexts[] = $body_end_context;
         }
         foreach ($reads as $name => $read_contexts) {
             $name = (string)$name;
@@ -161,14 +186,14 @@ final class LoopCarriedVariables
                     continue 2;
                 }
             }
-            foreach ($read_contexts as $lineno => $read_context) {
+            foreach ($read_contexts as $lineno => [$read_context, $suggestion]) {
                 Issue::maybeEmitWithParameters(
                     $code_base,
                     $read_context,
                     Variable::chooseIssueForUndeclaredVariable($read_context, $name),
                     $lineno,
                     [$name],
-                    IssueFixSuggester::suggestVariableTypoFix($code_base, $read_context, $name)
+                    $suggestion
                 );
             }
         }

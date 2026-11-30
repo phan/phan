@@ -1273,7 +1273,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             );
         }
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$context], $node->phan_loop_contexts ?? []));
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context, $node->phan_loop_contexts ?? []);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this for loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1422,7 +1422,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $stmts_node
         );
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$context], $node->phan_loop_contexts ?? []));
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context, $node->phan_loop_contexts ?? []);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();
@@ -1663,7 +1663,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             VariableTrackerVisitor::recordHasLoopBodyWithoutSideEffects($node);
         }
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$inner_context], $node->phan_loop_contexts ?? []));
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $inner_context, $node->phan_loop_contexts ?? []);
         if ($has_at_least_one_iteration) {
             $context = $inner_context;
             $context_list = [$inner_context];
@@ -2040,7 +2040,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             ))->checkRedundantOrImpossibleTruthyCondition($cond_node, $context, null, false);
         }
 
-        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, \array_merge([$context], $node->phan_loop_contexts ?? []));
+        LoopCarriedVariables::reportReadsOfUnassigned($this->code_base, $node, $context, $node->phan_loop_contexts ?? []);
         if (isset($node->phan_loop_contexts)) {
             // Combine contexts from continue/break statements within this do-while loop
             $context = (new ContextMergeVisitor($context, \array_merge([$context], $node->phan_loop_contexts), $this->code_base))->combineChildContextList();

@@ -1,0 +1,30 @@
+%s:11 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:12 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:13 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:14 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:15 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:16 PhanUnusedVariable Unused definition of variable $first
+%s:16 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:18 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:20 PhanUndeclaredVariable Variable $a is undeclared
+%s:21 PhanUndeclaredVariable Variable $b is undeclared
+%s:22 PhanUndeclaredVariable Variable $d is undeclared
+%s:22 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:23 PhanUndeclaredVariable Variable $e is undeclared
+%s:23 PhanUnusedVariable Unused definition of variable $e
+%s:23 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:24 PhanUndeclaredVariable Variable $f is undeclared
+%s:24 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:25 PhanUndeclaredVariable Variable $g is undeclared (Did you mean $GLOBALS or $r)
+%s:25 PhanUnusedVariable Unused definition of variable $g
+%s:25 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:26 PhanUndeclaredVariable Variable $memo is undeclared
+%s:26 PhanUnusedVariable Unused definition of variable $memo
+%s:27 PhanUnusedVariable Unused definition of variable $x
+%s:27 PhanUnusedVariable Unused definition of variable $y
+%s:28 PhanUnusedVariable Unused definition of variable $x
+%s:29 PhanUndeclaredVariable Variable $c is undeclared
+%s:30 PhanUndeclaredVariable Variable $h is undeclared (Did you mean $http_response_header)
+%s:33 PhanUndeclaredVariable Variable $n is undeclared
+%s:34 PhanUndeclaredVariable Variable $y is undeclared (Did you mean $x)
+%s:34 PhanUnusedVariable Unused definition of variable $x

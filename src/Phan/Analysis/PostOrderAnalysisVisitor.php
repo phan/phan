@@ -1000,13 +1000,36 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function checkForPossiblyUndeclaredVariableOfDimRead(Node $node): void
     {
-        $issue_type = $this->getIssueTypeForPossiblyUndeclaredVariableOfDimRead($node);
-        if ($issue_type !== null) {
-            $var_node = self::getBaseVariableNodeOfDim($node);
-            if ($var_node) {
-                $this->emitIssue($issue_type, $var_node->lineno, $var_node->children['name']);
-            }
+        $this->emitPossiblyUndeclaredVariableOfDimRead($node, $this->getIssueTypeForPossiblyUndeclaredVariableOfDimRead($node));
+    }
+
+    /**
+     * The value of getIssueTypeForPossiblyUndeclaredVariableOfDimRead() for a read of a loop-carried variable
+     * that is not assigned yet on this path through the loop body (see LoopCarriedVariables)
+     */
+    private const LOOP_CARRIED_VARIABLE_READ = '';
+
+    /**
+     * Emits $issue_type (from getIssueTypeForPossiblyUndeclaredVariableOfDimRead()) for the `$var` of `$var[...]`,
+     * or records the read of a loop-carried variable.
+     *
+     * @param Node $node a node of kind ast\AST_DIM
+     */
+    private function emitPossiblyUndeclaredVariableOfDimRead(Node $node, ?string $issue_type): void
+    {
+        if ($issue_type === null) {
+            return;
         }
+        $var_node = self::getBaseVariableNodeOfDim($node);
+        if (!$var_node) {
+            return;
+        }
+        $variable_name = (string)$var_node->children['name'];
+        if ($issue_type === self::LOOP_CARRIED_VARIABLE_READ) {
+            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $var_node->lineno, $var_node->flags);
+            return;
+        }
+        $this->emitIssue($issue_type, $var_node->lineno, $variable_name);
     }
 
     /**
@@ -1036,10 +1059,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // @phan-suppress-next-line PhanUndeclaredProperty this is added by visitDim()
         $issue_type = $node->possibly_undeclared_variable_issue ?? null;
         if (\is_string($issue_type)) {
-            $var_node = self::getBaseVariableNodeOfDim($node);
-            if ($var_node) {
-                $this->emitIssue($issue_type, $var_node->lineno, $var_node->children['name']);
-            }
+            $this->emitPossiblyUndeclaredVariableOfDimRead($node, $issue_type);
         }
     }
 
@@ -1070,10 +1090,18 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $scope = $this->context->getScope();
         if (!$scope->hasVariableWithName($variable_name)
-            || !$scope->getVariableByName($variable_name)->getUnionType()->isPossiblyUndefined()
             || ConditionVisitor::isInRecursiveConditionalAnalysis()
         ) {
             return null;
+        }
+        $variable_type = $scope->getVariableByName($variable_name)->getUnionType();
+        if (!$variable_type->isPossiblyUndefined()) {
+            return null;
+        }
+        if (LoopCarriedVariables::isSeedType($variable_type)) {
+            // A variable that the loop assigns, which is not assigned yet on this path through the loop body:
+            // not reported, unless no iteration can set it (see LoopCarriedVariables::reportReadsOfUnassigned())
+            return self::LOOP_CARRIED_VARIABLE_READ;
         }
         if ($this->context->isInGlobalScope()) {
             return Config::getValue('ignore_undeclared_variables_in_global_scope') ? null : Issue::PossiblyUndeclaredGlobalVariable;

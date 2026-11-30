@@ -7,6 +7,7 @@ namespace Phan\Plugin\Internal;
 use ast\Node;
 use Closure;
 use Phan\AST\ContextNode;
+use Phan\Analysis\LoopCarriedVariables;
 use Phan\CodeBase;
 use Phan\Issue;
 use Phan\IssueFixSuggester;
@@ -70,7 +71,10 @@ final class CompactPlugin extends PluginV3 implements
                     // Since PHP 7.3, compact() emits a notice for undefined variables.
                     // See https://github.com/phan/phan/issues/4795
                     $variable = $context->getScope()->getVariableByName($variable_name);
-                    if ($variable->getUnionType()->isPossiblyUndefined()) {
+                    if (LoopCarriedVariables::isSeedType($variable->getUnionType())) {
+                        // A variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables)
+                        LoopCarriedVariables::recordReadOfUnassigned($code_base, $context, $variable_name, $arg->lineno ?? $context->getLineNumberStart());
+                    } elseif ($variable->getUnionType()->isPossiblyUndefined()) {
                         Issue::maybeEmit(
                             $code_base,
                             $context,
