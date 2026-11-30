@@ -3047,8 +3047,13 @@ class ParseVisitor extends ScopeVisitor
             return;
         }
         foreach ([$args[0], $args[1]] as $arg) {
-            if (!\is_string($arg) && !($arg instanceof Node && $arg->kind === ast\AST_CLASS_NAME)) {
-                // enable_class_alias_support would not help with class_alias($name, 'Alias')
+            if (\is_string($arg)) {
+                continue;
+            }
+            // `Foo::class`, but not `$object::class`: enable_class_alias_support would not help with
+            // class_alias($name, 'Alias'), and the variable is not known while parsing.
+            $class_node = $arg instanceof Node && $arg->kind === ast\AST_CLASS_NAME ? $arg->children['class'] : null;
+            if (!($class_node instanceof Node && $class_node->kind === ast\AST_NAME)) {
                 return;
             }
         }

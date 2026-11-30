@@ -79,6 +79,7 @@ class_alias('Alias1', 'ChainedAlias');
 class_alias('CycleA', 'CycleB');
 class_alias('CycleB', 'CycleA');
 class_alias($name, 'DynamicAlias');
+class_alias($object::class, 'DynamicClassAlias');
 function not_global_scope(): void {
     class_alias('NS\Original', 'LocalAlias');
 }
@@ -97,6 +98,8 @@ EOT),
         $this->assertNull(self::location($code_base, '\BrokenAlias'));
         $this->assertNull(self::location($code_base, '\CycleA'));
         $this->assertNull(self::location($code_base, '\DynamicAlias'));
+        // `$object::class` is not a class name that is known while parsing
+        $this->assertNull(self::location($code_base, '\DynamicClassAlias'));
         $this->assertNull(self::location($code_base, '\LocalAlias'));
         $this->assertNull(self::location($code_base, '\NS\Original'));
     }
