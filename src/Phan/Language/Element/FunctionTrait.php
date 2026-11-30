@@ -2281,7 +2281,8 @@ trait FunctionTrait
                         if ($resolved->isEmpty()) {
                             continue;
                         }
-                        if (!TemplateType::unionTypeSatisfiesBound($code_base, $resolved, $constraint)) {
+                        $constraint = TemplateType::boundForFunction($constraint, $function);
+                        if (!TemplateType::unionTypeSatisfiesBound($code_base, $resolved, $constraint, [], TemplateType::getTemplateParameterTypeMapForFunction($function))) {
                             $usage = 'call to ' . $function->getRepresentationForIssue();
                             $lineno = $call_node?->lineno ?? $context->getLineNumberStart();
                             Issue::maybeEmit(

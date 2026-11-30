@@ -1,0 +1,6 @@
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type mixed|string
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type mixed|void
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type 1|void
+%s:41 PhanUnusedVariable Unused definition of variable $c
+%s:43 PhanTypeVoidAssignment Cannot assign void return value
+%s:43 PhanUnusedVariable Unused definition of variable $d
