@@ -662,6 +662,24 @@ class Config
         // NOTE: THIS IS EXPERIMENTAL, and the implementation may change.
         'enable_class_alias_support' => false,
 
+        // If true (the default), Phan reads `/** @var T $x */` doc comments
+        // (and `@phan-var`, `@phpstan-var`, `@psalm-var`) that are placed before a statement inside a function body or in the global scope,
+        // as PHPStan and Psalm do. php-ast does not attach these doc comments to the AST, so Phan finds them in the file contents.
+        //
+        // - Before an assignment (`$x = ...;`, `[$a, $b] = ...;`, `static $x;`, `global $x;`), the type is used for the assigned variable after the assignment.
+        //   A nameless `/** @var T */` before `$x = ...;` applies to `$x`.
+        // - Before a `foreach`, the types of the key and value variables are used inside of the loop.
+        // - Before any other statement, the type of the named variable is set before the statement.
+        //   A nameless `/** @var T */` before `return $x;` applies to `$x`.
+        //
+        // Like `'@phan-var T $x';`, the annotated type replaces the inferred type of the variable.
+        // A tag for a variable that is not defined is ignored in a function, and defines the variable in the global scope
+        // (also `$this`, for templates that are included from a method).
+        // In the global scope, the annotated variables are local to the file: other files don't see them.
+        //
+        // This is not done when `read_type_annotations` is false.
+        'enable_inline_var_comments' => true,
+
         // If disabled, Phan will not read docblock type
         // annotation comments for `@property`.
         //
@@ -1912,6 +1930,7 @@ class Config
             'dump_parsed_file_list' => $is_bool,
             'dump_signatures_file' => $is_string_or_null,
             'enable_class_alias_support' => $is_bool,
+            'enable_inline_var_comments' => $is_bool,
             'enable_include_path_checks' => $is_bool,
             'enable_internal_return_type_plugins' => $is_bool,
             'exception_classes_with_optional_throws_phpdoc' => $is_string_list,

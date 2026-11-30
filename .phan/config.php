@@ -287,6 +287,10 @@ return [
     // NOTE: THIS IS EXPERIMENTAL, and the implementation may change.
     'enable_class_alias_support' => false,
 
+    // If true (the default), Phan reads `/** @var T $x */` doc comments that are placed before a statement
+    // (also `@phan-var`, `@phpstan-var` and `@psalm-var`), as PHPStan and Psalm do.
+    'enable_inline_var_comments' => true,
+
     // Enable or disable support for generic templated
     // class types.
     'generic_types_enabled' => true,

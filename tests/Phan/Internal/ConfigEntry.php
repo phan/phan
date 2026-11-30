@@ -111,6 +111,7 @@ class ConfigEntry
         'assume_real_types_for_internal_functions' => self::CATEGORY_DEAD_CODE_DETECTION,
         'simplify_ast' => self::CATEGORY_ANALYSIS,
         'enable_class_alias_support' => self::CATEGORY_ANALYSIS,
+        'enable_inline_var_comments' => self::CATEGORY_ANALYSIS,
         'read_magic_property_annotations' => self::CATEGORY_ANALYSIS,
         'read_magic_method_annotations' => self::CATEGORY_ANALYSIS,
         'read_mixin_annotations' => self::CATEGORY_ANALYSIS,

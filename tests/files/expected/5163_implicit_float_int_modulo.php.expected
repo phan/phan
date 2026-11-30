@@ -7,5 +7,5 @@
 %s:18 PhanTypeInvalidModuloOperand Operand 5.0 of type 5.0 to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
 %s:31 PhanTypeInvalidModuloOperand Operand getFloat() of type float to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
 %s:32 PhanTypeInvalidModuloOperand Operand getFloat() of type float to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
-%s:37 PhanTypeInvalidModuloOperand Operand $mixed of type 5.5 to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
-%s:42 PhanTypeInvalidModuloOperand Operand $union of type 5.5 to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
+%s:37 PhanTypeInvalidModuloOperand Operand $mixed of type float|int to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
+%s:42 PhanTypeInvalidModuloOperand Operand $union of type float|string to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)

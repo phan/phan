@@ -9,6 +9,7 @@ use ast;
 use ast\flags;
 use ast\Node;
 use Phan\Analysis\Analyzable;
+use Phan\AST\InlineVarComments;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
 use Phan\Config;
@@ -194,11 +195,14 @@ class Func extends AddressableElement implements FunctionInterface
         );
         $doc_comment = $node->children['docComment'] ?? '';
         $func->setDocComment($doc_comment);
+        // PHP attaches a statement-level doc comment such as `/** @var list<string> $x *\/` before `$x = array_map(function ...)`
+        // to the closure (or to the next function). Those (at)var tags are for the statement (BlockAnalysisVisitor::visitStmtList).
+        $doc_comment_to_parse = InlineVarComments::withoutStatementVarTags($context->getFile(), $doc_comment, $node->lineno);
 
         // Parse the comment above the function to get
         // extra meta information about the function.
         $comment = Comment::fromStringInContext(
-            $doc_comment,
+            $doc_comment_to_parse,
             $code_base,
             $context,
             $node->lineno ?? 0,

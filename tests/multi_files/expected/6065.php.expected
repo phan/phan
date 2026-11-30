@@ -1,0 +1,2 @@
+%s:10 PhanUndeclaredThis Variable $this is undeclared
+%s:6 PhanUndeclaredGlobalVariable Global variable $view is undeclared
