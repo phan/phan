@@ -1,0 +1,10 @@
+%s:8 PhanDebugAnnotation @phan-debug-var requested for variable $data - it has union type array{b:non-falsy-string,a:string}(real=array)
+%s:43 PhanTypeMismatchReturnNullable Returning $data['b'] of type ?string but truthyDefault6043() is declared to return string (expected returned value to be non-nullable)
+%s:43 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'b' of $data of array type array{a:string,b?:?string}
+%s:46 PhanTypeMismatchReturnNullable Returning $data['b'] of type ?string but truthyDefault6043() is declared to return string (expected returned value to be non-nullable)
+%s:46 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'b' of $data of array type array{a:string,b?:?string}
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?string(real=?string)
+%s:54 PhanUndeclaredConstant Reference to undeclared constant \NS6043\false. This would throw an Error. (Did you mean \FALSE or \false)
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-falsy-string(real=non-falsy-string)
+%s:60 PhanCoalescingNeverUndefined Using $x ?? null seems unnecessary - the expression appears to always be defined
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-falsy-string(real=non-falsy-string)

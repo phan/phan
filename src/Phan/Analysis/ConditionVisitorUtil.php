@@ -206,6 +206,56 @@ trait ConditionVisitorUtil
         return null;
     }
 
+    /**
+     * For `X ?? D` where X is a variable, property or array element and D is a literal that is always falsey
+     * (null, false, 0, 0.0, '', '0' or []), the truthiness of the expression is the same as `!empty(X)`.
+     *
+     * @return ?Node a synthetic `empty(X)` node, or null if this is not such an expression
+     * @suppress PhanSuspiciousTruthyString deliberate check that the literal is falsey, including '0'
+     */
+    final protected function coalesceWithFalseyDefaultAsEmptyNode(Node $node): ?Node
+    {
+        $left = $node->children['left'];
+        if (!$left instanceof Node || !\in_array($left->kind, [ast\AST_VAR, ast\AST_DIM, ast\AST_PROP, ast\AST_STATIC_PROP], true)) {
+            return null;
+        }
+        $right = $node->children['right'];
+        if ($right instanceof Node) {
+            if ($right->kind === ast\AST_CONST) {
+                if (($right->children['name']->flags ?? null) === ast\flags\NAME_RELATIVE) {
+                    // `namespace\false` is a constant of the namespace, not the built-in `false`
+                    return null;
+                }
+                $name = $right->children['name']->children['name'] ?? null;
+                if (!\is_string($name) || !\in_array(\strtolower($name), ['null', 'false'], true)) {
+                    return null;
+                }
+            } elseif ($right->kind !== ast\AST_ARRAY || $right->children) {
+                return null;
+            }
+        } elseif ($right) {
+            return null;
+        }
+        $root = $left;
+        while ($root->kind === ast\AST_DIM || $root->kind === ast\AST_PROP) {
+            $root = $root->children['expr'];
+            if (!$root instanceof Node) {
+                return null;
+            }
+        }
+        if ($root->kind === ast\AST_VAR) {
+            $name = $root->children['name'];
+            if (!\is_string($name)) {
+                return null;
+            }
+            if (!$this->context->getScope()->hasVariableWithName($name) && !Variable::isHardcodedVariableInScopeWithName($name, $this->context->isInGlobalScope())) {
+                // Don't define variables that are undefined (`$undef ?? null` already warns if needed)
+                return null;
+            }
+        }
+        return new Node(ast\AST_EMPTY, 0, ['expr' => $left], $node->lineno);
+    }
+
     // Remove any types which are definitely falsey from that variable (NullType, FalseType)
     final protected function removeFalseyFromVariable(Node $var_node, Context $context, bool $suppress_issues): Context
     {

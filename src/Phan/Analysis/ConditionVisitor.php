@@ -24,6 +24,7 @@ use Phan\Issue;
 use Phan\Language\Context;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableType;
@@ -242,6 +243,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             case flags\BINARY_IS_SMALLER_OR_EQUAL:
                 $this->checkVariablesDefined($node);
                 return $this->analyzeAndUpdateToBeCompared($node->children['left'], $node->children['right'], $flags);
+            case flags\BINARY_COALESCE:
+                $this->checkVariablesDefined($node);
+                $empty_node = $this->coalesceWithFalseyDefaultAsEmptyNode($node);
+                if ($empty_node) {
+                    // `if ($x['key'] ?? null)` is equivalent to `if (!empty($x['key']))`
+                    return (new NegatedConditionVisitor($this->code_base, $this->context))->visitEmpty($empty_node);
+                }
+                return $this->context;
             default:
                 $this->checkVariablesDefined($node);
                 return $this->context;
@@ -1073,6 +1082,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             }
         }
         $new_type_set = [];
+        // The intersections `T&B` that this narrowing creates for the members T that are not a B
+        $created_intersections = [];
         foreach ($old_type->getTypeSet() as $type) {
             if ($type instanceof MixedType) {
                 // MixedType can cast to other types
@@ -1101,6 +1112,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                     return $asserted_object_type; // same as $intersection
                 }
                 $new_type_set[] = $intersection;
+                $created_intersections[] = $intersection;
             } else {
                 $new_type_set[] = $type;
             }
@@ -1108,10 +1120,12 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!$new_type_set) {
             return $asserted_object_type;
         }
+        $new_type_set = self::removeIntersectionsSubsumedByAssertedType($code_base, $new_type_set, $asserted_object_type_instance, $created_intersections);
         if (!$asserted_object_type->hasRealTypeSet()) {
             return UnionType::of($new_type_set, $old_type->getRealTypeSet());
         }
         $new_real_type_set = [];
+        $created_real_intersections = [];
         foreach ($old_type->getRealTypeSet() as $type) {
             if ($type instanceof MixedType) {
                 // MixedType can cast to other types
@@ -1140,11 +1154,98 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                     continue;
                 }
                 $new_real_type_set[] = $intersection;
+                $created_real_intersections[] = $intersection;
             } else {
                 $new_real_type_set[] = $type;
             }
         }
-        return UnionType::of($new_type_set, $new_real_type_set ?: $asserted_object_type->getRealTypeSet());
+        return UnionType::of($new_type_set, self::removeIntersectionsSubsumedByAssertedType($code_base, $new_real_type_set, $asserted_object_type_instance, $created_real_intersections) ?: $asserted_object_type->getRealTypeSet());
+    }
+
+    /**
+     * When narrowing `A|B` with `instanceof B`, the result would be `(A&B)|B`, which is equivalent to `B`.
+     * Drop the intersection types that this narrowing created (`A&B` for a member A that was not a B)
+     * when the asserted type itself is in the result (see isAssertedClassWithWidestTemplateParameters() for generic classes),
+     * so that method calls are not checked against A's methods.
+     *
+     * Intersections that were already in the original type (e.g. `Marker&Box<string>` in `(Marker&Box<string>)|Box<int>`)
+     * are kept, and so is the intersection when only a subtype of the asserted type is in the result: `(A&B)|SubB` stays as it is.
+     *
+     * @param list<Type> $type_set
+     * @param list<IntersectionType> $created_intersections the intersections created by this narrowing
+     * @return list<Type>
+     */
+    private static function removeIntersectionsSubsumedByAssertedType(CodeBase $code_base, array $type_set, ?Type $asserted_object_type_instance, array $created_intersections): array
+    {
+        if (!$asserted_object_type_instance || !$created_intersections || \count($type_set) < 2) {
+            return $type_set;
+        }
+        $has_asserted_type = false;
+        foreach ($type_set as $type) {
+            if (!$type instanceof IntersectionType && self::isAssertedClassWithWidestTemplateParameters($code_base, $type, $asserted_object_type_instance)) {
+                $has_asserted_type = true;
+                break;
+            }
+        }
+        if (!$has_asserted_type) {
+            return $type_set;
+        }
+        $result = [];
+        foreach ($type_set as $type) {
+            if ($type instanceof IntersectionType && \in_array($type, $created_intersections, true)) {
+                continue;
+            }
+            $result[] = $type;
+        }
+        return $result;
+    }
+
+    /**
+     * True if $type is the class of $asserted_object_type_instance (with any nullability), and it is known to be any instance of that class:
+     * it has no template parameters, or each of its template parameters is the widest type that the class allows
+     * (the bound of the template type or `mixed`).
+     *
+     * E.g. for `@template T of Entity`, `SaveHook<Entity>` is any `SaveHook`, so `(CreateHook&SaveHook)|SaveHook<Entity>` is `SaveHook<Entity>`.
+     * `Box<int>` for a `@template T` is not: `(Marker&Box)|Box<int>` can be a `Box<string>` that implements `Marker`.
+     */
+    private static function isAssertedClassWithWidestTemplateParameters(CodeBase $code_base, Type $type, Type $asserted_object_type_instance): bool
+    {
+        if ($type === $asserted_object_type_instance) {
+            return true;
+        }
+        if (!$type->isObjectWithKnownFQSEN() || $type instanceof IntersectionType
+            || \strcasecmp($type->getNamespace(), $asserted_object_type_instance->getNamespace()) !== 0
+            || \strcasecmp($type->getName(), $asserted_object_type_instance->getName()) !== 0) {
+            return false;
+        }
+        $template_parameter_type_list = $type->getTemplateParameterTypeList();
+        if (!$template_parameter_type_list) {
+            return true;
+        }
+        try {
+            $fqsen = FullyQualifiedClassName::fromType($type);
+        } catch (FQSENException) {
+            return false;
+        }
+        if (!$code_base->hasClassWithFQSEN($fqsen)) {
+            return false;
+        }
+        $template_types = \array_values($code_base->getClassByFQSEN($fqsen)->getTemplateTypeMap());
+        foreach ($template_parameter_type_list as $i => $parameter_type) {
+            // Only plain `mixed` covers every instantiation.
+            // `non-null-mixed`, `T[]` or a template type `T` (which a caller may bind to anything) are restrictions,
+            // and are compared against the bound below.
+            foreach ($parameter_type->getTypeSet() as $inner_type) {
+                if (\get_class($inner_type) === MixedType::class) {
+                    continue 2;
+                }
+            }
+            $bound = ($template_types[$i] ?? null)?->getBoundUnionType();
+            if (!$bound || !$bound->isEqualTo($parameter_type)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1392,6 +1493,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'method_exists') === 0) {
             $args = $node->children['args']->children ?? [];
             $method_name = $args[1] ?? null;
+            if ($method_name instanceof Node && \count($args) === 2) {
+                // `$m = 'getResponse'; if (method_exists($e, $m)) { $e->$m(); }`: use the value of a single literal string
+                try {
+                    $method_name = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $method_name, false)->asSingleScalarValueOrNull();
+                } catch (IssueException) {
+                    $method_name = null;
+                }
+            }
             if (\count($args) === 2 && \is_string($method_name) && $method_name !== '') {
                 // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`: the method does not have to be declared
                 $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $args[0]);

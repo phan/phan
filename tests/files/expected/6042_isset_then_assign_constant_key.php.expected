@@ -1,0 +1,4 @@
+%s:33 PhanTypePossiblyInvalidDimOffset Possibly invalid offset Ctx6042::NAME of $o of array type array{a:int,context?:1}
+%s:42 PhanTypePossiblyInvalidDimOffset Possibly invalid offset Ctx6042::NAME of $o of array type array<int,mixed>|array{context?:1}|non-empty-array<int,mixed>
+%s:48 PhanTypePossiblyInvalidDimOffset Possibly invalid offset namespace\false of $o of array type array{0?:int}|list<int>
+%s:48 PhanUndeclaredConstant Reference to undeclared constant \NS6042\false. This would throw an Error. (Did you mean \FALSE or \false)
