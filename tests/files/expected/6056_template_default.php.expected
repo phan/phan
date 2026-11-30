@@ -1,0 +1,71 @@
+%s:47 PhanGenericMissingParameters Class \NS6056\MissingTemplate must substitute all 1 template parameters when inheriting \NS6056\NoDefault (found 0) defined at %s:45 (use @extends or @inherit)
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6056\Pivot
+%s:60 PhanUnusedVariable Unused definition of variable $x
+%s:62 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 'pivot'
+%s:62 PhanUnusedVariable Unused definition of variable $x
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6056\Pivot
+%s:64 PhanUnusedVariable Unused definition of variable $x
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6056\Pivot
+%s:66 PhanUnusedVariable Unused definition of variable $x
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6056\MyPivot
+%s:68 PhanUnusedVariable Unused definition of variable $x
+%s:70 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $default->pivot() of type \NS6056\Model|\NS6056\Pivot but \intdiv() takes int
+%s:90 PhanTypeMismatchDefault Default value for T $value can't be 0
+%s:100 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6056\BelongsToMany<\NS6056\Model,\NS6056\Pivot>
+%s:100 PhanUnusedVariable Unused definition of variable $r
+%s:102 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6056\BelongsToMany<\NS6056\Model,\NS6056\Pivot>
+%s:102 PhanUnusedVariable Unused definition of variable $r
+%s:104 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6056\BelongsToMany<\NS6056\Model,\NS6056\MyPivot>
+%s:104 PhanUnusedVariable Unused definition of variable $r
+%s:106 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:106 PhanUnusedVariable Unused definition of variable $r
+%s:108 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'x'
+%s:108 PhanUnusedVariable Unused definition of variable $r
+%s:111 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type mixed
+%s:111 PhanUnusedVariable Unused definition of variable $r
+%s:113 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is belongs_to_many(Model::class, $table)->pivot() of type \NS6056\Model|\NS6056\Pivot but \intdiv() takes int
+%s:146 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6056\Criteria<array{id:'x'}>(real=\NS6056\Criteria<array{id:'x'}>)
+%s:146 PhanUnusedVariable Unused definition of variable $c
+%s:148 PhanDebugAnnotation @phan-debug-var requested for variable $ids - it has union type string[](real=array)
+%s:148 PhanUnusedVariable Unused definition of variable $ids
+%s:176 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{first:int,second:int}
+%s:176 PhanUnusedVariable Unused definition of variable $r
+%s:178 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{a:5,b:5}
+%s:178 PhanUnusedVariable Unused definition of variable $r
+%s:214 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:214 PhanUnusedVariable Unused definition of variable $x
+%s:216 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:216 PhanUnusedVariable Unused definition of variable $x
+%s:218 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:218 PhanUnusedVariable Unused definition of variable $x
+%s:220 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:220 PhanUnusedVariable Unused definition of variable $x
+%s:238 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:238 PhanUnusedVariable Unused definition of variable $r
+%s:240 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:240 PhanUnusedVariable Unused definition of variable $r
+%s:252 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:252 PhanUnusedVariable Unused definition of variable $r
+%s:276 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:276 PhanUnusedVariable Unused definition of variable $r
+%s:278 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type string
+%s:278 PhanUnusedVariable Unused definition of variable $r
+%s:280 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type mixed
+%s:280 PhanUnusedVariable Unused definition of variable $r
+%s:302 PhanDebugAnnotation @phan-debug-var requested for variable $box - it has union type \NS6056\DefaultBox<int>(real=\NS6056\DefaultBox<int>)
+%s:302 PhanUnusedVariable Unused definition of variable $box
+%s:304 PhanDebugAnnotation @phan-debug-var requested for variable $box - it has union type \NS6056\NoDefaultBox<mixed>(real=\NS6056\NoDefaultBox<mixed>)
+%s:304 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \NS6056\NoDefaultBox defined at %s:298
+%s:304 PhanUnusedVariable Unused definition of variable $box
+%s:346 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:346 PhanUnusedVariable Unused definition of variable $r
+%s:348 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 1|string
+%s:348 PhanUnusedVariable Unused definition of variable $r
+%s:350 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:350 PhanUnusedVariable Unused definition of variable $r
+%s:352 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 1|string
+%s:352 PhanUnusedVariable Unused definition of variable $r
+%s:364 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
+%s:364 PhanUnusedVariable Unused definition of variable $a
+%s:366 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
+%s:366 PhanUnusedVariable Unused definition of variable $b

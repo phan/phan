@@ -1,0 +1,139 @@
+%s:27 PhanTemplateTypeConstraintViolation Template type T of \NS6057\UserSession::setIdentity() must be compatible with \NS6057\Identity, but \stdClass was provided in call to \NS6057\UserSession::setIdentity()
+%s:47 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type ?\NS6057\ConditionImpl(real=?\NS6057\Condition)
+%s:47 PhanUnusedVariable Unused definition of variable $c
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type ?\NS6057\ConditionImpl(real=?\NS6057\Condition)
+%s:49 PhanUnusedVariable Unused definition of variable $c
+%s:51 PhanTemplateTypeConstraintViolation Template type T of \NS6057\normalize_condition() must be compatible with \NS6057\Condition, but \stdClass was provided in call to \NS6057\normalize_condition()
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\ProductCollection|array
+%s:73 PhanUnusedVariable Unused definition of variable $r
+%s:75 PhanTemplateTypeConstraintViolation Template type TCollection of \NS6057\encode() must be compatible with \NS6057\EntityCollection, but \stdClass was provided in call to \NS6057\encode()
+%s:95 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\Element
+%s:95 PhanUnusedVariable Unused definition of variable $r
+%s:97 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\Element
+%s:97 PhanUnusedVariable Unused definition of variable $r
+%s:100 PhanTemplateTypeConstraintViolation Template type T of \NS6057\contains() must be compatible with \NS6057\Element, but \stdClass was provided in call to \NS6057\contains()
+%s:118 PhanTypeMismatchDefault Default value for T $value can't be array{}
+%s:125 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:125 PhanUnusedVariable Unused definition of variable $r
+%s:127 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'x'
+%s:127 PhanUnusedVariable Unused definition of variable $r
+%s:130 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{0:1}
+%s:130 PhanUnusedVariable Unused definition of variable $r
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\PromiseLike<never,\RuntimeException>(real=\NS6057\PromiseLike)
+%s:170 PhanUnusedVariable Unused definition of variable $p
+%s:172 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\PromiseLike<never,'reason'>(real=\NS6057\PromiseLike)
+%s:172 PhanUnusedVariable Unused definition of variable $p
+%s:174 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\RejectedPromise(real=\NS6057\PromiseLike)
+%s:174 PhanUnusedVariable Unused definition of variable $p
+%s:176 PhanTemplateTypeConstraintViolation Template type TPromise of \NS6057\Create::only() must be compatible with \NS6057\PromiseLike<mixed,mixed>, but \RuntimeException was provided in call to \NS6057\Create::only()
+%s:186 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method pick_object()
+%s:193 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \stdClass
+%s:193 PhanUnusedVariable Unused definition of variable $r
+%s:241 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'table_name'
+%s:241 PhanUndeclaredClassReference Reference to undeclared class \table_name
+%s:241 PhanUnusedVariable Unused definition of variable $r
+%s:243 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:243 PhanUnusedVariable Unused definition of variable $r
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{value:int|string}
+%s:245 PhanUnusedVariable Unused definition of variable $r
+%s:247 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:247 PhanUnusedVariable Unused definition of variable $r
+%s:249 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{}
+%s:249 PhanTypeInvalidCallableArraySize In a place where phan was expecting a callable, saw an array of size 0, but callable arrays must be of size 2
+%s:249 PhanUnusedVariable Unused definition of variable $r
+%s:251 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{0:1,1:2,2:3}
+%s:251 PhanTypeInvalidCallableArraySize In a place where phan was expecting a callable, saw an array of size 3, but callable arrays must be of size 2
+%s:251 PhanUnusedVariable Unused definition of variable $r
+%s:253 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:253 PhanUnusedVariable Unused definition of variable $r
+%s:255 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'not a function'
+%s:255 PhanInvalidFQSENInCallable Possible call to a function 'not a function' with an invalid FQSEN.
+%s:255 PhanUnusedVariable Unused definition of variable $r
+%s:257 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:257 PhanUnusedVariable Unused definition of variable $r
+%s:259 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\Element
+%s:259 PhanUnusedVariable Unused definition of variable $r
+%s:261 PhanTemplateTypeConstraintViolation Template type T of \NS6057\find_element() must be compatible with \NS6057\Element, but \stdClass was provided in call to \NS6057\find_element()
+%s:280 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type ?\NS6057\ConditionImpl(real=?\NS6057\Condition)
+%s:280 PhanUnusedVariable Unused definition of variable $r
+%s:282 PhanTemplateTypeConstraintViolation Template type T of \NS6057\ConditionHolder::normalize() must be compatible with \NS6057\Condition, but \stdClass was provided in call to \NS6057\ConditionHolder::normalize()
+%s:408 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{x?:int}
+%s:408 PhanUnusedVariable Unused definition of variable $r
+%s:410 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'DateTime'
+%s:410 PhanUnusedVariable Unused definition of variable $r
+%s:412 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array<int,int>
+%s:412 PhanUnusedVariable Unused definition of variable $r
+%s:414 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int[]
+%s:414 PhanUnusedVariable Unused definition of variable $r
+%s:416 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int[]
+%s:416 PhanUnusedVariable Unused definition of variable $r
+%s:418 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{}
+%s:418 PhanUnusedVariable Unused definition of variable $r
+%s:420 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type string
+%s:420 PhanUnusedVariable Unused definition of variable $r
+%s:422 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type null
+%s:422 PhanUnusedVariable Unused definition of variable $r
+%s:424 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type list<int>
+%s:424 PhanUnusedVariable Unused definition of variable $r
+%s:427 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:427 PhanUnusedVariable Unused definition of variable $r
+%s:429 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:429 PhanUnusedVariable Unused definition of variable $r
+%s:431 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:431 PhanUnusedVariable Unused definition of variable $r
+%s:433 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:433 PhanUnusedVariable Unused definition of variable $r
+%s:435 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:435 PhanUnusedVariable Unused definition of variable $r
+%s:437 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:437 PhanUnusedVariable Unused definition of variable $r
+%s:439 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:439 PhanUnusedVariable Unused definition of variable $r
+%s:441 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:441 PhanUnusedVariable Unused definition of variable $r
+%s:464 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:464 PhanUnusedVariable Unused definition of variable $r
+%s:466 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\GenericBox<int>
+%s:466 PhanUnusedVariable Unused definition of variable $r
+%s:508 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int-range<10, 20>
+%s:508 PhanUnusedVariable Unused definition of variable $r
+%s:510 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 9
+%s:510 PhanUnusedVariable Unused definition of variable $r
+%s:512 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type null
+%s:512 PhanUnusedVariable Unused definition of variable $r
+%s:514 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type callable():(int|string)
+%s:514 PhanUnusedVariable Unused definition of variable $r
+%s:516 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'stdClass::missing'
+%s:516 PhanUndeclaredStaticMethodInCallable Reference to undeclared static method \stdClass::missing in callable
+%s:516 PhanUnusedVariable Unused definition of variable $r
+%s:518 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{0:'stdClass',1:'missing'}
+%s:518 PhanUndeclaredStaticMethodInCallable Reference to undeclared static method \stdClass::missing in callable
+%s:518 PhanUnusedVariable Unused definition of variable $r
+%s:521 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:521 PhanUnusedVariable Unused definition of variable $r
+%s:523 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:523 PhanUnusedVariable Unused definition of variable $r
+%s:525 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:525 PhanUnusedVariable Unused definition of variable $r
+%s:527 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:527 PhanUnusedVariable Unused definition of variable $r
+%s:543 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{0:'NS6057\\CallableExample',1:'run'}
+%s:543 PhanUnusedVariable Unused definition of variable $a
+%s:545 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type '\\NS6057\\CallableExample::run'
+%s:545 PhanUnusedVariable Unused definition of variable $b
+%s:548 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type float
+%s:548 PhanUnusedVariable Unused definition of variable $c
+%s:550 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type float
+%s:550 PhanUnusedVariable Unused definition of variable $d
+%s:572 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type callable():int
+%s:572 PhanUnusedVariable Unused definition of variable $a
+%s:574 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type callable():int
+%s:574 PhanUnusedVariable Unused definition of variable $b
+%s:577 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type array{0:'NS6057\\HiddenCallable',1:'hidden'}
+%s:577 PhanUnusedVariable Unused definition of variable $c
+%s:580 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type float
+%s:580 PhanUnusedVariable Unused definition of variable $d
+%s:582 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type float
+%s:582 PhanUnusedVariable Unused definition of variable $e
+%s:584 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type float
+%s:584 PhanUnusedVariable Unused definition of variable $f

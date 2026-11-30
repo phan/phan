@@ -1404,7 +1404,7 @@ class ParameterTypesAnalyzer
     private static function mapOverriddenMethodToClass(CodeBase $code_base, Clazz $class, Method $overridden_method): Method
     {
         $visited = [];
-        $ancestor_type = self::getAncestorType($code_base, $class, $overridden_method->getClassFQSEN(), [], $visited);
+        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $overridden_method->getClassFQSEN(), [], $visited);
         if ($ancestor_type) {
             $template_parameter_type_map = $ancestor_type->getTemplateParameterTypeMap($code_base);
             if ($template_parameter_type_map) {
@@ -1412,76 +1412,6 @@ class ParameterTypesAnalyzer
             }
         }
         return $overridden_method;
-    }
-
-    /**
-     * @param array<string,UnionType> $template_parameter_type_map the types the template types of $class are instantiated with
-     * @param array<string,true> $visited the instantiated ancestor types already searched (`\I<int>`): the ancestors of an
-     * interface or class reached through several paths (a diamond) are searched once per instantiation, not once per path.
-     * @return ?Type the type of the ancestor $ancestor_fqsen of $class with the template parameter types it is instantiated with:
-     * `@extends Ancestor<string>` or `@implements Ancestor<string>` on $class, or on a parent class or interface of $class
-     * with the template types of that class mapped (`@extends Parent<string>` on $class and `@implements Ancestor<T>` on Parent).
-     * null if $ancestor_fqsen is not found among the ancestors of $class.
-     */
-    private static function getAncestorType(
-        CodeBase $code_base,
-        Clazz $class,
-        FullyQualifiedClassName $ancestor_fqsen,
-        array $template_parameter_type_map,
-        array &$visited
-    ): ?Type {
-        if (\count($visited) > 1000) {
-            // Invalid code: a cycle of generic class declarations instantiating each other.
-            return null;
-        }
-        $types = [];
-        $parent_type_option = $class->getParentTypeOption();
-        if ($parent_type_option->isDefined()) {
-            $types[] = $parent_type_option->get();
-        }
-        foreach ($class->getInterfaceFQSENList() as $interface_fqsen) {
-            $interface_type_option = $class->getInterfaceType($interface_fqsen);
-            $types[] = $interface_type_option->isDefined() ? $interface_type_option->get() : $interface_fqsen->asType();
-        }
-        $ancestors = [];
-        foreach ($types as $type) {
-            if ($template_parameter_type_map) {
-                // The template types of $class in `@extends Parent<T>` are the types $class is instantiated with.
-                foreach ($type->withTemplateParameterTypeMap($template_parameter_type_map)->getTypeSet() as $mapped_type) {
-                    $type = $mapped_type;
-                    break;
-                }
-            }
-            $fqsen = FullyQualifiedClassName::fromType($type);
-            if (!$code_base->hasClassWithFQSEN($fqsen)) {
-                continue;
-            }
-            // The class, also for a class alias (enable_class_alias_support) in `@extends Alias<int>`.
-            $ancestor_class = $code_base->getClassByFQSEN($fqsen);
-            if ($ancestor_class->getFQSEN() === $ancestor_fqsen) {
-                // Usually the parent class or an interface of $class itself.
-                return $type;
-            }
-            $ancestors[] = [$type, $ancestor_class];
-        }
-        foreach ($ancestors as [$type, $ancestor_class]) {
-            $key = $type->__toString();
-            if (isset($visited[$key])) {
-                continue;
-            }
-            $visited[$key] = true;
-            $ancestor_type = self::getAncestorType(
-                $code_base,
-                $ancestor_class,
-                $ancestor_fqsen,
-                $type->getTemplateParameterTypeMap($code_base),
-                $visited
-            );
-            if ($ancestor_type) {
-                return $ancestor_type;
-            }
-        }
-        return null;
     }
 
     /**
@@ -1641,7 +1571,7 @@ class ParameterTypesAnalyzer
                 if ($copy_type->hasTemplateTypeRecursive() && $code_base->hasClassWithFQSEN($child_fqsen)) {
                     // The copy has the template types of the class mapped (`@extends C<int>` on the descendant).
                     $ancestor_visited = [];
-                    $ancestor_type = self::getAncestorType($code_base, $code_base->getClassByFQSEN($child_fqsen), $class_fqsen, [], $ancestor_visited);
+                    $ancestor_type = $code_base->getClassByFQSEN($child_fqsen)->getInstantiatedAncestorType($code_base, $class_fqsen, [], $ancestor_visited);
                     if ($ancestor_type) {
                         $copy_type = $copy_type->withTemplateParameterTypeMap($ancestor_type->getTemplateParameterTypeMap($code_base));
                     }

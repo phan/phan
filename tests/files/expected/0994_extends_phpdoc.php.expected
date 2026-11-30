@@ -1,0 +1,1 @@
+%s:19 PhanCommentExtendsUnrelatedInterface Saw an @extends annotation for \NS994b\IA on interface \NS994b\IB, but the interfaces it extends do not include that interface

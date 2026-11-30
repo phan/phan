@@ -5182,6 +5182,14 @@ Comment declares @param ${PARAMETER} multiple times
 
 e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/0611_comment_duplicated_param.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/0611_comment_duplicated_param.php#L7).
 
+## PhanCommentExtendsUnrelatedInterface
+
+```
+Saw an @extends annotation for {TYPE} on interface {INTERFACE}, but the interfaces it extends do not include that interface
+```
+
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6055_interface_extends_generics.php.expected#L24) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6055_interface_extends_generics.php#L208).
+
 ## PhanCommentInheritDocOnNonOverrideMethod
 
 ```

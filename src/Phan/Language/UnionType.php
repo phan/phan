@@ -19,12 +19,16 @@ use Phan\Language\Element\Clazz;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\AssociativeArrayType;
 use Phan\Language\Type\BoolType;
+use Phan\Language\Type\CallableArrayType;
 use Phan\Language\Type\CallableDeclarationType;
+use Phan\Language\Type\CallableInterface;
+use Phan\Language\Type\CallableObjectType;
 use Phan\Language\Type\CallableStringType;
 use Phan\Language\Type\CallableType;
 use Phan\Language\Type\ClassStringType;
@@ -36,6 +40,7 @@ use Phan\Language\Type\FunctionLikeDeclarationType;
 use Phan\Language\Type\GenericArrayInterface;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\IntersectionType;
+use Phan\Language\Type\IntRangeType;
 use Phan\Language\Type\IntType;
 use Phan\Language\Type\IterableType;
 use Phan\Language\Type\ListType;
@@ -50,11 +55,13 @@ use Phan\Language\Type\NonEmptyArrayInterface;
 use Phan\Language\Type\NonEmptyAssociativeArrayType;
 use Phan\Language\Type\NonEmptyListType;
 use Phan\Language\Type\NonEmptyMixedType;
+use Phan\Language\Type\NonNullMixedType;
 use Phan\Language\Type\NonFalsyStringType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
 use Phan\Language\Type\ScalarRawType;
 use Phan\Language\Type\ScalarType;
+use Phan\Language\Type\StaticOrSelfType;
 use Phan\Language\Type\StdClassShapeType;
 use Phan\Language\Type\StaticType;
 use Phan\Language\Type\StringType;
@@ -852,7 +859,7 @@ class UnionType implements Serializable, Stringable
      * Formerly `function internal_varargs_check`
      */
     public static function internalFunctionSignatureMapForFQSEN(
-        \Phan\Language\FQSEN\FullyQualifiedFunctionName|FullyQualifiedMethodName $function_fqsen
+        FullyQualifiedFunctionName|FullyQualifiedMethodName $function_fqsen
     ): array {
         $map = self::internalFunctionSignatureMap(Config::get_closest_target_php_version_id());
 
@@ -6816,10 +6823,13 @@ class UnionType implements Serializable, Stringable
 
     /**
      * @param TemplateType $template_type the template type that this union type is being searched for
+     * @param ?UnionType $declared_union_type the type of the parameter as it was declared in phpdoc, if this type is that type with
+     * the types of the default value of the parameter added (`T|array` for `(at)param T $x = []`): only the types in the declared type
+     * other than the template type are not candidates for it (see withArgumentTypesOfOtherTypesExcluded())
      *
      * @return ?Closure(UnionType, Context):UnionType a closure to map types to the template type wherever it was in the original union type
      */
-    public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type): ?Closure
+    public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type, ?UnionType $declared_union_type = null): ?Closure
     {
         $closure = null;
         $accepts_any_string = null;
@@ -6861,7 +6871,650 @@ class UnionType implements Serializable, Stringable
             }
             $closure = TemplateType::combineParameterClosures($closure, $type_closure);
         }
-        return $closure;
+        return $closure ? ($declared_union_type ?? $this)->withArgumentTypesOfOtherTypesExcluded($code_base, $template_type, $closure) : null;
+    }
+
+    /**
+     * For a union type such as `T|null`, `TCollection|Entity|null` or `T|array|class-string<T>`, the types of an argument that
+     * the types of this union type without the template type accept (`null`, `Entity`, `array`) are not candidates for the template type:
+     * $closure (which extracts the template type) is called with the other types of the argument.
+     * If nothing is left (e.g. `null` for `T|null`), the template type is not inferred from the argument.
+     * (An argument type that the types with the template type nested in them also accept, such as a class name for `class-string<T>|string`,
+     * is kept)
+     *
+     * Likewise, for a union type such as `T|class-string<T>`, `T|list<T>` or `(callable(T): bool)|T`, an argument type that a type
+     * with the template type nested in it accepts (`'Foo'`, `list<Foo>`, a Closure) is not a candidate for `T` itself:
+     * the template type is inferred from that type (`Foo`).
+     *
+     * @param Closure(UnionType, Context):UnionType $closure the closure extracting the template type from an argument for this union type
+     * @return Closure(UnionType, Context):UnionType
+     */
+    private function withArgumentTypesOfOtherTypesExcluded(CodeBase $code_base, TemplateType $template_type, Closure $closure): Closure
+    {
+        if (\count($this->type_set) < 2) {
+            return $closure;
+        }
+        $template_type = $template_type->withIsNullable(false);
+        $bare_template_type = null;
+        $other_types = [];
+        $template_types = [];
+        // The other template types in this union type (`TReason` in `TReason|TPromise`)
+        $sibling_template_types = [];
+        foreach ($this->type_set as $type) {
+            if ($type instanceof TemplateType) {
+                if ($type->withIsNullable(false) === $template_type) {
+                    $bare_template_type = $type;
+                } else {
+                    $sibling_template_types[] = $type;
+                }
+                continue;
+            }
+            if ($type->asPHPDocUnionType()->usesTemplateType($template_type)) {
+                $template_types[] = $type;
+            } else {
+                $other_types[] = $type;
+            }
+        }
+        $template_union_type = null;
+        if ($template_types) {
+            // e.g. `class-string` for `class-string<T>`, `iterable<mixed,mixed>` for `iterable<TKey,TValue>`
+            $template_union_type = UnionType::of($template_types);
+            $mixed_type_map = [];
+            foreach ($template_union_type->getTypesRecursively() as $type) {
+                if ($type instanceof TemplateType) {
+                    // (The bound of a template type, so that `class-string<UserCondition>` is wholly accepted by `class-string<T>`
+                    // for `(at)template T of Condition`)
+                    $bound = $type->getBoundUnionType();
+                    $mixed_type_map[$type->getName()] = $bound && !$bound->isEmpty() && !$bound->hasTemplateTypeRecursive() ? $bound : MixedType::instance(false)->asPHPDocUnionType();
+                }
+            }
+            $template_union_type = $template_union_type->withTemplateParameterTypeMap($mixed_type_map);
+            if ($bare_template_type) {
+                $bare_closure = $bare_template_type->getTemplateTypeExtractorClosure($code_base, $template_type);
+                // (As in getTemplateTypeExtractorClosure(), with whether this whole union type accepts any string:
+                // for `T|class-string<T>|string`, a string that is not a declared class is only a string)
+                $nested_closure = null;
+                $accepts_any_string = $this->hasTypeAcceptingAnyString();
+                foreach ($template_types as $type) {
+                    $nested_closure = TemplateType::combineParameterClosures(
+                        $nested_closure,
+                        $type instanceof ClassStringType
+                            ? $type->getTemplateTypeExtractorClosureForClassNames($code_base, $template_type, $accepts_any_string)
+                            : $type->getTemplateTypeExtractorClosure($code_base, $template_type)
+                    );
+                }
+                if ($bare_closure && $nested_closure) {
+                    $closure = static function (UnionType $argument_type, Context $context) use ($code_base, $bare_closure, $nested_closure, $template_union_type): UnionType {
+                        $bare_argument_type = self::withoutArgumentTypesAcceptedBy($code_base, $argument_type, $template_union_type, null);
+                        $result = $nested_closure($argument_type, $context);
+                        if ($bare_argument_type && $bare_argument_type->isEmpty()) {
+                            return $result;
+                        }
+                        return $bare_closure($bare_argument_type ?? $argument_type, $context)->withUnionType($result);
+                    };
+                }
+            }
+        }
+        $bound = $template_type->getBoundUnionType();
+        if ($bare_template_type && $sibling_template_types && $bound && !$bound->isEmpty()) {
+            $closure = self::withArgumentTypesOfSiblingTemplateTypesExcluded($code_base, $closure, $bound, $sibling_template_types);
+        }
+        if (!$other_types) {
+            return $closure;
+        }
+        $other_union_type = UnionType::of($other_types);
+        return static function (UnionType $argument_type, Context $context) use ($code_base, $closure, $other_union_type, $template_union_type): UnionType {
+            $remaining_type = self::withoutArgumentTypesAcceptedBy($code_base, $argument_type, $other_union_type, $template_union_type);
+            if (!$remaining_type) {
+                return $closure($argument_type, $context);
+            }
+            if ($remaining_type->isEmpty()) {
+                return $remaining_type;
+            }
+            return $closure($remaining_type, $context);
+        };
+    }
+
+    /**
+     * For a template type with a bound in a union type with other template types (`(at)template TPromise of PromiseInterface`
+     * in `TReason|TPromise`), the types of an argument that do not satisfy the bound are not candidates for it
+     * if another of those template types accepts them (it has no bound, or they satisfy its bound).
+     * If nothing is left, the template type is not inferred from the argument.
+     *
+     * @param Closure(UnionType, Context):UnionType $closure
+     * @param list<TemplateType> $sibling_template_types
+     * @return Closure(UnionType, Context):UnionType
+     */
+    private static function withArgumentTypesOfSiblingTemplateTypesExcluded(CodeBase $code_base, Closure $closure, UnionType $bound, array $sibling_template_types): Closure
+    {
+        return static function (UnionType $argument_type, Context $context) use ($code_base, $closure, $bound, $sibling_template_types): UnionType {
+            $kept_types = [];
+            $changed = false;
+            foreach ($argument_type->getTypeSet() as $type) {
+                if ($type instanceof MixedType || $type instanceof TemplateType) {
+                    $kept_types[] = $type;
+                    continue;
+                }
+                if ($type->isNullable() && !($type instanceof NullType)) {
+                    // `?stdClass` is `stdClass|null`: each part goes to the template type that takes it
+                    $non_null_type = $type->withIsNullable(false);
+                    if (TemplateType::unionTypeSatisfiesBound($code_base, $non_null_type->asPHPDocUnionType(), $bound) &&
+                        !TemplateType::unionTypeSatisfiesBound($code_base, NullType::instance(false)->asPHPDocUnionType(), $bound) &&
+                        self::siblingTemplateTypeAccepts($code_base, NullType::instance(false)->asPHPDocUnionType(), $sibling_template_types)) {
+                        $kept_types[] = $non_null_type;
+                        $changed = true;
+                        continue;
+                    }
+                }
+                $type_as_union_type = $type->asPHPDocUnionType();
+                if (!TemplateType::unionTypeSatisfiesBound($code_base, $type_as_union_type, $bound) &&
+                    self::siblingTemplateTypeAccepts($code_base, $type_as_union_type, $sibling_template_types)) {
+                    // e.g. an exception for `TReason|TPromise`
+                    $changed = true;
+                    continue;
+                }
+                $kept_types[] = $type;
+            }
+            if (!$changed) {
+                return $closure($argument_type, $context);
+            }
+            if (!$kept_types) {
+                return UnionType::empty();
+            }
+            return $closure(UnionType::of($kept_types), $context);
+        };
+    }
+
+    /**
+     * @param list<TemplateType> $sibling_template_types
+     * @return bool true if one of $sibling_template_types has no bound, or $type satisfies its bound
+     */
+    private static function siblingTemplateTypeAccepts(CodeBase $code_base, UnionType $type, array $sibling_template_types): bool
+    {
+        foreach ($sibling_template_types as $sibling_template_type) {
+            $sibling_bound = $sibling_template_type->getBoundUnionType();
+            if (!$sibling_bound || $sibling_bound->isEmpty() || TemplateType::unionTypeSatisfiesBound($code_base, $type, $sibling_bound)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if every value of the argument type $type is accepted by one of the types of $accepting_type,
+     * so that the argument belongs to that type of a parameter and not to a template type next to it
+     * (`array{value:int}` takes `array{value:int}`, not `array{value:int|string}`).
+     * Being able to cast is not enough: an array or a string can be cast to `callable`, a string to `class-string`,
+     * and types that only overlap can be cast to each other. When this is not known, this returns false,
+     * and the argument stays a candidate for the template type.
+     */
+    private static function isArgumentTypeWhollyAcceptedBy(CodeBase $code_base, Type $type, UnionType $accepting_type): bool
+    {
+        if ($type instanceof MixedType || $type instanceof TemplateType) {
+            return false;
+        }
+        if ($type->isNullable() && !($type instanceof NullType)) {
+            // `?Entity` is `Entity|null`: both parts must be accepted
+            return self::isArgumentTypeWhollyAcceptedBy($code_base, $type->withIsNullable(false), $accepting_type) &&
+                self::isArgumentTypeWhollyAcceptedBy($code_base, NullType::instance(false), $accepting_type);
+        }
+        foreach ($accepting_type->getTypeSet() as $accepting) {
+            if (self::isArgumentTypeWhollyAcceptedByType($code_base, $type, $accepting)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param Type $type a type that is not nullable (or null), mixed or a template type
+     */
+    private static function isArgumentTypeWhollyAcceptedByType(CodeBase $code_base, Type $type, Type $accepting): bool
+    {
+        if ($accepting instanceof MixedType) {
+            if ($accepting instanceof NonNullMixedType) {
+                // (`null` stays a candidate for the template type)
+                return !($type instanceof NullType);
+            }
+            if ($accepting instanceof NonEmptyMixedType) {
+                return $type instanceof NullType ? $accepting->isNullable() : !$type->isPossiblyFalsey();
+            }
+            return true;
+        }
+        if ($type instanceof NullType) {
+            return $accepting instanceof NullType || $accepting->isNullable();
+        }
+        if ($accepting instanceof TemplateType) {
+            return false;
+        }
+        if ($accepting instanceof CallableInterface || $accepting instanceof ClosureType || $accepting instanceof FunctionLikeDeclarationType) {
+            if (!self::isCallableArgumentType($code_base, $type) ||
+                !$type->asPHPDocUnionType()->canCastToUnionTypeWithoutConfig($accepting->withIsNullable(false)->asPHPDocUnionType(), $code_base)) {
+                return false;
+            }
+            // A callable with another representation is not wholly a narrower kind of callable:
+            // `callable(): int` may be an array or a string, so it is not wholly a `Closure`.
+            if (($accepting instanceof ClosureType || $accepting instanceof ClosureDeclarationType) &&
+                !($type instanceof ClosureType || $type instanceof ClosureDeclarationType)) {
+                return false;
+            }
+            if ($accepting instanceof CallableStringType && !($type instanceof StringType)) {
+                return false;
+            }
+            if ($accepting instanceof CallableArrayType && !($type instanceof ArrayType)) {
+                return false;
+            }
+            if ($accepting instanceof CallableObjectType && !($type instanceof ClosureType || $type instanceof ClosureDeclarationType || $type->isObjectWithKnownFQSEN())) {
+                return false;
+            }
+            if ($accepting instanceof FunctionLikeDeclarationType) {
+                // `callable(): int` only takes a callable that is known to return an int
+                // (`Closure(): T` is read as `Closure(): mixed` or `Closure(): bound` here, see withArgumentTypesOfOtherTypesExcluded())
+                $accepting_return_type = $accepting->getUnionType();
+                if (!$accepting_return_type->isEmpty() && !$accepting_return_type->hasMixedOrNonEmptyMixedType()) {
+                    $return_type = self::getReturnTypeOfCallableArgumentType($code_base, $type);
+                    return $return_type !== null && self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $return_type, $accepting_return_type);
+                }
+            }
+            return true;
+        }
+        if ($accepting instanceof ClassStringType) {
+            return self::isClassStringWhollyAcceptedBy($code_base, $type, $accepting);
+        }
+        if ($accepting instanceof ArrayType) {
+            return self::isArrayWhollyAcceptedBy($code_base, $type, $accepting);
+        }
+        if ($accepting instanceof ScalarType || $accepting instanceof ScalarRawType) {
+            return self::isScalarWhollyAcceptedBy($type, $accepting);
+        }
+        if ($accepting instanceof ObjectType) {
+            // `object`
+            return \get_class($accepting) === ObjectType::class && ($type->isObjectWithKnownFQSEN() || $type instanceof ObjectType || $type instanceof ClosureType);
+        }
+        if ($accepting->isObjectWithKnownFQSEN() && $type->isObjectWithKnownFQSEN() && !($accepting instanceof StaticOrSelfType) && !($type instanceof StaticOrSelfType)) {
+            return self::isObjectWhollyAcceptedBy($code_base, $type, $accepting);
+        }
+        // e.g. iterable, intersection types, int ranges: not known
+        return false;
+    }
+
+    /**
+     * `Entity` for `Entity`, `ProductCollection` for `EntityCollection`, `Box<Dog>` for `Box<Animal>`
+     */
+    private static function isObjectWhollyAcceptedBy(CodeBase $code_base, Type $type, Type $accepting): bool
+    {
+        $accepting_fqsen = FullyQualifiedClassName::fromType($accepting);
+        $fqsen = FullyQualifiedClassName::fromType($type);
+        if ($fqsen !== $accepting_fqsen) {
+            if (!$code_base->hasClassWithFQSEN($fqsen) ||
+                !$fqsen->asType()->asExpandedTypes($code_base)->hasType($accepting_fqsen->asType())) {
+                return false;
+            }
+        }
+        $accepting_parameters = $accepting->getTemplateParameterTypeList();
+        if (!$accepting_parameters) {
+            return true;
+        }
+        if ($fqsen !== $accepting_fqsen) {
+            // The template parameter types of an ancestor are not checked: not known
+            return false;
+        }
+        $parameters = $type->getTemplateParameterTypeList();
+        foreach ($accepting_parameters as $i => $accepting_parameter) {
+            if ($accepting_parameter->isEmpty() || $accepting_parameter->hasMixedOrNonEmptyMixedType()) {
+                continue;
+            }
+            $parameter = $parameters[$i] ?? null;
+            // The same template parameter types (template types are not assumed to be covariant: `Box<Dog>` is not wholly a `Box<Animal>`)
+            if (!$parameter || !self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $parameter, $accepting_parameter) ||
+                !self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $accepting_parameter, $parameter)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * `'x'` and `non-empty-string` for `string`, `1` for `int`, `'x'` for `'x'`, `true` for `bool`
+     */
+    private static function isScalarWhollyAcceptedBy(Type $type, Type $accepting): bool
+    {
+        if ($accepting instanceof LiteralTypeInterface) {
+            if (\get_class($type) !== \get_class($accepting)) {
+                return false;
+            }
+            // `true`, `false`, or the same literal int, float or string
+            return !($accepting instanceof LiteralStringType || $accepting instanceof LiteralIntType || $accepting instanceof LiteralFloatType) ||
+                // @phan-suppress-next-line PhanUndeclaredMethod the same class
+                $type->getValue() === $accepting->getValue();
+        }
+        $accepting_class = \get_class($accepting);
+        if ($accepting_class === BoolType::class) {
+            return $type instanceof BoolType || $type instanceof TrueType || $type instanceof FalseType;
+        }
+        if (\in_array($accepting_class, [StringType::class, IntType::class, FloatType::class], true)) {
+            // (Any string, also a literal or a class-string, is a string)
+            return $type instanceof $accepting_class;
+        }
+        if ($accepting_class === ScalarRawType::class) {
+            return $type instanceof ScalarType && !($type instanceof NullType);
+        }
+        if ($accepting instanceof IntRangeType) {
+            // `int<2,3>` or `3` for `int<1,5>`
+            [$min, $max] = $accepting->getIntBounds();
+            if ($type instanceof LiteralIntType) {
+                return $accepting->containsValue($type->getValue());
+            }
+            if (!($type instanceof IntRangeType)) {
+                return false;
+            }
+            [$type_min, $type_max] = $type->getIntBounds();
+            return ($min === null || ($type_min !== null && $type_min >= $min)) && ($max === null || ($type_max !== null && $type_max <= $max));
+        }
+        // e.g. non-empty-string, numeric-string: the same type only (the same object, for a type with parameters)
+        return $type === $accepting->withIsNullable(false) || ($type instanceof $accepting_class && \get_class($type) === $accepting_class && !$type->getTemplateParameterTypeList() && !$accepting->getTemplateParameterTypeList() && !($type instanceof LiteralTypeInterface));
+    }
+
+    /**
+     * A class-string whose class satisfies the type argument of `class-string<X>`, or the name of a declared class that does
+     */
+    private static function isClassStringWhollyAcceptedBy(CodeBase $code_base, Type $type, ClassStringType $accepting): bool
+    {
+        $accepting_class_type = $accepting->getTemplateParameterTypeList()[0] ?? null;
+        if ($type instanceof LiteralStringType) {
+            $name = $type->getValue();
+            if (!self::isDeclaredClassName($code_base, $name)) {
+                return false;
+            }
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall checked above
+            $class_type = FullyQualifiedClassName::fromFullyQualifiedString($name)->asType();
+        } elseif ($type instanceof ClassStringType) {
+            $class_union_type = $type->getTemplateParameterTypeList()[0] ?? null;
+            if (!$class_union_type || $class_union_type->isEmpty()) {
+                return !$accepting_class_type || $accepting_class_type->isEmpty() || $accepting_class_type->hasMixedOrNonEmptyMixedType();
+            }
+            if (!$accepting_class_type || $accepting_class_type->isEmpty() || $accepting_class_type->hasMixedOrNonEmptyMixedType()) {
+                return true;
+            }
+            return self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $class_union_type, $accepting_class_type);
+        } else {
+            return false;
+        }
+        if (!$accepting_class_type || $accepting_class_type->isEmpty() || $accepting_class_type->hasMixedOrNonEmptyMixedType()) {
+            return true;
+        }
+        return self::isArgumentTypeWhollyAcceptedBy($code_base, $class_type, $accepting_class_type);
+    }
+
+    /**
+     * `array{a:int}` for `array<string,int>`, `[1, 2]` and `list<int>` for `list<int>`, any array for `array`.
+     * The keys must be keys of the accepting type, a list for a list, and non-empty for a non-empty array.
+     */
+    private static function isArrayWhollyAcceptedBy(CodeBase $code_base, Type $type, ArrayType $accepting): bool
+    {
+        if (!($type instanceof ArrayType)) {
+            return false;
+        }
+        if (!($accepting instanceof GenericArrayInterface)) {
+            // `array`
+            return \get_class($accepting) === ArrayType::class;
+        }
+        if ($accepting instanceof ArrayShapeType) {
+            return $type instanceof ArrayShapeType && self::isArrayShapeWhollyAcceptedBy($code_base, $type, $accepting);
+        }
+        if ($accepting instanceof AssociativeArrayType || !($type instanceof GenericArrayInterface)) {
+            // `associative-array<...>`, or an array without known keys and elements
+            return false;
+        }
+        if ($accepting instanceof NonEmptyArrayInterface && !self::isNonEmptyArgumentArray($type)) {
+            return false;
+        }
+        if ($accepting instanceof ListType && !self::isListArgumentArray($type)) {
+            return false;
+        }
+        $accepting_key_type = $accepting instanceof GenericArrayType ? $accepting->getKeyType() : GenericArrayType::KEY_MIXED;
+        $key_type = $type instanceof GenericArrayType || $type instanceof ArrayShapeType ? $type->getKeyType() : GenericArrayType::KEY_MIXED;
+        if (($key_type & $accepting_key_type) !== $key_type) {
+            return false;
+        }
+        if ($type instanceof ArrayShapeType && !$type->getFieldTypes()) {
+            // `array{}` has no elements
+            return true;
+        }
+        return self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $type->genericArrayElementUnionType(), $accepting->genericArrayElementUnionType());
+    }
+
+    private static function isNonEmptyArgumentArray(Type $type): bool
+    {
+        if ($type instanceof NonEmptyArrayInterface) {
+            return true;
+        }
+        if ($type instanceof ArrayShapeType) {
+            foreach ($type->getFieldTypes() as $field_type) {
+                if (!$field_type->isPossiblyUndefined()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static function isListArgumentArray(Type $type): bool
+    {
+        if ($type instanceof ListType) {
+            return true;
+        }
+        if ($type instanceof ArrayShapeType) {
+            $expected_key = 0;
+            foreach ($type->getFieldTypes() as $key => $field_type) {
+                if ($key !== $expected_key++ || $field_type->isPossiblyUndefined()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if every type of $argument_type is wholly accepted by $accepting_type (see isArgumentTypeWhollyAcceptedBy())
+     */
+    private static function isArgumentUnionTypeWhollyAcceptedBy(CodeBase $code_base, UnionType $argument_type, UnionType $accepting_type): bool
+    {
+        if ($accepting_type->isEmpty()) {
+            return true;
+        }
+        if ($argument_type->isEmpty()) {
+            return false;
+        }
+        foreach ($argument_type->getTypeSet() as $type) {
+            if (!self::isArgumentTypeWhollyAcceptedBy($code_base, $type, $accepting_type)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns true if the array shape $type has only fields of $accepting, with types that the types of those fields wholly accept,
+     * and has the fields that $accepting requires (a field that may be missing is not a required field)
+     */
+    private static function isArrayShapeWhollyAcceptedBy(CodeBase $code_base, ArrayShapeType $type, ArrayShapeType $accepting): bool
+    {
+        $accepting_fields = $accepting->getFieldTypes();
+        $fields = $type->getFieldTypes();
+        foreach ($fields as $key => $field_type) {
+            $accepting_field_type = $accepting_fields[$key] ?? null;
+            if (!$accepting_field_type) {
+                return false;
+            }
+            if ($field_type->isPossiblyUndefined() && !$accepting_field_type->isPossiblyUndefined()) {
+                // `array{x?:int}` for `array{x:int}`
+                return false;
+            }
+            if (!self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $field_type->withIsPossiblyUndefined(false), $accepting_field_type->withIsPossiblyUndefined(false))) {
+                return false;
+            }
+        }
+        foreach ($accepting_fields as $key => $accepting_field_type) {
+            if (!isset($fields[$key]) && !$accepting_field_type->isPossiblyUndefined()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns true if $type is a value that is meant as a callable: a closure, a callable type, an array of two elements,
+     * an object with `__invoke()`, or the name of a known function or of a static method.
+     */
+    private static function isCallableArgumentType(CodeBase $code_base, Type $type): bool
+    {
+        if ($type instanceof ClosureType || $type instanceof FunctionLikeDeclarationType || $type instanceof CallableInterface) {
+            return true;
+        }
+        if ($type instanceof ArrayShapeType) {
+            // `[ClassName::class, 'method']` or `[$object, 'method']` with a method that exists
+            $field_types = $type->getFieldTypes();
+            if (\count($field_types) !== 2 || !isset($field_types[0], $field_types[1])) {
+                return false;
+            }
+            $method_name = $field_types[1]->asSingleScalarValueOrNull();
+            if (!\is_string($method_name)) {
+                return false;
+            }
+            $class_part = $field_types[0];
+            $class_name = $class_part->asSingleScalarValueOrNull();
+            if (\is_string($class_name)) {
+                return self::isDeclaredMethod($code_base, $class_name, $method_name, true);
+            }
+            foreach ($class_part->getTypeSet() as $class_type) {
+                if (!$class_type->isObjectWithKnownFQSEN() || !self::isDeclaredMethod($code_base, FullyQualifiedClassName::fromType($class_type)->__toString(), $method_name)) {
+                    return false;
+                }
+            }
+            return $class_part->typeCount() > 0;
+        }
+        if ($type instanceof LiteralStringType) {
+            $name = $type->getValue();
+            if (\str_contains($name, '::')) {
+                [$class_name, $method_name] = \explode('::', $name, 2);
+                return self::isDeclaredMethod($code_base, $class_name, $method_name, true);
+            }
+            try {
+                return $code_base->hasFunctionWithFQSEN(FullyQualifiedFunctionName::fromFullyQualifiedString($name));
+            } catch (\Exception) {
+                return false;
+            }
+        }
+        // An object with `__invoke()`
+        return $type->isObjectWithKnownFQSEN() && self::isDeclaredMethod($code_base, FullyQualifiedClassName::fromType($type)->__toString(), '__invoke');
+    }
+
+    /**
+     * @return ?UnionType the return type of a closure or callable type with a signature, or null if it is not known
+     */
+    private static function getReturnTypeOfCallableArgumentType(CodeBase $code_base, Type $type): ?UnionType
+    {
+        if ($type instanceof FunctionLikeDeclarationType) {
+            return $type->getUnionType();
+        }
+        if ($type instanceof ClosureType) {
+            $function = $type->asFunctionInterfaceOrNull($code_base, new Context());
+            return $function ? $function->getUnionType() : null;
+        }
+        return null;
+    }
+
+    /**
+     * @param bool $must_be_static true for a class name (`[Example::class, 'run']`, `'Example::run'`): an instance method is not callable through it
+     */
+    private static function isDeclaredMethod(CodeBase $code_base, string $class_name, string $method_name, bool $must_be_static = false): bool
+    {
+        try {
+            $fqsen = FullyQualifiedClassName::fromFullyQualifiedString($class_name);
+            if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                return false;
+            }
+            $class = $code_base->getClassByFQSEN($fqsen);
+            if (!$class->hasMethodWithName($code_base, $method_name, true)) {
+                return false;
+            }
+            $method = $class->getMethodByName($code_base, $method_name);
+            // (A method that is not public is only callable from inside its class: not known here)
+            return $method->isPublic() && (!$must_be_static || $method->isStatic());
+        } catch (\Exception) {
+            return false;
+        }
+    }
+
+    private static function isDeclaredClassName(CodeBase $code_base, string $name): bool
+    {
+        try {
+            return $code_base->hasClassWithFQSEN(FullyQualifiedClassName::fromFullyQualifiedString($name));
+        } catch (\Exception) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns true if a value of $type may belong to $accepting_type: it can be cast to it,
+     * except that a string literal that is not the name of a declared class is not a `class-string`
+     */
+    private static function mayArgumentTypeBeAcceptedBy(CodeBase $code_base, Type $type, UnionType $accepting_type): bool
+    {
+        if ($type instanceof LiteralStringType && !self::isDeclaredClassName($code_base, $type->getValue())) {
+            $accepting_type = $accepting_type->makeFromFilter(static fn(Type $t): bool => !($t instanceof ClassStringType));
+            if ($accepting_type->isEmpty()) {
+                return false;
+            }
+        }
+        return $type->asPHPDocUnionType()->canCastToUnionTypeWithoutConfig($accepting_type, $code_base);
+    }
+
+    /**
+     * @return ?UnionType $argument_type without the types that $accepting_type wholly accepts (unless $kept_type may also accept them),
+     * or null if no types were removed
+     */
+    private static function withoutArgumentTypesAcceptedBy(CodeBase $code_base, UnionType $argument_type, UnionType $accepting_type, ?UnionType $kept_type): ?UnionType
+    {
+        if ($argument_type->isEmpty()) {
+            return null;
+        }
+        $accepts_null = $accepting_type->containsNullable();
+        $remaining_types = [];
+        $changed = false;
+        foreach ($argument_type->getTypeSet() as $type) {
+            if ($type instanceof MixedType || $type instanceof TemplateType) {
+                $remaining_types[] = $type;
+                continue;
+            }
+            if ($type->isNullable() && $accepts_null && !($type instanceof NullType)) {
+                // `?Entity` for `T|null`: null is accepted by `null`
+                $type = $type->withIsNullable(false);
+                $changed = true;
+            }
+            if ($type->isNullable() && !$accepts_null && !($type instanceof NullType)) {
+                // `?Closure(): int` for `T|(Closure(): T)`: the closure is accepted by `Closure(): T`, and the null remains (it may be a T)
+                $non_null_type = $type->withIsNullable(false);
+                if (self::isArgumentTypeWhollyAcceptedBy($code_base, $non_null_type, $accepting_type) &&
+                    !($kept_type && self::mayArgumentTypeBeAcceptedBy($code_base, $non_null_type, $kept_type))) {
+                    $remaining_types[] = NullType::instance(false);
+                    $changed = true;
+                    continue;
+                }
+            }
+            if (self::isArgumentTypeWhollyAcceptedBy($code_base, $type, $accepting_type) &&
+                !($kept_type && self::mayArgumentTypeBeAcceptedBy($code_base, $type, $kept_type))) {
+                $changed = true;
+                continue;
+            }
+            $remaining_types[] = $type;
+        }
+        if (!$changed) {
+            return null;
+        }
+        return $remaining_types ? UnionType::of($remaining_types) : UnionType::empty();
     }
 
     /**

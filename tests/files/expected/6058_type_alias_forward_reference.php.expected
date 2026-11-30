@@ -1,0 +1,12 @@
+%s:27 PhanUndeclaredTypeReturnType Return type of broken() is undeclared type array<string,\NS6058\MissingAlias>
+%s:29 PhanTypeMismatchReturn Returning [] of type array{} but broken() is declared to return array{missing:\NS6058\MissingAlias}
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $report - it has union type array{spend:array{total:int},row:array{id:int}}(real=array)
+%s:36 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $report['row'] of type array{id:int} but \intdiv() takes int
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type array{id:int}(real=array)
+%s:65 PhanUnusedVariable Unused definition of variable $p
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type list<array{Totals:int,Totals2:string}>(real=array)
+%s:67 PhanUnusedVariable Unused definition of variable $t
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $report - it has union type array{row:array{id:int}}(real=array)
+%s:92 PhanUnusedVariable Unused definition of variable $report
+%s:118 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type array{a:int}(real=array)
+%s:118 PhanUnusedVariable Unused definition of variable $b

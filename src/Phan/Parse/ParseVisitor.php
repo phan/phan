@@ -238,6 +238,10 @@ class ParseVisitor extends ScopeVisitor
             foreach ($comment->getTemplateTypeList() as $template_type) {
                 $class->getInternalScope()->addTemplateType($template_type);
             }
+            $template_type_default_map = $comment->getTemplateTypeDefaultMap();
+            if ($template_type_default_map) {
+                $class->setTemplateTypeDefaultMap($template_type_default_map);
+            }
 
             // Handle @phan-immutable, @deprecated, @internal,
             // @phan-forbid-undeclared-magic-properties, and @phan-forbid-undeclared-magic-methods
@@ -305,11 +309,8 @@ class ParseVisitor extends ScopeVisitor
                     // TODO: Emit issue if this does not match the `use` on the referenced class
                     // TODO: Emit issue if there is a `use` on any other class (and not a subclass)
                     $class->setParentType($inherited_type_option->get());
-                } else {
-                    // TODO: Support generic interfaces
-                    // TODO: Emit issue if this does not match `interface ... extends`
-                    // TODO: Support more than one @extends
                 }
+                // For an interface, the (at)extends annotations are read below, after the interfaces that it extends.
             }
 
             $class->setMixinTypes($comment->getMixinTypes());
@@ -339,6 +340,10 @@ class ParseVisitor extends ScopeVisitor
 
                 // Track interface dependency for incremental analysis
                 DependencyTracker::track($interface_fqsen->__toString(), 'implements');
+            }
+
+            if ($class->isInterface()) {
+                $this->addExtendedInterfaceTypes($class, $comment);
             }
 
             // Process @implements annotations to provide template parameters for interfaces
@@ -388,6 +393,40 @@ class ParseVisitor extends ScopeVisitor
         }
 
         return $class_context;
+    }
+
+    /**
+     * Use the `(at)extends Interface<T>` annotations of an interface (one for each interface that it extends)
+     * as the template parameters of the interfaces that it extends.
+     */
+    private function addExtendedInterfaceTypes(Clazz $class, Comment $comment): void
+    {
+        $extended_types = $comment->getExtendedTypes();
+        if (!$extended_types) {
+            return;
+        }
+        $extended_interface_set = [];
+        foreach ($class->getInterfaceFQSENList() as $interface_fqsen) {
+            $extended_interface_set[\strtolower($interface_fqsen->__toString())] = $interface_fqsen;
+        }
+        foreach ($extended_types as $extended_type) {
+            if (!$extended_type->isObjectWithKnownFQSEN()) {
+                // e.g. `@extends class-string<T>`
+                continue;
+            }
+            $interface_fqsen = FullyQualifiedClassName::fromType($extended_type);
+            $extended_interface_fqsen = $extended_interface_set[\strtolower($interface_fqsen->__toString())] ?? null;
+            if (!$extended_interface_fqsen) {
+                $this->emitIssue(
+                    Issue::CommentExtendsUnrelatedInterface,
+                    $class->getFileRef()->getLineNumberStart(),
+                    (string)$extended_type,
+                    (string)$class->getFQSEN()
+                );
+                continue;
+            }
+            $class->setInterfaceType($extended_interface_fqsen, $extended_type);
+        }
     }
 
     private function populateEnumClass(Clazz $class, Context $class_context, Node $node): void
