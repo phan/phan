@@ -322,6 +322,15 @@ abstract class Scope
 
     /**
      * @return array<string|int,Variable> (keys are variable names, which are *almost* always strings)
+     * The variables that were added to this scope object itself (not to a parent scope of a BranchScope)
+     */
+    public function getVariableMapOfThisScope(): array
+    {
+        return $this->variable_map;
+    }
+
+    /**
+     * @return array<string|int,Variable> (keys are variable names, which are *almost* always strings)
      * A map from name to Variable in this scope, excluding the common scope.
      *
      * Note that because scopes gets cloned, $common_scope can be null.
