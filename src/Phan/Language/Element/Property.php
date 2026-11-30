@@ -84,6 +84,20 @@ class Property extends ClassElement
     private $set_hook;
 
     /**
+     * @var ?Property the magic property that a doc comment declared with (at)property, (at)property-read or (at)property-write
+     * for this real, non-public property.
+     * The real property is used where it is accessible, and the magic property (accessed through __get()/__set()) is used elsewhere.
+     */
+    private $magic_property_for_inaccessible_scope = null;
+
+    /**
+     * @var ?Property for a magic property that a doc comment of a subclass declared with (at)property, (at)property-read
+     * or (at)property-write for a real, non-public property that the subclass inherits (e.g. to narrow its type):
+     * the real property. The magic property replaces it, but it is not read-only or write-only where the real property is accessible.
+     */
+    private $real_property_for_accessible_scope = null;
+
+    /**
      * @param Context $context
      * The context in which the structural element lives
      *
@@ -349,6 +363,60 @@ class Property extends ClassElement
             $this->future_union_type = $future_union_type;
             // Probably don't need to call setUnionType(mixed) again...
         };
+    }
+
+    /**
+     * Returns the magic property that a doc comment declared for this real, non-public property, if there is one.
+     * It is used to access this property from scopes where this property is inaccessible (through __get()/__set()).
+     */
+    public function getMagicPropertyForInaccessibleScope(): ?Property
+    {
+        return $this->magic_property_for_inaccessible_scope;
+    }
+
+    /**
+     * Records the magic property that a doc comment declared (with (at)property, (at)property-read or (at)property-write)
+     * for this real, non-public property.
+     */
+    public function setMagicPropertyForInaccessibleScope(?Property $magic_property): void
+    {
+        $this->magic_property_for_inaccessible_scope = $magic_property;
+    }
+
+    /**
+     * Records the real, non-public property that this magic property replaces in a subclass.
+     */
+    public function setRealPropertyForAccessibleScope(Property $real_property): void
+    {
+        $this->real_property_for_accessible_scope = $real_property;
+    }
+
+    /**
+     * Returns true if this is a magic property that replaces a real property that is accessible from $context,
+     * so that it can be read and written there whether or not it is declared with (at)property-read or (at)property-write.
+     */
+    public function isMagicPropertyForRealPropertyAccessibleFrom(CodeBase $code_base, Context $context, bool $is_read): bool
+    {
+        $real_property = $this->real_property_for_accessible_scope;
+        return $real_property !== null && $real_property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), $is_read);
+    }
+
+    /**
+     * Returns true if this is a magic property declared with (at)property, (at)property-read or (at)property-write
+     * in the doc comment of a class (not a copy for (at)mixin or (at)require-extends)
+     */
+    public function isMagicPropertyFromClassDocComment(): bool
+    {
+        return $this->isFromPHPDoc() && !($this->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION);
+    }
+
+    /**
+     * Returns true if this is a real, non-public instance property, which a magic property declared with
+     * (at)property, (at)property-read or (at)property-write can stand for outside of the scopes where it is accessible.
+     */
+    public function canHaveMagicPropertyForInaccessibleScope(): bool
+    {
+        return !$this->isFromPHPDoc() && !$this->isDynamicProperty() && !$this->isStatic() && !$this->isPublic();
     }
 
     /**

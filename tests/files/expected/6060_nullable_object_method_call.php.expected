@@ -1,0 +1,6 @@
+%s:39 PhanNonClassMethodCall Call to method getConfig on non-class type ?int
+%s:40 PhanNonClassMethodCall Call to method getConfig on non-class type ?string
+%s:41 PhanNonClassMethodCall Call to method getConfig on non-class type ?int
+%s:42 PhanNonClassMethodCall Call to method getConfig on non-class type null
+%s:43 PhanTypeExpectedObjectPropAccess Expected an object instance when accessing an instance property, but saw an expression $o with type ?int
+%s:44 PhanNonClassMethodCall Call to method make on non-class type ?int

@@ -3722,7 +3722,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                 $node
             ))->getProperty($is_static);
 
-            if ($property->isWriteOnly()) {
+            if ($property->isWriteOnly() && !$property->isMagicPropertyForRealPropertyAccessibleFrom($this->code_base, $this->context, true)) {
                 $this->emitIssue(
                     $property->isFromPHPDoc() ? Issue::AccessWriteOnlyMagicProperty : Issue::AccessWriteOnlyProperty,
                     $node->lineno,

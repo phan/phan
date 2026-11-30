@@ -1009,7 +1009,32 @@ class Clazz extends AddressableElement
         // Ignore properties we already have
         // TODO: warn about private properties in subclass overriding ancestor private property.
         $property_name = $property->getName();
+        // A magic property declared with (at)property(-read|-write) in the doc comment of a class (or of an ancestor class)
+        // for a real, non-public property that the class declares stands for that property only in scopes where the real property
+        // is inaccessible (through __get()/__set()). The real property is used where it is accessible, e.g. within the class itself.
+        // (A magic property that a subclass declares for an inherited property, e.g. to narrow its type, still replaces it,
+        // but it can be read and written where the real property is accessible.)
+        $magic_property_for_inaccessible_scope = null;
         if ($this->hasPropertyWithName($code_base, $property_name)) {
+            $existing_property = $this->getPropertyByName($code_base, $property_name);
+            if ($existing_property->isMagicPropertyFromClassDocComment() && $property->canHaveMagicPropertyForInaccessibleScope()) {
+                if ($from_trait || $property->getFQSEN()->getFullyQualifiedClassName() === $this->fqsen) {
+                    // Replace the magic property with the real property that this class declares
+                    $magic_property_for_inaccessible_scope = $existing_property;
+                } else {
+                    // The magic property of this class replaces the inherited real property (below)
+                    $existing_property->setRealPropertyForAccessibleScope($property);
+                }
+            } elseif ($property->isMagicPropertyFromClassDocComment() && $existing_property->canHaveMagicPropertyForInaccessibleScope()) {
+                // An inherited magic property for a real property of this class
+                if (!$existing_property->getMagicPropertyForInaccessibleScope()) {
+                    $existing_property->setMagicPropertyForInaccessibleScope($property);
+                }
+                self::checkPropertyCompatibility($code_base, $property, $existing_property);
+                return;
+            }
+        }
+        if (!$magic_property_for_inaccessible_scope && $this->hasPropertyWithName($code_base, $property_name)) {
             $existing_property = $this->getPropertyByName($code_base, $property_name);
             // A copy made for `@mixin` or `@require-extends`/`@require-implements` (see importMixin()) only stands for
             // a property that the class gets elsewhere (or forwards to with __get()): a real declaration of this class
@@ -1063,6 +1088,17 @@ class Clazz extends AddressableElement
             if ($from_trait) {
                 $property->setDefiningFQSEN($property_fqsen);
             }
+            $inherited_magic_property = $property->getMagicPropertyForInaccessibleScope();
+            if ($inherited_magic_property && !$magic_property_for_inaccessible_scope) {
+                // Copy the magic property for the real property in the same way.
+                $magic_property_for_inaccessible_scope = $type_option->isDefined()
+                    ? $inherited_magic_property->cloneWithTemplateParameterTypeMap($type_option->get()->getTemplateParameterTypeMap($code_base))
+                    : clone($inherited_magic_property);
+                $magic_property_for_inaccessible_scope->setFQSEN($property_fqsen);
+            }
+        }
+        if ($magic_property_for_inaccessible_scope) {
+            $property->setMagicPropertyForInaccessibleScope($magic_property_for_inaccessible_scope);
         }
 
         $code_base->addProperty($property);
@@ -1417,6 +1453,23 @@ class Clazz extends AddressableElement
         if ($is_property_accessible) {
             // @phan-suppress-next-line PhanTypeMismatchReturnNullable is_property_accessible ensures that this is non-null
             return $property;
+        }
+        if ($property && !$is_static) {
+            $magic_property = $property->getMagicPropertyForInaccessibleScope();
+            if ($magic_property) {
+                // The real property is inaccessible from this scope: the magic property declared with (at)property(-read|-write)
+                // in the doc comment of the class is accessed instead (through __get()/__set()).
+                // That accesses the value of the real property, so count it as a reference to the real property for dead code detection.
+                if (Config::get_track_references()) {
+                    $property->addReference($context);
+                    if ($is_write) {
+                        $property->setHasWriteReference();
+                    } else {
+                        $property->setHasReadReference();
+                    }
+                }
+                return $magic_property;
+            }
         }
 
         // Check to see if we can use a __get magic method

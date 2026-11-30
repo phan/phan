@@ -5155,6 +5155,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // The call is part of a chain that PHP short-circuits to null: it never happens, so it references no method.
             return $this->context;
         } catch (NodeException) {
+            // We already checked for NonClassMethodCall.
+            // A receiver such as `?object` has no known class, but its null part is still worth a strict warning,
+            // the same as for `?SomeClass`.
+            if (Config::get_strict_method_checking()) {
+                $this->checkForPossibleNonObjectInMethod($node, $method_name);
+            }
             // If we can't figure out the class for this method
             // call, cry YOLO and mark every method with that
             // name with a reference.

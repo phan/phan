@@ -1104,8 +1104,10 @@ class ContextNode
             if ($union_type->isDefinitelyUndefined()
                 || (!$union_type->isEmpty()
                     && $union_type->isNativeType()
+                    // `?object` and `?mixed` may be objects: treat them like `?SomeClass` (and like `object|null` in phpdoc).
+                    // The null part is checked by strict_method_checking.
                     && !$union_type->hasTypeMatchingCallback(static function (Type $type): bool {
-                        return !$type->isNullableLabeled() && ($type instanceof MixedType || $type instanceof ObjectType);
+                        return $type instanceof MixedType || $type instanceof ObjectType;
                     })
                     // reject `$stringVar->method()` but not `$stringVar::method()` and not (`new $stringVar()`
                     && !(($is_static || $is_new_expression) && $union_type->hasNonNullStringType())

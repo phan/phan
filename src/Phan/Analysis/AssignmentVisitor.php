@@ -2070,6 +2070,10 @@ class AssignmentVisitor extends AnalysisVisitor
         // Magic properties (@property-read) should always warn, even in __construct
         // They are handled by __get/__set methods, not direct assignment
         if ($is_from_phpdoc) {
+            if ($property->isMagicPropertyForRealPropertyAccessibleFrom($this->code_base, $this->context, false)) {
+                // A subclass documents an inherited non-public property with (at)property-read: it can be written where the real property is accessible.
+                return;
+            }
             $this->emitIssue(
                 Issue::AccessReadOnlyMagicProperty,
                 $node->lineno,
