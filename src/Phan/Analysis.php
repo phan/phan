@@ -17,6 +17,7 @@ use Phan\Analysis\EmitOnlyChecks;
 use Phan\Analysis\MethodDeclarationAnalyzer;
 use Phan\Analysis\ReferenceCountsAnalyzer;
 use Phan\AST\ASTSimplifier;
+use Phan\AST\InlineVarComments;
 use Phan\AST\Parser;
 use Phan\AST\PhanAnnotationAdder;
 use Phan\AST\TolerantASTConverter\ParseException;
@@ -147,6 +148,20 @@ class Analysis
                 return $cached_context;
             }
             $pre_parse_snapshot = self::snapshotCodeBaseState($code_base);
+        }
+
+        if (!$is_php_internal_stub) {
+            // Record statement-level `/** @var T $x */` doc comments for the analysis phase (php-ast doesn't include them in the AST).
+            // Function bodies in files that are excluded from analysis are never analyzed.
+            // (The cheapest check is first: most files don't contain any `@var`)
+            if (InlineVarComments::mayContainVarTags($file_contents) &&
+                    Config::getValue('enable_inline_var_comments') &&
+                    Config::getValue('read_type_annotations') &&
+                    !Phan::isExcludedAnalysisFile($file_path)) {
+                InlineVarComments::recordFile($file_path, $file_contents);
+            } else {
+                InlineVarComments::forgetFile($file_path);
+            }
         }
 
         // TODO: Figure out why Phan doesn't suggest combining these catches except in language server mode
@@ -1002,6 +1017,7 @@ class Analysis
     ): Context {
         // Track which file is being analyzed for global variable contribution tracking
         GlobalScope::startAnalyzingFile($file_path);
+        BlockAnalysisVisitor::forgetFileLocalGlobalVariables($file_path);
 
         // Set the file on the context
         $context = (new Context())->withFile($file_path);

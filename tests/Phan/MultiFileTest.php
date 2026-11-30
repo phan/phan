@@ -142,6 +142,22 @@ class MultiFileTest extends AbstractPhanFileTestBase
                 ],
                 MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6001.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
             ],
+            // Statement-level `/** @var T $this */` and `/** @var T $x */` in the global scope of a template are local to that file,
+            // in both orders of analysis.
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6065_template.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6065_other.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6065.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+            ],
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6065_other.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6065_template.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6065.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+            ],
             // Manually add additional file sets and expected
             // output here.
 

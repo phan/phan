@@ -27,4 +27,15 @@ class GlobalVariable extends Variable
         // Convert undefined to null before merging in the type.
         $this->element->setUnionType($this->element->getUnionType()->withUnionType($type->eraseRealTypeSetRecursively())->withIsPossiblyUndefined(false));
     }
+
+    /**
+     * Sets the type of this alias of the global variable without changing the type of the global variable
+     * (for a statement-level `(at)var` annotation of this alias).
+     * Later assignments to this alias still update the global variable.
+     */
+    public function setLocalUnionType(UnionType $type): void
+    {
+        $this->bumpStateVersion();
+        $this->type = $type;
+    }
 }

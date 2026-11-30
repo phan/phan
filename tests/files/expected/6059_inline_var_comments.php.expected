@@ -1,0 +1,14 @@
+%s:49 PhanUndeclaredProperty Reference to undeclared property \NS6059\File->html
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type list<non-empty-string>
+%s:79 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type list<int>
+%s:113 PhanUndeclaredProperty Reference to undeclared property \NS6059\MarkdownFile->html
+%s:116 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $n of type string but \intdiv() takes int
+%s:118 PhanTypeExpectedObjectPropAccessButGotNull Expected an object instance when accessing an instance property, but saw an expression $undefined with type null=
+%s:118 PhanUndeclaredVariable Variable $undefined is undeclared
+%s:123 PhanUndeclaredProperty Reference to undeclared property \NS6059\File->content
+%s:124 PhanUndeclaredProperty Reference to undeclared property \NS6059\File->content
+%s:127 PhanUndeclaredProperty Reference to undeclared property \NS6059\File->content
+%s:138 PhanTypeMismatchPropertyProbablyReal Assigning 'x' of type string to property but \NS6059\WithProperty->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+%s:141 PhanTypeMismatchArgumentProbablyReal Argument 1 ($value) is 'x' of type string but Closure($value) takes int (no real type) defined at %s:140 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:149 PhanUndeclaredProperty Reference to undeclared property \NS6059\File->content
+%s:159 PhanTypeMismatchReturnSuperType Returning $repo->one() of type ?\NS6059\File but nameless_before_other_return() is declared to return \NS6059\MarkdownFile (saw a supertype instead of a subtype)

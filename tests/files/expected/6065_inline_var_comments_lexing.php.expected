@@ -1,0 +1,109 @@
+%s:7 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 42(real=42)
+%s:7 PhanUnusedVariable Unused definition of variable $x
+%s:11 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type 42(real=42)
+%s:11 PhanUnusedVariable Unused definition of variable $y
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type 42(real=42)
+%s:15 PhanUnusedVariable Unused definition of variable $z
+%s:19 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type 42(real=42)
+%s:19 PhanUnusedVariable Unused definition of variable $w
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type 1(real=1)
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 's'(real='s')
+%s:26 PhanUnusedVariable Unused definition of variable $a
+%s:26 PhanUnusedVariable Unused definition of variable $b
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type null
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \ArrayObject<int,int>
+%s:32 PhanUnusedVariableStatic Unreferenced definition of variable $a as a static variable
+%s:32 PhanUnusedVariableStatic Unreferenced definition of variable $b as a static variable
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $g2 - it has union type \ArrayObject<int,int>
+%s:35 PhanUnusedVariableGlobal Unreferenced definition of variable $g1 as a global variable
+%s:35 PhanUnusedVariableGlobal Unreferenced definition of variable $g2 as a global variable
+%s:41 PhanUnusedVariable Unused definition of variable $other
+%s:43 PhanUnusedVariable Unused definition of variable $p1
+%s:45 PhanUnusedVariable Unused definition of variable $p2
+%s:47 PhanUnusedVariable Unused definition of variable $p3
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $flags - it has union type int(real=int)
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $other - it has union type 5(real=5)
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p1 - it has union type 'x'(real='x')
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p2 - it has union type 'x'(real='x')
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p3 - it has union type int
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $p4 - it has union type int|string
+%s:49 PhanUnusedVariable Unused definition of variable $p4
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $row - it has union type array{id:int,name:string}
+%s:63 PhanUnusedVariable Unused definition of variable $row
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type positive-int
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type non-empty-string
+%s:72 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
+%s:72 PhanUnusedVariable Unused definition of variable $k
+%s:72 PhanUnusedVariable Unused definition of variable $v
+%s:81 PhanUnusedVariable Unused definition of variable $x
+%s:83 PhanUnusedVariable Unused definition of variable $y
+%s:85 PhanImpossibleCondition Impossible attempt to cast $c of type null to isset
+%s:85 PhanUnusedVariable Unused definition of variable $c
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type list<int>(real=?array)
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type list<non-empty-string>
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type list<non-empty-string>
+%s:87 PhanUnusedVariable Unused definition of variable $d
+%s:99 PhanDebugAnnotation @phan-debug-var requested for variable $this - it has union type \Child6065
+%s:106 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for staticMethod() at line 103))
+%s:116 PhanUndeclaredThis Variable $this is undeclared
+%s:121 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for Closure() : void at line 119))
+%s:129 PhanUnusedVariable Unused definition of variable $a1 (Did you mean $b1)
+%s:134 PhanUnusedVariable Unused definition of variable $a2 (Did you mean $b2)
+%s:139 PhanUnusedVariable Unused definition of variable $a3 (Did you mean $b3 or $c3)
+%s:144 PhanUnusedVariable Unused definition of variable $a4 (Did you mean $b4)
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a1 - it has union type \ArrayObject<int,int>
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a2 - it has union type \ArrayObject<int,int>
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a3 - it has union type \ArrayObject<int,int>
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a4 - it has union type \ArrayObject<int,int>
+%s:154 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:154 PhanUnusedVariable Unused definition of variable $x
+%s:162 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type string
+%s:164 PhanTypeSuspiciousEcho Suspicious argument $a of type null for an echo/print statement
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 42
+%s:170 PhanUnusedVariableStatic Unreferenced definition of variable $b as a static variable
+%s:172 PhanTypeSuspiciousEcho Suspicious argument $a of type null for an echo/print statement
+%s:196 PhanUndeclaredClassAttribute Reference to undeclared class \Pure in an attribute
+%s:206 PhanUnusedVariable Unused definition of variable $k1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:209 PhanUnusedVariableStatic Unreferenced definition of variable $s1 as a static variable
+%s:213 PhanUnusedVariableStatic Unreferenced definition of variable $s3 as a static variable
+%s:217 PhanUnusedVariableGlobal Unreferenced definition of variable $g4 as a global variable
+%s:220 PhanUnusedVariable Unused definition of variable $f1
+%s:222 PhanUnusedVariable Unused definition of variable $r1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:226 PhanUnusedVariable Unused definition of variable $m1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:227 PhanNoopMatchArms This match expression only has the default arm in match (true) { default => g6065() }
+%s:232 PhanUnusedVariable Unused definition of variable $h1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:237 PhanUnusedVariable Unused definition of variable $w1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:238 PhanDebugAnnotation @phan-debug-var requested for variable $w1 - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:244 PhanUnusedVariable Unused definition of variable $i1 (Did you mean $e1 or $f1 or $s1)
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $i1 - it has union type \ArrayObject<int,int>(real=non-empty-mixed)
+%s:250 PhanUnusedVariable Unused definition of variable $t1 (Did you mean $e1 or $f1 or $i1 or $s1)
+%s:255 PhanNoopSwitchCases This switch statement only has the default case
+%s:255 PhanUnusedVariable Unused definition of variable $sw (Did you mean $s1 or $s2 or $s3)
+%s:257 PhanDebugAnnotation @phan-debug-var requested for variable $sw - it has union type mixed(real=mixed)
+%s:262 PhanSideEffectFreeForBody Saw a for loop which probably has no side effects
+%s:263 PhanDebugAnnotation @phan-debug-var requested for variable $fo - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $g4 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $h1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $k1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $m1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $r1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s1 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s3 - it has union type \ArrayObject<int,int>
+%s:269 PhanDebugAnnotation @phan-debug-var requested for variable $t1 - it has union type mixed(real=mixed)
+%s:284 PhanUnusedVariable Unused definition of variable $items
+%s:287 PhanDebugAnnotation @phan-debug-var requested for variable $items - it has union type array{0:1,1:2}(real=array{0:1,1:2})
+%s:287 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \stdClass(real=\stdClass)
+%s:296 PhanUnusedVariable Unused definition of variable $x
+%s:301 PhanUnusedVariable Unused definition of variable $y
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type int
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type string
+%s:306 PhanUnusedVariable Unused definition of variable $z
+%s:310 PhanNoopStringLiteral Unused result of a string literal "marker" near this line
+%s:312 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 42(real=42)
+%s:312 PhanUnusedVariable Unused definition of variable $x
+%s:318 PhanDebugAnnotation @phan-debug-var requested for variable $gv6065 - it has union type \ArrayObject<int,int>
+%s:318 PhanUnusedVariableGlobal Unreferenced definition of variable $gv6065 as a global variable
+%s:324 PhanDebugAnnotation @phan-debug-var requested for variable $gv6065 - it has union type (empty union type)
+%s:324 PhanUnusedVariableGlobal Unreferenced definition of variable $gv6065 as a global variable
