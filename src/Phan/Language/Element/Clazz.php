@@ -994,27 +994,34 @@ class Clazz extends AddressableElement
      * parameter types when importing the property
      *
      * @param bool $from_trait
+     *
+     * @param bool $replace_copy
+     * If true, $property (a copy for a `@mixin` of this class) replaces an existing copy for `@mixin` or `@require-*`
+     * that this class inherited.
      */
     public function addProperty(
         CodeBase $code_base,
         Property $property,
         Option $type_option,
-        bool $from_trait = false
+        bool $from_trait = false,
+        bool $replace_copy = false
     ): void {
         // Ignore properties we already have
         // TODO: warn about private properties in subclass overriding ancestor private property.
         $property_name = $property->getName();
         if ($this->hasPropertyWithName($code_base, $property_name)) {
             $existing_property = $this->getPropertyByName($code_base, $property_name);
-            // A copy made for `@require-extends`/`@require-implements` (see importMixin()) only stands for a property
-            // that the implementing class gets elsewhere: a real declaration inherited by this interface takes precedence,
-            // whichever is inherited first.
-            $existing_is_from_require = $existing_property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION);
-            $property_is_from_require = $property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION);
-            if ($property_is_from_require && !$existing_is_from_require) {
+            // A copy made for `@mixin` or `@require-extends`/`@require-implements` (see importMixin()) only stands for
+            // a property that the class gets elsewhere (or forwards to with __get()): a real declaration of this class
+            // or inherited by this class takes precedence, whichever is inherited first.
+            $existing_is_copy = ($existing_property->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION) !== 0;
+            $property_is_copy = ($property->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION) !== 0;
+            if ($property_is_copy && !$existing_is_copy) {
                 return;
             }
-            if (!$existing_is_from_require || $property_is_from_require) {
+            if ($replace_copy && $existing_is_copy) {
+                // Replace the inherited copy with the copy for the `@mixin` of this class
+            } elseif (!$existing_is_copy || $property_is_copy) {
                 // TODO: Check if trait properties would be inherited first.
                 // TODO: Figure out semantics and use $from_trait?
                 self::checkPropertyCompatibility(
@@ -2175,12 +2182,17 @@ class Clazz extends AddressableElement
      * If non-null, the result of `$type_option->get()->getTemplateParameterTypeMap($code_base)`.
      * If null and that is needed, it is computed and stored here,
      * so that callers adding several methods with the same $type_option compute it once.
+     *
+     * @param bool $replace_copy
+     * If true, $method (a copy for a `@mixin` of this class) replaces an existing copy for `@mixin` or `@require-*`
+     * that this class inherited.
      */
     public function addMethod(
         CodeBase $code_base,
         Method $method,
         Option $type_option,
-        ?array &$template_parameter_type_map = null
+        ?array &$template_parameter_type_map = null,
+        bool $replace_copy = false
     ): void {
         $method_fqsen = FullyQualifiedMethodName::make(
             $this->fqsen,
@@ -2197,16 +2209,21 @@ class Clazz extends AddressableElement
             // TODO: Consider all permutations of abstract and real methods on classes, interfaces, and traits.
             $existing_method =
                 $code_base->getMethodByFQSEN($method_fqsen);
-            // A copy made for `@require-extends`/`@require-implements` (see importMixin()) only stands for a method
-            // that the implementing class gets elsewhere: a real declaration inherited by this interface takes precedence,
-            // whichever is inherited first.
-            $existing_is_from_require = ($existing_method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) !== 0;
-            $method_is_from_require = ($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION) !== 0;
-            if ($method_is_from_require && !$existing_is_from_require) {
+            // A copy made for `@mixin` or `@require-extends`/`@require-implements` (see importMixin()) only stands for
+            // a method that the class gets elsewhere (or forwards to with __call()): a real declaration of this class
+            // or inherited by this class takes precedence, whichever is inherited first.
+            $existing_is_copy = ($existing_method->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION) !== 0;
+            $method_is_copy = ($method->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION) !== 0;
+            if ($method_is_copy && !$existing_is_copy) {
+                if (($method->getPhanFlags() & Flags::IS_FROM_MIXIN) && $existing_method->getRealDefiningFQSEN() === $method_fqsen) {
+                    // A method declared in this class overrides the `@mixin` method of a parent class or trait,
+                    // and its signature is checked against it as for an `@method` tag.
+                    $existing_method->setIsOverride(true);
+                }
                 return;
             }
-            if ($existing_is_from_require && !$method_is_from_require) {
-                // Replace the copy with the real declaration
+            if ($existing_is_copy && (!$method_is_copy || $replace_copy)) {
+                // Replace the copy with the real declaration (or with the copy for a `@mixin` of this class)
                 $is_override = false;
             } else {
                 if ($existing_method->getRealDefiningFQSEN() === $method->getRealDefiningFQSEN()) {
@@ -2280,7 +2297,8 @@ class Clazz extends AddressableElement
         // NOTE: __construct is special for the following reasons:
         // 1. We automatically add __construct to class-like definitions (Not sure why it's done for interfaces)
         // 2. If it's abstract, then PHP would enforce that signatures are compatible
-        if ($this->isInterface() && !$method->isNewConstructor() && !($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION)) {
+        // A copy for `@mixin` or `@require-*` (see importMixin()) keeps what it has: the object gets the implementation elsewhere.
+        if ($this->isInterface() && !$method->isNewConstructor() && !($method->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION)) {
             $method->setFlags(Flags::bitVectorWithState($method->getFlags(), \ast\flags\MODIFIER_ABSTRACT, true));
         }
 
@@ -3160,8 +3178,11 @@ class Clazz extends AddressableElement
         // Copy information from the parent(s)
         $this->importParentClass($code_base);
 
+        // The lowercase names of the methods and properties copied for the `@mixin` annotations of this class:
+        // the first `@mixin` that has a member takes precedence.
+        $mixin_member_set = [];
         foreach ($this->mixin_types as $type) {
-            $this->importMixin($code_base, FullyQualifiedClassName::fromType($type));
+            $this->importMixin($code_base, FullyQualifiedClassName::fromType($type), true, $type, $mixin_member_set);
         }
         foreach ($this->required_extends_fqsen_list as $fqsen) {
             $this->importMixin($code_base, $fqsen, false);
@@ -3189,9 +3210,18 @@ class Clazz extends AddressableElement
 
     /**
      * Import all methods of the other type as magic methods.
+     *
+     * @param ?Type $mixin_type the type in the `@mixin` annotation (with its template arguments)
+     * @param array<string,true> $mixin_member_set the lowercase method names and the property names (prefixed with `$`)
+     * that the `@mixin` annotations of this class copied so far
      */
-    private function importMixin(CodeBase $code_base, FullyQualifiedClassName $fqsen, bool $mixin = true): void
-    {
+    private function importMixin(
+        CodeBase $code_base,
+        FullyQualifiedClassName $fqsen,
+        bool $mixin = true,
+        ?Type $mixin_type = null,
+        array &$mixin_member_set = []
+    ): void {
         if (!$code_base->hasClassWithFQSEN($fqsen) || $fqsen === $this->fqsen) {
             if ($mixin) {
                 Issue::maybeEmit(
@@ -3205,6 +3235,23 @@ class Clazz extends AddressableElement
             return;
         }
         $class = $code_base->getClassByFQSEN($fqsen);
+        // For `@mixin Builder<TModel>`, the copies use the template arguments in place of the template types of the mixin class.
+        // (For `@mixin Builder` of a generic class, the template types of the mixin class become mixed:
+        // they would otherwise be unrelated to the template types of this class.)
+        $template_parameter_type_map = $mixin && $mixin_type ? $mixin_type->getTemplateParameterTypeMap($code_base) : [];
+        // `static` in the parameter types of a method of the mixin class is the object of the mixin class,
+        // written with its own template types (`Builder<TModel>`), which the template arguments then replace.
+        $mixin_self_type = null;
+        if ($mixin) {
+            $mixin_self_type = $fqsen->asType();
+            $class_template_types = $class->getTemplateTypeMap();
+            if ($class_template_types) {
+                $mixin_self_type = Type::fromType($mixin_self_type, \array_map(
+                    static fn (TemplateType $template_type): UnionType => $template_type->asPHPDocUnionType(),
+                    \array_values($class_template_types)
+                ));
+            }
+        }
         foreach ($class->getMethodEntryMap($code_base) as $name => $entry) {
             // A lazily inherited method (see LazyInheritedMethods) is checked on its template, and created only if it is used:
             // asPHPDocMethod() shares the parameters of the copy.
@@ -3215,15 +3262,47 @@ class Clazz extends AddressableElement
                     continue;
                 }
             }
+            $replace_copy = false;
             if ($this->hasMethodWithName($code_base, $name, true)) {
-                continue;
+                // A copy for a `@mixin` of this class replaces a copy that this class inherited
+                // (from a parent class or trait with `@mixin`, or an interface with `@mixin` or `@require-*` that this interface extends),
+                // but not a real declaration or a copy for an earlier `@mixin` of this class.
+                if (!$mixin || isset($mixin_member_set[$name]) ||
+                    !($this->getMethodByName($code_base, (string)$name)->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION)) {
+                    continue;
+                }
+                $replace_copy = true;
             }
             if ($entry instanceof InheritedMethodLink) {
                 $method = $entry->registry->materialize($entry->class_map, (string)$name, $entry, $mixin ? 'mixin' : 'require');
             }
             // Treat it as if all of the methods were added, with their real and phpdoc union types.
             if ($mixin) {
-                $this->addMethod($code_base, $method->asPHPDocMethod($this), None::instance());
+                $mixin_member_set[$name] = true;
+                if ($mixin_self_type) {
+                    // Before the template arguments are substituted: a `static` in them (`@mixin Builder<static>`) is this class.
+                    $method = self::withStaticResolvedInMixinParameters($method, $mixin_self_type);
+                }
+                if ($template_parameter_type_map) {
+                    $method_template_parameter_type_map = $template_parameter_type_map;
+                    // A template type that the method declares itself (`@template T` on a method of `Builder<T>`) is not the class's
+                    foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+                        unset($method_template_parameter_type_map[$method_template_type->getName()]);
+                    }
+                    if ($method_template_parameter_type_map) {
+                        $method = $method->cloneWithTemplateParameterTypeMap($method_template_parameter_type_map);
+                    }
+                }
+                $copy = $method->asPHPDocMethod($this);
+                $copy->setPhanFlags($copy->getPhanFlags() | Flags::IS_FROM_MIXIN);
+                if ($this->isInterface() && $copy->isStatic()) {
+                    // `TheInterface::method()` is a call to an undefined method
+                    // (the check for abstract static calls allows calls through an object or a class-string).
+                    // A copy of a non-static method is not abstract: the class of the object has the method or forwards it.
+                    $copy->setFlags(Flags::bitVectorWithState($copy->getFlags(), \ast\flags\MODIFIER_ABSTRACT, true));
+                }
+                $unused_template_parameter_type_map = null;
+                $this->addMethod($code_base, $copy, None::instance(), $unused_template_parameter_type_map, $replace_copy);
                 continue;
             }
             $this->addMethod($code_base, $method, None::instance());
@@ -3252,20 +3331,86 @@ class Clazz extends AddressableElement
             if ($property->isDynamicProperty()) {
                 continue;
             }
+            $replace_copy = false;
             if ($this->hasPropertyWithName($code_base, $name)) {
-                continue;
+                // As for methods above
+                if (!$mixin || isset($mixin_member_set['$' . $name]) ||
+                    !($this->getPropertyByName($code_base, $name)->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION)) {
+                    continue;
+                }
+                $replace_copy = true;
             }
             // Treat it as if all of the properties were added, with their real and phpdoc union types.
-            // TODO: Finalize behavior for edge cases such as `static` and templates in union types
-            $new_property = clone($property);
-            $new_property->setFQSEN(FullyQualifiedPropertyName::make($this->fqsen, $name));
+            // TODO: Finalize behavior for edge cases such as `static` in union types
             if ($mixin) {
-                $new_property->setPhanFlags($new_property->getPhanFlags() | Flags::IS_FROM_PHPDOC);
+                $mixin_member_set['$' . $name] = true;
+                $new_property = $template_parameter_type_map ? $property->cloneWithTemplateParameterTypeMap($template_parameter_type_map) : clone($property);
+                $new_property->setPhanFlags($new_property->getPhanFlags() | Flags::IS_FROM_PHPDOC | Flags::IS_FROM_MIXIN);
             } else {
+                $new_property = clone($property);
                 $new_property->setPhanFlags($new_property->getPhanFlags() | Flags::IS_FROM_REQUIRE_ANNOTATION);
             }
-            $this->addProperty($code_base, $new_property, None::instance());
+            $new_property->setFQSEN(FullyQualifiedPropertyName::make($this->fqsen, $name));
+            $this->addProperty($code_base, $new_property, None::instance(), false, $replace_copy);
         }
+    }
+
+    /**
+     * In the parameters of the copy of a method of a `@mixin` class, `static` (and `$this`) is the object of the mixin class
+     * that the call is forwarded to, not this class: `@param Closure(static): mixed $column` of `Builder::where()`
+     * is called with a `Builder`. Returns $method if it has no such parameter, or a clone of it.
+     * (In the return type, `static` stays this class: a method that returns the object it was called on
+     * returns the object that forwarded the call.)
+     */
+    private static function withStaticResolvedInMixinParameters(Method $method, Type $mixin_type): Method
+    {
+        $copy = clone($method);
+        // The parameter types of the doc comment are set on the parameters when the scope of the method is initialized
+        $comment = $copy->getComment();
+        $new_comment = null;
+        if ($comment !== null) {
+            foreach ($comment->getParameterMap() as $comment_parameter) {
+                $type = $comment_parameter->getUnionType();
+                if (!$type->isStaticResolutionNoOp() && $type->withStaticResolvedTo($mixin_type) !== $type) {
+                    $new_comment = clone($comment);
+                    break;
+                }
+            }
+        }
+        if ($new_comment !== null) {
+            foreach ($new_comment->getAndMutateParameters() as &$comment_parameter) {
+                $type = $comment_parameter->getUnionType();
+                if ($type->isStaticResolutionNoOp()) {
+                    continue;
+                }
+                $comment_parameter = clone($comment_parameter);
+                $comment_parameter->setUnionType($type->withStaticResolvedTo($mixin_type));
+            }
+            unset($comment_parameter);
+            $copy->setComment($new_comment);
+        }
+        $changed = $new_comment !== null;
+        $parameter_list = $copy->getParameterList();
+        foreach ($parameter_list as $parameter) {
+            $type = $parameter->getNonVariadicUnionType();
+            if (!$type->isStaticResolutionNoOp() && $type->withStaticResolvedTo($mixin_type) !== $type) {
+                $changed = true;
+                break;
+            }
+        }
+        if (!$changed) {
+            return $method;
+        }
+        // The parameters are shared with the method of the mixin class (see Method::asPHPDocMethod()),
+        // and initializing the scope of the copy sets the types of the new doc comment on them.
+        $copy->cloneParameterList();
+        foreach ($copy->getParameterList() as $parameter) {
+            $type = $parameter->getNonVariadicUnionType();
+            if (!$type->isStaticResolutionNoOp()) {
+                $parameter->setUnionType($type->withStaticResolvedTo($mixin_type));
+            }
+        }
+        return $copy;
     }
 
     /**
@@ -3955,6 +4100,14 @@ class Clazz extends AddressableElement
         // A class implementing the interface does not: it gets the real members from the required class,
         // and inheriting the copies would make it contain abstract methods.
         $skip_require_members = $is_trait || ($class->isInterface() && !$this->isInterface());
+        // Likewise, the members copied from the class named in `@mixin` on an interface describe the objects
+        // of that interface type (the class of the object has them, or forwards them with __call()/__get()),
+        // and a class implementing the interface does not inherit them.
+        // (The copies for `@mixin` on a trait or a parent class are inherited: a real member takes precedence over them in addMethod())
+        $skip_flags = $skip_require_members ? Flags::IS_FROM_REQUIRE_ANNOTATION : 0;
+        if ($class->isInterface() && !$this->isInterface()) {
+            $skip_flags |= Flags::IS_FROM_MIXIN;
+        }
 
         // Copy properties
         foreach ($class->getPropertyMap($code_base) as $property) {
@@ -3972,7 +4125,7 @@ class Clazz extends AddressableElement
                     '@abstract'
                 );
             }
-            if ($skip_require_members && ($property->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION)) {
+            if ($property->getPhanFlags() & $skip_flags) {
                 // Do not copy this fake property to children
                 continue;
             }
@@ -4035,7 +4188,7 @@ class Clazz extends AddressableElement
                     continue;
                 }
             }
-            if ($skip_require_members && ($method->getPhanFlags() & Flags::IS_FROM_REQUIRE_ANNOTATION)) {
+            if ($method->getPhanFlags() & $skip_flags) {
                 // Do not copy this fake method to children
                 continue;
             }
@@ -4863,8 +5016,8 @@ class Clazz extends AddressableElement
 
                 // Check if trait has any non-readonly properties
                 foreach ($trait->getPropertyMap($code_base) as $property) {
-                    if ($property->getPhanFlagsHasState(Flags::IS_FROM_REQUIRE_ANNOTATION)) {
-                        // Not declared by the trait: a property of the class or interface of its (at)require-extends or (at)require-implements
+                    if ($property->getPhanFlags() & Flags::IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION) {
+                        // Not declared by the trait: a copy for its (at)mixin, or a property of the class or interface of its (at)require-extends or (at)require-implements
                         continue;
                     }
                     if (!$property->isReadOnlyReal()) {
