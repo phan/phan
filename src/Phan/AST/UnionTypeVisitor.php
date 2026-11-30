@@ -2253,6 +2253,39 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * @return ?UnionType the value type of `ArrayAccess<TKey, TValue>` that $class inherits through the (at)extends and (at)implements
+     * annotations of its ancestors, with the template types of the type of $class in $union_type mapped
+     */
+    private function getArrayAccessValueTypeFromAncestors(Clazz $class, UnionType $union_type, FullyQualifiedClassName $array_access_fqsen): ?UnionType
+    {
+        $code_base = $this->code_base;
+        $template_parameter_type_map = [];
+        if ($class->getTemplateTypeMap()) {
+            foreach ($union_type->getTypeSet() as $type) {
+                if ($type->isObjectWithKnownFQSEN() && FullyQualifiedClassName::fromType($type) === $class->getFQSEN()) {
+                    // The template types of a generic class without template parameter types (`Collection`) are mixed
+                    $template_parameter_type_map = $type->getTemplateParameterTypeMap($code_base);
+                    break;
+                }
+            }
+        }
+        $visited = [];
+        $array_access_type = $class->getInstantiatedAncestorType($code_base, $array_access_fqsen, $template_parameter_type_map, $visited);
+        if (!$array_access_type) {
+            return null;
+        }
+        $template_parameter_type_list = $array_access_type->getTemplateParameterTypeList();
+        if (\count($template_parameter_type_list) !== 2) {
+            return null;
+        }
+        $value_type = $template_parameter_type_list[1];
+        if ($value_type->isEmpty() || $value_type->hasTemplateTypeRecursive() && !$class->getTemplateTypeMap()) {
+            return null;
+        }
+        return $value_type->eraseRealTypeSetRecursively();
+    }
+
+    /**
      * Visit a node with kind `\ast\AST_DIM`
      *
      * @param Node $node
@@ -2459,7 +2492,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                         // Check if the class has @implements ArrayAccess<TKey, TValue> with template parameters
                         $array_access_fqsen = FullyQualifiedClassName::fromType($array_access_type);
                         $array_access_interface_type_option = $class->getInterfaceType($array_access_fqsen);
-                        if ($array_access_interface_type_option->isDefined()) {
+                        if ($array_access_interface_type_option->isDefined() && !$class->isInterface()) {
                             $array_access_interface_type = $array_access_interface_type_option->get();
                             $interface_template_params = $array_access_interface_type->getTemplateParameterTypeList();
                             // ArrayAccess<TKey, TValue> - the second parameter (index 1) is the value type
@@ -2478,6 +2511,15 @@ class UnionTypeVisitor extends AnalysisVisitor
                                     }
                                 }
                                 return $value_type->asRealUnionType();
+                            }
+                        } elseif (!$class->isPHPInternal()) {
+                            // `ArrayAccess<TKey, TValue>` in the (at)extends or (at)implements annotations of an ancestor
+                            // (or of this interface): e.g. `(at)extends ArrayCollection<int, Item>`, where ArrayCollection implements
+                            // `Collection<TKey, T>`, and Collection has `(at)extends ArrayAccess<TKey, T>`.
+                            // (The element is null for a missing offset of some implementations: this is not a real type)
+                            $value_type = $this->getArrayAccessValueTypeFromAncestors($class, $union_type, $array_access_fqsen);
+                            if ($value_type) {
+                                return $value_type;
                             }
                         }
                         // No template parameters found - try using offsetGet() method signature

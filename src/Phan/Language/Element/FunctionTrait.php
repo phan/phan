@@ -2189,6 +2189,9 @@ trait FunctionTrait
         $parameter_extractor_map = [];
         $template_type_lookup = [];
         $bounded_template_map = [];
+        // The defaults of the template types (`(at)template T of Base = Impl`), and the parameters they are inferred from
+        $template_type_default_map = $this->comment?->getTemplateTypeDefaultMap() ?? [];
+        $template_type_defaults = [];
         foreach ($template_type_list as $template_type) {
             $name = $template_type->getName();
             $template_type_lookup[$name] = $template_type;
@@ -2215,6 +2218,18 @@ trait FunctionTrait
                 continue;
             }
             $parameter_extractor = $this->getTemplateTypeExtractorClosure($code_base, $template_type);
+            $template_type_default = $template_type_default_map[$template_type->getName()] ?? null;
+            if ($template_type_default) {
+                if (!$parameter_extractor) {
+                    // `(at)template T = int` that is not used in the parameters: T is the default.
+                    /** @param list<\ast\Node|mixed> $unused_arg_list */
+                    $parameter_extractor = static function (array $unused_arg_list, Context $unused_context) use ($template_type_default): UnionType {
+                        return $template_type_default;
+                    };
+                } else {
+                    $template_type_defaults[$template_type->getName()] = [$template_type_default, $this->getIndexesOfParametersUsingTemplateType($code_base, $template_type)];
+                }
+            }
             if (!$parameter_extractor) {
                 Issue::maybeEmit(
                     $code_base,
@@ -2289,7 +2304,7 @@ trait FunctionTrait
          * Resolve the template types based on the parameters passed to the function
          * @param list<Node|mixed> $args
          */
-        $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map): UnionType {
+        $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map, $template_type_defaults): UnionType {
             $args_types = self::computeArgumentUnionTypes($code_base, $context, $args);
             // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
             // so their default values are not their only possible types.
@@ -2325,6 +2340,13 @@ trait FunctionTrait
             foreach ($parameter_extractor_map as $name => $closure) {
                 $template_type_map[$name] = $closure($args_types, $context);
             }
+            foreach ($template_type_defaults as $name => [$template_type_default, $parameter_indexes]) {
+                // (If the arguments are omitted, this is the default instead of the type inferred from the default values of the parameters)
+                if (($template_type_map[$name]->isEmpty() || self::argumentsAreOmitted($args, $parameter_indexes)) &&
+                    self::argumentsAllowTemplateTypeDefault($args, $args_types, $parameter_indexes)) {
+                    $template_type_map[$name] = $template_type_default;
+                }
+            }
             // A conditional return type (`(at)return ($x is null ? T : int)`) picks the branch first (with the inferred
             // templates substituted into the condition), then templates are substituted into the result.
             // Pass the raw $args so that argument unpacking is still detected.
@@ -2332,6 +2354,69 @@ trait FunctionTrait
             return $base_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
         };
         $this->setDependentReturnTypeClosure($analyzer);
+    }
+
+    /**
+     * Returns true if a template type with a default that could not be inferred from the arguments $args
+     * for the parameters $parameter_indexes using it is the default: each of those arguments is omitted or has a known type
+     * that does not give the template type a type (e.g. a table name for `class-string<TPivot>|string`).
+     * An argument with an unknown type could be anything, so the template type stays unknown.
+     *
+     * @param list<Node|mixed> $args
+     * @param array<int,UnionType> $args_types
+     * @param list<int> $parameter_indexes
+     */
+    private static function argumentsAllowTemplateTypeDefault(array $args, array $args_types, array $parameter_indexes): bool
+    {
+        foreach ($parameter_indexes as $i) {
+            if (!\array_key_exists($i, $args)) {
+                continue;
+            }
+            $arg = $args[$i];
+            if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                return false;
+            }
+            $arg_type = $args_types[$i] ?? null;
+            if (!$arg_type || $arg_type->isEmpty() || $arg_type->hasMixedOrNonEmptyMixedType()) {
+                return false;
+            }
+        }
+        foreach ($args as $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                // The unpacked argument may supply the parameters
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param list<Node|mixed> $args
+     * @param list<int> $parameter_indexes
+     * @return bool true if the arguments for all of the parameters $parameter_indexes are omitted
+     */
+    private static function argumentsAreOmitted(array $args, array $parameter_indexes): bool
+    {
+        foreach ($parameter_indexes as $i) {
+            if (\array_key_exists($i, $args)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return list<int> the indexes of the parameters whose types a type for $template_type can be inferred from
+     */
+    private function getIndexesOfParametersUsingTemplateType(CodeBase $code_base, TemplateType $template_type): array
+    {
+        $indexes = [];
+        foreach ($this->parameter_list as $i => $parameter) {
+            if ($parameter->getNonVariadicUnionType()->getTemplateTypeExtractorClosure($code_base, $template_type)) {
+                $indexes[] = $i;
+            }
+        }
+        return $indexes;
     }
 
     /**
@@ -2515,7 +2600,11 @@ trait FunctionTrait
             if ($i === $skip_index) {
                 continue;
             }
-            $closure_for_type = $parameter->getNonVariadicUnionType()->getTemplateTypeExtractorClosure($code_base, $template_type);
+            $closure_for_type = $parameter->getNonVariadicUnionType()->getTemplateTypeExtractorClosure(
+                $code_base,
+                $template_type,
+                $this->phpdoc_parameter_type_map[$parameter->getName()] ?? null
+            );
             if (!$closure_for_type) {
                 continue;
             }

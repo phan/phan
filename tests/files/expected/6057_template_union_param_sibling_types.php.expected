@@ -1,0 +1,21 @@
+%s:27 PhanTemplateTypeConstraintViolation Template type T of \NS6057\UserSession::setIdentity() must be compatible with \NS6057\Identity, but \stdClass was provided in call to \NS6057\UserSession::setIdentity()
+%s:47 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type ?\NS6057\ConditionImpl(real=?\NS6057\Condition)
+%s:47 PhanUnusedVariable Unused definition of variable $c
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type ?\NS6057\ConditionImpl(real=?\NS6057\Condition)
+%s:49 PhanUnusedVariable Unused definition of variable $c
+%s:51 PhanTemplateTypeConstraintViolation Template type T of \NS6057\normalize_condition() must be compatible with \NS6057\Condition, but \stdClass was provided in call to \NS6057\normalize_condition()
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\ProductCollection|array
+%s:73 PhanUnusedVariable Unused definition of variable $r
+%s:75 PhanTemplateTypeConstraintViolation Template type TCollection of \NS6057\encode() must be compatible with \NS6057\EntityCollection, but \stdClass was provided in call to \NS6057\encode()
+%s:95 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\Element
+%s:95 PhanUnusedVariable Unused definition of variable $r
+%s:97 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\Element
+%s:97 PhanUnusedVariable Unused definition of variable $r
+%s:100 PhanTemplateTypeConstraintViolation Template type T of \NS6057\contains() must be compatible with \NS6057\Element, but \stdClass was provided in call to \NS6057\contains()
+%s:118 PhanTypeMismatchDefault Default value for T $value can't be array{}
+%s:125 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int
+%s:125 PhanUnusedVariable Unused definition of variable $r
+%s:127 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'x'
+%s:127 PhanUnusedVariable Unused definition of variable $r
+%s:130 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{0:1}
+%s:130 PhanUnusedVariable Unused definition of variable $r

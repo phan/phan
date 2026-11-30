@@ -1,0 +1,132 @@
+<?php
+
+// A template type is not inferred from the types of an argument that another type in the union type of the parameter accepts:
+// `null` for `T|null`, `Entity` for `TCollection|Entity|null`, an array for `T|array|class-string<T>`,
+// a Closure for `(callable(T): bool)|T`.
+
+namespace NS6057;
+
+interface Identity {}
+class User implements Identity {}
+
+/** @template T of Identity */
+class UserSession
+{
+    /** @param T|null $identity */
+    public function setIdentity($identity): void
+    {
+        var_dump($identity);
+    }
+}
+
+function test_session(UserSession $session, ?User $user): void
+{
+    $session->setIdentity(null);
+    $session->setIdentity($user);
+    $session->setIdentity(new User());
+    $session->setIdentity(new \stdClass());  // must still be reported
+}
+
+interface Condition {}
+class ConditionImpl implements Condition {}
+
+/**
+ * @template T of Condition
+ * @param T|array|class-string<T>|null $condition
+ * @return ?T
+ */
+function normalize_condition(Condition|array|string|null $condition): ?Condition
+{
+    return $condition instanceof Condition ? $condition : null;
+}
+
+function test_condition(): void
+{
+    normalize_condition(['class' => ConditionImpl::class]);
+    normalize_condition(null);
+    $c = normalize_condition(ConditionImpl::class);
+    '@phan-debug-var $c';
+    $c = normalize_condition(new ConditionImpl());
+    '@phan-debug-var $c';
+    normalize_condition(new \stdClass());  // must still be reported
+}
+
+class EntityCollection {}
+class ProductCollection extends EntityCollection {}
+class Entity {}
+
+/**
+ * @template TCollection of EntityCollection
+ * @param TCollection|Entity|null $data
+ * @return ($data is Entity ? array : TCollection)
+ */
+function encode($data)
+{
+    throw new \RuntimeException(\serialize($data));
+}
+
+function test_encode(Entity $entity, ?Entity $nullable_entity, ProductCollection $products, Entity|ProductCollection $either): void
+{
+    encode($entity);
+    encode($nullable_entity);
+    encode($either);
+    $r = encode($products);
+    '@phan-debug-var $r';
+    encode(new \stdClass());  // must still be reported
+}
+
+class Element
+{
+    public int $id = 0;
+}
+
+/**
+ * @template T of Element
+ * @param (callable(T): bool)|T|bool $key
+ * @return T
+ */
+function contains($key)
+{
+    throw new \RuntimeException(\gettype($key));
+}
+
+function test_contains(): void
+{
+    $r = contains(static fn(Element $e): bool => $e->id === 1);
+    '@phan-debug-var $r';
+    $r = contains(new Element());
+    '@phan-debug-var $r';
+    contains(true);
+    contains(new \stdClass());  // must still be reported
+}
+
+/**
+ * @template T
+ * @param T|(\Closure(): T) $value
+ * @return T
+ */
+function value($value)
+{
+    return $value instanceof \Closure ? $value() : $value;
+}
+
+/**
+ * @template T
+ * @param T $value
+ * @return T
+ */
+function identity_with_default($value = [])
+{
+    return $value;
+}
+
+function test_value(): void
+{
+    $r = value(static fn(): int => 5);
+    '@phan-debug-var $r';
+    $r = value('x');
+    '@phan-debug-var $r';
+    // The type of the default value of the parameter is not another type of the parameter
+    $r = identity_with_default([1]);
+    '@phan-debug-var $r';
+}

@@ -69,6 +69,12 @@ final class Builder
     public $inherited_type;
     /** @var list<Type> the list of (at)implements annotations with template parameters */
     public $implemented_types = [];
+    /** @var list<Type> every (at)extends annotation (an interface can extend more than one interface) */
+    private $extended_types = [];
+    /** @var list<Type> every (at)phan-extends annotation, which overrides the (at)extends annotations */
+    private $phan_extended_types = [];
+    /** @var array<string,UnionType> the default of each (at)template annotation with a default (`(at)template T of Base = Impl`) */
+    private $template_default_types = [];
 
     /** @var array<string,string> */
     private const TAG_ALIAS_MAP = [
@@ -693,6 +699,7 @@ final class Builder
 
     private function buildInner(): Comment
     {
+        $tag_lines = [];
         foreach ($this->lines as $i => $line) {
             if (!str_contains($line, '@')) {
                 continue;
@@ -705,6 +712,9 @@ final class Builder
             if (($trimmed[0] ?? '') !== '@') {
                 continue;
             }
+            $tag_lines[$i] = [$line, $trimmed];
+        }
+        foreach (self::withTypeAliasLinesFirst($tag_lines) as $i => [$line, $trimmed]) {
             $this->parseCommentLine($i, $line, $trimmed);
         }
 
@@ -770,6 +780,13 @@ final class Builder
         }
         if ($this->conditional_assertion_list) {
             $comment->setConditionalAssertionList($this->conditional_assertion_list);
+        }
+        if ($this->template_default_types) {
+            $comment->setTemplateTypeDefaultMap($this->template_default_types);
+        }
+        $extended_types = $this->phan_extended_types ?: $this->extended_types;
+        if ($extended_types) {
+            $comment->setExtendedTypes($extended_types);
         }
         return $comment;
     }
@@ -969,6 +986,59 @@ final class Builder
                 );
             }
         }
+    }
+
+    /**
+     * Type aliases can be used before they are declared or imported in the same doc comment
+     * (`(at)phpstan-type Report array{spend: Spend}` before `(at)phpstan-import-type Spend from SpendQuery`):
+     * returns the lines with the tags importing type aliases first, then the lines declaring type aliases
+     * (an alias that another one refers to before that one), then the other lines in their order.
+     *
+     * @param array<int,array{0:string,1:string}> $tag_lines the line and the line starting at the tag, by line index
+     * @return array<int,array{0:string,1:string}>
+     */
+    private static function withTypeAliasLinesFirst(array $tag_lines): array
+    {
+        $import_lines = [];
+        $alias_lines = [];
+        foreach ($tag_lines as $i => [$_, $trimmed]) {
+            if (\preg_match('/^@(?:phan|phpstan|psalm)-(import-)?type\s+' . self::WORD_REGEX . '/i', $trimmed, $matches)) {
+                if ($matches[1] !== '') {
+                    $import_lines[$i] = true;
+                } else {
+                    $alias_lines[$matches[2]] ??= $i;
+                }
+            }
+        }
+        if (!$import_lines && \count($alias_lines) < 2) {
+            return $tag_lines;
+        }
+        $result = [];
+        foreach ($import_lines as $i => $_) {
+            $result[$i] = $tag_lines[$i];
+        }
+        /** @param array<string,true> $visiting the aliases being added */
+        $add_alias = static function (string $name, array $visiting) use (&$add_alias, &$result, $alias_lines, $tag_lines): void {
+            $i = $alias_lines[$name];
+            if (isset($result[$i]) || isset($visiting[$name])) {
+                return;
+            }
+            $visiting[$name] = true;
+            // The aliases of this comment that the type refers to (the text after the name of the alias)
+            $type_string = (string)\preg_replace('/^@\S+\s+' . self::WORD_REGEX . '/', '', $tag_lines[$i][1]);
+            if (\preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?![a-zA-Z0-9_\x7f-\xff\\\\])/', $type_string, $matches) > 0) {
+                foreach ($matches[0] as $word) {
+                    if ($word !== $name && isset($alias_lines[$word])) {
+                        $add_alias($word, $visiting);
+                    }
+                }
+            }
+            $result[$i] = $tag_lines[$i];
+        };
+        foreach ($alias_lines as $name => $_) {
+            $add_alias((string)$name, []);
+        }
+        return $result + $tag_lines;
     }
 
     /**
@@ -1212,7 +1282,16 @@ final class Builder
             if ($this->checkCompatible("@$tag_name", Comment::HAS_TEMPLATE_ANNOTATION, $i)) {
                 $template_info = self::templateTypeFromCommentLine($line);
                 if ($template_info) {
-                    [$template_identifier, $variance, $constraint_string] = $template_info;
+                    [$template_identifier, $variance, $constraint_string, $default_string] = $template_info;
+                    if ($default_string !== null && $default_string !== '' && !isset($this->template_default_types[$template_identifier])) {
+                        // `(at)template T of Base = Impl`: the type of T where it is not given or cannot be inferred
+                        $this->template_default_types[$template_identifier] = UnionType::fromStringInContext(
+                            $default_string,
+                            $this->context,
+                            Type::FROM_PHPDOC,
+                            $this->code_base
+                        );
+                    }
                     $constraint_union_type = null;
                     if ($constraint_string !== null && $constraint_string !== '') {
                         $constraint_union_type = UnionType::fromStringInContext(
@@ -1258,6 +1337,9 @@ final class Builder
         // Make sure support for generic types is enabled
         if (Config::getValue('generic_types_enabled')) {
             $this->inherited_type = $this->inheritsFromCommentLine($line);
+            if ($this->inherited_type->isDefined()) {
+                $this->extended_types[] = $this->inherited_type->get();
+            }
         }
     }
 
@@ -1268,7 +1350,11 @@ final class Builder
         }
         // Make sure support for generic types is enabled
         if (Config::getValue('generic_types_enabled')) {
-            $this->phan_overrides['inherits'] = $this->inheritsFromCommentLine($line);
+            $inherited_type = $this->inheritsFromCommentLine($line);
+            $this->phan_overrides['inherits'] = $inherited_type;
+            if ($inherited_type->isDefined()) {
+                $this->phan_extended_types[] = $inherited_type->get();
+            }
         }
     }
 
@@ -2492,15 +2578,16 @@ final class Builder
      * wasn't found.
      */
     /**
-     * @return ?array{0:string,1:int,2:?string}
+     * @return ?array{0:string,1:int,2:?string,3:?string} the name, the variance, the bound and the default of the template type
      */
     private static function templateTypeFromCommentLine(
         string $line
     ): ?array {
         // Backslashes or nested templates wouldn't make sense, so use WORD_REGEX.
         $match = [];
-        if (Type::pregMatch('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
+        if (Type::pregMatch('/@(?:phan-|psalm-|phpstan-)?template(?:-(?P<variance>co|contra)variant)?\s+(?P<identifier>' . self::WORD_REGEX . ')(?:\s+of\s+(?P<constraint>' . UnionType::union_type_regex . '))?(?:\s*=\s*(?P<default>' . UnionType::union_type_regex . '))?/i', $line, $match)) {
             $constraint = $match['constraint'] ?? null;
+            $default = $match['default'] ?? null;
             $variance = TemplateType::VARIANCE_INVARIANT;
             $variance_keyword = strtolower($match['variance'] ?? '');
             if ($variance_keyword === 'co') {
@@ -2509,7 +2596,7 @@ final class Builder
                 $variance = TemplateType::VARIANCE_CONTRAVARIANT;
             }
             $identifier = $match['identifier'] ?? $match[1] ?? '';
-            return [$identifier, $variance, $constraint];
+            return [$identifier, $variance, $constraint, $default];
         }
 
         return null;

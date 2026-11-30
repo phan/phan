@@ -1375,7 +1375,8 @@ final class ArgumentType
                     $alternate_parameter_type,
                     $argument_type_resolved,
                     $lineno,
-                    $node
+                    $node,
+                    $alternate_method->getPHPDocParameterTypeMap()[$alternate_parameter->getName()] ?? null
                 );
             }
 
@@ -1508,7 +1509,8 @@ final class ArgumentType
         UnionType $parameter_union_type,
         UnionType $argument_union_type,
         int $lineno,
-        ?Node $call_node
+        ?Node $call_node,
+        ?UnionType $declared_parameter_union_type = null
     ): void {
         if (!$parameter_union_type->hasTemplateTypeRecursive()) {
             return;
@@ -1533,7 +1535,9 @@ final class ArgumentType
             if ($argument_fragment === null) {
                 // Look up the extractor for the non-nullable template type, so that for `@param ?T $x`
                 // the extractor strips null from the argument instead of treating null as T.
-                $extractor = $parameter_union_type->getTemplateTypeExtractorClosure($code_base, $type->withIsNullable(false));
+                // (The types other than the template type in the declared type of the parameter, such as `null` in `(at)param T|null $x`,
+                // are not candidates for the template type)
+                $extractor = $parameter_union_type->getTemplateTypeExtractorClosure($code_base, $type->withIsNullable(false), $declared_parameter_union_type);
                 if ($extractor) {
                     $argument_fragment = $extractor($argument_union_type, $context);
                 } else {

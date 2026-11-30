@@ -678,6 +678,7 @@ class Issue
     public const CommentParamOnEmptyParamList     = 'PhanCommentParamOnEmptyParamList';
     public const CommentOverrideOnNonOverrideMethod = 'PhanCommentOverrideOnNonOverrideMethod';
     public const CommentInheritDocOnNonOverrideMethod = 'PhanCommentInheritDocOnNonOverrideMethod';
+    public const CommentExtendsUnrelatedInterface = 'PhanCommentExtendsUnrelatedInterface';
     public const CommentOverrideOnNonOverrideConstant = 'PhanCommentOverrideOnNonOverrideConstant';
     public const CommentOverrideOnNonOverrideProperty = 'PhanCommentOverrideOnNonOverrideProperty';
     public const CommentAbstractOnInheritedConstant = 'PhanCommentAbstractOnInheritedConstant';
@@ -5826,6 +5827,14 @@ class Issue
                 "Saw an @inheritDoc annotation for method {METHOD}, but could not find an overridden method and it is not a magic method",
                 self::REMEDIATION_B,
                 16031
+            ),
+            new Issue(
+                self::CommentExtendsUnrelatedInterface,
+                self::CATEGORY_COMMENT,
+                self::SEVERITY_LOW,
+                "Saw an @extends annotation for {TYPE} on interface {INTERFACE}, but the interfaces it extends do not include that interface",
+                self::REMEDIATION_B,
+                16033
             ),
             new Issue(
                 self::CommentReturnConditionalWithoutRealParam,

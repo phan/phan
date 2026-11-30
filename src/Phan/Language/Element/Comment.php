@@ -127,6 +127,13 @@ class Comment
 
     /**
      * @var list<Type>
+     * Every type of an `(at)extends` annotation.
+     * An interface can extend several interfaces: `(at)extends A<T>` and `(at)extends B<T>`.
+     */
+    protected $extended_types = [];
+
+    /**
+     * @var list<Type>
      * Types that a class implements with template parameters.
      * Classes may specify template parameters for implemented interfaces
      * via `(at)implements Interface<Type>`.
@@ -782,6 +789,50 @@ class Comment
     public function getInheritedTypeOption(): Option
     {
         return $this->inherited_type;
+    }
+
+    /**
+     * @var array<string,UnionType> the defaults of the template types that have one (`(at)template T of Base = Impl`)
+     */
+    protected $template_type_default_map = [];
+
+    /**
+     * @return array<string,UnionType> the defaults of the template types that have one (`(at)template T of Base = Impl`),
+     * by the name of the template type
+     */
+    public function getTemplateTypeDefaultMap(): array
+    {
+        return $this->template_type_default_map;
+    }
+
+    /**
+     * Sets the defaults of the template types that have one (used by Comment\Builder)
+     * @param array<string,UnionType> $template_type_default_map
+     * @internal
+     */
+    public function setTemplateTypeDefaultMap(array $template_type_default_map): void
+    {
+        $this->template_type_default_map = $template_type_default_map;
+    }
+
+    /**
+     * @return list<Type>
+     * Every type of an `(at)extends` annotation, in order.
+     * (For an interface, the types with template parameters of the interfaces that it extends)
+     */
+    public function getExtendedTypes(): array
+    {
+        return $this->extended_types;
+    }
+
+    /**
+     * Sets the types of all of the `(at)extends` annotations (used by Comment\Builder)
+     * @param list<Type> $extended_types
+     * @internal
+     */
+    public function setExtendedTypes(array $extended_types): void
+    {
+        $this->extended_types = $extended_types;
     }
 
     /**

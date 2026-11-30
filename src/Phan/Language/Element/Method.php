@@ -60,6 +60,13 @@ class Method extends ClassElement implements FunctionInterface
      */
     private $defining_method_for_type_fetching;
 
+    /**
+     * @var array<string,UnionType> the types of the template types of the class of $defining_method_for_type_fetching
+     * in the class of this inherited method (`(at)extends Base<string>`). The return type of that method is only known
+     * after its declaration was analyzed (e.g. `{(at)inheritDoc}` from an interface), after this copy was created.
+     */
+    private $return_type_link_template_parameter_type_map = [];
+
     /** @var ?FullyQualifiedClassName the class that `self` is in the signature of this method, if it is a method of a trait that a class uses */
     private $self_class_fqsen;
 
@@ -870,6 +877,44 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
+     * Records that the class of this inherited method gives the template types of the class it inherits it from
+     * the types in $template_parameter_type_map (`(at)extends Base<string>`, `(at)implements I<string>`):
+     * the return type of the method that this copy uses the return type of (ensureClonesReturnType()) is mapped with them.
+     *
+     * @param array<string,UnionType> $template_parameter_type_map
+     */
+    public function addReturnTypeLinkTemplateParameterTypeMap(array $template_parameter_type_map): void
+    {
+        if (!$template_parameter_type_map) {
+            return;
+        }
+        $this->bumpStateVersion();
+        if ($this->return_type_link_template_parameter_type_map) {
+            // The link was made in an ancestor: map the types that ancestor gave the template types of the linked method's class
+            $map = [];
+            foreach ($this->return_type_link_template_parameter_type_map as $name => $type) {
+                $map[$name] = $type->withTemplateParameterTypeMap($template_parameter_type_map);
+            }
+            $this->return_type_link_template_parameter_type_map = $map;
+        } else {
+            $this->return_type_link_template_parameter_type_map = $template_parameter_type_map;
+        }
+    }
+
+    /**
+     * The return type of $this->defining_method_for_type_fetching, with the template types of its class mapped
+     * to the types that the class of this copy gives them.
+     */
+    private function getLinkedUnionType(Method $defining_method): UnionType
+    {
+        $union_type = $defining_method->getUnionTypeWithStatic();
+        if ($this->return_type_link_template_parameter_type_map && $union_type->hasTemplateTypeRecursive()) {
+            return $union_type->withTemplateParameterTypeMap($this->return_type_link_template_parameter_type_map);
+        }
+        return $union_type;
+    }
+
+    /**
      * Returns the method whose return type a clone of this method would use (what ensureClonesReturnType($this) would
      * record in a clone that has none yet), or null if a clone of this method would use its own return type.
      * This has no side effects.
@@ -1089,7 +1134,7 @@ class Method extends ClassElement implements FunctionInterface
     private function getUnionTypeBeforeStaticResolution(): UnionType
     {
         if ($this->defining_method_for_type_fetching) {
-            return $this->defining_method_for_type_fetching->getUnionTypeWithStatic();
+            return $this->getLinkedUnionType($this->defining_method_for_type_fetching);
         }
         return parent::getUnionType();
     }
@@ -1165,7 +1210,7 @@ class Method extends ClassElement implements FunctionInterface
     public function getUnionType(): UnionType
     {
         if ($this->defining_method_for_type_fetching) {
-            $union_type = $this->defining_method_for_type_fetching->getUnionTypeWithStatic();
+            $union_type = $this->getLinkedUnionType($this->defining_method_for_type_fetching);
         } else {
             $union_type = parent::getUnionType();
         }

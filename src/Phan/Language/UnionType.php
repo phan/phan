@@ -6813,10 +6813,13 @@ class UnionType implements Serializable, Stringable
 
     /**
      * @param TemplateType $template_type the template type that this union type is being searched for
+     * @param ?UnionType $declared_union_type the type of the parameter as it was declared in phpdoc, if this type is that type with
+     * the types of the default value of the parameter added (`T|array` for `(at)param T $x = []`): only the types in the declared type
+     * other than the template type are not candidates for it (see withArgumentTypesOfOtherTypesExcluded())
      *
      * @return ?Closure(UnionType, Context):UnionType a closure to map types to the template type wherever it was in the original union type
      */
-    public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type): ?Closure
+    public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type, ?UnionType $declared_union_type = null): ?Closure
     {
         $closure = null;
         $accepts_any_string = null;
@@ -6830,7 +6833,120 @@ class UnionType implements Serializable, Stringable
             }
             $closure = TemplateType::combineParameterClosures($closure, $type_closure);
         }
-        return $closure;
+        return $closure ? ($declared_union_type ?? $this)->withArgumentTypesOfOtherTypesExcluded($code_base, $template_type, $closure) : null;
+    }
+
+    /**
+     * For a union type such as `T|null`, `TCollection|Entity|null` or `T|array|class-string<T>`, the types of an argument that
+     * the types of this union type without the template type accept (`null`, `Entity`, `array`) are not candidates for the template type:
+     * $closure (which extracts the template type) is called with the other types of the argument.
+     * If nothing is left (e.g. `null` for `T|null`), the template type is not inferred from the argument.
+     * (An argument type that the types with the template type nested in them also accept, such as a class name for `class-string<T>|string`,
+     * is kept)
+     *
+     * Likewise, for a union type such as `T|class-string<T>`, `T|list<T>` or `(callable(T): bool)|T`, an argument type that a type
+     * with the template type nested in it accepts (`'Foo'`, `list<Foo>`, a Closure) is not a candidate for `T` itself:
+     * the template type is inferred from that type (`Foo`).
+     *
+     * @param Closure(UnionType, Context):UnionType $closure the closure extracting the template type from an argument for this union type
+     * @return Closure(UnionType, Context):UnionType
+     */
+    private function withArgumentTypesOfOtherTypesExcluded(CodeBase $code_base, TemplateType $template_type, Closure $closure): Closure
+    {
+        if (\count($this->type_set) < 2) {
+            return $closure;
+        }
+        $template_type = $template_type->withIsNullable(false);
+        $bare_template_type = null;
+        $other_types = [];
+        $template_types = [];
+        foreach ($this->type_set as $type) {
+            if ($type instanceof TemplateType && $type->withIsNullable(false) === $template_type) {
+                $bare_template_type = $type;
+                continue;
+            }
+            if ($type->asPHPDocUnionType()->usesTemplateType($template_type)) {
+                $template_types[] = $type;
+            } else {
+                $other_types[] = $type;
+            }
+        }
+        $template_union_type = null;
+        if ($template_types) {
+            // e.g. `class-string` for `class-string<T>`, `iterable<mixed,mixed>` for `iterable<TKey,TValue>`
+            $template_union_type = UnionType::of($template_types);
+            $mixed_type_map = [];
+            foreach ($template_union_type->getTypesRecursively() as $type) {
+                if ($type instanceof TemplateType) {
+                    $mixed_type_map[$type->getName()] = MixedType::instance(false)->asPHPDocUnionType();
+                }
+            }
+            $template_union_type = $template_union_type->withTemplateParameterTypeMap($mixed_type_map);
+            if ($bare_template_type) {
+                $bare_closure = $bare_template_type->getTemplateTypeExtractorClosure($code_base, $template_type);
+                $nested_closure = UnionType::of($template_types)->getTemplateTypeExtractorClosure($code_base, $template_type);
+                if ($bare_closure && $nested_closure) {
+                    $closure = static function (UnionType $argument_type, Context $context) use ($code_base, $bare_closure, $nested_closure, $template_union_type): UnionType {
+                        $bare_argument_type = self::withoutArgumentTypesAcceptedBy($code_base, $argument_type, $template_union_type, null);
+                        $result = $nested_closure($argument_type, $context);
+                        if ($bare_argument_type && $bare_argument_type->isEmpty()) {
+                            return $result;
+                        }
+                        return $bare_closure($bare_argument_type ?? $argument_type, $context)->withUnionType($result);
+                    };
+                }
+            }
+        }
+        if (!$other_types) {
+            return $closure;
+        }
+        $other_union_type = UnionType::of($other_types);
+        return static function (UnionType $argument_type, Context $context) use ($code_base, $closure, $other_union_type, $template_union_type): UnionType {
+            $remaining_type = self::withoutArgumentTypesAcceptedBy($code_base, $argument_type, $other_union_type, $template_union_type);
+            if (!$remaining_type) {
+                return $closure($argument_type, $context);
+            }
+            if ($remaining_type->isEmpty()) {
+                return $remaining_type;
+            }
+            return $closure($remaining_type, $context);
+        };
+    }
+
+    /**
+     * @return ?UnionType $argument_type without the types that $accepting_type accepts (unless $kept_type also accepts them),
+     * or null if no types were removed
+     */
+    private static function withoutArgumentTypesAcceptedBy(CodeBase $code_base, UnionType $argument_type, UnionType $accepting_type, ?UnionType $kept_type): ?UnionType
+    {
+        if ($argument_type->isEmpty()) {
+            return null;
+        }
+        $accepts_null = $accepting_type->containsNullable();
+        $remaining_types = [];
+        $changed = false;
+        foreach ($argument_type->getTypeSet() as $type) {
+            if ($type instanceof MixedType || $type instanceof TemplateType) {
+                $remaining_types[] = $type;
+                continue;
+            }
+            if ($type->isNullable() && $accepts_null && !($type instanceof NullType)) {
+                // `?Entity` for `T|null`: null is accepted by `null`
+                $type = $type->withIsNullable(false);
+                $changed = true;
+            }
+            $type_as_union_type = $type->asPHPDocUnionType();
+            if ($type_as_union_type->canCastToUnionTypeWithoutConfig($accepting_type, $code_base) &&
+                !($kept_type && $type_as_union_type->canCastToUnionTypeWithoutConfig($kept_type, $code_base))) {
+                $changed = true;
+                continue;
+            }
+            $remaining_types[] = $type;
+        }
+        if (!$changed) {
+            return null;
+        }
+        return $remaining_types ? UnionType::of($remaining_types) : UnionType::empty();
     }
 
     /**

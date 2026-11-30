@@ -2282,6 +2282,9 @@ class Clazz extends AddressableElement
 
             // Make inferred return type for a method affect inherited methods
             $method->ensureClonesReturnType($original_method);
+            if ($template_parameter_type_map && $method->getReturnTypeLink()) {
+                $method->addReturnTypeLinkTemplateParameterTypeMap($template_parameter_type_map);
+            }
             // Analysis\CloneReplay may replay the declaration analysis of $original_method for this clone
             $method->setCloneSource($original_method);
         }
@@ -2312,6 +2315,75 @@ class Clazz extends AddressableElement
         }
 
         $code_base->addMethod($method);
+    }
+
+    /**
+     * @param array<string,UnionType> $template_parameter_type_map the types the template types of this class are instantiated with
+     * @param ?array<string,true> $visited the instantiated ancestor types already searched (`\I<int>`): the ancestors of an
+     * interface or class reached through several paths (a diamond) are searched once per instantiation, not once per path.
+     * @return ?Type the type of the ancestor $ancestor_fqsen of this class with the template parameter types it is instantiated with:
+     * `@extends Ancestor<string>` or `@implements Ancestor<string>` on this class, or on a parent class or interface of this class
+     * with the template types of that class mapped (`@extends Parent<string>` on this class and `@implements Ancestor<T>` on Parent).
+     * null if $ancestor_fqsen is not found among the ancestors of this class.
+     */
+    public function getInstantiatedAncestorType(
+        CodeBase $code_base,
+        FullyQualifiedClassName $ancestor_fqsen,
+        array $template_parameter_type_map,
+        ?array &$visited = null
+    ): ?Type {
+        $visited ??= [];
+        if (\count($visited) > 1000) {
+            // Invalid code: a cycle of generic class declarations instantiating each other.
+            return null;
+        }
+        $types = [];
+        $parent_type_option = $this->getParentTypeOption();
+        if ($parent_type_option->isDefined()) {
+            $types[] = $parent_type_option->get();
+        }
+        foreach ($this->interface_fqsen_list as $interface_fqsen) {
+            $interface_type_option = $this->getInterfaceType($interface_fqsen);
+            $types[] = $interface_type_option->isDefined() ? $interface_type_option->get() : $interface_fqsen->asType();
+        }
+        $ancestors = [];
+        foreach ($types as $type) {
+            if ($template_parameter_type_map) {
+                // The template types of this class in `@extends Parent<T>` are the types $class is instantiated with.
+                foreach ($type->withTemplateParameterTypeMap($template_parameter_type_map)->getTypeSet() as $mapped_type) {
+                    $type = $mapped_type;
+                    break;
+                }
+            }
+            $fqsen = FullyQualifiedClassName::fromType($type);
+            if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                continue;
+            }
+            // The class, also for a class alias (enable_class_alias_support) in `@extends Alias<int>`.
+            $ancestor_class = $code_base->getClassByFQSEN($fqsen);
+            if ($ancestor_class->getFQSEN() === $ancestor_fqsen) {
+                // Usually the parent class or an interface of this class itself.
+                return $type;
+            }
+            $ancestors[] = [$type, $ancestor_class];
+        }
+        foreach ($ancestors as [$type, $ancestor_class]) {
+            $key = $type->__toString();
+            if (isset($visited[$key])) {
+                continue;
+            }
+            $visited[$key] = true;
+            $ancestor_type = $ancestor_class->getInstantiatedAncestorType(
+                $code_base,
+                $ancestor_fqsen,
+                $type->getTemplateParameterTypeMap($code_base),
+                $visited
+            );
+            if ($ancestor_type) {
+                return $ancestor_type;
+            }
+        }
+        return null;
     }
 
     /**
@@ -3100,7 +3172,7 @@ class Clazz extends AddressableElement
                     if ($interface_type->isDefined()) {
                         $actual_count = count($interface_type->get()->getTemplateParameterTypeList());
                     }
-                    if ($actual_count !== $expected_count) {
+                    if (!$ancestor->hasTemplateTypesForTemplateParameterCount($actual_count)) {
                         $lineno = $this->interface_fqsen_lineno[$i] ?? $this->getContext()->getLineNumberStart();
                         $this->emitGenericMissingParametersWarning(
                             $code_base,
@@ -3148,7 +3220,7 @@ class Clazz extends AddressableElement
                     if ($trait_type->isDefined()) {
                         $actual_count = count($trait_type->get()->getTemplateParameterTypeList());
                     }
-                    if ($actual_count !== $expected_count) {
+                    if (!$ancestor->hasTemplateTypesForTemplateParameterCount($actual_count)) {
                         $lineno = $this->trait_fqsen_lineno[$i] ?? $this->getContext()->getLineNumberStart();
                         $this->emitGenericMissingParametersWarning(
                             $code_base,
@@ -3496,7 +3568,7 @@ class Clazz extends AddressableElement
                 if ($parent_type->isDefined()) {
                     $actual_count = count($parent_type->get()->getTemplateParameterTypeList());
                 }
-                if ($actual_count !== $expected_count) {
+                if (!$parent->hasTemplateTypesForTemplateParameterCount($actual_count)) {
                     $lineno = $this->parent_type_lineno ?: $this->getContext()->getLineNumberStart();
                     $this->emitGenericMissingParametersWarning(
                         $code_base,
@@ -4448,6 +4520,47 @@ class Clazz extends AddressableElement
     public function getTemplateTypeMap(): array
     {
         return $this->getInternalScope()->getTemplateTypeMap();
+    }
+
+    /**
+     * @var array<string,UnionType> the defaults of the template types of this class that have one (`(at)template T of Base = Impl`)
+     */
+    private $template_type_default_map = [];
+
+    /**
+     * @param array<string,UnionType> $template_type_default_map the defaults of the template types of this class that have one
+     */
+    public function setTemplateTypeDefaultMap(array $template_type_default_map): void
+    {
+        $this->template_type_default_map = $template_type_default_map;
+    }
+
+    /**
+     * @return array<string,UnionType> the defaults of the template types of this class that have one (`(at)template T of Base = Impl`),
+     * used where a type of this class does not give that template type (`Base<A>` for a class with two template types)
+     */
+    public function getTemplateTypeDefaultMap(): array
+    {
+        return $this->template_type_default_map;
+    }
+
+    /**
+     * Returns true if a type of this class with $count template parameter types gives each template type of this class a type:
+     * the template types after the first $count have defaults.
+     */
+    public function hasTemplateTypesForTemplateParameterCount(int $count): bool
+    {
+        $template_names = \array_keys($this->getTemplateTypeMap());
+        $expected_count = \count($template_names);
+        if ($count >= $expected_count) {
+            return $count === $expected_count;
+        }
+        for ($i = $count; $i < $expected_count; $i++) {
+            if (!isset($this->template_type_default_map[$template_names[$i]])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

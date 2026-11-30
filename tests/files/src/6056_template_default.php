@@ -1,0 +1,150 @@
+<?php
+
+// `@template T of Bound = Default` (and `@template T = Default`): the default of a template type is its type
+// where a type does not give it a type, and where it cannot be inferred because the argument was omitted.
+
+namespace NS6056;
+
+class Model {}
+class Pivot extends Model {}
+class MyPivot extends Pivot {}
+
+/**
+ * @template TRelated of Model
+ * @template TPivot of Pivot = Pivot
+ * @template TAccessor of string = 'pivot'
+ */
+class BelongsToMany
+{
+    /** @return TRelated */
+    public function related()
+    {
+        throw new \RuntimeException();
+    }
+
+    /** @return TPivot */
+    public function pivot()
+    {
+        throw new \RuntimeException();
+    }
+
+    /** @return TAccessor */
+    public function accessor()
+    {
+        throw new \RuntimeException();
+    }
+}
+
+/** @extends BelongsToMany<Model> */
+class DefaultPivotRelation extends BelongsToMany {}
+
+/** @extends BelongsToMany<Model, MyPivot> */
+class MyPivotRelation extends BelongsToMany {}
+
+/** @template T */
+class NoDefault {}
+
+class MissingTemplate extends NoDefault {}  // must still be reported
+
+/** @template T = int */
+interface WithDefault {}
+
+class ImplementsWithDefault implements WithDefault {}
+
+/**
+ * @param BelongsToMany<Model> $one
+ * @param BelongsToMany $none
+ */
+function test_types(BelongsToMany $one, BelongsToMany $none, DefaultPivotRelation $default, MyPivotRelation $mine): void
+{
+    $x = $one->pivot();
+    '@phan-debug-var $x';
+    $x = $one->accessor();
+    '@phan-debug-var $x';
+    $x = $none->pivot();
+    '@phan-debug-var $x';
+    $x = $default->pivot();
+    '@phan-debug-var $x';
+    $x = $mine->pivot();
+    '@phan-debug-var $x';
+    echo \intdiv($default->pivot(), 2);  // must still be reported
+}
+
+/**
+ * @template TModel of Model
+ * @template TPivotModel of Pivot = Pivot
+ * @param class-string<TModel> $related
+ * @param class-string<TPivotModel>|string|null $table
+ * @return BelongsToMany<TModel, TPivotModel>
+ */
+function belongs_to_many(string $related, ?string $table = null)
+{
+    throw new \RuntimeException("$related $table");
+}
+
+/**
+ * @template T = int
+ * @param T $value
+ * @return T
+ */
+function value_or_default($value = 0)
+{
+    return $value;
+}
+
+/**
+ * @param mixed $unknown
+ */
+function test_functions(string $table, $unknown): void
+{
+    $r = belongs_to_many(Model::class);
+    '@phan-debug-var $r';
+    $r = belongs_to_many(Model::class, 'model_pivot');
+    '@phan-debug-var $r';
+    $r = belongs_to_many(Model::class, MyPivot::class);
+    '@phan-debug-var $r';
+    $r = value_or_default();
+    '@phan-debug-var $r';
+    $r = value_or_default('x');
+    '@phan-debug-var $r';
+    // An argument of an unknown type does not get the default
+    $r = value_or_default($unknown);
+    '@phan-debug-var $r';
+    echo \intdiv(belongs_to_many(Model::class, $table)->pivot(), 2);  // must still be reported
+}
+
+// The template types of a class are inferred from the arguments of the constructor: the default is not used for its parameters.
+/**
+ * @template IDStructure of string|array<string, string> = string
+ */
+class Criteria
+{
+    /** @var array<IDStructure> */
+    private array $ids;
+
+    /** @param array<IDStructure>|null $ids */
+    public function __construct(?array $ids = null)
+    {
+        $this->ids = $ids ?? [];
+    }
+
+    /** @param array<IDStructure> $ids */
+    public function cloneForRead(array $ids = []): Criteria
+    {
+        return new self($ids);
+    }
+
+    /** @return array<IDStructure> */
+    public function getIds(): array
+    {
+        return $this->ids;
+    }
+}
+
+function test_criteria(Criteria $criteria): void
+{
+    $c = new Criteria([['id' => 'x']]);
+    '@phan-debug-var $c';
+    $ids = $criteria->getIds();
+    '@phan-debug-var $ids';
+}
