@@ -6,3 +6,4 @@
 %s:80 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type static(real=static)
 %s:97 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
 %s:109 PhanDebugAnnotation @phan-debug-var requested for variable $u - it has union type ?static(real=?static)
+%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)

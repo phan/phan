@@ -117,3 +117,21 @@ class UsesPassesClosure6038 {
     public $propC = 1;
     public function onlyC(): int { return 1; }
 }
+
+// A callable that is either a trait closure returning self or a closure returning int: the result is unknown, not int
+class UnrelatedEither6038 {
+    public static function take($c) {
+        $r = $c();
+        '@phan-debug-var $r';
+        return $r->n6038();
+    }
+}
+trait PassesEitherClosure6038 {
+    public function pass(bool $cond): void {
+        UnrelatedEither6038::take($cond ? fn(): self => $this : fn(): int => 1);
+    }
+    public function n6038(): int { return 1; }
+}
+class UsesPassesEitherClosure6038 {
+    use PassesEitherClosure6038;
+}

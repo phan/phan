@@ -3992,7 +3992,8 @@ class UnionTypeVisitor extends AnalysisVisitor
                 // `self` and `static` in the signature of a closure declared in a trait are left unresolved: they refer to the class using the trait.
                 // That class is not known where the closure is called outside of the trait
                 // (it is not the class of the caller, and not the trait), so the result of the call is unknown there.
-                $function_types = UnionType::empty();
+                // The whole result is unknown, also when the callable may be another function with a known return type.
+                return UnionType::empty();
             }
             if ($possible_types) {
                 '@phan-var UnionType $possible_types';
