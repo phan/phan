@@ -682,7 +682,11 @@ class GenericArrayType extends ArrayType implements GenericArrayInterface
             return $this->asPHPDocUnionType();
         }
         $element_type = $this->genericArrayElementUnionType();
-        $new_element_type = $element_type->withTemplateParameterTypeMap($template_parameter_type_map);
+        // An element type that has a template type with an unknown type is unknown (mixed), not the remaining types: `list<T|null>`
+        $new_element_type = $element_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_parameter_type_map);
+        if ($new_element_type->isEmpty() && !$element_type->isEmpty()) {
+            $new_element_type = MixedType::instance(false)->asPHPDocUnionType();
+        }
         if ($element_type === $new_element_type) {
             return $this->asPHPDocUnionType();
         }

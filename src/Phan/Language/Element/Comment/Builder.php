@@ -2655,6 +2655,7 @@ final class Builder
         if (Type::pregMatch($method_regex_prefix . '((?:[^()\'"]++|\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+"|\([()]*\))*+)\)\s*(.*)/', $line, $match) ||
             Type::pregMatch($method_regex_prefix . '((?:[^()]|\([()]*\))*)\)\s*(.*)/', $line, $match)) {
             $is_static = $match[1] === 'static';
+            $has_static_keyword_without_return_type = false;
             $is_returns_ref = ($match[22] ?? '') === '&';
             $return_union_type_string = $match[2];
             if ($return_union_type_string !== '') {
@@ -2670,8 +2671,10 @@ final class Builder
                 // > When the intended method does not have a return value then the return type MAY be omitted; in which case 'void' is implied.
                 if ($is_static) {
                     // > `static` on its own would mean that the method returns an instance of the child class which the method is called on.
+                    // (Unless the class has `__callStatic`, see Clazz::resolveMagicMethodsWithStaticKeywordWithoutReturnType())
                     $return_union_type = StaticType::instance(false)->asPHPDocUnionType();
                     $is_static = false;
+                    $has_static_keyword_without_return_type = true;
                 } else {
                     $return_union_type = VoidType::instance(false)->asPHPDocUnionType();
                 }
@@ -2704,7 +2707,8 @@ final class Builder
                 $comment_params,
                 $is_static,
                 $is_returns_ref,
-                $this->guessActualLineLocation($comment_line_offset)
+                $this->guessActualLineLocation($comment_line_offset),
+                $has_static_keyword_without_return_type
             );
         } else {
             $this->emitIssue(

@@ -2159,6 +2159,20 @@ trait FunctionTrait
     }
 
     /**
+     * Returns the number of parameters whose (phpdoc or real) type uses $type
+     */
+    private function countParametersUsingTemplateType(TemplateType $type): int
+    {
+        $count = 0;
+        foreach ($this->parameter_list as $parameter) {
+            if ($parameter->getUnionType()->usesTemplateType($type)) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
      * @param TemplateType[] $template_type_list
      */
     private function addClosureForDependentTemplateType(CodeBase $code_base, Context $context, array $template_type_list): void
@@ -2182,18 +2196,22 @@ trait FunctionTrait
                 $bounded_template_map[$name] = $template_type;
             }
         }
-        $has_all_templates = true;
         foreach ($template_type_lookup as $template_type) {
             if (!$this->isTemplateTypeUsed($template_type)) {
-                Issue::maybeEmit(
-                    $code_base,
-                    $context,
-                    Issue::TemplateTypeNotUsedInFunctionReturn,
-                    $context->getLineNumberStart(),
-                    $template_type,
-                    $this->getNameForIssue()
-                );
-                $has_all_templates = false;
+                // A template that is only used in parameters doesn't affect the return type,
+                // but the templates that are used in the return type are still substituted.
+                // A template used in two or more parameters links the types of those parameters (e.g. `TKey` in
+                // `@param iterable<TKey, TValue> $array` and `@param callable(TValue, TKey): bool $callback`).
+                if ($this->countParametersUsingTemplateType($template_type) < 2) {
+                    Issue::maybeEmit(
+                        $code_base,
+                        $context,
+                        Issue::TemplateTypeNotUsedInFunctionReturn,
+                        $context->getLineNumberStart(),
+                        $template_type,
+                        $this->getNameForIssue()
+                    );
+                }
                 continue;
             }
             $parameter_extractor = $this->getTemplateTypeExtractorClosure($code_base, $template_type);
@@ -2213,7 +2231,8 @@ trait FunctionTrait
             }
             $parameter_extractor_map[$template_type->getName()] = $parameter_extractor;
         }
-        if (!$has_all_templates) {
+        if (!$parameter_extractor_map) {
+            // None of the templates are used in the return type.
             return;
         }
 
@@ -2272,6 +2291,36 @@ trait FunctionTrait
          */
         $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map): UnionType {
             $args_types = self::computeArgumentUnionTypes($code_base, $context, $args);
+            // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
+            // so their default values are not their only possible types.
+            // Any unpack may supply them: use the types of the elements of all of them (unknown if one of those is unknown).
+            $first_unpack_index = null;
+            $unpacked_type = UnionType::empty();
+            $has_unknown_unpack = false;
+            foreach ($args as $i => $arg) {
+                if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                    $first_unpack_index ??= $i;
+                    if ($args_types[$i]->isEmpty()) {
+                        $has_unknown_unpack = true;
+                    }
+                    $unpacked_type = $unpacked_type->withUnionType($args_types[$i]);
+                }
+            }
+            if ($first_unpack_index !== null) {
+                if ($has_unknown_unpack) {
+                    $unpacked_type = UnionType::empty();
+                }
+                foreach ($function->getParameterList() as $j => $parameter) {
+                    if ($j <= $first_unpack_index || isset($args_types[$j])) {
+                        continue;
+                    }
+                    if ($parameter->isVariadic()) {
+                        break;
+                    }
+                    // (If the type of the elements is unknown, so is the type of this parameter)
+                    $args_types[$j] = $parameter->hasDefaultValue() && !$unpacked_type->isEmpty() ? $unpacked_type->withUnionType($parameter->getDefaultValueLiteralType()) : $unpacked_type;
+                }
+            }
             $template_type_map = [];
             foreach ($parameter_extractor_map as $name => $closure) {
                 $template_type_map[$name] = $closure($args_types, $context);
@@ -2280,7 +2329,7 @@ trait FunctionTrait
             // templates substituted into the condition), then templates are substituted into the result.
             // Pass the raw $args so that argument unpacking is still detected.
             $base_type = $function->resolveConditionalReturnType($code_base, $context, $args, $template_type_map) ?? $function->getUnionType();
-            return $base_type->withTemplateParameterTypeMap($template_type_map);
+            return $base_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
         };
         $this->setDependentReturnTypeClosure($analyzer);
     }
