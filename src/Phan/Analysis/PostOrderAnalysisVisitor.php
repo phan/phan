@@ -1026,7 +1026,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $variable_name = (string)$var_node->children['name'];
         if ($issue_type === self::LOOP_CARRIED_VARIABLE_READ) {
-            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $var_node->lineno, $var_node->flags);
+            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $var_node->lineno, $var_node->flags, $var_node);
             return;
         }
         $this->emitIssue($issue_type, $var_node->lineno, $variable_name);

@@ -1,0 +1,3 @@
+%s:7 PhanUndeclaredVariable Variable $name is undeclared
+%s:14 PhanUndeclaredVariable Variable $previous is undeclared
+%s:21 PhanUndeclaredVariable Variable $s is undeclared

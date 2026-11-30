@@ -196,4 +196,56 @@ EOT
         $issues = $this->analyze($code);
         $this->assertSame($is_reported, \in_array('5 PhanUndeclaredVariable', $issues, true), "Issues for\n$code\n" . \implode("\n", $issues));
     }
+
+    /**
+     * Reads of $v in a loop body that assigns $v, and whether they are reported as PhanUndeclaredVariable
+     * (a read that the first iteration always reaches before $v is assigned)
+     */
+    private const FIRST_ITERATION_READS = [
+        'unconditional read first' => ['echo $v; $v = 1;', true],
+        'read in an expression statement first' => ['$w = $v . "x"; echo $w; $v = 1;', true],
+        'read in the condition of a ternary first' => ['echo $v ? 1 : 0; $v = 1;', true],
+        'read after an unconditional assignment' => ['$v = 1; echo $v;', false],
+        'read inside if' => ['if ($c) { echo $v; } $v = 1;', false],
+        'read after an if with continue' => ['if ($c) { continue; } echo $v; $v = 1;', false],
+        'read in a nested loop' => ['foreach ($xs as $y) { echo $v, $y; } $v = 1;', false],
+        'read on the right of &&' => ['$r = $c && $v; echo $r ? 1 : 0; $v = 1;', false],
+        'read with ??' => ['echo $v ?? 0; $v = 1;', false],
+        'read in a switch' => ['switch ($x) { case 1: echo $v; break; } $v = 1;', false],
+        'read in try' => ['try { echo $v; } finally { $v = 1; }', false],
+        'read in an arrow function' => ['$f = fn() => $v; echo $f(); $v = 1;', false],
+    ];
+
+    /**
+     * @return array<string,array{0:string,1:string,2:string,3:bool}>
+     */
+    public static function firstIterationReadProvider(): array
+    {
+        $result = [];
+        foreach (self::LOOP_KINDS as $kind => [$start, $end]) {
+            foreach (self::FIRST_ITERATION_READS as $name => [$body, $is_reported]) {
+                $result["$kind, $name"] = [$start, $end, $body, $is_reported];
+            }
+        }
+        $result['for: read in the condition (before the first iteration)'] = ['for ($i = 0; $i < $v; $i++) {', '}', '$v = 3;', true];
+        $result['for: read in the update expression (after the body)'] = ['for ($i = 0; $i < 3; $i += $v) {', '}', '$v = 1;', false];
+        $result['do-while: read in the condition (after the body)'] = ['do {', '} while ($v < 3);', '$v = rand();', false];
+        $result['while: assigned in the condition'] = ['while ($v = rand()) {', '}', 'echo $v;', false];
+        return $result;
+    }
+
+    /**
+     * @dataProvider firstIterationReadProvider
+     */
+    public function testFirstIterationReads(string $loop_start, string $loop_end, string $body, bool $is_reported): void
+    {
+        $code = "<?php\nfunction loop_test_fn(bool \$c, array \$xs, int \$x): void {\n"
+            . "    $loop_start\n"
+            . "        $body\n"
+            . "    $loop_end\n"
+            . "}\n";
+        $issues = $this->analyze($code);
+        $reported = \count(\array_filter($issues, static fn(string $issue): bool => \str_ends_with($issue, ' PhanUndeclaredVariable'))) > 0;
+        $this->assertSame($is_reported, $reported, "Issues for\n$code\n" . \implode("\n", $issues));
+    }
 }

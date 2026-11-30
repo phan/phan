@@ -25,7 +25,7 @@ function neg_arg(array $rows): void { foreach ($rows as $row) { echo strlen($f);
 function neg_compact(array $rows): array { $r = []; foreach ($rows as $row) { $r[] = compact('g'); $g = 1; unset($g); } return $r; }
 function neg_coal(array $xs): void { foreach ($xs as $v) { echo $memo ?? 'default'; $memo = $v; unset($memo); } }
 function cont2(array $xs): void { foreach ($xs as $x) { foreach ($xs as $y) { echo $z; $z = 1; continue 2; } } }
-function cont1(array $xs): void { foreach ($xs as $x) { echo $z; $z = 1; continue; } }
+function cont1(array $xs): void { foreach ($xs as $x) { echo $z; $z = 1; continue; } }  // should warn: undefined on the first iteration
 function neg_dim_arg(array $rows): void { foreach ($rows as $row) { takesInt($c['id']); $c = $row; break; } }
 function neg_closure(array $rows): void { foreach ($rows as $row) { $fn = function () use ($h) { return $h; }; $fn(); $h = $row; return; } }
 function stop(): never { exit(1); }

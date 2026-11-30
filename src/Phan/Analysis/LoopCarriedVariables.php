@@ -53,6 +53,9 @@ final class LoopCarriedVariables
     /** @var ?WeakMap<Node,array<string,array<int,array{0:Context,1:?\Phan\Suggestion}>>> the reads of loop-carried variables before they were assigned, by variable name and line */
     private static $reads_of_unassigned = null;
 
+    /** @var ?WeakMap<Node,array<int,true>> the object ids of the variable nodes that are read unconditionally in the body of each loop */
+    private static $unconditional_reads = null;
+
     /** @var ?WeakMap<Node,list<Context>> the contexts of statements that exit with a `continue` targeting the loop */
     private static $continue_contexts = null;
 
@@ -136,9 +139,13 @@ final class LoopCarriedVariables
      * (see UnionTypeVisitor::visitVar()): not in the global scope with `ignore_undeclared_variables_in_global_scope`,
      * not for `$x ?? default` (or `isset()`, etc.) in the global scope, and not for `$x ??= value`.
      *
+     * A read that is reached unconditionally from the start of the loop body (see isUnconditionalRead()) is reported now instead:
+     * it reads an undefined variable on the first iteration.
+     *
      * @param int $flags the flags of the node of the variable (PhanAnnotationAdder::FLAG_IGNORE_UNDEF, etc.)
+     * @param ?Node $var_node the node of the variable that is read, if it is a node of kind ast\AST_VAR in the loop body
      */
-    public static function recordReadOfUnassigned(CodeBase $code_base, Context $context, string $name, int $lineno, int $flags = 0): void
+    public static function recordReadOfUnassigned(CodeBase $code_base, Context $context, string $name, int $lineno, int $flags = 0, ?Node $var_node = null): void
     {
         if (Issue::$is_discarding_issues || Issue::$is_hiding_issues || ConditionVisitor::isInRecursiveConditionalAnalysis()) {
             return;
@@ -153,6 +160,21 @@ final class LoopCarriedVariables
         }
         $loop_node = $context->getLoopNodeOfLoopCarriedVariable($name);
         if (!$loop_node) {
+            return;
+        }
+        if ($var_node && !($flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) &&
+            !$context->getOuterLoopNodeOfLoopCarriedVariable($name, $loop_node) &&
+            self::isUnconditionalRead($code_base, $context, $loop_node, $var_node)) {
+            // On the first iteration, nothing can have assigned the variable before this read.
+            // (Not for `$x ?? $default`, `isset($x)`, etc., which expect that the variable may be undefined)
+            Issue::maybeEmitWithParameters(
+                $code_base,
+                $context,
+                Variable::chooseIssueForUndeclaredVariable($context, $name),
+                $lineno,
+                [$name],
+                IssueFixSuggester::suggestVariableTypoFix($code_base, $context, $name)
+            );
             return;
         }
         $reads = self::$reads_of_unassigned ??= new WeakMap();
@@ -236,6 +258,90 @@ final class LoopCarriedVariables
                     [$name],
                     $suggestion
                 );
+            }
+        }
+    }
+
+    /**
+     * Whether the variable node $var_node is evaluated on every iteration of the loop $loop_node that reaches it at all,
+     * before anything else in the body could have been skipped: it is in one of the statements at the start of the body
+     * that come before the first statement that can leave the body (`continue`, `break`, `return`, `throw`, `goto`, ...),
+     * and it is not in a branch of that statement (`if`, `switch`, `match`, `try`, a loop, the right side of `&&`, `||`, `??`,
+     * the branches of `?:`, a closure, `isset()`, `empty()`).
+     */
+    private static function isUnconditionalRead(CodeBase $code_base, Context $context, Node $loop_node, Node $var_node): bool
+    {
+        $map = self::$unconditional_reads ??= new WeakMap();
+        $ids = $map[$loop_node] ?? null;
+        if ($ids === null) {
+            $ids = [];
+            $stmts_node = $loop_node->children['stmts'] ?? null;
+            if ($stmts_node instanceof Node) {
+                $checker = new BlockExitStatusChecker($code_base, $context);
+                foreach ($stmts_node->children as $stmt) {
+                    if (!$stmt instanceof Node) {
+                        continue;
+                    }
+                    self::collectUnconditionalVariableNodes($stmt, $ids);
+                    if ($checker->__invoke($stmt) !== BlockExitStatusChecker::STATUS_PROCEED) {
+                        // The statements after this one may be skipped
+                        break;
+                    }
+                }
+            }
+            $map[$loop_node] = $ids;
+        }
+        return isset($ids[\spl_object_id($var_node)]);
+    }
+
+    /**
+     * @param array<int,true> $ids the object ids of the nodes of kind ast\AST_VAR that are evaluated whenever $node is
+     */
+    private static function collectUnconditionalVariableNodes(Node $node, array &$ids): void
+    {
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $ids[\spl_object_id($node)] = true;
+                return;
+            case ast\AST_IF:
+            case ast\AST_SWITCH:
+            case ast\AST_MATCH:
+            case ast\AST_TRY:
+            case ast\AST_FOR:
+            case ast\AST_FOREACH:
+            case ast\AST_WHILE:
+            case ast\AST_DO_WHILE:
+            case ast\AST_CLOSURE:
+            case ast\AST_ARROW_FUNC:
+            case ast\AST_FUNC_DECL:
+            case ast\AST_CLASS:
+            case ast\AST_ISSET:
+            case ast\AST_EMPTY:
+                return;
+            case ast\AST_CONDITIONAL:
+                $cond = $node->children['cond'];
+                if ($cond instanceof Node) {
+                    self::collectUnconditionalVariableNodes($cond, $ids);
+                }
+                return;
+            case ast\AST_BINARY_OP:
+                if (\in_array($node->flags, [ast\flags\BINARY_BOOL_AND, ast\flags\BINARY_BOOL_OR, ast\flags\BINARY_COALESCE], true)) {
+                    $left = $node->children['left'];
+                    if ($left instanceof Node) {
+                        self::collectUnconditionalVariableNodes($left, $ids);
+                    }
+                    return;
+                }
+                break;
+            case ast\AST_ASSIGN_OP:
+                if ($node->flags === ast\flags\BINARY_COALESCE) {
+                    return;
+                }
+                break;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node) {
+                self::collectUnconditionalVariableNodes($child, $ids);
             }
         }
     }

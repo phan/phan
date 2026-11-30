@@ -22,6 +22,7 @@
 %s:26 PhanUnusedVariable Unused definition of variable $memo
 %s:27 PhanUnusedVariable Unused definition of variable $x
 %s:27 PhanUnusedVariable Unused definition of variable $y
+%s:28 PhanUndeclaredVariable Variable $z is undeclared (Did you mean $x)
 %s:28 PhanUnusedVariable Unused definition of variable $x
 %s:29 PhanUndeclaredVariable Variable $c is undeclared
 %s:30 PhanUndeclaredVariable Variable $h is undeclared (Did you mean $http_response_header)
