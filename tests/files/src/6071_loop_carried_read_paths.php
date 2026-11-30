@@ -74,3 +74,32 @@ function names(): void {
         echo ${"123"};
     }
 }
+function p_switch_continue_2(array $xs): void {
+    $first = true;
+    foreach ($xs as $x) {
+        if (!$first) { echo $prev; }  // set before `continue 2` in the previous iteration
+        switch ($x) {
+            case 1:
+                $prev = $x;
+                $first = false;
+                continue 2;
+            default:
+                break;
+        }
+        unset($prev);
+        $first = true;
+    }
+}
+function neg_switch_continue(array $xs): void {
+    foreach ($xs as $x) {
+        echo $prev;  // should warn: `continue` in a switch acts like `break`, and $prev is unset before the next iteration
+        switch ($x) {
+            case 1:
+                $prev = $x;
+                continue;
+            default:
+                break;
+        }
+        unset($prev);
+    }
+}

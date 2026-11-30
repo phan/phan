@@ -141,6 +141,14 @@ EOT
         'switch with continue 2 (continues the loop)' => ['switch ($x) { case 1: $v = 1; continue 2; default: return; } return;', false],
         'switch with break 2 (leaves the loop)' => ['switch ($x) { case 1: $v = 1; break 2; default: return; } return;', true],
         'match' => ['$z = match ($x) { 1 => $v = 1, default => 0 }; echo $z;', false],
+        'switch case ending with continue 2, then unset' => ['switch ($x) { case 1: $v = 1; continue 2; default: break; } unset($v);', false],
+        'switch case ending with continue (acts like break), then unset' => ['switch ($x) { case 1: $v = 1; continue; default: break; } unset($v);', true],
+        'continue 2 in an if in a switch case, then unset' => ['switch ($x) { case 1: if ($c) { $v = 1; continue 2; } break; } unset($v);', false],
+        'continue 2 in try/finally in a switch case, then unset' => ['switch ($x) { case 1: try { $v = 1; continue 2; } finally { echo "f"; } default: break; } unset($v);', false],
+        'switch case falling through to continue 2, then unset' => ['switch ($x) { case 1: $v = 1; case 2: continue 2; default: break; } unset($v);', false],
+        'switch case returning or continuing 2, then unset' => ['switch ($x) { case 1: if ($c) { return; } $v = 1; continue 2; default: break; } unset($v);', false],
+        'continue 3 from a switch in a nested loop, then unset' => ['foreach ($xs as $y) { switch ($y) { case 1: $v = 1; continue 3; default: break; } } unset($v);', false],
+        'continue 2 from a switch in a nested loop (continues the nested loop), then unset' => ['foreach ($xs as $y) { switch ($y) { case 1: $v = 1; continue 2; default: break; } unset($v); } unset($v);', true],
         'break in finally' => ['try { $v = 1; } finally { break; }', true],
     ];
 

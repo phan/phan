@@ -2387,6 +2387,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $stmts_node = $child_node->children['stmts'];
             // @phan-suppress-next-line PhanTypeMismatchArgumentNullable this is never null
             $block_exit_status = (new BlockExitStatusChecker())->__invoke($stmts_node);
+            $this->recordContinueContextOfSwitchCase($child_context, $block_exit_status);
             // equivalent to !willUnconditionallyThrowOrReturn()
             if (($block_exit_status & ~BlockExitStatusChecker::STATUS_THROW_OR_RETURN_BITMASK)) {
                 if ($block_exit_status & BlockExitStatusChecker::STATUS_PROCEED) {
@@ -3292,6 +3293,51 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 case ast\AST_METHOD:
                 case ast\AST_CLASS:
                     // We didn't find it.
+                    return;
+            }
+        }
+    }
+
+    /**
+     * Records the context at the end of a `case` of a switch whose statements always end with `continue N` (N >= 2)
+     * targeting a loop around the switch (`case 1: $prev = $x; continue 2;`), unless they return or throw instead,
+     * as a context that reaches the next iteration of that loop (see LoopCarriedVariables::reportReadsOfUnassigned()).
+     * (A `continue` targeting the switch itself acts like `break`, and a `continue` in an `if` in the case is recorded
+     * by recordLoopContextForBreakOrContinue())
+     */
+    private function recordContinueContextOfSwitchCase(Context $case_context, int $status): void
+    {
+        $exit_status = $status & ~BlockExitStatusChecker::STATUS_THROW_OR_RETURN_BITMASK;
+        $target_level = match ($exit_status) {
+            BlockExitStatusChecker::STATUS_CONTINUE_2 => 2,
+            BlockExitStatusChecker::STATUS_CONTINUE_3 => 3,
+            default => null,
+        };
+        if ($target_level === null) {
+            return;
+        }
+        $level = 0;
+        for ($i = \count($this->parent_node_list) - 1; $i >= 0; $i--) {
+            $node = $this->parent_node_list[$i];
+            switch ($node->kind) {
+                case ast\AST_SWITCH:
+                    $level++;
+                    break;
+                case ast\AST_FOR:
+                case ast\AST_WHILE:
+                case ast\AST_DO_WHILE:
+                case ast\AST_FOREACH:
+                    $level++;
+                    if ($level === $target_level) {
+                        LoopCarriedVariables::recordContinueContext($node, $case_context);
+                        return;
+                    }
+                    break;
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                case ast\AST_METHOD:
+                case ast\AST_CLASS:
                     return;
             }
         }

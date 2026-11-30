@@ -41,3 +41,9 @@
 %s:72 PhanUnusedVariable Unused definition of variable $2
 %s:72 PhanUnusedVariable Unused definition of variable $a b
 %s:73 PhanUnusedVariableGlobal Unreferenced definition of variable $g 1 as a global variable
+%s:80 PhanRedundantConditionInLoop Redundant attempt to cast $first of type true to truthy in a loop body (likely a false positive)
+%s:83 PhanUnusedVariable Unused definition of variable $prev
+%s:84 PhanUnusedVariable Unused definition of variable $first
+%s:95 PhanUndeclaredVariable Variable $prev is undeclared
+%s:98 PhanUnusedVariable Unused definition of variable $prev
+%s:99 PhanContinueTargetingSwitch "continue" targeting switch is equivalent to "break". Did you mean to use "continue 2"?
