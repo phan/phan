@@ -73,3 +73,15 @@ function test6052b(CacheableBuilder6052 $c, EloquentBuilderContract6052 $e, Quer
     '@phan-debug-var $u';
     $e->undefinedMethod6052();  // warns
 }
+
+// A method of a class implementing an interface with `@mixin` is not checked against the `@mixin` methods
+class X6052 { public function foo(): string { return ''; } }
+/** @mixin X6052 */
+interface I6052 {}
+class P6052 { public function foo(): int { return 1; } }
+class C6052 extends P6052 implements I6052 {
+    public function foo(): int { return 2; }  // no PhanParamSignaturePHPDocMismatchReturnType
+}
+class D6052 implements I6052 {
+    public function foo(): int { return 2; }
+}

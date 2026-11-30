@@ -109,3 +109,36 @@ function test6053c(Box6053 $c, Box6053 $e): void {
     Contact6053::withdraw($e);  // warns
     ContactResource6053::withdraw($c);
 }
+
+// `@mixin Builder<static>`: a `static` in the template arguments is the class with the `@mixin`,
+// and a `static` parameter of the mixin class is the mixin class
+/** @template T */
+class SB6053 {
+    /** @param T $item */
+    public function push($item): void {}
+    /** @param static $other */
+    public function merge($other): void {}
+    /**
+     * @template TOwn
+     * @param TOwn $x
+     * @return TOwn
+     */
+    public function ident($x) { return $x; }
+}
+/** @mixin SB6053<static> */
+class SModel6053 {
+    public function __call(string $n, array $a): void {}
+}
+/** @mixin SB6053<Product6053> */
+class SColl6053 {
+    public function __call(string $n, array $a): void {}
+}
+function test6053d(SModel6053 $m, SColl6053 $c, SB6053 $b): void {
+    $m->push($m);
+    $m->merge($b);
+    $m->merge($m);  // warns
+    $c->push(new Product6053());
+    $c->push(5);  // warns
+    $i = $c->ident(5);  // the method's own template type
+    '@phan-debug-var $i';
+}

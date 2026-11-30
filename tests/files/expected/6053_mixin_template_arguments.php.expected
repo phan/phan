@@ -18,3 +18,7 @@
 %s:83 PhanUnusedVariable Unused definition of variable $x
 %s:86 PhanTypeMismatchArgumentProbablyReal Argument 1 ($other) is $r of type \Rel6053|\Rel6053<\Model6053> (real type \Rel6053) but \Rel6053::merge() takes \QB6053<\Model6053> (no real type) defined at %s:69 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:109 PhanTypeMismatchArgument Argument 1 ($query) is $e of type \Box6053|\Box6053<\Entity6053> but \Contact6053::withdraw() takes \Box6053<\Contact6053> defined at %s:94
+%s:139 PhanTypeMismatchArgumentProbablyReal Argument 1 ($other) is $m of type \SModel6053 but \SModel6053::merge() takes \SB6053<\SModel6053> (no real type) defined at %s:120 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:141 PhanTypeMismatchArgumentProbablyReal Argument 1 ($item) is 5 of type int (value: 5) but \SColl6053::push() takes \Product6053 (no real type) defined at %s:118 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:142 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type 5
+%s:142 PhanUnusedVariable Unused definition of variable $i

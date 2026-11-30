@@ -3239,6 +3239,19 @@ class Clazz extends AddressableElement
         // (For `@mixin Builder` of a generic class, the template types of the mixin class become mixed:
         // they would otherwise be unrelated to the template types of this class.)
         $template_parameter_type_map = $mixin && $mixin_type ? $mixin_type->getTemplateParameterTypeMap($code_base) : [];
+        // `static` in the parameter types of a method of the mixin class is the object of the mixin class,
+        // written with its own template types (`Builder<TModel>`), which the template arguments then replace.
+        $mixin_self_type = null;
+        if ($mixin) {
+            $mixin_self_type = $fqsen->asType();
+            $class_template_types = $class->getTemplateTypeMap();
+            if ($class_template_types) {
+                $mixin_self_type = Type::fromType($mixin_self_type, \array_map(
+                    static fn (TemplateType $template_type): UnionType => $template_type->asPHPDocUnionType(),
+                    \array_values($class_template_types)
+                ));
+            }
+        }
         foreach ($class->getMethodEntryMap($code_base) as $name => $entry) {
             // A lazily inherited method (see LazyInheritedMethods) is checked on its template, and created only if it is used:
             // asPHPDocMethod() shares the parameters of the copy.
@@ -3266,14 +3279,22 @@ class Clazz extends AddressableElement
             // Treat it as if all of the methods were added, with their real and phpdoc union types.
             if ($mixin) {
                 $mixin_member_set[$name] = true;
+                if ($mixin_self_type) {
+                    // Before the template arguments are substituted: a `static` in them (`@mixin Builder<static>`) is this class.
+                    $method = self::withStaticResolvedInMixinParameters($method, $mixin_self_type);
+                }
                 if ($template_parameter_type_map) {
-                    $method = $method->cloneWithTemplateParameterTypeMap($template_parameter_type_map);
+                    $method_template_parameter_type_map = $template_parameter_type_map;
+                    // A template type that the method declares itself (`@template T` on a method of `Builder<T>`) is not the class's
+                    foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+                        unset($method_template_parameter_type_map[$method_template_type->getName()]);
+                    }
+                    if ($method_template_parameter_type_map) {
+                        $method = $method->cloneWithTemplateParameterTypeMap($method_template_parameter_type_map);
+                    }
                 }
                 $copy = $method->asPHPDocMethod($this);
                 $copy->setPhanFlags($copy->getPhanFlags() | Flags::IS_FROM_MIXIN);
-                if ($mixin_type) {
-                    self::resolveStaticInMixinParameters($copy, $mixin_type);
-                }
                 if ($this->isInterface() && $copy->isStatic()) {
                     // `TheInterface::method()` is a call to an undefined method
                     // (the check for abstract static calls allows calls through an object or a class-string).
@@ -3337,12 +3358,13 @@ class Clazz extends AddressableElement
     /**
      * In the parameters of the copy of a method of a `@mixin` class, `static` (and `$this`) is the object of the mixin class
      * that the call is forwarded to, not this class: `@param Closure(static): mixed $column` of `Builder::where()`
-     * is called with a `Builder`.
+     * is called with a `Builder`. Returns $method if it has no such parameter, or a clone of it.
      * (In the return type, `static` stays this class: a method that returns the object it was called on
      * returns the object that forwarded the call.)
      */
-    private static function resolveStaticInMixinParameters(Method $copy, Type $mixin_type): void
+    private static function withStaticResolvedInMixinParameters(Method $method, Type $mixin_type): Method
     {
+        $copy = clone($method);
         // The parameter types of the doc comment are set on the parameters when the scope of the method is initialized
         $comment = $copy->getComment();
         $new_comment = null;
@@ -3377,7 +3399,7 @@ class Clazz extends AddressableElement
             }
         }
         if (!$changed) {
-            return;
+            return $method;
         }
         // The parameters are shared with the method of the mixin class (see Method::asPHPDocMethod()),
         // and initializing the scope of the copy sets the types of the new doc comment on them.
@@ -3388,6 +3410,7 @@ class Clazz extends AddressableElement
                 $parameter->setUnionType($type->withStaticResolvedTo($mixin_type));
             }
         }
+        return $copy;
     }
 
     /**
