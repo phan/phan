@@ -117,3 +117,11 @@
 %s:525 PhanUnusedVariable Unused definition of variable $r
 %s:527 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
 %s:527 PhanUnusedVariable Unused definition of variable $r
+%s:543 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{0:'NS6057\\CallableExample',1:'run'}
+%s:543 PhanUnusedVariable Unused definition of variable $a
+%s:545 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type '\\NS6057\\CallableExample::run'
+%s:545 PhanUnusedVariable Unused definition of variable $b
+%s:548 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type float
+%s:548 PhanUnusedVariable Unused definition of variable $c
+%s:550 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type float
+%s:550 PhanUnusedVariable Unused definition of variable $d

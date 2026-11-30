@@ -527,3 +527,26 @@ function test_wholly_accepted_round_5(int $large, int $small, callable $int_or_s
     $r = or_int_callable(static fn(): int => 1);
     '@phan-debug-var $r';
 }
+
+class CallableExample {
+    public function run(): int { return 1; }
+    public static function make(): int { return 1; }
+}
+/**
+ * @template T = float
+ * @param T|callable $v
+ * @return T
+ */
+function template_or_callable($v) { throw new \Exception(); }
+function test_class_name_callables(): void {
+    // An instance method is not callable through the name of its class: these stay candidates for T
+    $a = template_or_callable([CallableExample::class, 'run']);
+    '@phan-debug-var $a';
+    $b = template_or_callable('\NS6057\CallableExample::run');
+    '@phan-debug-var $b';
+    // These are callables: T is its default
+    $c = template_or_callable([CallableExample::class, 'make']);
+    '@phan-debug-var $c';
+    $d = template_or_callable([new CallableExample(), 'run']);
+    '@phan-debug-var $d';
+}

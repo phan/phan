@@ -7369,7 +7369,7 @@ class UnionType implements Serializable, Stringable
             $class_part = $field_types[0];
             $class_name = $class_part->asSingleScalarValueOrNull();
             if (\is_string($class_name)) {
-                return self::isDeclaredMethod($code_base, $class_name, $method_name);
+                return self::isDeclaredMethod($code_base, $class_name, $method_name, true);
             }
             foreach ($class_part->getTypeSet() as $class_type) {
                 if (!$class_type->isObjectWithKnownFQSEN() || !self::isDeclaredMethod($code_base, FullyQualifiedClassName::fromType($class_type)->__toString(), $method_name)) {
@@ -7382,7 +7382,7 @@ class UnionType implements Serializable, Stringable
             $name = $type->getValue();
             if (\str_contains($name, '::')) {
                 [$class_name, $method_name] = \explode('::', $name, 2);
-                return self::isDeclaredMethod($code_base, $class_name, $method_name);
+                return self::isDeclaredMethod($code_base, $class_name, $method_name, true);
             }
             try {
                 return $code_base->hasFunctionWithFQSEN(FullyQualifiedFunctionName::fromFullyQualifiedString($name));
@@ -7409,11 +7409,21 @@ class UnionType implements Serializable, Stringable
         return null;
     }
 
-    private static function isDeclaredMethod(CodeBase $code_base, string $class_name, string $method_name): bool
+    /**
+     * @param bool $must_be_static true for a class name (`[Example::class, 'run']`, `'Example::run'`): an instance method is not callable through it
+     */
+    private static function isDeclaredMethod(CodeBase $code_base, string $class_name, string $method_name, bool $must_be_static = false): bool
     {
         try {
             $fqsen = FullyQualifiedClassName::fromFullyQualifiedString($class_name);
-            return $code_base->hasClassWithFQSEN($fqsen) && $code_base->getClassByFQSEN($fqsen)->hasMethodWithName($code_base, $method_name, true);
+            if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                return false;
+            }
+            $class = $code_base->getClassByFQSEN($fqsen);
+            if (!$class->hasMethodWithName($code_base, $method_name, true)) {
+                return false;
+            }
+            return !$must_be_static || $class->getMethodByName($code_base, $method_name)->isStatic();
         } catch (\Exception) {
             return false;
         }
