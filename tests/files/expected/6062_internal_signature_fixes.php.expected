@@ -1,0 +1,2 @@
+%s:24 PhanTypeMismatchArgument Argument 1 ($i) is \DateInterval::createFromDateString($s) of type \DateInterval|false but \NS6062\takesInt() takes int defined at %s:21
+%s:25 PhanTypeMismatchArgument Argument 1 ($i) is date_interval_create_from_date_string($s) of type \DateInterval|false but \NS6062\takesInt() takes int defined at %s:21

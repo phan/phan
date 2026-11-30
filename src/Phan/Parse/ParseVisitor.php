@@ -1452,10 +1452,18 @@ class ParseVisitor extends ScopeVisitor
         );
         if ($this->code_base->hasPropertyWithFQSEN($property_fqsen)) {
             $old_property = $this->code_base->getPropertyByFQSEN($property_fqsen);
-            if ($old_property->getDefiningFQSEN() === $property_fqsen) {
+            if ($old_property->getDefiningFQSEN() === $property_fqsen
+                && !($old_property->isMagicPropertyFromClassDocComment()
+                    && ($flags & (ast\flags\MODIFIER_PRIVATE | ast\flags\MODIFIER_PROTECTED))
+                    && !($flags & ast\flags\MODIFIER_STATIC))
+            ) {
                 // Note: PHPDoc properties are parsed by Phan before real properties, so they take precedence (e.g. they are more visible)
                 // PhanRedefineMagicProperty is a separate check.
+                // (A real private or protected instance property takes precedence over the magic property within the scopes
+                // where it is accessible, and the magic property is kept for the other scopes: see Clazz::addProperty())
                 if ($old_property->isFromPHPDoc()) {
+                    // The annotation hides this real (public or static) declaration, which may e.g. add a set hook.
+                    $old_property->setHidesRealDeclaration();
                     return null;
                 }
                 $this->emitIssue(

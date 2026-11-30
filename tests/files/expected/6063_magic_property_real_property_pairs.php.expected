@@ -1,0 +1,16 @@
+%s:9 PhanAccessReadOnlyProperty Cannot modify read-only property \NS6063\P1->id defined at %s:6
+%s:20 PhanTypeMismatchReturn Returning $c->value of type int but t2() is declared to return string
+%s:27 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6063\C3->name defined at %s:23
+%s:28 PhanTypeMismatchReturn Returning $c->name of type string but t3() is declared to return int
+%s:36 PhanTypeMismatchReturn Returning $d->typed of type string but t4b() is declared to return int
+%s:46 PhanTypeMismatchReturn Returning $w->count of type int but t5() is declared to return string
+%s:51 PhanUndeclaredTypeProperty Property \NS6063\C6->bad has undeclared type \NS6063\Undeclared6063
+%s:75 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $n?->counter of type ?int but \strlen() takes string
+%s:76 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6063\C6->list defined at %s:50
+%s:78 PhanUndeclaredProperty Reference to undeclared property \NS6063\C6->nope
+%s:89 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6063\Impl->id defined at %s:81
+%s:90 PhanTypeMismatchReturn Returning $i->id of type string but t7() is declared to return int
+%s:108 PhanTypeMismatchReturn Returning $u->val of type int but t8() is declared to return string
+%s:128 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6063\G10->value defined at %s:123
+%s:143 PhanAccessReadOnlyProperty Cannot modify read-only property \NS6063\R11->id defined at %s:137
+%s:166 PhanTypeMismatchReturnNullable Returning $this->value of type ?int but f() is declared to return int (expected returned value to be non-nullable)
