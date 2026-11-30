@@ -117,3 +117,16 @@ function passRange($r, int $i): void {
     literalFloats($r, $r, $r);  // reported for 1.5 and 99.0
     literalFloats($i, $i, $i);  // (an int for a literal float is not checked, as before)
 }
+
+/**
+ * @param 9007199254740992.0 $big
+ * @param 10000000000000000000.0 $too_big
+ */
+function bigFloats(float $big, float $too_big): void {}
+
+/**
+ * @param int<9007199254740990, 9007199254740999> $r
+ */
+function passBigRange($r): void {
+    bigFloats($r, $r);  // reported for 10000000000000000000.0, which is not an int
+}

@@ -73,3 +73,22 @@ function test(): void {
 function atInComments(array $with_at, array $hash_comment): void {
     '@phan-debug-var $with_at, $hash_comment';
 }
+
+/**
+ * Where a comment starts: `//` at the start of the line content or after whitespace or a bracket, comma, `|` or `&`.
+ * `a//b` is a key, and `int// x` is not a comment.
+ * @param array{ // the fields
+ *     a//b: string,
+ *     c: int // the count
+ * } $key_with_slashes
+ * @param array{
+ *     id: int// @see Shapes
+ *     ,name: string
+ * } $no_space
+ * @param array{'k ?: v': int, 'w' ?: string} $quoted_question
+ * @param '__benevolent<int>'|int $quoted_benevolent
+ * @param 'a ?: b'|'c' $literal_question
+ */
+function commentStart(array $key_with_slashes, array $no_space, array $quoted_question, int|string $quoted_benevolent, string $literal_question): void {
+    '@phan-debug-var $key_with_slashes, $no_space, $quoted_question, $quoted_benevolent, $literal_question';
+}

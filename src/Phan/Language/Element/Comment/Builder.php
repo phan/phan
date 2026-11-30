@@ -3397,15 +3397,27 @@ final class Builder
         }
         if (\str_contains($comment, '{') && \preg_match('/[ \t]\?[ \t]*:/', $comment)) {
             // `array{files ?: list<string>}`: a space between the key of an optional field of an array shape and its `?`.
-            $comment = \preg_replace(
-                '/([{,][ \t]*(?:[-.\/a-zA-Z0-9_\x7f-\xff]+|\'[^\'\n]*\'|"[^"\n]*"))[ \t]+\?[ \t]*:(?!:)/',
-                '\1?:',
+            // (A string literal is matched first and kept: `'k ?: v'`. A quoted key is a key: `{'k' ?: int}`)
+            $comment = \preg_replace_callback(
+                '/([{,][ \t]*(?:[-.\/a-zA-Z0-9_\x7f-\xff]+|\'[^\'\n]*\'|"[^"\n]*"))[ \t]+\?[ \t]*:(?!:)|\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return ($match[1] ?? '') !== '' ? $match[1] . '?:' : $match[0];
+                },
                 $comment
             ) ?? $comment;
         }
         if (\str_contains($comment, '__benevolent<')) {
             // `__benevolent<int|false>` of PHPStan is the union type inside of it, which PHPStan checks less strictly.
-            $comment = \preg_replace('/\b__benevolent<((?:[^<>\n]++|<(?1)>)*)>/', '(\1)', $comment) ?? $comment;
+            // (A string literal is matched first and kept: `'__benevolent<int>'`)
+            $comment = \preg_replace_callback(
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|\b__benevolent<((?:[^<>\n]++|<(?1)>)*)>/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return isset($match[1]) ? '(' . $match[1] . ')' : $match[0];
+                },
+                $comment
+            ) ?? $comment;
         }
         if (\str_contains($comment, 'variant')) {
             // (A string literal is matched first and kept: `'a, covariant b'`)
@@ -3587,6 +3599,23 @@ final class Builder
         return null;
     }
 
+    /**
+     * The start of a comment to the end of the line in a type on several lines, as PHPStan allows: `//` at the start of the line
+     * or after whitespace or after `,`, `{`, `}`, `<`, `>`, `(`, `)`, `[`, `]`, `|` or `&`
+     * (`name: string, // the name`, `id: int // the id`, `array{ // fields`).
+     * Not `//` after another character: `a//b` is a key, `https://x` is not a comment, and neither is `int// x`.
+     * (The caller skips quoted strings: `'http://x'`)
+     */
+    private const LINE_COMMENT_START_REGEX = '(?<![^\s,{}<>()\[\]|&])\/\/';
+
+    /**
+     * Whether a comment to the end of the line starts at this offset (see LINE_COMMENT_START_REGEX), which is not in a quoted string.
+     */
+    private static function isLineCommentAt(string $text, int $offset): bool
+    {
+        return \preg_match('/\G' . self::LINE_COMMENT_START_REGEX . '/', $text, $unused_match, 0, $offset) > 0;
+    }
+
     private static function joinMultilineTypes(string $comment): string
     {
         $comment = \str_replace("\r", '', $comment);
@@ -3602,10 +3631,10 @@ final class Builder
         $has_quoted_at = false;
         // (Also an `@` in a comment to the end of the line in a type on several lines, as PHPStan allows: `id: int, // @see Foo`.
         // Not `//` after `:` or a word, as in a URL `https://x` or a literal `'a//b'`)
-        $has_line_comment_at = str_contains($comment, '//') && \preg_match('/(?<![:a-zA-Z0-9_\x7f-\xff\/])\/\/[^\n]*@/', $comment);
+        $has_line_comment_at = str_contains($comment, '//') && \preg_match('/' . self::LINE_COMMENT_START_REGEX . '[^\n]*@/', $comment);
         if ($has_line_comment_at || ((str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/[\'"][^\n]*@/', $comment))) {
             $comment = \preg_replace_callback(
-                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"' . ($has_line_comment_at ? '|(?<![:a-zA-Z0-9_\x7f-\xff\/])\/\/[^\n]*' : '') . '/',
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"' . ($has_line_comment_at ? '|' . self::LINE_COMMENT_START_REGEX . '[^\n]*' : '') . '/',
                 /** @param array{0:string} $match */
                 static function (array $match) use (&$has_quoted_at): string {
                     if (!str_contains($match[0], '@')) {
@@ -3721,7 +3750,7 @@ final class Builder
                     }
                     break;
                 case '/':
-                    if ($depth > 0 && ($annotation[$i + 1] ?? '') === '/') {
+                    if ($depth > 0 && self::isLineCommentAt($annotation, $i)) {
                         // A comment to the end of the line, in a type over several lines (PHPStan): `name: string, // the name`
                         $end = \strpos($annotation, "\n", $i);
                         if ($end === false) {

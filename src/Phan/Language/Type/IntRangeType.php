@@ -214,7 +214,12 @@ final class IntRangeType extends IntType
         if ($type instanceof LiteralFloatType) {
             // `3.0` for `int<1, 5>`, but not `1.5` or `99.0`
             $value = $type->getValue();
-            return \floor($value) === $value && \abs($value) < 2 ** 53 && $this->containsValue((int)$value);
+            // (A float outside of the range of ints, INF or NAN is not an int. Otherwise, an int that has the same value as a float)
+            if (!($value >= -9.2233720368547758E+18 && $value < 9.2233720368547758E+18)) {
+                return false;
+            }
+            $int_value = (int)$value;
+            return (float)$int_value === $value && $this->containsValue($int_value);
         }
         if ($type instanceof IntType || $type instanceof FloatType) {
             return true;

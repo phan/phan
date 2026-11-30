@@ -16,3 +16,10 @@
 %s:73 PhanDebugAnnotation @phan-debug-var requested for variable $with_at - it has union type array{id:int,url:'http://example.com',a//b?:string,name:string}(real=array)
 %s:73 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @param array{# not a comment id: int} $hash_comment': after array, did not see an element name (will guess based on comment order)
 %s:73 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @param array{# not a comment id: int} $hash_comment': after array, saw '{'
+%s:84 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @param array{': after array, did not see an element name (will guess based on comment order)
+%s:84 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @param array{': after array, saw '{'
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $key_with_slashes - it has union type array{a//b:string,c:int}(real=array)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $literal_question - it has union type 'a ?: b'|'c'(real=string)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $no_space - it has union type array(real=array)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $quoted_benevolent - it has union type '__benevolent\x3cint\x3e'|int(real=int|string)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $quoted_question - it has union type array{k\x20\x3f\x3a\x20v:int,w?:string}(real=array)
