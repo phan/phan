@@ -29,3 +29,5 @@
 %s:117 PhanTypeMismatchArgument Argument 1 ($a) is $r of type int-range<1, 5> but \NS6074\literalFloats() takes float (value: 1.5) defined at %s:113
 %s:117 PhanTypeMismatchArgument Argument 2 ($b) is $r of type int-range<1, 5> but \NS6074\literalFloats() takes float (value: 99.0) defined at %s:113
 %s:131 PhanTypeMismatchArgument Argument 2 ($too_big) is $r of type int-range<9007199254740990, 9007199254740999> but \NS6074\bigFloats() takes float (value: 1.0E+19) defined at %s:125
+%s:136 PhanTypeMismatchArgument Argument 2 ($too_big) is $r of type int-range<9007199254740993, 9007199254740995> but \NS6074\bigFloats() takes float (value: 1.0E+19) defined at %s:125
+%s:172 PhanTypeMismatchArgument Argument 1 ($b) is $n of type negative-int but \NS6074\takesByte() takes int-range<0, 255> defined at %s:142

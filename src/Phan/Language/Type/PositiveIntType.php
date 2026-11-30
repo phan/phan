@@ -45,8 +45,9 @@ final class PositiveIntType extends IntType
             return $type->getValue() > 0;
         }
         if ($type instanceof IntRangeType) {
-            $lower = $type->getLowerBound();
-            return $lower === null || $lower > 0;
+            // As for `int`, a range is rejected only if it has none of these values (`positive-int` for `int<min, 0>`):
+            // Phan infers this type from conditions (`$x > 0`), and does not infer a range.
+            return $type->overlaps(1, null);
         }
         if ($type instanceof NonZeroIntType || $type instanceof IntType || $type instanceof FloatType) {
             return true;
@@ -61,8 +62,9 @@ final class PositiveIntType extends IntType
             return $type->getValue() > 0;
         }
         if ($type instanceof IntRangeType) {
-            $lower = $type->getLowerBound();
-            return $lower === null || $lower > 0;
+            // As for `int`, a range is rejected only if it has none of these values (`positive-int` for `int<min, 0>`):
+            // Phan infers this type from conditions (`$x > 0`), and does not infer a range.
+            return $type->overlaps(1, null);
         }
         if ($type instanceof NonZeroIntType || $type instanceof IntType || $type instanceof FloatType) {
             return true;

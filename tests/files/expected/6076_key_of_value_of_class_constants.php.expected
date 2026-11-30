@@ -7,3 +7,4 @@
 %s:28 PhanTypeMismatchArgumentProbablyReal Argument 1 ($key) is new \stdClass() of type \stdClass but \NS6076\Post::set() takes int|string (no real type) defined at %s:21 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:28 PhanTypeMismatchArgumentProbablyReal Argument 5 ($shape_key) is 'c' of type 'c' but \NS6076\Post::set() takes 'a'|'b' (no real type) defined at %s:21 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:28 PhanTypeMismatchArgument Argument 6 ($shape_value) is 1.5 of type float (value: 1.5) but \NS6076\Post::set() takes int|string defined at %s:21
+%s:42 PhanUnreferencedUseNormal Possibly zero references to use statement for classlike/namespace Post (\NS6076\Models\Post)

@@ -156,12 +156,13 @@ final class IntRangeType extends IntType
 
     protected function canCastToNonNullableType(Type $type, \Phan\CodeBase $code_base): bool
     {
-        return $this->canCastToIntType($type) ?? parent::canCastToNonNullableType($type, $code_base);
+        // (Any other type: as for `int`, also with the casts of `scalar_implicit_partial` for `int`)
+        return $this->canCastToIntType($type) ?? IntType::instance(false)->canCastToNonNullableType($type, $code_base);
     }
 
     protected function canCastToNonNullableTypeWithoutConfig(Type $type, \Phan\CodeBase $code_base): bool
     {
-        return $this->canCastToIntType($type) ?? parent::canCastToNonNullableTypeWithoutConfig($type, $code_base);
+        return $this->canCastToIntType($type) ?? IntType::instance(false)->canCastToNonNullableTypeWithoutConfig($type, $code_base);
     }
 
     protected function isSubtypeOfNonNullableType(Type $type, \Phan\CodeBase $code_base): bool
@@ -214,17 +215,24 @@ final class IntRangeType extends IntType
         if ($type instanceof LiteralFloatType) {
             // `3.0` for `int<1, 5>`, but not `1.5` or `99.0`
             $value = $type->getValue();
-            // (A float outside of the range of ints, INF or NAN is not an int. Otherwise, an int that has the same value as a float)
-            if (!($value >= -9.2233720368547758E+18 && $value < 9.2233720368547758E+18)) {
-                return false;
-            }
-            $int_value = (int)$value;
-            return (float)$int_value === $value && $this->containsValue($int_value);
+            // (Compared with the bounds as floats, as PHP compares an int with a float: INF and NAN are not ints)
+            return \is_finite($value) && \floor($value) === $value
+                && ($this->lower_bound === null || $value >= (float)$this->lower_bound)
+                && ($this->upper_bound === null || $value <= (float)$this->upper_bound);
         }
         if ($type instanceof IntType || $type instanceof FloatType) {
             return true;
         }
         return null;
+    }
+
+    /**
+     * Whether some int of this range is within these bounds (null for no bound): `int<0, 255>` has a positive int, but no negative int.
+     */
+    public function overlaps(?int $lower, ?int $upper): bool
+    {
+        return ($lower === null || $this->upper_bound === null || $this->upper_bound >= $lower)
+            && ($upper === null || $this->lower_bound === null || $this->lower_bound <= $upper);
     }
 
     /**

@@ -130,3 +130,49 @@ function bigFloats(float $big, float $too_big): void {}
 function passBigRange($r): void {
     bigFloats($r, $r);  // reported for 10000000000000000000.0, which is not an int
 }
+
+/** @param int<9007199254740993, 9007199254740995> $r */
+function passRoundedRange($r): void {
+    bigFloats($r, $r);  // 9007199254740993 is 9007199254740992.0 as a float: reported for 1.0E+19 only
+}
+
+// The int types that Phan infers from conditions can be passed where a range that has some of their values is expected:
+// only a type that has none of them is rejected.
+/** @param int<0, 255> $b */
+function takesByte(int $b): void {}
+
+function fromOrd(string $s): void {
+    if ($n = ord($s)) {
+        takesByte($n);
+    }
+    takesByte(ord($s));
+    takesByte(strlen($s));
+}
+
+function fromTruthy(int $n): void {
+    if ($n) {
+        takesByte($n);
+    }
+}
+
+function fromPositive(int $n): void {
+    if ($n > 0) {
+        takesByte($n);
+    }
+}
+
+function fromNonNegative(int $n): void {
+    if ($n >= 0) {
+        takesByte($n);
+    }
+}
+
+function fromNegative(int $n): void {
+    if ($n < 0) {
+        takesByte($n);  // reported: no negative int is in the range
+    }
+}
+
+function fromCount(array $a): void {
+    takesByte(count($a));
+}

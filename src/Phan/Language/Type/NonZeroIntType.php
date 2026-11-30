@@ -64,6 +64,11 @@ class NonZeroIntType extends IntType
      */
     protected function canCastToNonNullableType(Type $type, CodeBase $code_base): bool
     {
+        if ($type instanceof IntRangeType) {
+            // As for `int`, a range is rejected only if it has none of these values (`int<0, 0>`):
+            // Phan infers this type from conditions (`if ($x)`), and does not infer a range.
+            return $type->overlaps(1, null) || $type->overlaps(null, -1);
+        }
         if ($type instanceof ScalarType) {
             switch ($type::NAME) {
                 case 'int':
@@ -113,6 +118,11 @@ class NonZeroIntType extends IntType
      */
     protected function canCastToNonNullableTypeWithoutConfig(Type $type, CodeBase $code_base): bool
     {
+        if ($type instanceof IntRangeType) {
+            // As for `int`, a range is rejected only if it has none of these values (`int<0, 0>`):
+            // Phan infers this type from conditions (`if ($x)`), and does not infer a range.
+            return $type->overlaps(1, null) || $type->overlaps(null, -1);
+        }
         if ($type instanceof ScalarType) {
             switch ($type::NAME) {
                 case 'int':

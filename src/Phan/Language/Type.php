@@ -1688,6 +1688,14 @@ class Type implements Stringable
         );
     }
 
+    /**
+     * The type string with its quoted strings removed: `template-type<Foo, Bar, 'T'>` is `template-type<Foo, Bar, >`
+     */
+    private static function withoutQuotedStrings(string $type_string): string
+    {
+        return \preg_replace('/\'(?:[^\'\\\\]|\\\\.)*\'|"[^"]*"/', '', $type_string) ?? $type_string;
+    }
+
     /** The most values that `int-mask<...>` is read as before it is read as `int` */
     private const MAX_INT_MASK_VALUES = 32;
 
@@ -2042,6 +2050,19 @@ class Type implements Stringable
             }
             if ($foreign_type !== null && $code_base !== null && \str_contains($trim_string, '-')) {
                 self::warnAboutMisspelledPseudoType($code_base, $context, $trim_string, $foreign_type);
+            }
+            if ($foreign_type !== null
+                && \str_contains($trim_string, '<')
+                && \preg_match('/^\\\\?(?:(?:public-|protected-|private-)?properties-of|model-property|class-string-map|template-type)\s*</i', $trim_string)
+                && \preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)(?![a-zA-Z0-9_\x7f-\xff\\\\-]|::)/', self::withoutQuotedStrings(\substr($trim_string, (int)\strpos($trim_string, '<'))), $class_matches)
+            ) {
+                // `properties-of<Model>`, `model-property<Model>`: the type arguments are not used, but the classes in them are referred to,
+                // which counts for their `use` statements. (A template type or a key in quotes is not looked up)
+                foreach ($class_matches[1] as $class_name) {
+                    if (!$context->getScope()->hasTemplateType($class_name) && $context->hasNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name)) {
+                        $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
+                    }
+                }
             }
             if ($foreign_type instanceof Type) {
                 return $foreign_type;

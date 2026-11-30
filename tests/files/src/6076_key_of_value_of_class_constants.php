@@ -27,3 +27,22 @@ function test(Post $post): void {
     $post->set('draft', 'draft', null, 0, 'a', 1);
     $post->set(new \stdClass(), 'draft', null, 0, 'c', 1.5);  // reported: not a key, and not one of the keys and values of the shape
 }
+
+// The classes in the type arguments of a pseudo-type that is read as a wider type count for their `use` statements.
+// (not a template type: a `use` statement for a class with the name of a template type of the comment is still counted as before)
+namespace NS6076\Models;
+
+class User {}
+class Team {}
+
+namespace NS6076\Uses;
+
+use NS6076\Models\User;
+use NS6076\Models\Team;
+use NS6076\Models\Post;
+
+/**
+ * @param properties-of<User> $properties
+ * @param model-property<Team> $property
+ */
+function uses(array $properties, string $property): void {}
