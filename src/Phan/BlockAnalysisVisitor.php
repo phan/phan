@@ -23,6 +23,7 @@ use Phan\AST\AnalysisVisitor;
 use Phan\AST\ASTReverter;
 use Phan\AST\ContextNode;
 use Phan\AST\InferPureSnippetVisitor;
+use Phan\AST\InlineVarComments;
 use Phan\AST\ParentPropertyHookCall;
 use Phan\AST\ScopeImpactCheckingVisitor;
 use Phan\AST\UnionTypeVisitor;
@@ -301,6 +302,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $context,
             $node
         );
+        // Statement-level doc comments with (at)var tags in this file, keyed by the line number of the statement after the comment.
+        $inline_var_comments = InlineVarComments::getCommentsForFile($context->getFile());
+        $inline_var_line = 0;
         foreach ($node->children as $child_node) {
             // Skip any non Node children.
             if (!($child_node instanceof Node)) {
@@ -309,10 +313,25 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             }
             $context->clearCachedUnionTypes();
 
+            $inline_vars_after = null;
+            if ($inline_var_comments !== null) {
+                $lineno = $child_node->lineno;
+                if ($lineno !== $inline_var_line && isset($inline_var_comments[$lineno]) && $this->isOwnerOfInlineVarComment($node, $lineno)) {
+                    // Only the first statement on that line gets the comment.
+                    $inline_var_line = $lineno;
+                    $inline_vars_after = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $inline_var_comments[$lineno]);
+                }
+            }
+
             // Step into each child node and get an
             // updated context for the node
             try {
                 $updated_context = $this->analyzeAndGetUpdatedContext($context, $node, $child_node);
+                if ($inline_vars_after) {
+                    foreach ($inline_vars_after as [$var_name, $type_string]) {
+                        self::applyInlineVar($updated_context, $var_name, $type_string);
+                    }
+                }
 
                 // Don't propagate the internal scope of closures, arrow functions, functions, methods,
                 // or classes to subsequent sibling statements. These are "closed contexts" whose internal
@@ -656,6 +675,155 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $variable = clone($context->getScope()->getVariableByName(
             $variable_name
         ));
+        $variable->setUnionType($type);
+        $context->addScopeVariable($variable);
+    }
+
+    /**
+     * Returns false if an enclosing node starts on the line $lineno.
+     * Then the doc comment before that line belongs to the enclosing statement (e.g. `if ($c) { $x = f(); }` on one line),
+     * not to the statement in $stmt_list.
+     */
+    private function isOwnerOfInlineVarComment(Node $stmt_list, int $lineno): bool
+    {
+        if ($stmt_list->lineno === $lineno) {
+            return false;
+        }
+        foreach ($this->parent_node_list as $parent) {
+            if ($parent->lineno === $lineno) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Applies the (at)var tags of statement-level doc comments before $stmt (e.g. `/** (at)var Foo $x *\/` before `$x->method();`)
+     * to $context, except for the variables that $stmt assigns.
+     *
+     * For foreach loops, the tags for the key and value variables are applied at the start of the loop body.
+     *
+     * @param non-empty-list<string> $comments the doc comments before $stmt
+     * @return list<array{0:string,1:string}> the [variable name, type] pairs to apply after $stmt is analyzed (for the variables it assigns)
+     */
+    private static function applyInlineVarCommentsBeforeStatement(Context $context, Node $stmt, array $comments): array
+    {
+        $after = [];
+        $loop_vars = [];
+        $assigned = null;
+        foreach ($comments as $comment) {
+            foreach (InlineVarComments::parseTags($comment) as [$var_name, $type_string]) {
+                $assigned ??= self::getVariablesAssignedByStatement($stmt);
+                if ($var_name === '') {
+                    // A nameless `@var T` applies to the variable assigned by `$x = expr;`
+                    if ($stmt->kind !== ast\AST_ASSIGN && $stmt->kind !== ast\AST_ASSIGN_REF) {
+                        continue;
+                    }
+                    $var_name = \array_key_first($assigned);
+                    if (!is_string($var_name)) {
+                        continue;
+                    }
+                }
+                if (isset($assigned[$var_name])) {
+                    if ($stmt->kind === ast\AST_FOREACH) {
+                        $loop_vars[] = [$var_name, $type_string];
+                    } else {
+                        $after[] = [$var_name, $type_string];
+                    }
+                } else {
+                    self::applyInlineVar($context, $var_name, $type_string);
+                }
+            }
+        }
+        if ($stmt->kind === ast\AST_FOREACH) {
+            // @phan-suppress-next-line PhanUndeclaredProperty read in visitForeach
+            $stmt->phan_inline_vars = $loop_vars;
+        }
+        return $after;
+    }
+
+    /**
+     * @return array<string,true> the names of the variables assigned by the statement $stmt
+     * (`$x = ...`, `[$a, $b] = ...`, `$x .= ...`, `foreach (... as $k => $v)`, `static $x`, `global $x`)
+     */
+    private static function getVariablesAssignedByStatement(Node $stmt): array
+    {
+        $result = [];
+        switch ($stmt->kind) {
+            case ast\AST_ASSIGN:
+            case ast\AST_ASSIGN_REF:
+                // Also handle chained assignments: `$a = $b = expr;`
+                do {
+                    self::addAssignedVariables($stmt->children['var'], $result);
+                    $stmt = $stmt->children['expr'];
+                } while ($stmt instanceof Node && ($stmt->kind === ast\AST_ASSIGN || $stmt->kind === ast\AST_ASSIGN_REF));
+                break;
+            case ast\AST_ASSIGN_OP:
+            case ast\AST_STATIC:
+            case ast\AST_GLOBAL:
+                self::addAssignedVariables($stmt->children['var'], $result);
+                break;
+            case ast\AST_FOREACH:
+                self::addAssignedVariables($stmt->children['value'], $result);
+                self::addAssignedVariables($stmt->children['key'], $result);
+                break;
+        }
+        return $result;
+    }
+
+    /**
+     * @param array<string,true> $result
+     */
+    private static function addAssignedVariables(Node|float|int|null|string $node, array &$result): void
+    {
+        if (!$node instanceof Node) {
+            return;
+        }
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $name = $node->children['name'];
+                if (is_string($name)) {
+                    $result[$name] = true;
+                }
+                return;
+            case ast\AST_REF:
+                self::addAssignedVariables($node->children['var'], $result);
+                return;
+            case ast\AST_ARRAY:
+                foreach ($node->children as $elem) {
+                    if ($elem instanceof Node) {
+                        self::addAssignedVariables($elem->children['value'], $result);
+                    }
+                }
+                return;
+        }
+    }
+
+    /**
+     * Sets the type of the variable $var_name in $context to the type in a statement-level (at)var tag.
+     *
+     * Unlike the `'(at)phan-var T $x'` string literal statement, this does not warn about undefined variables
+     * (and only creates them in the global scope, e.g. for templates).
+     */
+    private static function applyInlineVar(Context $context, string $var_name, string $type_string): void
+    {
+        try {
+            $type = UnionType::fromStringInContext($type_string, $context, Type::FROM_PHPDOC);
+        } catch (\Exception) {
+            return;
+        }
+        if ($type->isEmpty()) {
+            return;
+        }
+        $scope = $context->getScope();
+        if (!$scope->hasVariableWithName($var_name)) {
+            if (!$context->isInGlobalScope() || Variable::isHardcodedVariableInScopeWithName($var_name, true)) {
+                return;
+            }
+            $context->addScopeVariable(new Variable($context, $var_name, $type, 0));
+            return;
+        }
+        $variable = clone($scope->getVariableByName($var_name));
         $variable->setUnionType($type);
         $context->addScopeVariable($variable);
     }
@@ -1349,6 +1517,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $key_node = $node->children['key'];
         if ($key_node instanceof Node) {
             $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $key_node);
+        }
+        // Apply `/** (at)var T $value *\/` doc comments before the foreach statement to the key and value variables.
+        // (set by applyInlineVarCommentsBeforeStatement)
+        $inline_vars = $node->phan_inline_vars ?? null;
+        if ($inline_vars) {
+            foreach ($inline_vars as [$var_name, $type_string]) {
+                self::applyInlineVar($inner_context, $var_name, $type_string);
+            }
         }
 
         // Give plugins a chance to analyze the loop condition now

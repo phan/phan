@@ -17,6 +17,7 @@ use Phan\Analysis\EmitOnlyChecks;
 use Phan\Analysis\MethodDeclarationAnalyzer;
 use Phan\Analysis\ReferenceCountsAnalyzer;
 use Phan\AST\ASTSimplifier;
+use Phan\AST\InlineVarComments;
 use Phan\AST\Parser;
 use Phan\AST\PhanAnnotationAdder;
 use Phan\AST\TolerantASTConverter\ParseException;
@@ -147,6 +148,16 @@ class Analysis
                 return $cached_context;
             }
             $pre_parse_snapshot = self::snapshotCodeBaseState($code_base);
+        }
+
+        if (!$is_php_internal_stub && Config::getValue('enable_inline_var_comments')) {
+            // Record statement-level `/** @var T $x */` doc comments for the analysis phase (php-ast doesn't include them in the AST).
+            // Function bodies in files that are excluded from analysis are never analyzed.
+            if (Phan::isExcludedAnalysisFile($file_path)) {
+                InlineVarComments::recordFile($file_path, '');
+            } else {
+                InlineVarComments::recordFile($file_path, $file_contents);
+            }
         }
 
         // TODO: Figure out why Phan doesn't suggest combining these catches except in language server mode

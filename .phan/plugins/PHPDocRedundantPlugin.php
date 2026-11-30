@@ -272,7 +272,7 @@ class PHPDocRedundantPlugin extends PluginV3 implements
         if (!self::commentHasSingleVarAnnotation($comment_str)) {
             return;
         }
-        /** @var CommentParameter $var_comment */
+        /** @var \Phan\Language\Element\Comment\Parameter $var_comment */
         $var_comment = $var_comments[0];
         $var_name = ltrim($var_comment->getName(), '$');
         if ($var_name !== '' && $var_name !== $property->getName()) {
