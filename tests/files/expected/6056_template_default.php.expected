@@ -65,3 +65,7 @@
 %s:350 PhanUnusedVariable Unused definition of variable $r
 %s:352 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 1|string
 %s:352 PhanUnusedVariable Unused definition of variable $r
+%s:364 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
+%s:364 PhanUnusedVariable Unused definition of variable $a
+%s:366 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
+%s:366 PhanUnusedVariable Unused definition of variable $b

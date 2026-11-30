@@ -2430,6 +2430,10 @@ trait FunctionTrait
                 return false;
             }
         }
+        if (!$parameter_indexes && $variadic_index === null) {
+            // No parameter uses the template type (`(at)template B = A`), so the arguments cannot give it a type.
+            return true;
+        }
         foreach ($args as $arg) {
             if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
                 // The unpacked argument may supply the parameters

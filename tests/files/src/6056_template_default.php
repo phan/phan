@@ -352,3 +352,17 @@ function test_default_with_unknown($mixed, $untyped): void
     $r = make_pair(1)->second();
     '@phan-debug-var $r';
 }
+
+/**
+ * Unpacked arguments cannot give a type to templates that no parameter uses
+ * @template TUnpackA = int
+ * @template TUnpackB = TUnpackA
+ * @return TUnpackB
+ */
+function default_with_unpack(...$args) { throw new \Exception(); }
+function test_default_with_unpack(array $values): void {
+    $a = default_with_unpack(...[]);
+    '@phan-debug-var $a';
+    $b = default_with_unpack(...$values);
+    '@phan-debug-var $b';
+}
