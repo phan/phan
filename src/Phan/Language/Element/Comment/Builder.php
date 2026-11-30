@@ -1068,9 +1068,11 @@ final class Builder
 
     /**
      * Type aliases can be used before they are declared or imported in the same doc comment
-     * (`(at)phpstan-type Report array{spend: Spend}` before `(at)phpstan-import-type Spend from SpendQuery`):
-     * returns the lines with the tags importing type aliases first, then the lines declaring type aliases
-     * (an alias that another one refers to before that one), then the other lines in their order.
+     * (`(at)phpstan-type Report array{spend: Spend}` before `(at)phpstan-import-type Spend from SpendQuery`).
+     * Returns the lines in this order:
+     * the lines declaring type aliases that do not refer to imported aliases (an alias that another one refers to before that one),
+     * then the lines importing type aliases (another class can import one of the aliases declared before, in a cycle of imports),
+     * then the lines declaring type aliases that refer to imported aliases, then the other lines in their order.
      *
      * @param array<int,array{0:string,1:string}> $tag_lines the line and the line starting at the tag, by line index
      * @return array<int,array{0:string,1:string}>
@@ -1078,11 +1080,13 @@ final class Builder
     private static function withTypeAliasLinesFirst(array $tag_lines): array
     {
         $import_lines = [];
+        $imported_names = [];
         $alias_lines = [];
         foreach ($tag_lines as $i => [$_, $trimmed]) {
-            if (\preg_match('/^@(?:phan|phpstan|psalm)-(import-)?type\s+' . self::WORD_REGEX . '/i', $trimmed, $matches)) {
+            if (\preg_match('/^@(?:phan|phpstan|psalm)-(import-)?type\s+' . self::WORD_REGEX . '(?:\s+from\s+\S+\s+as\s+' . self::WORD_REGEX . ')?/i', $trimmed, $matches)) {
                 if ($matches[1] !== '') {
                     $import_lines[$i] = true;
+                    $imported_names[($matches[3] ?? '') !== '' ? $matches[3] : $matches[2]] = true;
                 } else {
                     $alias_lines[$matches[2]] ??= $i;
                 }
@@ -1091,30 +1095,65 @@ final class Builder
         if (!$import_lines && !$alias_lines) {
             return $tag_lines;
         }
-        $result = [];
-        foreach ($import_lines as $i => $_) {
-            $result[$i] = $tag_lines[$i];
-        }
-        /** @param array<string,true> $visiting the aliases being added */
-        $add_alias = static function (string $name, array $visiting) use (&$add_alias, &$result, $alias_lines, $tag_lines): void {
-            $i = $alias_lines[$name];
-            if (isset($result[$i]) || isset($visiting[$name])) {
-                return;
-            }
-            $visiting[$name] = true;
-            // The aliases of this comment that the type refers to (the text after the name of the alias)
+        // The aliases and imported aliases of this comment that each alias refers to
+        $dependencies = [];
+        foreach ($alias_lines as $name => $i) {
+            $dependencies[$name] = [];
+            // The text after the name of the alias
             $type_string = (string)\preg_replace('/^@\S+\s+' . self::WORD_REGEX . '/', '', $tag_lines[$i][1]);
             // Not the keys of array shapes (`array{Report: int}`) or the contents of quoted literals
             $type_string = (string)\preg_replace('/[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff-]*\s*\??\s*:(?!:)/', '', self::withoutQuotedLiterals($type_string));
             if (\preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?![a-zA-Z0-9_\x7f-\xff\\\\])/', $type_string, $matches) > 0) {
                 foreach ($matches[0] as $word) {
-                    if ($word !== $name && isset($alias_lines[$word])) {
-                        $add_alias($word, $visiting);
+                    if ($word !== $name && (isset($alias_lines[$word]) || isset($imported_names[$word]))) {
+                        $dependencies[$name][$word] = true;
                     }
+                }
+            }
+        }
+        // Whether an alias refers to an imported alias, also through other aliases
+        $uses_import = [];
+        /** @param array<string,true> $visiting the aliases being checked */
+        $check_uses_import = static function (string $name, array $visiting) use (&$check_uses_import, &$uses_import, $dependencies, $imported_names): bool {
+            if (isset($uses_import[$name])) {
+                return $uses_import[$name];
+            }
+            if (isset($visiting[$name])) {
+                return false;
+            }
+            $visiting[$name] = true;
+            $result = false;
+            foreach ($dependencies[$name] ?? [] as $word => $_) {
+                if (isset($dependencies[$word]) ? $check_uses_import((string)$word, $visiting) : isset($imported_names[$word])) {
+                    $result = true;
+                    break;
+                }
+            }
+            return $uses_import[$name] = $result;
+        };
+        $result = [];
+        /** @param array<string,true> $visiting the aliases being added */
+        $add_alias = static function (string $name, array $visiting) use (&$add_alias, &$result, $alias_lines, $tag_lines, $dependencies): void {
+            $i = $alias_lines[$name];
+            if (isset($result[$i]) || isset($visiting[$name])) {
+                return;
+            }
+            $visiting[$name] = true;
+            foreach ($dependencies[$name] as $word => $_) {
+                if (isset($alias_lines[$word])) {
+                    $add_alias((string)$word, $visiting);
                 }
             }
             $result[$i] = $tag_lines[$i];
         };
+        foreach ($alias_lines as $name => $_) {
+            if (!$check_uses_import((string)$name, [])) {
+                $add_alias((string)$name, []);
+            }
+        }
+        foreach ($import_lines as $i => $_) {
+            $result[$i] = $tag_lines[$i];
+        }
         foreach ($alias_lines as $name => $_) {
             $add_alias((string)$name, []);
         }

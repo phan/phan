@@ -8,3 +8,5 @@
 %s:67 PhanUnusedVariable Unused definition of variable $t
 %s:92 PhanDebugAnnotation @phan-debug-var requested for variable $report - it has union type array{row:array{id:int}}(real=array)
 %s:92 PhanUnusedVariable Unused definition of variable $report
+%s:118 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type array{a:int}(real=array)
+%s:118 PhanUnusedVariable Unused definition of variable $b

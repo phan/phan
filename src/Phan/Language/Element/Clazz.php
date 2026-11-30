@@ -6365,11 +6365,20 @@ class Clazz extends AddressableElement
                 $definition_line = (string)$this->getFileRef()->getLineNumberStart();
 
                 $template_type_resolvers = [];
+                $template_type_default_map = $this->template_type_default_map;
                 foreach ($this->getTemplateTypeMap() as $template_type) {
                     $template_type_resolver = $constructor_method->getTemplateTypeExtractorClosure(
                         $code_base,
                         $template_type
                     );
+                    $template_type_default = $template_type_default_map[$template_type->getName()] ?? null;
+                    if (!$template_type_resolver && $template_type_default && !$template_type_default->hasTemplateTypeRecursive()) {
+                        // `(at)template T = int` that the constructor does not use: `new Box()` is a `Box<int>`
+                        /** @param list<Node|string|int|float|UnionType> $unused_arg_list */
+                        $template_type_resolver = static function (array $unused_arg_list, Context $unused_context) use ($template_type_default): UnionType {
+                            return $template_type_default;
+                        };
+                    }
                     if (!$template_type_resolver) {
                         $emission_state = (object)['emitted' => false];
                         $template_type_resolver = $this->createContextAwareTemplateResolver(

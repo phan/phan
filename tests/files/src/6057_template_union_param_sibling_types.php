@@ -193,3 +193,92 @@ function test_pick_object(?\stdClass $object): void
     $r = pick_object($object);
     '@phan-debug-var $r';
 }
+
+// An argument is only taken by another type of the parameter if that type accepts all of its values.
+/**
+ * @template T
+ * @param T|class-string $value
+ * @return T
+ */
+function value_or_class($value)
+{
+    return $value;
+}
+
+/**
+ * @template T = float
+ * @param T|array{value:int} $value
+ * @return T
+ */
+function value_or_shape($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T
+ * @param T|(callable():T) $value
+ * @return T
+ */
+function value_or_callable($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T of Element
+ * @param T|class-string<T>|string $value
+ * @return T
+ */
+function find_element($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/** @param array{value:int|string} $shape */
+function test_wholly_accepted(array $shape): void
+{
+    $r = value_or_class('table_name');
+    '@phan-debug-var $r';
+    $r = value_or_class(Element::class);
+    '@phan-debug-var $r';
+    $r = value_or_shape($shape);
+    '@phan-debug-var $r';
+    $r = value_or_shape(['value' => 1]);
+    '@phan-debug-var $r';
+    $r = value_or_callable([]);
+    '@phan-debug-var $r';
+    $r = value_or_callable([1, 2, 3]);
+    '@phan-debug-var $r';
+    $r = value_or_callable('strlen');
+    '@phan-debug-var $r';
+    $r = value_or_callable('not a function');
+    '@phan-debug-var $r';
+    $r = find_element('table_name');
+    '@phan-debug-var $r';
+    $r = find_element(Element::class);
+    '@phan-debug-var $r';
+    find_element(new \stdClass());  // must still be reported
+}
+
+// The types with the template type nested in them take the argument types that they wholly accept, with the bound for the template type
+class ConditionHolder
+{
+    /**
+     * @template T of Condition
+     * @param T|class-string<T>|array{class:class-string<T>}|null $condition
+     * @return T|null
+     */
+    public function normalize(mixed $condition): ?Condition
+    {
+        return $condition instanceof Condition ? $condition : null;
+    }
+
+    /** @param ConditionImpl|array{class:class-string<ConditionImpl>}|class-string<ConditionImpl> $condition */
+    public function test($condition): void
+    {
+        $r = $this->normalize($condition);
+        '@phan-debug-var $r';
+        $this->normalize(new \stdClass());  // must still be reported
+    }
+}

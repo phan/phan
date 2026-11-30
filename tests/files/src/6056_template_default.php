@@ -252,3 +252,55 @@ function test_default_of_default(): void {
     $r = default_of_default();
     '@phan-debug-var $r';
 }
+
+// A default of a template type of a method that refers to a template type of the class
+/** @template T */
+class GenericBase
+{
+    /**
+     * @template U = T
+     * @return U
+     */
+    public function get()
+    {
+        throw new \RuntimeException();
+    }
+}
+
+/** @extends GenericBase<int> */
+class IntBase extends GenericBase {}
+
+/** @param GenericBase<string> $strings */
+function test_method_default(IntBase $ints, GenericBase $strings, GenericBase $unknown): void
+{
+    $r = $ints->get();
+    '@phan-debug-var $r';
+    $r = $strings->get();
+    '@phan-debug-var $r';
+    $r = $unknown->get();
+    '@phan-debug-var $r';
+}
+
+// A template type of a class with a default that the constructor does not use
+/** @template T = int */
+class DefaultBox
+{
+    /** @return T */
+    public function value()
+    {
+        throw new \RuntimeException();
+    }
+}
+
+/**
+ * @template T
+ */
+class NoDefaultBox {}
+
+function test_constructor_default(): void
+{
+    $box = new DefaultBox();
+    '@phan-debug-var $box';
+    $box = new NoDefaultBox();  // must still be reported
+    '@phan-debug-var $box';
+}

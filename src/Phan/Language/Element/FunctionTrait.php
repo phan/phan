@@ -2373,9 +2373,18 @@ trait FunctionTrait
                 if (($template_type_map[$name]->isEmpty() || self::argumentsAreOmitted($args, $parameter_indexes)) &&
                     self::argumentsAllowTemplateTypeDefault($args, $args_types, $parameter_indexes, $variadic_index)) {
                     // A default can refer to the template types declared before it: `(at)template U = T`
-                    $template_type_map[$name] = $template_type_default->hasTemplateTypeRecursive()
-                        ? $template_type_default->withTemplateParameterTypeMap($template_type_map)
-                        : $template_type_default;
+                    // and to the template types of the class of a method (`(at)template U = T` on a method of `Base<T>`): those have the types
+                    // that the class inheriting the method gives them (`(at)extends Base<int>`), or the types of the object it is called on.
+                    if ($template_type_default->hasTemplateTypeRecursive()) {
+                        $template_type_default = $template_type_default->withTemplateParameterTypeMap($template_type_map);
+                        if ($function instanceof Method && $template_type_default->hasTemplateTypeRecursive()) {
+                            $specialization_map = $function->getTemplateSpecializationMap();
+                            if ($specialization_map) {
+                                $template_type_default = $template_type_default->withTemplateParameterTypeMap($specialization_map);
+                            }
+                        }
+                    }
+                    $template_type_map[$name] = $template_type_default;
                 }
             }
             // A conditional return type (`(at)return ($x is null ? T : int)`) picks the branch first (with the inferred

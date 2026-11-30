@@ -92,3 +92,29 @@ function test_consumer(Consumer $consumer): void
     $report = $consumer->get();
     '@phan-debug-var $report';
 }
+
+// Classes importing aliases from each other: the aliases that do not use imports are declared first
+/**
+ * @phpstan-type AType int
+ * @phpstan-import-type BType from MutualB
+ */
+class MutualA
+{
+    /** @return BType */
+    public function b(): array
+    {
+        return ['a' => 1];
+    }
+}
+
+/**
+ * @phpstan-import-type AType from MutualA
+ * @phpstan-type BType array{a: AType}
+ */
+class MutualB {}
+
+function test_mutual(MutualA $a): void
+{
+    $b = $a->b();
+    '@phan-debug-var $b';
+}
