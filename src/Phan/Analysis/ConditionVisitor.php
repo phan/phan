@@ -1203,7 +1203,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
     /**
      * True if $type is the class of $asserted_object_type_instance (with any nullability), and it is known to be any instance of that class:
      * it has no template parameters, or each of its template parameters is the widest type that the class allows
-     * (the bound of the template type, `mixed` without a bound, or a template type that is not resolved here).
+     * (the bound of the template type or `mixed`).
      *
      * E.g. for `@template T of Entity`, `SaveHook<Entity>` is any `SaveHook`, so `(CreateHook&SaveHook)|SaveHook<Entity>` is `SaveHook<Entity>`.
      * `Box<int>` for a `@template T` is not: `(Marker&Box)|Box<int>` can be a `Box<string>` that implements `Marker`.
@@ -1232,10 +1232,11 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         }
         $template_types = \array_values($code_base->getClassByFQSEN($fqsen)->getTemplateTypeMap());
         foreach ($template_parameter_type_list as $i => $parameter_type) {
-            // Only an unrestricted argument covers every instantiation: plain `mixed` or a top-level template type.
-            // `non-null-mixed` or `T[]` are restrictions, and are compared against the bound below.
+            // Only plain `mixed` covers every instantiation.
+            // `non-null-mixed`, `T[]` or a template type `T` (which a caller may bind to anything) are restrictions,
+            // and are compared against the bound below.
             foreach ($parameter_type->getTypeSet() as $inner_type) {
-                if (\get_class($inner_type) === MixedType::class || $inner_type instanceof TemplateType) {
+                if (\get_class($inner_type) === MixedType::class) {
                     continue 2;
                 }
             }
