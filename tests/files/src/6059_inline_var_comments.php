@@ -147,3 +147,14 @@ $globalFile = (new Repo())->one();
 /** @var MarkdownFile $globalFile2 */
 echo $globalFile2->content;  // creates the variable in the global scope (e.g. for templates)
 echo $globalFile->content;
+
+function nameless_before_return(Repo $repo): MarkdownFile {
+    $f = $repo->one();
+    /** @var MarkdownFile */
+    return $f;
+}
+
+function nameless_before_other_return(Repo $repo): MarkdownFile {
+    /** @var MarkdownFile */
+    return $repo->one();  // only a returned variable can be annotated
+}

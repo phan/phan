@@ -715,7 +715,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             foreach (InlineVarComments::parseTags($comment) as [$var_name, $type_string]) {
                 $assigned ??= self::getVariablesAssignedByStatement($stmt);
                 if ($var_name === '') {
-                    // A nameless `@var T` applies to the variable assigned by `$x = expr;`
+                    // A nameless `@var T` applies to the variable assigned by `$x = expr;`, or to the variable returned by `return $x;`
+                    if ($stmt->kind === ast\AST_RETURN) {
+                        $expr = $stmt->children['expr'];
+                        if ($expr instanceof Node && $expr->kind === ast\AST_VAR && is_string($expr->children['name'])) {
+                            self::applyInlineVar($context, $expr->children['name'], $type_string);
+                        }
+                        continue;
+                    }
                     if ($stmt->kind !== ast\AST_ASSIGN && $stmt->kind !== ast\AST_ASSIGN_REF) {
                         continue;
                     }

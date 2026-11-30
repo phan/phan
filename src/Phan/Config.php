@@ -670,6 +670,7 @@ class Config
         //   A nameless `/** @var T */` before `$x = ...;` applies to `$x`.
         // - Before a `foreach`, the types of the key and value variables are used inside of the loop.
         // - Before any other statement, the type of the named variable is set before the statement.
+        //   A nameless `/** @var T */` before `return $x;` applies to `$x`.
         //
         // Like `'@phan-var T $x';`, the annotated type replaces the inferred type of the variable.
         'enable_inline_var_comments' => true,
