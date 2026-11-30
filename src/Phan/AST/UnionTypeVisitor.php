@@ -3985,21 +3985,14 @@ class UnionTypeVisitor extends AnalysisVisitor
 
             $function_types = $this->getDependentReturnTypeOfCall($function, $node);
             if ($function instanceof Func
-                && !$this->context->isInClassScope()
                 && $function->isClosure()
                 && !$function_types->isStaticResolutionNoOp()
-                && $function->getContext()->getScope()->isInTraitScope()) {
+                && $function->getContext()->getScope()->isInTraitScope()
+                && !($this->context->isInClassScope() && $this->context->getClassFQSEN() === $function->getContext()->getClassFQSEN())) {
                 // `self` and `static` in the signature of a closure declared in a trait are left unresolved: they refer to the class using the trait.
-                // In a class (or the trait), they are resolved where the closure is called, as before.
-                // Outside of a class, that class is not known (and it is not the trait), so leave those types out
-                // instead of reporting PhanContextNotObject or looking up members on the trait.
-                $function_types = $function_types->makeFromFilter(static function (Type $type): bool {
-                    return !($type instanceof StaticOrSelfType);
-                });
-                if (!$function_types->isStaticResolutionNoOp()) {
-                    // e.g. `self[]`
-                    $function_types = UnionType::empty();
-                }
+                // That class is not known where the closure is called outside of the trait
+                // (it is not the class of the caller, and not the trait), so the result of the call is unknown there.
+                $function_types = UnionType::empty();
             }
             if ($possible_types) {
                 '@phan-var UnionType $possible_types';

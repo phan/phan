@@ -90,3 +90,30 @@ class UsesFactory6038 extends Base6038 {
     public $propC = 1;
     public function onlyC(): int { return 1; }
 }
+
+// Calls in a class that is not the trait: the class of the caller is not the class using the trait
+class Unrelated6038 {
+    public static function take($c) {
+        $r = $c();
+        '@phan-debug-var $r';
+        return $r->n6038();
+    }
+}
+trait PassesClosure6038 {
+    public function pass(): void {
+        Unrelated6038::take(fn(): self => $this);
+        $s = fn(): ?static => $this;
+        $t = fn(): ?self => $this;
+        callClosureMember6038($s);
+        callClosureMember6038($t);
+        $u = $s();
+        '@phan-debug-var $u';
+        var_dump($u);
+    }
+    public function n6038(): int { return 1; }
+}
+class UsesPassesClosure6038 {
+    use PassesClosure6038;
+    public $propC = 1;
+    public function onlyC(): int { return 1; }
+}
