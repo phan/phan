@@ -338,18 +338,19 @@ final class TemplateType extends Type
         if (self::boundIsMixed($bound)) {
             return true;
         }
-        $bound_template_names = [];
+        $bound_template_types = [];
         if ($bound->hasTemplateTypeRecursive()) {
             // The bound refers to another template type (`(at)template TValue of TException|class-string<TException>|string`)
             // that the caller did not replace with its type: use the bound of that template type instead.
-            foreach ($bound->getTypesRecursively() as $bound_type) {
+            foreach ($bound->getTypeSet() as $bound_type) {
                 if ($bound_type instanceof self) {
-                    $bound_template_names[$bound_type->getName()] = true;
+                    // (Only a template type that is a member of the bound, not one in `TItem[]`)
+                    $bound_template_types[] = $bound_type;
                 }
             }
             $bound_without_templates = self::boundWithTemplateTypesReplacedByTheirBounds($bound);
             if ($bound_without_templates === null) {
-                // A template type without a bound in the bound, which can be any type.
+                // A member of the bound is a template type without a bound, which can be any type.
                 return true;
             }
             $bound = $bound_without_templates;
@@ -361,7 +362,7 @@ final class TemplateType extends Type
         foreach ($actual->getTypeSet() as $type) {
             if ($type instanceof self) {
                 $name = $type->getName();
-                if (isset($bound_template_names[$name])) {
+                if ($bound_template_types && self::isMemberOfBound($type, $bound_template_types)) {
                     // `TElement` for `(at)template T of TElement`
                     continue;
                 }
@@ -424,22 +425,44 @@ final class TemplateType extends Type
     {
         $template_type_map = [];
         foreach ($bound->getTypesRecursively() as $type) {
-            if (!($type instanceof self)) {
+            if (!($type instanceof self) || isset($template_type_map[$type->template_type_identifier])) {
                 continue;
             }
             $template_bound = $type->bound_union_type;
-            if ($template_bound === null || $template_bound->isEmpty() || $depth >= 3) {
+            if ($template_bound !== null && !$template_bound->isEmpty() && $depth < 3) {
+                if ($template_bound->hasTemplateTypeRecursive()) {
+                    $template_bound = self::boundWithTemplateTypesReplacedByTheirBounds($template_bound, $depth + 1);
+                }
+            } else {
+                // A template type without a bound (or bounds that refer to each other) can be any type:
+                // `mixed` in its place keeps the structure around it (`T[]` is `mixed[]`, not anything).
+                $template_bound = null;
+            }
+            $template_type_map[$type->template_type_identifier] = $template_bound ?? MixedType::instance(false)->asPHPDocUnionType();
+        }
+        foreach ($bound->getTypeSet() as $type) {
+            if ($type instanceof self && self::boundIsMixed($template_type_map[$type->template_type_identifier])) {
+                // The bound is or has a member that can be any type.
                 return null;
             }
-            if ($template_bound->hasTemplateTypeRecursive()) {
-                $template_bound = self::boundWithTemplateTypesReplacedByTheirBounds($template_bound, $depth + 1);
-                if ($template_bound === null) {
-                    return null;
-                }
-            }
-            $template_type_map[$type->template_type_identifier] = $template_bound;
         }
         return $bound->withTemplateParameterTypeMap($template_type_map);
+    }
+
+    /**
+     * Whether the template type $type is one of the template types that are members of a bound (the same template type,
+     * not another one with the same name, such as a template type of the caller)
+     *
+     * @param list<TemplateType> $bound_template_types
+     */
+    private static function isMemberOfBound(TemplateType $type, array $bound_template_types): bool
+    {
+        foreach ($bound_template_types as $bound_type) {
+            if ($type === $bound_type || ($bound_type->is_nullable && $type === $bound_type->withIsNullable(false))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

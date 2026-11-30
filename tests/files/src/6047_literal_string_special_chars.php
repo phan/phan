@@ -8,10 +8,11 @@ namespace NS6047;
  * @phpstan-type Dq "a@b"|"c(d)"|"e$f"
  * @phpstan-type Shape array{op: '(', close: ')', list: list<'[a]'|'{b}'>}
  * @phpstan-type Truncated 'a'|'b'|
- * @phpstan-type Config array{
+ * @phpstan-type Config array{name: string ,
  *     path: string ,
  *     webpack: string|null,
  * }
+ * @phpstan-type OneLine array{a: string , b: int, c: 'x ,y',}
  * @phpstan-type Commented array{
  *     type?: string, // @deprecated make this required
  * }
@@ -38,6 +39,11 @@ class PkgAttr {
     /** @param Config $config */
     public function config($config): void {
         '@phan-debug-var $config';
+    }
+
+    /** @param OneLine $one_line */
+    public function oneLine($one_line): void {
+        '@phan-debug-var $one_line';
     }
 
     /** @param \Closure('a(b)'):void $c */

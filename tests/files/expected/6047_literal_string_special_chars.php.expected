@@ -1,13 +1,14 @@
 %s:10 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @phpstan-type Truncated 'a'|'b'|': after 'a'|'b', saw '|'
-%s:15 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @phpstan-type Commented array{': after array, saw '{'
-%s:24 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type 'App\\Models\\User'|'\x28y\x29'|'\x5bx\x5d'|'\x60cmd\x60'|'\x7e'|'a\x7bb\x7d'
-%s:29 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type 'a\x40b'|'c\x28d\x29'|'e$f'
-%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $shape - it has union type array{op:'\x28',close:'\x29',list:list<'\x5ba\x5d'>|list<'\x7bb\x7d'>}
-%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $config - it has union type array{path:string,webpack:null|string}
-%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type Closure('a\x28b\x29'):void
-%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 'a\x7eb'|'c\x28d\x29'|'e\x5bf\x5d'|'ok'(real=string)
-%s:62 PhanTypeMismatchArgumentProbablyReal Argument 1 ($p) is 'other' of type 'other' but \NS6047\PkgAttr::__construct() takes 'framework'|'fundamentals@framework'|'saas-infrastructure' (real type string) defined at %s:21 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
-%s:65 PhanTypeMismatchArgumentProbablyReal Argument 1 ($x) is 'zz' of type 'zz' but \NS6047\lit() takes 'a~b'|'c(d)'|'e[f]'|'ok' (real type string) defined at %s:50 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
-%s:68 PhanTypeMismatchArgumentProbablyReal Argument 1 ($s) is '(z)' of type '(z)' but \NS6047\PkgAttr::sym() takes '(y)'|'App\\Models\\User'|'[x]'|'`cmd`'|'a{b}'|'~' (no real type) defined at %s:24 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
-%s:69 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type array<string,int>(real=array)
-%s:69 PhanUnusedVariable Unused definition of variable $k
+%s:16 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @phpstan-type Commented array{': after array, saw '{'
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type 'App\\Models\\User'|'\x28y\x29'|'\x5bx\x5d'|'\x60cmd\x60'|'\x7e'|'a\x7bb\x7d'
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type 'a\x40b'|'c\x28d\x29'|'e$f'
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $shape - it has union type array{op:'\x28',close:'\x29',list:list<'\x5ba\x5d'>|list<'\x7bb\x7d'>}
+%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $config - it has union type array{name:string,path:string,webpack:null|string}
+%s:45 PhanDebugAnnotation @phan-debug-var requested for variable $one_line - it has union type array{a:string,b:int,c:'x\x2cy'}
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type Closure('a\x28b\x29'):void
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 'a\x7eb'|'c\x28d\x29'|'e\x5bf\x5d'|'ok'(real=string)
+%s:68 PhanTypeMismatchArgumentProbablyReal Argument 1 ($p) is 'other' of type 'other' but \NS6047\PkgAttr::__construct() takes 'framework'|'fundamentals@framework'|'saas-infrastructure' (real type string) defined at %s:22 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:71 PhanTypeMismatchArgumentProbablyReal Argument 1 ($x) is 'zz' of type 'zz' but \NS6047\lit() takes 'a~b'|'c(d)'|'e[f]'|'ok' (real type string) defined at %s:56 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:74 PhanTypeMismatchArgumentProbablyReal Argument 1 ($s) is '(z)' of type '(z)' but \NS6047\PkgAttr::sym() takes '(y)'|'App\\Models\\User'|'[x]'|'`cmd`'|'a{b}'|'~' (no real type) defined at %s:25 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type array<string,int>(real=array)
+%s:75 PhanUnusedVariable Unused definition of variable $k

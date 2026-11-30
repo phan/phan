@@ -68,6 +68,8 @@ final class Builder
     public $template_type_list = [];
     /** @var array<string,string> the bound of each (at)template annotation with a bound (`of ...`), as it is written */
     private $template_bound_strings = [];
+    /** @var array<string,TemplateType> for the second pass, the template types of this comment with the bounds that refer to each other resolved */
+    private $resolved_template_types = [];
     /** @var Option<Type> the (at)inherits annotation */
     public $inherited_type;
     /** @var list<Type> the list of (at)implements annotations with template parameters */
@@ -780,25 +782,29 @@ final class Builder
     private function buildWithTemplateTypes(): Comment
     {
         $old_scope = $this->context->getScope();
-        $new_scope = new TemplateScope($old_scope, $this->templateTypesWithSiblingBoundsResolved($old_scope));
+        $resolved_template_types = $this->templateTypesWithSiblingBoundsResolved($old_scope);
+        $new_scope = new TemplateScope($old_scope, $resolved_template_types);
         $new_context = $this->context->withScope($new_scope);
         // $result = Type::fromStringInContext('T', $new_context, Type::FROM_PHPDOC, $this->code_base);
-        return (new self(
+        $builder = new self(
             $this->comment,
             $this->code_base,
             $new_context,
             $this->lineno,
             $this->comment_type,
             true
-        ))->build();
+        );
+        // The template types of the comment are the ones in the scope of its annotations (`(at)param T $x`, `(at)return T`)
+        $builder->resolved_template_types = $resolved_template_types;
+        return $builder->build();
     }
 
     /**
      * The bound of a template type was read before the other template types of this comment were in scope,
      * so a bound that refers to another one (`(at)template TValue of TException|class-string<TException>`) has a class `\TException`.
      * Read the bounds again with the template types of this comment in scope, so that the template types that the second pass
-     * finds in the scope for `(at)param TValue $x` have the right bounds. (Bounds that refer to template types with bounds
-     * referring to other template types are read again once more.)
+     * finds in the scope for `(at)param TValue $x` have the right bounds. (This is repeated for bounds that refer to
+     * template types with bounds that refer to other template types.)
      *
      * @return array<string,TemplateType>
      */
@@ -808,9 +814,12 @@ final class Builder
         if (!$this->template_bound_strings || \count($template_type_list) < 2) {
             return $template_type_list;
         }
-        for ($pass = 0; $pass < 2; $pass++) {
+        // (Until nothing changes: a chain of N template types needs N passes. Bounds that refer to each other never stop changing.)
+        $max_passes = \count($template_type_list) + 1;
+        $changed = [];
+        for ($pass = 0; $pass < $max_passes; $pass++) {
             $context = $this->context->withScope(new TemplateScope($old_scope, $template_type_list));
-            $changed = false;
+            $changed = [];
             foreach ($this->template_bound_strings as $name => $bound_string) {
                 $old_template_type = $template_type_list[$name] ?? null;
                 if (!$old_template_type) {
@@ -820,12 +829,16 @@ final class Builder
                 $new_template_type = TemplateType::instanceForId($name, false, $bound, $old_template_type->getVariance());
                 if ($new_template_type !== $old_template_type) {
                     $template_type_list[$name] = $new_template_type;
-                    $changed = true;
+                    $changed[$name] = true;
                 }
             }
             if (!$changed) {
-                break;
+                return $template_type_list;
             }
+        }
+        // Bounds that refer to each other (`(at)template A of B`, `(at)template B of A`) do not stop changing: drop those bounds.
+        foreach ($changed as $name => $_) {
+            $template_type_list[$name] = TemplateType::instanceForId($name, false, null, $template_type_list[$name]->getVariance());
         }
         return $template_type_list;
     }
@@ -1276,6 +1289,10 @@ final class Builder
                         );
                     }
                     $template_type = TemplateType::instanceForId($template_identifier, false, $constraint_union_type, $variance);
+                    $resolved_template_type = $this->resolved_template_types[$template_identifier] ?? null;
+                    if ($resolved_template_type && $resolved_template_type->getVariance() === $variance) {
+                        $template_type = $resolved_template_type;
+                    }
                     $name = $template_type->getName();
                     $is_phpstan = \stripos($line, '@phpstan-template') !== false;
                     if (isset($this->template_type_list[$name])) {
@@ -3158,6 +3175,26 @@ final class Builder
                 $comment
             ) ?? $comment;
         }
+        if (\str_contains($comment, '{') && \preg_match('/[ \t],|,[ \t]*\}/', $comment)) {
+            // `array{a: string , b: int}` and `array{a: string, b: int,}`: a space before a comma, and a comma before the `}`.
+            // (In a line with a tag and `{`, after the `{`. A literal string is matched first and kept: `'a ,b'`)
+            $comment = \preg_replace_callback(
+                '/^([^\n{]*@[a-zA-Z][^\n{]*\{)([^\n]*)/m',
+                /** @param array{0:string,1:string,2:string} $match */
+                static function (array $match): string {
+                    return $match[1] . (\preg_replace_callback(
+                        '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|[ \t]+(?=,)|,[ \t]*(?=\})/',
+                        /** @param array{0:string} $inner */
+                        static function (array $inner): string {
+                            $c = $inner[0][0];
+                            return $c === "'" || $c === '"' ? $inner[0] : '';
+                        },
+                        $match[2]
+                    ) ?? $match[2]);
+                },
+                $comment
+            ) ?? $comment;
+        }
         if (\str_contains($comment, 'variant')) {
             // (A string literal is matched first and kept: `'a, covariant b'`)
             $comment = \preg_replace_callback(
@@ -3455,7 +3492,7 @@ final class Builder
                     }
                     break;
                 case ',':
-                    if ($depth > 0 && $has_joined) {
+                    if ($depth > 0) {
                         // `path: string ,`
                         $buffer = \rtrim($buffer, " \t");
                     }

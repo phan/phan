@@ -45,7 +45,52 @@ function throw_if($condition, $exception = 'RuntimeException', ...$parameters)
     return $condition;
 }
 
+/**
+ * An unbounded template type in a bound is any type, in the place where it is
+ * @template T
+ * @template TValue of T[]
+ * @param TValue $values
+ */
+function arrays($values): void {}
+
+/**
+ * A chain of bounds
+ * @template T0 of T1
+ * @template T1 of T2
+ * @template T2 of T3
+ * @template T3 of \Throwable
+ * @param T0 $e
+ * @return T0
+ */
+function chain($e) {
+    return $e;
+}
+
+/**
+ * Bounds that refer to each other
+ * @template A of B
+ * @template B of A
+ * @param A $a
+ * @return A
+ */
+function cycle($a) {
+    return $a;
+}
+
+/**
+ * @template TItem
+ * @param TItem $item
+ */
+function callerWithSameName($item): void {
+    counts($item);  // must still be reported: this TItem is another template type, and is not an array
+}
+
 function test(bool $b, \ArrayObject $o): void {
+    arrays([1, 'x']);
+    arrays(1);  // must still be reported
+    echo get_class(chain(new \RuntimeException('x')));
+    chain(new \stdClass());  // must still be reported
+    cycle(1);
     my_throw_if(true, new \RuntimeException('oops'));
     my_throw_if(true, \RuntimeException::class);
     my_throw_if(true, 'msg');

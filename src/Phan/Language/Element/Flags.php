@@ -12,6 +12,9 @@ namespace Phan\Language\Element;
  */
 class Flags
 {
+    // only set on function-likes without a declared return type - one of the returns has an expression of an unknown type
+    // (so that `return;` in it does not make the inferred return type `void`). Bit 0 is not used by any other flag.
+    public const HAS_RETURN_OF_UNKNOWN_TYPE   = (1 << 0);
     public const IS_DEPRECATED                = (1 << 1);
     public const IS_PHP_INTERNAL              = (1 << 2);
 
@@ -99,10 +102,6 @@ class Flags
     // only set on variables - indicates the variable is involved in a reference assignment
     // and should have its real types erased to avoid incorrect literal type tracking
     public const HAS_REFERENCE = (1 << 31);
-
-    // only set on function-likes without a declared return type - one of the returns has an expression of an unknown type
-    // (so that `return;` in it does not make the inferred return type `void`)
-    public const HAS_RETURN_OF_UNKNOWN_TYPE = (1 << 32);
 
     /**
      * Either enable or disable the given flag on
