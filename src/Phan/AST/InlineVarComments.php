@@ -90,6 +90,8 @@ final class InlineVarComments
         \T_COMMENT => true,
         \T_DOC_COMMENT => true,
         40 => true,  // (
+        91 => true,  // [ (`[\n    $a,\n] = f();` is on the line of `$a`)
+        \T_LIST => true,
         38 => true,  // &
         64 => true,  // @
         33 => true,  // !
@@ -101,11 +103,17 @@ final class InlineVarComments
     private static $comments_for_file = [];
 
     /**
-     * @var array<string,array<string,list<int>>> maps file paths to the text of every statement-level doc comment
-     * to the lines of the statements after them (there can be several identical comments).
-     * Used to avoid treating such a comment as the doc comment of a closure inside the statement.
+     * @var array<string,array<int,list<string>>> maps file paths to the lines of the declarations (closures, functions, classes)
+     * that PHP attaches a statement-level doc comment to, to those doc comments.
+     * PHP attaches a pending doc comment to the next declaration, even in a later statement, unless a `}` or another doc comment comes first.
      */
-    private static $comment_set_for_file = [];
+    private static $declaration_comments_for_file = [];
+
+    /**
+     * @var array<string,array<int,list<string>>> maps file paths to the lines of `static $a, $b;` and `global $a, $b;` statements
+     * after a statement-level doc comment, to the names of the variables in that list.
+     */
+    private static $declaration_lists_for_file = [];
 
     /**
      * @var array<string,list<array{0:string,1:string}>> cache of parsed tags: comment text => list of [variable name or '', type string]
@@ -125,7 +133,7 @@ final class InlineVarComments
      */
     public static function forgetFile(string $file_path): void
     {
-        unset(self::$comments_for_file[$file_path], self::$comment_set_for_file[$file_path]);
+        unset(self::$comments_for_file[$file_path], self::$declaration_comments_for_file[$file_path], self::$declaration_lists_for_file[$file_path]);
     }
 
     /**
@@ -136,7 +144,11 @@ final class InlineVarComments
     {
         $result = self::scan($contents);
         if ($result) {
-            [self::$comments_for_file[$file_path], self::$comment_set_for_file[$file_path]] = $result;
+            [
+                self::$comments_for_file[$file_path],
+                self::$declaration_comments_for_file[$file_path],
+                self::$declaration_lists_for_file[$file_path],
+            ] = $result;
         } else {
             self::forgetFile($file_path);
         }
@@ -155,37 +167,54 @@ final class InlineVarComments
      * Returns the start offsets of the doc comments in $contents that may have an (at)var tag and are not before a declaration.
      * This only looks at the text, so it can be fooled by strings and comments: scan() checks the candidates with the tokenizer.
      *
+     * This takes linear time: the searches for `/**`, `*\/`, `@var` and `-var` only move forward.
+     * Every `/**` is a possible start of a comment (e.g. after `$s = '/**';`), so the search for the next one starts after it,
+     * not after the end of the comment.
+     *
      * @return list<int>
      */
     private static function findCandidates(string $contents): array
     {
         $result = [];
-        $next_tag = self::nextTagPosition($contents, 0);
-        $pos = 0;
-        while ($next_tag !== null) {
-            $start = strpos($contents, '/**', $pos);
-            if ($start === false) {
-                break;
-            }
-            $end = strpos($contents, '*/', $start + 2);
-            if ($end === false) {
-                break;
-            }
-            if ($next_tag < $start) {
-                // (a tag that is not in a doc comment)
-                $next_tag = self::nextTagPosition($contents, $start);
-                if ($next_tag === null) {
+        $len = strlen($contents);
+        // The next `@var` and `-var` at or after the start of the current comment (or $len if there is none)
+        $next_at = -1;
+        $next_dash = -1;
+        $end = -1;
+        $start = -1;
+        while (($start = strpos($contents, '/**', $start + 1)) !== false) {
+            if ($start + 2 > $end) {
+                // (A `/**` before the end found for an earlier `/**` has the same end)
+                $end = strpos($contents, '*/', $start + 2);
+                if ($end === false) {
                     break;
                 }
             }
-            if ($next_tag < $end && self::hasVarTag(\substr($contents, $start, $end + 2 - $start))) {
+            if ($next_at < $start) {
+                $next_at = strpos($contents, '@var', $start);
+                if ($next_at === false) {
+                    $next_at = $len;
+                }
+            }
+            if ($next_dash < $start) {
+                $next_dash = strpos($contents, '-var', $start);
+                if ($next_dash === false) {
+                    $next_dash = $len;
+                }
+            }
+            if ($next_at >= $end && $next_dash >= $end) {
+                if ($next_at >= $len && $next_dash >= $len) {
+                    break;
+                }
+                continue;
+            }
+            if (self::hasVarTag(\substr($contents, $start, $end + 2 - $start))) {
                 $after = $end + 2;
                 $after += strspn($contents, " \t\r\n", $after);
                 if (!preg_match(self::DECLARATION_REGEX, $contents, $_, 0, $after)) {
                     $result[] = $start;
                 }
             }
-            $pos = $end + 2;
         }
         return $result;
     }
@@ -214,26 +243,13 @@ final class InlineVarComments
     }
 
     /**
-     * @return ?int the position of the next `@var` or `-var` at or after $offset
-     */
-    private static function nextTagPosition(string $contents, int $offset): ?int
-    {
-        if ($offset >= strlen($contents)) {
-            return null;
-        }
-        $a = strpos($contents, '@var', $offset);
-        $b = strpos($contents, '-var', $offset);
-        if ($a === false) {
-            return $b === false ? null : $b;
-        }
-        return $b === false ? $a : \min($a, $b);
-    }
-
-    /**
      * Finds the statement-level doc comments with (at)var tags in $contents.
      *
-     * @return ?array{0:array<int,list<string>>,1:array<string,list<int>>}
-     * the doc comments by the line number of the statement after them, and the line numbers of those statements by doc comment
+     * @return ?array{0:array<int,list<string>>,1:array<int,list<string>>,2:array<int,list<string>>,3:list<string>}
+     * the doc comments by the line number of the statement after them,
+     * the doc comments by the line number of the declaration that PHP attaches them to,
+     * the variable names of `static`/`global` lists after them by the line number of the statement,
+     * and "line:comment" for each comment, with the line of the first token of the statement (for tests)
      */
     public static function scan(string $contents): ?array
     {
@@ -247,7 +263,9 @@ final class InlineVarComments
         $tokens = PhpToken::tokenize($contents);
         $n = count($tokens);
         $by_line = [];
-        $comment_set = [];
+        $declarations = [];
+        $declaration_lists = [];
+        $found = [];
         foreach ($candidates as $candidate_pos) {
             $i = self::findTokenAt($tokens, $candidate_pos);
             if ($i === null) {
@@ -306,12 +324,99 @@ final class InlineVarComments
                 $by_line[$statement_start_line][] = $comment;
             }
             $by_line[$line][] = $comment;
-            $comment_set[$comment][] = $statement_start_line;
+            $found[] = $statement_start_line . ':' . $comment;
+            if ($next->id === \T_STATIC || $next->id === \T_GLOBAL) {
+                $declaration_lists[$line] = self::getDeclaredVariables($tokens, $j);
+            }
+            $declaration_line = self::findAttachedDeclarationLine($tokens, $i);
+            if ($declaration_line !== null) {
+                $declarations[$declaration_line][] = $comment;
+            }
         }
         if (!$by_line) {
             return null;
         }
-        return [$by_line, $comment_set];
+        return [$by_line, $declarations, $declaration_lists, $found];
+    }
+
+    /**
+     * Returns the line of the closure, arrow function, function or class that PHP attaches the doc comment $tokens[$i] to, if any.
+     * (A pending doc comment is attached to the next declaration, unless a `}` or another doc comment comes before it)
+     *
+     * @param list<PhpToken> $tokens
+     */
+    private static function findAttachedDeclarationLine(array $tokens, int $i): ?int
+    {
+        $n = count($tokens);
+        $prev_id = 0;
+        for ($k = $i + 1; $k < $n; $k++) {
+            $token = $tokens[$k];
+            $id = $token->id;
+            switch ($id) {
+                case \T_WHITESPACE:
+                case \T_COMMENT:
+                    continue 2;
+                case \T_DOC_COMMENT:
+                case 125:  // }
+                    return null;
+                case \T_FUNCTION:
+                case \T_FN:
+                case \T_CLASS:
+                case \T_INTERFACE:
+                case \T_TRAIT:
+                case \T_ENUM:
+                    // Not `Foo::class`, `use function`, `$x->class`
+                    if ($prev_id !== \T_DOUBLE_COLON && $prev_id !== \T_USE && $prev_id !== \T_OBJECT_OPERATOR && $prev_id !== \T_NULLSAFE_OBJECT_OPERATOR) {
+                        return $token->line;
+                    }
+                    break;
+            }
+            $prev_id = $id;
+        }
+        return null;
+    }
+
+    /**
+     * Returns the names of the variables of the `static $a = null, $b;` or `global $a, $b;` statement that starts at $tokens[$j].
+     *
+     * @param list<PhpToken> $tokens
+     * @return list<string>
+     */
+    private static function getDeclaredVariables(array $tokens, int $j): array
+    {
+        $n = count($tokens);
+        $result = [];
+        $depth = 0;
+        $expect_variable = true;
+        for ($k = $j + 1; $k < $n; $k++) {
+            $token = $tokens[$k];
+            $id = $token->id;
+            if ($id === \T_WHITESPACE || $id === \T_COMMENT || $id === \T_DOC_COMMENT) {
+                continue;
+            }
+            if ($depth === 0) {
+                if ($id === 59) {  // ;
+                    break;
+                }
+                if ($id === 44) {  // ,
+                    $expect_variable = true;
+                    continue;
+                }
+                if ($expect_variable && $id === \T_VARIABLE) {
+                    $result[] = \substr($token->text, 1);
+                }
+            }
+            $expect_variable = false;
+            if ($id === 40 || $id === 91 || $id === 123 || $id === \T_CURLY_OPEN || $id === \T_DOLLAR_OPEN_CURLY_BRACES) {  // ( [ {
+                $depth++;
+            } elseif ($id === 41 || $id === 93 || $id === 125) {  // ) ] }
+                $depth--;
+                if ($depth < 0) {
+                    break;
+                }
+            }
+        }
+        return $result;
     }
 
     /**
@@ -350,19 +455,12 @@ final class InlineVarComments
     }
 
     /**
-     * Returns true if $doc_comment (attached by php-ast to a closure or arrow function on line $lineno)
-     * is a statement-level doc comment with `@var` tags that was recorded for $file_path.
-     *
-     * PHP attaches a pending doc comment to the next closure or arrow function, even inside a later statement.
+     * @return ?list<string> the names of the variables of a `static $a, $b;` or `global $a, $b;` statement on $lineno
+     * that a statement-level doc comment is before
      */
-    public static function isStatementComment(string $file_path, string $doc_comment, int $lineno): bool
+    public static function getDeclarationList(string $file_path, int $lineno): ?array
     {
-        foreach (self::$comment_set_for_file[$file_path][$doc_comment] ?? [] as $line) {
-            if ($line <= $lineno) {
-                return true;
-            }
-        }
-        return false;
+        return self::$declaration_lists_for_file[$file_path][$lineno] ?? null;
     }
 
     /**
@@ -371,7 +469,7 @@ final class InlineVarComments
      */
     public static function withoutStatementVarTags(string $file_path, string $doc_comment, int $lineno): string
     {
-        if ($doc_comment === '' || !self::isStatementComment($file_path, $doc_comment, $lineno)) {
+        if ($doc_comment === '' || !\in_array($doc_comment, self::$declaration_comments_for_file[$file_path][$lineno] ?? [], true)) {
             return $doc_comment;
         }
         return self::removeVarTags($doc_comment);

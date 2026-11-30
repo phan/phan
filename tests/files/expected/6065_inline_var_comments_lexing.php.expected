@@ -48,3 +48,18 @@
 %s:106 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for staticMethod() at line 103))
 %s:116 PhanUndeclaredThis Variable $this is undeclared
 %s:121 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for Closure() : void at line 119))
+%s:129 PhanUnusedVariable Unused definition of variable $a1 (Did you mean $b1)
+%s:134 PhanUnusedVariable Unused definition of variable $a2 (Did you mean $b2)
+%s:139 PhanUnusedVariable Unused definition of variable $a3 (Did you mean $b3 or $c3)
+%s:144 PhanUnusedVariable Unused definition of variable $a4 (Did you mean $b4)
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a1 - it has union type \ArrayObject<int,int>
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a2 - it has union type \ArrayObject<int,int>
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a3 - it has union type \ArrayObject<int,int>
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $a4 - it has union type \ArrayObject<int,int>
+%s:154 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:154 PhanUnusedVariable Unused definition of variable $x
+%s:162 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type string
+%s:164 PhanTypeSuspiciousEcho Suspicious argument $a of type null for an echo/print statement
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 42
+%s:170 PhanUnusedVariableStatic Unreferenced definition of variable $b as a static variable
+%s:172 PhanTypeSuspiciousEcho Suspicious argument $a of type null for an echo/print statement

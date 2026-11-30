@@ -171,6 +171,23 @@ EOT;
         $this->assertSame(4, \array_key_first($result[0]));
     }
 
+    public function testManyDeclarationDocComments(): void
+    {
+        // The search for candidates takes linear time: before, each doc comment searched the rest of the file for `-var` again.
+        // (That took about 9 seconds for this input. The bound is generous so that this can't fail on a slow machine.)
+        $code = "<?php\nclass Big {\n" . \str_repeat("    /** @var int */\n    public \$p = 0;\n", 200_000) . "}\n";
+        $start = \microtime(true);
+        $this->assertNull(InlineVarComments::scan($code));
+        $this->assertLessThan(3.0, \microtime(true) - $start);
+    }
+
+    public function testCommentOpenerInString(): void
+    {
+        // `/**` in a string is not paired with the end of the real doc comment after it
+        $result = InlineVarComments::scan("<?php\nfunction f() {\n    \$marker = '/**';\n    /** @var string \$x */\n    \$x = 42;\n}\n");
+        $this->assertSame([5 => ['/** @var string $x */']], $result[0] ?? null);
+    }
+
     public function testTagParsing(): void
     {
         // A type that is not read completely is ignored, instead of using a part of it as a tag without a name
@@ -225,12 +242,7 @@ EOT;
             $contents = (string)\file_get_contents($path);
             $expected = self::findWithTokenizer($contents);
             $result = InlineVarComments::scan($contents);
-            $actual = [];
-            foreach ($result[1] ?? [] as $comment => $lines) {
-                foreach ($lines as $line) {
-                    $actual[] = "$line:$comment";
-                }
-            }
+            $actual = $result[3] ?? [];
             \sort($actual);
             $this->assertSame($expected, $actual, $path);
             $total += \count($expected);

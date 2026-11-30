@@ -120,3 +120,63 @@ $static_closure = static function (): void {
     /** @var Base6065 $this */
     var_dump($this);
 };
+
+function g6065(): mixed { return null; }
+
+function multiline_destructuring(): void {
+    /** @var ArrayObject<int,int> $a1 */
+    [
+        $a1,
+        $b1
+    ] = g6065();
+    /** @var ArrayObject<int,int> $a2 */
+    list(
+        $a2,
+        $b2
+    ) = g6065();
+    /** @var ArrayObject<int,int> $a3 */
+    [
+        [$a3, $b3],
+        $c3
+    ] = g6065();
+    /** @var ArrayObject<int,int> $a4 */
+    [
+        'k' => $a4,
+        'l' => $b4,
+    ] = g6065();
+    '@phan-debug-var $a1, $a2, $a3, $a4';
+    echo $b1, $b2, $b3, $c3, $b4;
+}
+
+function string_with_comment_opener(): void {
+    $marker = '/**';
+    /** @var string $x */
+    $x = 42;
+    '@phan-debug-var $x';
+    echo $marker;
+}
+
+function existing_variable_in_static_list(): void {
+    $b = null;
+    /** @var string $b */
+    static $a = null, $b = null;
+    '@phan-debug-var $b';
+    echo $a;
+}
+
+function separate_static_statements(): void {
+    /** @var string $b */
+    static $a = null;
+    static $b = 42;
+    '@phan-debug-var $b';
+    echo $a;
+}
+
+function own_doc_comment_of_closure(): void {
+    /** @var DateTime $item */
+    $item = g6065();
+    $f =
+        /** @var DateTime $item */
+        static function (): string { return $item->format('c'); };
+    echo $f(), $item->format('c');
+}

@@ -307,6 +307,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $inline_var_line = 0;
         $inline_vars_pending = [];
         $inline_vars_pending_kind = 0;
+        $inline_vars_pending_remaining = 0;
         foreach ($node->children as $child_node) {
             // Skip any non Node children.
             if (!($child_node instanceof Node)) {
@@ -319,7 +320,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             if ($inline_var_comments !== null) {
                 if ($inline_vars_pending) {
                     // `static $a = null, $b = null;` and `global $a, $b;` are several statements after the same comment.
-                    if ($child_node->kind === $inline_vars_pending_kind) {
+                    // The tags for the later variables of the list apply after the statement that declares them.
+                    if ($inline_vars_pending_remaining > 0 && $child_node->kind === $inline_vars_pending_kind) {
+                        $inline_vars_pending_remaining--;
                         $assigned = self::getVariablesAssignedByStatement($child_node);
                         foreach ($inline_vars_pending as $i => $pair) {
                             if (isset($assigned[$pair[0]])) {
@@ -335,8 +338,11 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 if ($lineno !== $inline_var_line && isset($inline_var_comments[$lineno]) && $this->isOwnerOfInlineVarComment($node, $lineno)) {
                     // Only the first statement on that line gets the comment.
                     $inline_var_line = $lineno;
-                    [$inline_vars_after, $inline_vars_pending] = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $inline_var_comments[$lineno]);
+                    $declaration_list = ($child_node->kind === ast\AST_STATIC || $child_node->kind === ast\AST_GLOBAL)
+                        ? (InlineVarComments::getDeclarationList($context->getFile(), $lineno) ?? []) : [];
+                    [$inline_vars_after, $inline_vars_pending] = self::applyInlineVarCommentsBeforeStatement($context, $child_node, $inline_var_comments[$lineno], $declaration_list);
                     $inline_vars_pending_kind = $child_node->kind;
+                    $inline_vars_pending_remaining = \count($declaration_list) - 1;
                 }
             }
 
@@ -721,11 +727,12 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * For foreach loops, the tags for the key and value variables are applied at the start of the loop body.
      *
      * @param non-empty-list<string> $comments the doc comments before $stmt
+     * @param list<string> $declaration_list the variables of `static $a, $b;` or `global $a, $b;` if $stmt is the first of those statements
      * @return array{0:list<array{0:string,1:string}>,1:list<array{0:string,1:string}>}
      * the [variable name, type] pairs to apply after $stmt is analyzed (for the variables it assigns),
-     * and the pairs for variables that the following `static` or `global` statements on the same line may declare
+     * and the pairs for variables that the following `static` or `global` statements of the same list declare
      */
-    private static function applyInlineVarCommentsBeforeStatement(Context $context, Node $stmt, array $comments): array
+    private static function applyInlineVarCommentsBeforeStatement(Context $context, Node $stmt, array $comments, array $declaration_list): array
     {
         $after = [];
         $pending = [];
@@ -759,8 +766,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     } else {
                         $after[] = [$var_name, $type_string];
                     }
-                } elseif (($stmt->kind === ast\AST_STATIC || $stmt->kind === ast\AST_GLOBAL) && !$context->getScope()->hasVariableWithName($var_name)) {
-                    // `static $a = null, $b = null;` and `global $a, $b;` are several statements: the tag may be for a later one.
+                } elseif (\in_array($var_name, $declaration_list, true)) {
+                    // `static $a = null, $b = null;` and `global $a, $b;` are several statements: the tag is for a later one.
                     $pending[] = [$var_name, $type_string];
                 } else {
                     self::applyInlineVar($context, $var_name, $type_string);
