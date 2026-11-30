@@ -228,3 +228,37 @@ function test_nested_unknown_6045($untyped, array $strings): void {
     $known = wrap_6045('x');
     '@phan-debug-var $known';
 }
+
+/**
+ * @template T
+ * @param T $value
+ * @return array{value?:?T}
+ */
+function maybe_wrap_6045($value) {
+    return $value === null ? [] : ['value' => $value];
+}
+
+/**
+ * @template U
+ * @template T
+ * @param U $first
+ * @param T $value
+ * @return T
+ */
+function pick_third_6045($first = null, ?string $skip = null, $value = null) {
+    var_dump($first, $skip);
+    return $value;
+}
+
+// An optional field stays optional, and every unpack may supply a later parameter
+function test_optional_and_unpacks_6045($untyped): void {
+    $known = maybe_wrap_6045('x');
+    '@phan-debug-var $known';
+    $unknown = maybe_wrap_6045($untyped);
+    '@phan-debug-var $unknown';
+    echo $known['value'], $unknown['value'];
+    $picked = pick_third_6045(...['x'], ...[null, new stdClass()]);
+    '@phan-debug-var $picked';
+    echo pick_third_6045(...['x'], ...$untyped)->prop;  // unknown
+    echo $picked;
+}

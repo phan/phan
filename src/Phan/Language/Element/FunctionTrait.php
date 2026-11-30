@@ -2291,22 +2291,34 @@ trait FunctionTrait
          */
         $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map): UnionType {
             $args_types = self::computeArgumentUnionTypes($code_base, $context, $args);
+            // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
+            // so their default values are not their only possible types.
+            // Any unpack may supply them: use the types of the elements of all of them (unknown if one of those is unknown).
+            $first_unpack_index = null;
+            $unpacked_type = UnionType::empty();
+            $has_unknown_unpack = false;
             foreach ($args as $i => $arg) {
                 if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
-                    // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
-                    // so their default values are not their only possible types.
-                    $unpacked_type = $args_types[$i];
-                    foreach ($function->getParameterList() as $j => $parameter) {
-                        if ($j <= $i || isset($args_types[$j])) {
-                            continue;
-                        }
-                        if ($parameter->isVariadic()) {
-                            break;
-                        }
-                        // (If the type of the elements is unknown, so is the type of this parameter)
-                        $args_types[$j] = $parameter->hasDefaultValue() && !$unpacked_type->isEmpty() ? $unpacked_type->withUnionType($parameter->getDefaultValueLiteralType()) : $unpacked_type;
+                    $first_unpack_index ??= $i;
+                    if ($args_types[$i]->isEmpty()) {
+                        $has_unknown_unpack = true;
                     }
-                    break;
+                    $unpacked_type = $unpacked_type->withUnionType($args_types[$i]);
+                }
+            }
+            if ($first_unpack_index !== null) {
+                if ($has_unknown_unpack) {
+                    $unpacked_type = UnionType::empty();
+                }
+                foreach ($function->getParameterList() as $j => $parameter) {
+                    if ($j <= $first_unpack_index || isset($args_types[$j])) {
+                        continue;
+                    }
+                    if ($parameter->isVariadic()) {
+                        break;
+                    }
+                    // (If the type of the elements is unknown, so is the type of this parameter)
+                    $args_types[$j] = $parameter->hasDefaultValue() && !$unpacked_type->isEmpty() ? $unpacked_type->withUnionType($parameter->getDefaultValueLiteralType()) : $unpacked_type;
                 }
             }
             $template_type_map = [];

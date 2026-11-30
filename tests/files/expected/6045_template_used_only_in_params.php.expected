@@ -24,3 +24,9 @@
 %s:224 PhanUnusedVariable Unused definition of variable $picked
 %s:228 PhanDebugAnnotation @phan-debug-var requested for variable $known - it has union type array{value:'x'|null,maybe:?'x',list:array<int,'x'>,map:array<string,'x'>,box:\Box6045<'x'|null>}
 %s:228 PhanUnusedVariable Unused definition of variable $known
+%s:248 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method pick_third_6045()
+%s:255 PhanDebugAnnotation @phan-debug-var requested for variable $known - it has union type array{value?:?'x'}
+%s:257 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type array{value?:mixed}
+%s:259 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'value' of $known of array type array{value?:?'x'}
+%s:259 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'value' of $unknown of array type array{value?:mixed}
+%s:260 PhanDebugAnnotation @phan-debug-var requested for variable $picked - it has union type 'x'|\stdClass|null

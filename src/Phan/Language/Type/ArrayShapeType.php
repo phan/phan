@@ -1034,6 +1034,10 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
             if ($new_type->isEmpty() && !$type->isEmpty()) {
                 $new_type = MixedType::instance(false)->asPHPDocUnionType();
             }
+            if ($new_type !== $type && $type->isPossiblyUndefined()) {
+                // Keep the optional field optional: `array{value?:T}`
+                $new_type = $new_type->withIsPossiblyUndefined(true);
+            }
             if ($new_type !== $type) {
                 $field_types[$i] = $new_type;
             }
