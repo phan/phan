@@ -35,3 +35,9 @@
 %s:167 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but 5 was provided in call to \NS6049\my_throw_if()
 %s:168 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but \stdClass was provided in call to \NS6049\my_throw_if()
 %s:170 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\counts() must be compatible with TItem[], but array{0:\stdClass} was provided in call to \NS6049\counts()
+%s:184 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int|null
+%s:184 PhanUnusedVariable Unused definition of variable $a
+%s:186 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int|null
+%s:186 PhanUnusedVariable Unused definition of variable $b
+%s:188 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int|null
+%s:188 PhanUnusedVariable Unused definition of variable $c

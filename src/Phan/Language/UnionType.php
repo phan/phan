@@ -6838,12 +6838,23 @@ class UnionType implements Serializable, Stringable
                         // (For `Closure(): T|T`, a callable that is not a Closure, such as an array callable, may be a T)
                         $only_closures = $function_like_arm === ClosureDeclarationType::class;
                         $type_closure = static function (UnionType $union_type, Context $context) use ($type_closure, $only_closures): UnionType {
-                            return $type_closure($union_type->makeFromFilter(static function (Type $type) use ($only_closures): bool {
+                            $removed_nullable = false;
+                            $filtered = $union_type->makeFromFilter(static function (Type $type) use ($only_closures, &$removed_nullable): bool {
                                 if ($only_closures) {
-                                    return !($type instanceof ClosureType || $type instanceof ClosureDeclarationType);
+                                    $keep = !($type instanceof ClosureType || $type instanceof ClosureDeclarationType);
+                                } else {
+                                    $keep = !($type instanceof ClosureType || $type instanceof FunctionLikeDeclarationType);
                                 }
-                                return !($type instanceof ClosureType || $type instanceof FunctionLikeDeclarationType);
-                            }), $context);
+                                if (!$keep && $type->isNullable()) {
+                                    $removed_nullable = true;
+                                }
+                                return $keep;
+                            });
+                            if ($removed_nullable && !$filtered->containsNullable()) {
+                                // `?Closure(): int` is `Closure(): int|null`: the null is not a closure, and may be a T.
+                                $filtered = $filtered->withType(NullType::instance(false));
+                            }
+                            return $type_closure($filtered, $context);
                         };
                     }
                 }

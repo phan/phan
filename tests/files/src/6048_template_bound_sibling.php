@@ -118,3 +118,19 @@ function wrapObject(\Closure $fn) {
 function wrapAnyAsObject(\Closure $fn) {
     return Runner::traceObject($fn);  // must still be reported: T can be any type
 }
+
+/** @template TElement */
+trait Repository {
+    /**
+     * @template T of TElement
+     * @param T $x
+     * @return T
+     */
+    public function same($x) { return $x; }
+}
+class DeliveryRepo {
+    /** @use Repository<Delivery> */
+    use Repository;
+}
+(new DeliveryRepo())->same(new Order());  // must be reported: the bound is Delivery for a trait used with `@use`
+(new DeliveryRepo())->same(new Delivery());

@@ -582,6 +582,7 @@ class Method extends ClassElement implements FunctionInterface
         $method->setPhanFlags($this->getPhanFlags() & ~(Flags::IS_OVERRIDE | Flags::IS_OVERRIDDEN_BY_ANOTHER));
         // A trait method specialized with `@use T<...>` keeps its parameters of its own when adapted into the using class.
         $method->is_template_specialized = $this->is_template_specialized;
+        $method->template_specialization_map = $this->template_specialization_map;
         $method->has_static_keyword_without_return_type = $this->has_static_keyword_without_return_type;
         $method->is_static_for_call_static = $this->is_static_for_call_static;
         switch ($new_visibility_flags) {

@@ -174,3 +174,17 @@ function test(bool $b, \ArrayObject $o): void {
     throw_if($b, fn () => new \RuntimeException('closure'));
     throw_if($b, fn (string $x) => new \RuntimeException($x), 'parameter');
 }
+
+/**
+ * A nullable closure or callable is the closure or null: the null is a possible T.
+ * @param ?\Closure(): int $closure
+ * @param ?callable(): int $callable
+ */
+function evaluate_nullable_callables($closure, $callable): void {
+    $a = evaluateClosure($closure);
+    '@phan-debug-var $a';
+    $b = evaluateCallable($callable);
+    '@phan-debug-var $b';
+    $c = evaluateCallable($closure);
+    '@phan-debug-var $c';
+}
