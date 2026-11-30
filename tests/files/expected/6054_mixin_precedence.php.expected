@@ -1,0 +1,16 @@
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \Child6054(real=\Child6054)
+%s:31 PhanUnusedVariable Unused definition of variable $a
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \Child6054(real=\Child6054)
+%s:33 PhanUnusedVariable Unused definition of variable $b
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type string(real=string)
+%s:35 PhanUnusedVariable Unused definition of variable $l
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type int(real=int)
+%s:37 PhanUnusedVariable Unused definition of variable $e
+%s:39 PhanStaticCallToNonStatic Static call to non-static method \Child2_6054::extra() defined at %s:23. This would throw an Error.
+%s:40 PhanUndeclaredMethod Call to undeclared method \Child2_6054::undefined6054
+%s:51 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string(real=string)
+%s:51 PhanUnusedVariable Unused definition of variable $v
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type int(real=int)
+%s:53 PhanUnusedVariable Unused definition of variable $w
+%s:61 PhanParamSignaturePHPDocMismatchReturnType Declaration of real/@method function v() : string should be compatible with real/@method function v() : int (method returning 'string' cannot override method returning 'int') defined in %s:44
+%s:64 PhanInvalidMixin Attempting to use a mixin of invalid or missing type \Missing6054

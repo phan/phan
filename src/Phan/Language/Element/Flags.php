@@ -35,6 +35,14 @@ class Flags
     // (Shares a bit with CLASS_FORBID_UNDECLARED_MAGIC_METHODS: this is only used on methods and properties, that only on classes)
     public const IS_FROM_REQUIRE_ANNOTATION   = (1 << 11);
 
+    // Is this a method or property copied from the class named in a (at)mixin annotation (see Clazz::importMixin())?
+    // A real declaration of the class or of its ancestors takes precedence over it, and it is not copied to the classes
+    // implementing an interface with that annotation.
+    // (Shares a bit with CLASS_FORBID_UNDECLARED_MAGIC_PROPERTIES: this is only used on methods and properties, that only on classes)
+    public const IS_FROM_MIXIN                = (1 << 10);
+    // A copy that stands for a member that the class gets elsewhere (or forwards to): see Clazz::addMethod()
+    public const IS_FROM_MIXIN_OR_REQUIRE_ANNOTATION = self::IS_FROM_MIXIN | self::IS_FROM_REQUIRE_ANNOTATION;
+
     public const IS_NS_INTERNAL               = (1 << 12);
     public const IS_FROM_PHPDOC               = (1 << 13);
 
