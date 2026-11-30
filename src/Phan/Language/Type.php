@@ -122,17 +122,17 @@ class Type implements Stringable
      * A legal type identifier (e.g. 'int' or 'DateTime')
      */
     public const simple_type_regex =
-        '(\??)(?:callable-(?:string|object|array)|array-key|associative-array|class-string|interface-string|trait-string|enum-string|closed-resource|finite-float|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
+        '(\??)(?:\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:-[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)+|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
 
     public const simple_noncapturing_type_regex =
-        '\\\\?(?:callable-(?:string|object|array)|array-key|associative-array|class-string|interface-string|trait-string|enum-string|closed-resource|finite-float|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
+        '\\\\?(?:[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:-[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)+|[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?)';
 
     /**
      * @var string
      * A legal type identifier (e.g. 'int' or 'DateTime')
      */
     public const simple_type_regex_or_this =
-        '(\??)(callable-(?:string|object|array)|array-key|associative-array|class-string|interface-string|trait-string|enum-string|closed-resource|finite-float|int-range|key-of|lowercase-string|literal-string|truthy-string|negative-int|numeric-string|phan-intersection-type|positive-int|value-of|no-return|never-returns?|non-(?:zero-int|negative-int|positive-int|null-mixed|falsy-string|empty-(?:associative-array|array|list|string|lowercase-string|literal-string|numeric-string|mixed))|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?|\$this)';
+        '(\??)(\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:-[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)+|\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*(?:::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*)?|\$this)';
 
     public const shape_key_regex =
         '(?:(?:[-.\/^;$%*+_a-zA-Z0-9\x7f-\xff]|\\\\(?:[nrt\\\\]|x[0-9a-fA-F]{2}))+|' . self::quoted_shape_key_regex . ')\??';
@@ -183,7 +183,7 @@ class Type implements Stringable
         '('
         . '(?:\??\((?-1)(?:\s*[|&]\s*(?-1))*\)|'  // Recursion: "?(T)" or "(T)" with brackets. Also allow parsing (a|b) within brackets.
         . '(?:'
-          . '\??(?:\\\\?Closure|callable)(\((?:[^()]|(?-1))*\))'  // `Closure(...)` can have matching pairs of () inside `...`, recursively
+          . '\??(?:pure-)?(?:\\\\?Closure|callable)(\((?:[^()]|(?-1))*\))'  // `Closure(...)` can have matching pairs of () inside `...`, recursively
           . '(?:\s*:\s*'  // optional return type, can be ":T" or ":(T1|T2)" or ": ?(T1|T2)"
             . '(?:'
               . self::simple_noncapturing_type_regex . '|'  // Forbid ambiguity in `Closure():int[]` by disallowing complex return types without '()'. Always parse that as `(Closure():int)[]`.
@@ -226,7 +226,7 @@ class Type implements Stringable
           . '(?:'
             . '\??\((?-1)(?:\s*[|&]\s*(?-1))*\)|'  // Recursion: "?(T)" or "(T)" with brackets. Also allow parsing (a|b) within brackets.
             . '(?:'
-              . '\??(?:\\\\?Closure|callable)(\((?:[^()]|(?-1))*\))'  // `Closure(...)` can have matching pairs of () inside `...`, recursively
+              . '\??(?:pure-)?(?:\\\\?Closure|callable)(\((?:[^()]|(?-1))*\))'  // `Closure(...)` can have matching pairs of () inside `...`, recursively
               . '(?:\s*:\s*'  // optional return type, can be ":T" or ":(T1|T2)"
                 . '(?:'
                   . self::simple_noncapturing_type_regex . '|'  // Forbid ambiguity in `Closure():int[]` by disallowing complex return types without '()'. Always parse that as `(Closure():int)[]`.
@@ -1065,7 +1065,9 @@ class Type implements Stringable
                 case 'value-of':
                     return self::make('\\', $type_name, $template_parameter_type_list, $is_nullable, $source);
                 case 'int-range':
-                    return IntRangeType::fromTemplateParameterTypeList($template_parameter_type_list, $is_nullable, $source);
+                case 'int':
+                    // `int<1, 10>`, `int<0, max>`, `int<min, -1>` of PHPStan and Psalm
+                    return IntRangeType::fromIntTemplateParameterTypeList($template_parameter_type_list, $is_nullable, $source);
             }
         }
 
@@ -1290,7 +1292,8 @@ class Type implements Stringable
             return self::fromEscapedLiteralScalar($type_name);
         }
         if (\is_array($shape_components)) {
-            if (\strcasecmp($type_name, 'array') === 0) {
+            // `list{int, string}` and `non-empty-array{a: int}` of PHPStan and Psalm are read as array shapes.
+            if (\strcasecmp($type_name, 'array') === 0 || self::isOtherArrayShapeName($type_name)) {
                 $is_unsealed = isset($shape_components[self::UNSEALED_SHAPE_KEY]);
                 $field_components = $shape_components;
                 unset($field_components[self::UNSEALED_SHAPE_KEY]);
@@ -1309,6 +1312,11 @@ class Type implements Stringable
             if ($type_name === 'Closure' || $type_name === 'callable') {
                 return self::fromFullyQualifiedFunctionLike($type_name === 'Closure', $shape_components, $is_nullable);
             }
+        }
+
+        if (str_contains($type_name, '-') && !self::isInternalTypeString($type_name, Type::FROM_PHPDOC)) {
+            // A pseudo-type with a `-` in its name that was not read above: a class name cannot contain `-`.
+            return MixedType::instance($is_nullable);
         }
 
         // Map the names of the types to actual types in the
@@ -1389,20 +1397,30 @@ class Type implements Stringable
      */
     private static function typeFromForeignDocSyntax(string $type_string, bool $is_nullable): Type|string|null
     {
-        if (str_contains($type_string, '::') && \preg_match('/^value-of\s*<\s*\(?\s*(?:\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*\|?\s*)+\)?\s*>$/D', $type_string)) {
+        if (str_contains($type_string, '::') && \preg_match('/^(key|value)-of\s*<\s*\(?\s*(?:\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*\s*\|?\s*)+\)?\s*>$/Di', $type_string, $of_match)) {
             // `value-of<self::NAMES>`, `value-of<self::A|self::B>`: one of the values of a class constant, which is not known here.
             // (And not `mixed|null`, which `value-of<mixed>` is: null is not one of the values unless the constant has it)
-            return MixedType::instance($is_nullable);
+            // `key-of<self::MAP>`: one of its keys, which is an int or a string (and not null, which `key-of<mixed>` has).
+            return \strtolower($of_match[1]) === 'key' ? ArrayKeyType::instance($is_nullable) : MixedType::instance($is_nullable);
         }
         if (str_contains($type_string, '::')) {
             // `Foo::BAR`, `self::BAR`, `Foo::TYPE_*`: the value of a class constant, or of one of several.
             // The constants are not known while doc comments are parsed, so this is any value.
             // (The rest of a type that contains it, such as the key type of `array<string, self::A|self::B>`, is still used)
-            return \preg_match('/^\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*$/D', $type_string)
-                ? MixedType::instance($is_nullable)
-                : null;
+            if (\preg_match('/^\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\\\\[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*::[a-zA-Z_*\x7f-\xff][a-zA-Z0-9_*\x7f-\xff]*$/D', $type_string)) {
+                return MixedType::instance($is_nullable);
+            }
+            if (!str_contains($type_string, '-')) {
+                return null;
+            }
+            // (`int-mask-of<self::FLAG_*>` is read below)
         }
         if (!str_contains($type_string, '-')) {
+            if (\strncasecmp($type_string, '__benevolent<', 13) === 0) {
+                // `__benevolent<int|false>` of PHPStan, which Comment\Builder::withForeignTypeSyntaxNormalized() writes as `(int|false)`
+                // in a doc comment. (Elsewhere, any type)
+                return MixedType::instance($is_nullable);
+            }
             // (In lower case only: `Number` can be a class)
             if ($type_string === 'number') {
                 // An int or a float, of PHPDoc
@@ -1450,12 +1468,142 @@ class Type implements Stringable
                 // A float that is not INF, -INF or NAN, of PHPStan
                 return 'float';
             default:
-                return null;
+                return self::typeFromUnknownPseudoType($type_string, $is_nullable);
         }
         if ($is_nullable) {
             $types[] = NullType::instance(false);
         }
         return GenericMultiType::fromTypeSet($types);
+    }
+
+    /**
+     * The type that Phan reads for a pseudo-type with a `-` in its name that Phan has no type of its own for,
+     * such as `view-string` (Larastan), `html-escaped-string`, `non-empty-uppercase-string`, `literal-int`, `int-mask<1, 2, 4>` and
+     * `properties-of<Foo>` (PHPStan and Psalm).
+     *
+     * A class name cannot contain `-`, so such a name is never a class. It is read as the type that its last part names,
+     * which is the type that the tools that define these types use for them (`view-string` is a `string`, `pure-callable` is a `callable`),
+     * or as `mixed` if the last part is not the name of a type. Its type arguments, if any, are not used (`view-string<Foo>` is a `string`).
+     *
+     * @param string $type_string a type without `?` that has a `-` in its name, as written in a doc comment
+     * @return Type|string|null the type, another spelling of the type that Phan parses, or null if this is not such a type
+     *         (a type that Phan knows, such as `int-range<1, 10>`, or text that is not a type)
+     */
+    private static function typeFromUnknownPseudoType(string $type_string, bool $is_nullable): Type|string|null
+    {
+        if (!\preg_match('/^\\\\?([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:-[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)+)(?=$|[<{(])/D', $type_string, $match)) {
+            return null;
+        }
+        $name = \strtolower($match[1]);
+        if (\array_key_exists($name, self::_internal_type_set)) {
+            return null;
+        }
+        $rest = \substr($type_string, \strlen($match[0]));
+        switch ($name) {
+            case 'pure-callable':
+            case 'pure-closure':
+                // Psalm: a callable or a closure without side effects. (`pure-callable(int): int` has the types of its parameters and of its result)
+                if ($rest !== '' && $rest[0] === '(') {
+                    // (`pure-Closure(...)` is `\Closure(...)`, which is not a class in the namespace)
+                    return ($name === 'pure-closure' ? '\\' : '') . \substr($type_string, \strlen($match[0]) - \strlen($name) + 5);
+                }
+                return $name === 'pure-closure' ? '\\Closure' : 'callable';
+            case 'int-mask':
+                // `int-mask<1, 2, 4>`: 0 or a combination of these flags, of PHPStan and Psalm
+                return self::intMaskType($rest, $is_nullable);
+            case 'int-mask-of':
+                // `int-mask-of<Foo::FLAG_*>`: the constants are not known while doc comments are parsed.
+                return 'int';
+            case 'class-string-map':
+            case 'properties-of':
+            case 'public-properties-of':
+            case 'protected-properties-of':
+            case 'private-properties-of':
+                // Psalm: an array of objects by their class names, and an array of the values of the properties of an object
+                return 'array';
+            case 'model-property':
+                // Larastan: the name of a property of a model
+                return 'string';
+            case 'stringable-object':
+                // Psalm: an object with a `__toString()` method
+                return '\\Stringable';
+        }
+        $last_part = \substr($name, (int)\strrpos($name, '-') + 1);
+        switch ($last_part) {
+            case 'string':
+                if (\str_starts_with($name, 'non-empty-')) {
+                    // `non-empty-uppercase-string`
+                    return 'non-empty-string';
+                }
+                if (\str_starts_with($name, 'non-falsy-') || \str_starts_with($name, 'truthy-')) {
+                    return 'non-falsy-string';
+                }
+                return 'string';
+            case 'array':
+            case 'list':
+                return \str_starts_with($name, 'non-empty-') ? 'non-empty-' . $last_part : $last_part;
+            case 'int':
+            case 'float':
+            case 'bool':
+            case 'scalar':
+            case 'callable':
+            case 'resource':
+            case 'object':
+            case 'iterable':
+            case 'mixed':
+                return $last_part;
+            case 'closure':
+                return '\\Closure';
+        }
+        return MixedType::instance($is_nullable);
+    }
+
+    /**
+     * The values of `int-mask<1, 2, 4>`: 0 and the combinations of these flags (`0|1|2|3|4|5|6|7`), or `int` if there would be too many of them.
+     * @param string $type_arguments the type arguments, as written in the doc comment (`<1, 2, 4>`)
+     */
+    private static function intMaskType(string $type_arguments, bool $is_nullable): Type|string
+    {
+        if (!\preg_match('/^<\s*((?:0|[1-9][0-9]{0,5})(?:\s*,\s*(?:0|[1-9][0-9]{0,5}))*)\s*>$/D', $type_arguments, $match)) {
+            return 'int';
+        }
+        $values = [0 => true];
+        foreach (\explode(',', $match[1]) as $flag) {
+            $flag = (int)$flag;
+            foreach ($values as $value => $_) {
+                $values[$value | $flag] = true;
+            }
+            if (count($values) > self::MAX_INT_MASK_VALUES) {
+                return 'int';
+            }
+        }
+        \ksort($values);
+        $types = [];
+        foreach ($values as $value => $_) {
+            $types[] = LiteralIntType::instanceForValue($value, false);
+        }
+        if ($is_nullable) {
+            $types[] = NullType::instance(false);
+        }
+        return GenericMultiType::fromTypeSet($types);
+    }
+
+    /** The most values that `int-mask<...>` is read as before it is read as `int` */
+    private const MAX_INT_MASK_VALUES = 32;
+
+    /**
+     * Whether this is the name of a type other than `array` that can have the fields of an array shape: `list{int, string}`, `non-empty-array{a: int}`
+     */
+    private static function isOtherArrayShapeName(string $type_name): bool
+    {
+        switch (\strtolower($type_name)) {
+            case 'list':
+            case 'non-empty-list':
+            case 'non-empty-array':
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static function fromEscapedLiteralScalar(string $escaped_literal): ScalarType
@@ -1781,17 +1929,18 @@ class Type implements Stringable
         $trim_string = ltrim($string, '?');
         if ($source === Type::FROM_PHPDOC) {
             $foreign_type = self::typeFromForeignDocSyntax($trim_string, str_starts_with($string, '?'));
-            if ($foreign_type instanceof Type) {
-                if (\str_contains($trim_string, '::')
-                    && \preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff])([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*)::/', $trim_string, $class_matches)
-                ) {
-                    // `LogLevel::*`, `value-of<Level::NAMES>`: the class is referred to, which counts for its `use` statement.
-                    foreach ($class_matches[1] as $class_name) {
-                        if ($context->hasNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name)) {
-                            $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
-                        }
+            if ($foreign_type !== null
+                && \str_contains($trim_string, '::')
+                && \preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff])([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*)::/', $trim_string, $class_matches)
+            ) {
+                // `LogLevel::*`, `value-of<Level::NAMES>`, `int-mask-of<Flags::*>`: the class is referred to, which counts for its `use` statement.
+                foreach ($class_matches[1] as $class_name) {
+                    if ($context->hasNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name)) {
+                        $context->getNamespaceMapFor(\ast\flags\USE_NORMAL, $class_name);
                     }
                 }
+            }
+            if ($foreign_type instanceof Type) {
                 return $foreign_type;
             }
             if (\is_string($foreign_type)) {
@@ -1840,7 +1989,8 @@ class Type implements Stringable
         }
 
         if (\is_array($shape_components)) {
-            if (\strcasecmp($type_name, 'array') === 0) {
+            // `list{int, string}` and `non-empty-array{a: int}` of PHPStan and Psalm are read as array shapes.
+            if (\strcasecmp($type_name, 'array') === 0 || self::isOtherArrayShapeName($type_name)) {
                 $is_unsealed = isset($shape_components[self::UNSEALED_SHAPE_KEY]);
                 $field_components = $shape_components;
                 unset($field_components[self::UNSEALED_SHAPE_KEY]);
@@ -1862,6 +2012,12 @@ class Type implements Stringable
                 }
                 return self::fromFunctionLikeInContext($type_name === 'Closure', $shape_components, $context, $source, $is_nullable);
             }
+        }
+
+        if (str_contains($type_name, '-') && !self::isInternalTypeString($type_name, $source)) {
+            // A pseudo-type with a `-` in its name that was not read above (`\Foo\view-string`, or not in a doc comment).
+            // A class name cannot contain `-`.
+            return MixedType::instance($is_nullable);
         }
 
         // Map the names of the types to actual types in the
@@ -4390,7 +4546,7 @@ class Type implements Stringable
 
         return new Tuple5(
             '\\',
-            preg_match('/^\??callable/i', $type_string) > 0 ? 'callable' : 'Closure',
+            preg_match('/^\??(?:pure-)?callable/i', $type_string) > 0 ? 'callable' : 'Closure',
             [],
             $type_string[0] === '?',
             $parts

@@ -1,0 +1,57 @@
+<?php
+
+namespace NS6077;
+
+// Array shape syntax of PHPStan and Psalm
+/**
+ * @param array{files ?: list<string>, name : string} $spaced
+ * @param array{
+ *     // The name of the user
+ *     name: string, // required
+ *     age?: int, // optional
+ *     url?: 'http://example.com', // a literal with `//` in it
+ * } $commented
+ * @param list{int, string} $list_shape
+ * @param non-empty-array{id: int} $non_empty_shape
+ * @param non-empty-list{int} $non_empty_list_shape
+ * @param array{0: int, 1?: string} $numeric_keys
+ * @param array{a: int, b: string,} $trailing_comma
+ * @param array{'a b': int, "c-d"?: string} $quoted_keys
+ * @param array{a: int, ...} $unsealed
+ * @param array{a: int, ...<string, mixed>} $unsealed_typed
+ * @param array{
+ *     outer: array{
+ *         inner: int,
+ *         list: list<string>,
+ *     },
+ *     other?: string,
+ * } $nested
+ */
+function shapes($spaced, $commented, $list_shape, $non_empty_shape, $non_empty_list_shape, $numeric_keys, $trailing_comma, $quoted_keys, $unsealed, $unsealed_typed, $nested): void {
+    '@phan-debug-var $spaced, $commented, $list_shape, $non_empty_shape, $non_empty_list_shape, $numeric_keys';
+    '@phan-debug-var $trailing_comma, $quoted_keys, $unsealed, $unsealed_typed, $nested';
+}
+
+/** @param array{files ?: list<string>} $options */
+function upload(array $options): void {}
+
+/**
+ * @param array{
+ *     name: string, // the name
+ *     age?: int,
+ * } $person
+ */
+function person(array $person): void {}
+
+/** @param list{int, string} $pair */
+function pair(array $pair): void {}
+
+function test(): void {
+    upload([]);
+    upload(['files' => ['a.txt']]);
+    upload(['files' => 'a.txt']);  // reported
+    person(['name' => 'x']);
+    person(['name' => 'x', 'age' => 'old']);  // reported
+    pair([1, 'a']);
+    pair(['a', 1]);  // reported
+}

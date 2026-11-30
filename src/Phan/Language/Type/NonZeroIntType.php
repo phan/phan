@@ -155,6 +155,41 @@ class NonZeroIntType extends IntType
         return parent::canCastToNonNullableType($type, $code_base);
     }
 
+    /**
+     * A non-zero int is either a positive or a negative int: `non-zero-int` can be used as `negative-int|positive-int`
+     * (which is how `int<min, -1>|int<1, max>` is read).
+     * @param Type[] $target_type_set
+     */
+    public function canCastToAnyTypeInSet(array $target_type_set, CodeBase $code_base): bool
+    {
+        return parent::canCastToAnyTypeInSet($target_type_set, $code_base) || self::hasPositiveAndNegativeIntTypes($target_type_set);
+    }
+
+    /**
+     * @param Type[] $target_type_set
+     */
+    public function canCastToAnyTypeInSetWithoutConfig(array $target_type_set, CodeBase $code_base): bool
+    {
+        return parent::canCastToAnyTypeInSetWithoutConfig($target_type_set, $code_base) || self::hasPositiveAndNegativeIntTypes($target_type_set);
+    }
+
+    /**
+     * @param Type[] $type_set
+     */
+    private static function hasPositiveAndNegativeIntTypes(array $type_set): bool
+    {
+        $has_positive = false;
+        $has_negative = false;
+        foreach ($type_set as $type) {
+            if ($type instanceof PositiveIntType) {
+                $has_positive = true;
+            } elseif ($type instanceof NegativeIntType) {
+                $has_negative = true;
+            }
+        }
+        return $has_positive && $has_negative;
+    }
+
     public function asSignatureType(): Type
     {
         return IntType::instance($this->is_nullable);

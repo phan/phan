@@ -1,0 +1,8 @@
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $benevolent - it has union type false|int
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type array<string,int>|null
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $pure_callable - it has union type callable(int):string
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $pure_closure - it has union type Closure(string):int
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type string
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int|string
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type string
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int|string

@@ -469,9 +469,12 @@ final class Builder
      * `numeric-string`, `literal-string` and `lowercase-string` (string), `int<1, 10>` (int), `Foo::BAR` (mixed),
      * and `class-string<Foo>` (the class that a string names is not compared with `Foo`).
      * `numeric` is read as `int|float|string`, which every string is.
+     * Any other pseudo-type with a `-` in its name that Phan has no type of its own for is read as a wider type
+     * (`view-string` as `string`, `int-mask<1, 2>` as `0|1|2|3`, `int-mask-of<...>` as `int`).
      * @internal
      */
-    public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|\b(?:closed-resource|finite-float)\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
+    public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|\b(?:closed-resource|finite-float)\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))'
+        . '|(?<![-\\\\$\'"a-zA-Z0-9_])(?!(?:array-key|associative-array|callable-(?:string|object|array)|key-of|value-of|non-(?:empty-(?:string|array|list|mixed|associative-array)|null-mixed|falsy-string|zero-int|negative-int|positive-int)|truthy-string|positive-int|negative-int|no-return|never-returns?|phan-intersection-type)(?![-a-zA-Z0-9_]))[a-zA-Z_][a-zA-Z0-9_]*(?:-[a-zA-Z_][a-zA-Z0-9_]*)+(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
 
     /**
      * Parses `($name is [not] Type ? Branch : Branch)` starting at $offset.
@@ -3375,6 +3378,18 @@ final class Builder
                 $comment
             ) ?? $comment;
         }
+        if (\str_contains($comment, '{') && \preg_match('/[ \t]\?[ \t]*:/', $comment)) {
+            // `array{files ?: list<string>}`: a space between the key of an optional field of an array shape and its `?`.
+            $comment = \preg_replace(
+                '/([{,][ \t]*(?:[-.\/a-zA-Z0-9_\x7f-\xff]+|\'[^\'\n]*\'|"[^"\n]*"))[ \t]+\?[ \t]*:(?!:)/',
+                '\1?:',
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '__benevolent<')) {
+            // `__benevolent<int|false>` of PHPStan is the union type inside of it, which PHPStan checks less strictly.
+            $comment = \preg_replace('/\b__benevolent<((?:[^<>\n]++|<(?1)>)*)>/', '(\1)', $comment) ?? $comment;
+        }
         if (\str_contains($comment, 'variant')) {
             // (A string literal is matched first and kept: `'a, covariant b'`)
             $comment = \preg_replace_callback(
@@ -3683,6 +3698,18 @@ final class Builder
                     if ($depth > 0) {
                         // `path: string ,`
                         $buffer = \rtrim($buffer, " \t");
+                    }
+                    break;
+                case '/':
+                    if ($depth > 0 && ($annotation[$i + 1] ?? '') === '/') {
+                        // A comment to the end of the line, in a type over several lines (PHPStan): `name: string, // the name`
+                        $end = \strpos($annotation, "\n", $i);
+                        if ($end === false) {
+                            return null;
+                        }
+                        $buffer = \rtrim($buffer, " \t");
+                        $i = $end - 1;
+                        continue 2;
                     }
                     break;
                 case "'":

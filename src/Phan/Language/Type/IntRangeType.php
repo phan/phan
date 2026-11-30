@@ -52,6 +52,73 @@ final class IntRangeType extends IntType
     }
 
     /**
+     * Creates the type of `int<min, max>` of PHPStan and Psalm from its type arguments.
+     * The bounds are literal ints, or `min` and `max` for a range without a lower or upper bound.
+     * A range without one of its bounds is read as the type that Phan has for it, or a wider one:
+     * `int<1, max>` is `positive-int`, `int<0, max>` is `0|positive-int`, `int<min, -1>` is `negative-int`,
+     * `int<5, max>` is `positive-int`, and `int<-5, max>` is `int`.
+     *
+     * @param list<UnionType> $template_parameter_type_list
+     */
+    public static function fromIntTemplateParameterTypeList(
+        array $template_parameter_type_list,
+        bool $is_nullable,
+        int $source
+    ): Type {
+        if (\count($template_parameter_type_list) !== 2) {
+            return IntType::instance($is_nullable);
+        }
+        [$lower_type, $upper_type] = $template_parameter_type_list;
+        $lower = self::literalIntFromUnion($lower_type);
+        $upper = self::literalIntFromUnion($upper_type);
+        if ($lower !== null && $upper !== null) {
+            return self::fromTemplateParameterTypeList($template_parameter_type_list, $is_nullable, $source);
+        }
+        $is_min = $lower === null && self::isBoundName($lower_type, 'min');
+        $is_max = $upper === null && self::isBoundName($upper_type, 'max');
+        if ($is_max && $lower !== null) {
+            if ($lower > 0) {
+                return PositiveIntType::instance($is_nullable);
+            }
+            if ($lower === 0) {
+                return self::unionOf([LiteralIntType::instanceForValue(0, false), PositiveIntType::instance(false)], $is_nullable);
+            }
+        } elseif ($is_min && $upper !== null) {
+            if ($upper < 0) {
+                return NegativeIntType::instance($is_nullable);
+            }
+            if ($upper === 0) {
+                return self::unionOf([LiteralIntType::instanceForValue(0, false), NegativeIntType::instance(false)], $is_nullable);
+            }
+        }
+        return IntType::instance($is_nullable);
+    }
+
+    /**
+     * @param list<Type> $types
+     */
+    private static function unionOf(array $types, bool $is_nullable): Type
+    {
+        if ($is_nullable) {
+            $types[] = NullType::instance(false);
+        }
+        return GenericMultiType::fromTypeSet($types);
+    }
+
+    /**
+     * Whether this type argument is the word `min` or `max` (which is read as the name of a class while the type arguments are parsed)
+     */
+    private static function isBoundName(UnionType $union_type, string $name): bool
+    {
+        $type_set = $union_type->getTypeSet();
+        if (\count($type_set) !== 1) {
+            return false;
+        }
+        $type = \reset($type_set);
+        return \strcasecmp($type->getName(), $name) === 0 && !$type->hasTemplateParameterTypes();
+    }
+
+    /**
      * Returns the inclusive lower bound for this range if available.
      */
     public function getLowerBound(): ?int
@@ -89,13 +156,65 @@ final class IntRangeType extends IntType
 
     protected function canCastToNonNullableType(Type $type, \Phan\CodeBase $code_base): bool
     {
+        return $this->canCastToIntType($type) ?? parent::canCastToNonNullableType($type, $code_base);
+    }
+
+    protected function canCastToNonNullableTypeWithoutConfig(Type $type, \Phan\CodeBase $code_base): bool
+    {
+        return $this->canCastToIntType($type) ?? parent::canCastToNonNullableTypeWithoutConfig($type, $code_base);
+    }
+
+    protected function isSubtypeOfNonNullableType(Type $type, \Phan\CodeBase $code_base): bool
+    {
+        if ($type instanceof LiteralIntType) {
+            return $this->lower_bound !== null && $this->lower_bound === $this->upper_bound && $this->lower_bound === $type->getValue();
+        }
+        if ($type instanceof self) {
+            return $this->isWithinBounds($type->lower_bound, $type->upper_bound);
+        }
+        return $this->canCastToIntType($type) ?? parent::isSubtypeOfNonNullableType($type, $code_base);
+    }
+
+    /**
+     * Whether a value of this range can be used as the given int type, or null if that is not an int type.
+     * (An int in the range is an `int`, and a `positive-int` if the range has no int below 1. As for `int` and a literal int,
+     * a range can be used as a literal int or a range that has some of its values)
+     */
+    private function canCastToIntType(Type $type): ?bool
+    {
         if ($type instanceof self) {
             if ($type->lower_bound === null || $type->upper_bound === null || $this->lower_bound === null || $this->upper_bound === null) {
                 return true;
             }
             return $this->lower_bound >= $type->lower_bound && $this->upper_bound <= $type->upper_bound;
         }
-        return parent::canCastToNonNullableType($type, $code_base);
+        if ($type instanceof LiteralIntType) {
+            return $this->containsValue($type->getValue());
+        }
+        if ($type instanceof PositiveIntType) {
+            return $this->isWithinBounds(1, null);
+        }
+        if ($type instanceof NegativeIntType) {
+            return $this->isWithinBounds(null, -1);
+        }
+        if ($type instanceof NonZeroIntType) {
+            return $this->isWithinBounds(1, null) || $this->isWithinBounds(null, -1);
+        }
+        if ($type instanceof IntType || $type instanceof FloatType) {
+            return true;
+        }
+        return null;
+    }
+
+    /**
+     * Whether every int of this range is within these bounds (null for no bound)
+     */
+    private function isWithinBounds(?int $lower, ?int $upper): bool
+    {
+        if ($lower !== null && ($this->lower_bound === null || $this->lower_bound < $lower)) {
+            return false;
+        }
+        return $upper === null || ($this->upper_bound !== null && $this->upper_bound <= $upper);
     }
 
     public function isPossiblyFalsey(): bool

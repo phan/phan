@@ -1,0 +1,87 @@
+<?php
+
+namespace NS6074;
+
+// `int<min, max>` of PHPStan and Psalm is the same as `int-range<min, max>`.
+// A range without a lower or an upper bound is read as the type that Phan has for it, or as a wider one.
+/**
+ * @param int<1, 10> $a
+ * @param int<-5, -1> $b
+ * @param int<0, max> $c
+ * @param int<1, max> $d
+ * @param int<5, max> $e
+ * @param int<-5, max> $f
+ * @param int<min, -1> $g
+ * @param int<min, 0> $h
+ * @param int<min, 5> $i
+ * @param int<min, max> $j
+ * @param ?int<0, 100> $k
+ * @param array<string, int<0, 100>> $l
+ * @param int-range<0, max> $m
+ * @param positive-int $n
+ * @param negative-int $o
+ * @param non-negative-int $p
+ * @param non-positive-int $q
+ * @param non-zero-int $r
+ */
+function ranges($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p, $q, $r): void {
+    '@phan-debug-var $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p, $q, $r';
+}
+
+/** @param int<1, 10> $x */
+function oneToTen(int $x): void {}
+
+/** @param int<0, max> $x */
+function nonNegative(int $x): void {}
+
+/** @return int<0, 100> */
+function percent(): int {
+    return 150;  // reported
+}
+
+function test(int $n): void {
+    oneToTen(5);
+    oneToTen($n);  // (as for a literal int, only an int that is known is checked)
+    oneToTen(11);  // reported
+    oneToTen(0);  // reported
+    nonNegative(0);
+    nonNegative(42);
+    nonNegative($n);
+    nonNegative(-1);  // reported
+}
+
+// A range can be used where an int, or an int type that has all of its values, is expected.
+function needInt(int $x): void {}
+
+/** @param positive-int $x */
+function needPositive(int $x): void {}
+
+/** @param string|int<min, -1>|int<1, max> $x */
+function nonZero($x): void {}
+
+interface HasPriority {
+    /** @return int<1, 100> */
+    public function getPriority(): int;
+}
+
+class Priority implements HasPriority {
+    public function getPriority(): int {
+        return 10;
+    }
+}
+
+/**
+ * @param int<1, 30> $limit
+ * @param int<-3, 3> $offset
+ */
+function useRange($limit, $offset, string $file): void {
+    needInt($limit);
+    needPositive($limit);
+    intdiv($limit, 2);
+    oneToTen($limit);  // reported: 11 to 30 are not in the range
+    if ($mtime = filemtime($file)) {
+        nonZero($mtime);
+    }
+    nonZero($offset);  // reported: 0 is in the range
+    nonZero(0);  // reported
+}

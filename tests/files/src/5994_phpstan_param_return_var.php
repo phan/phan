@@ -21,7 +21,7 @@ class Model {
     /**
      * Not understood (int-mask): the plain type is used, and nothing is reported.
      * @var array
-     * @phpstan-var array<string, int>|int-mask<1, 2>
+     * @phpstan-var array<string, int>|Foo['k']
      */
     public $unparsed = [];
 
@@ -157,10 +157,10 @@ function psalmTemplate($value) {
  *
  * @param array $x
  * @param array $y
- * @psalm-param int-mask<1, 2> $x
- * @phpstan-param int-mask<1, 2> $y
+ * @psalm-param Foo['k'] $x
+ * @phpstan-param Foo['k'] $y
  * @return array
- * @psalm-return list<int>|int-mask<1, 2>
+ * @psalm-return list<int>|Foo['k']
  */
 function unreadable($x, $y) {
     '@phan-debug-var $x, $y';
@@ -174,7 +174,7 @@ function unreadable($x, $y) {
  * @return mixed
  * @phpstan-template T
  * @phpstan-param T $x
- * @phpstan-return ($x is int ? int-mask<1,2> : T)
+ * @phpstan-return ($x is int ? Foo['k'] : T)
  */
 function conditionalNotRead($x) {
     return $x;
@@ -186,7 +186,7 @@ function conditionalNotRead($x) {
  * @psalm-template T
  * @param T $x
  * @return T
- * @phpstan-param int-mask<1, 2> $x
+ * @phpstan-param Foo['k'] $x
  */
 function psalmTemplateKept($x) {
     return $x;
@@ -199,7 +199,7 @@ function psalmTemplateKept($x) {
  * @phpstan-template T
  * @param T $x
  * @return T
- * @phpstan-param int-mask<1, 2> $x
+ * @phpstan-param Foo['k'] $x
  */
 function declaredTwice($x) {
     return $x;
@@ -209,7 +209,7 @@ function declaredTwice($x) {
  * @phpstan-template T
  * @param T $x
  * @return T
- * @phpstan-param int-mask<1, 2> $x
+ * @phpstan-param Foo['k'] $x
  */
 function phpstanTemplateKept($x) {
     return $x;
@@ -245,8 +245,8 @@ class Named {
  *
  * @param callable $cb
  * @param \Closure $closure
- * @phpstan-param callable(int-mask<1, 2>): void $cb
- * @phpstan-param \Closure(int, int-mask-of<Named::*>): int $closure
+ * @phpstan-param callable(Foo['k']): void $cb
+ * @phpstan-param \Closure(int, Foo['k']): int $closure
  */
 function closureParams($cb, $closure, Named $named): void {
     $rows = $named->rows;
@@ -280,7 +280,7 @@ function outputReference(&$y): void { $y = 'a'; }
  * @param mixed $w
  * @return mixed
  * @phpstan-template T
- * @phpstan-param int-mask<1, 2> $w
+ * @phpstan-param Foo['k'] $w
  * @phpstan-param T $v
  * @phpstan-return ($w is int ? T : null)
  */
