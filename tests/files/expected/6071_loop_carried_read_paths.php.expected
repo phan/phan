@@ -28,3 +28,16 @@
 %s:33 PhanUndeclaredVariable Variable $n is undeclared
 %s:34 PhanUndeclaredVariable Variable $y is undeclared (Did you mean $x)
 %s:34 PhanUnusedVariable Unused definition of variable $x
+%s:35 PhanUndeclaredVariable Variable $v is undeclared
+%s:36 PhanUndeclaredVariable Variable $w is undeclared
+%s:37 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:38 PhanUndeclaredVariable Variable $u is undeclared
+%s:38 PhanUnusedVariable Unused definition of variable $u
+%s:40 PhanUnusedVariable Unused definition of variable $o
+%s:51 PhanUnusedVariable Unused definition of variable $o
+%s:60 PhanUnusedVariable Unused definition of variable $o
+%s:62 PhanUndeclaredVariable Variable $p2 is undeclared
+%s:70 PhanUnusedVariable Unused definition of variable $d
+%s:72 PhanUnusedVariable Unused definition of variable $2
+%s:72 PhanUnusedVariable Unused definition of variable $a b
+%s:73 PhanUnusedVariableGlobal Unreferenced definition of variable $g 1 as a global variable

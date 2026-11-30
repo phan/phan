@@ -196,6 +196,7 @@ class VariableTrackingScope
         // @phan-suppress-next-line PhanUndeclaredProperty
         $parent_scope = $result->parent_scope ?? $result;
         foreach ($scope->getDefinitionsRecursively() as $variable_name => $defs) {
+            $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             $defs_for_variable = $result->getDefinitionUpToScope($variable_name, $parent_scope) ?? [];
             $loop_uses_of_own_variable = $scope->uses[$variable_name] ?? null;
 
@@ -216,6 +217,7 @@ class VariableTrackingScope
     private function mergeUses(array $uses): void
     {
         foreach ($uses as $variable_name => $def_id_set) {
+            $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             if (!isset($this->uses[$variable_name])) {
                 $this->uses[$variable_name] = $def_id_set;
                 continue;
@@ -238,6 +240,7 @@ class VariableTrackingScope
         $result->mergeUses($scope->uses);
 
         foreach ($def_key_set as $variable_name => $_) {
+            $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             $defs_for_variable = $result->getDefinition($variable_name) ?? [];
 
             foreach ($scope->getDefinition($variable_name) ?? [] as $def_id => $_) {
@@ -263,6 +266,7 @@ class VariableTrackingScope
         $def_key_set = [];
         foreach ($branch_scopes as $scope) {
             foreach ($scope->defs as $variable_name => $_) {
+                $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
                 $def_key_set[$variable_name] = true;
             }
             // Anything which is used within a branch is used within the parent
@@ -274,6 +278,7 @@ class VariableTrackingScope
         }
 
         foreach ($def_key_set as $variable_name => $_) {
+            $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             if ($merge_parent_scope) {
                 $defs_for_variable = $result->getDefinition($variable_name) ?? [];
             } else {
@@ -320,6 +325,7 @@ class VariableTrackingScope
     public function initializeDefsFromScope(VariableTrackingScope $scope): void
     {
         foreach ($scope->defs as $variable_name => $defs) {
+            $variable_name = (string)$variable_name;  // (A numeric variable name such as `${'123'}` is an integer key)
             if (!isset($this->defs[$variable_name])) {
                 $this->defs[$variable_name] = $defs;
             } else {

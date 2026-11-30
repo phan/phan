@@ -32,3 +32,45 @@ function stop(): never { exit(1); }
 
 function neg_never(array $rows): void { foreach ($rows as $row) { echo $n; $n = $row; stop(); } }
 function neg_break_at_end(array $xs): void { foreach ([1, 2] as $x) { echo $y; $y = 1; break; } }
+function neg_arrow(array $rows): void { foreach ($rows as $row) { $f = fn() => $v; $f(); $v = $row; break; } }
+function neg_arrow_nested(array $rows): void { foreach ($rows as $row) { $f = fn() => fn() => $w; $f(); $w = $row; return; } }
+function p_arrow(array $rows): void { $first = true; foreach ($rows as $row) { if (!$first) { $f = fn() => $q + 1; $f(); } $q = 1; $first = false; } }
+function p_arrow_in_closure(array $rows): void { foreach ($rows as $row) { $g = function () { return fn() => $u; }; $g(); $u = $row; } }
+function p_inner_loop(array $outer, array $inner): void {
+    foreach ($outer as $o) {
+        $first = true;
+        foreach ($inner as $i) {
+            if (!$first) { echo $prev; }  // set by the previous iteration of the inner loop
+            $prev = $i;
+            $first = false;
+        }
+        unset($prev);
+    }
+}
+function p_outer_loop(array $outer, array $inner): void {
+    foreach ($outer as $o) {
+        foreach ($inner as $i) {
+            echo $p3;  // set by the previous iteration of the outer loop
+            $p3 = $i;
+            break;
+        }
+    }
+}
+function neg_no_loop(array $outer, array $inner): void {
+    foreach ($outer as $o) {
+        foreach ($inner as $i) {
+            echo $p2;  // should warn: neither loop carries it
+            $p2 = $i;
+            break;
+        }
+        unset($p2);
+    }
+}
+function names(): void {
+    $d = 'x';
+    foreach ([1] as $v) {
+        ${"123"} = $v; ${'a b'} = $v; ${$d} = $v; $$d = $v; ['k' => ${'2'}] = ['k' => $v];
+        global ${'g 1'};
+        echo ${"123"};
+    }
+}

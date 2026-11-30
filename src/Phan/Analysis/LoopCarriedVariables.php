@@ -86,11 +86,26 @@ final class LoopCarriedVariables
         }
         $scope = $context->getScope();
         $seeded = [];
+        $inherited = [];
         foreach ($names as $name => $_) {
-            if ($scope->hasVariableWithName($name) || Variable::isHardcodedVariableInScopeWithName($name, $context->isInGlobalScope())) {
+            // (A numeric name such as `${'123'}` is an integer key)
+            $name = (string)$name;
+            $variable = $scope->getVariableByNameOrNull($name);
+            if ($variable) {
+                if (self::isSeedType($variable->getUnionType()) && $context->isLoopCarriedVariableName($name)) {
+                    // A loop-carried variable of an outer loop that this loop also assigns:
+                    // this loop's iterations can also set it for a read in this loop.
+                    $inherited[] = $name;
+                }
+                continue;
+            }
+            if (Variable::isHardcodedVariableInScopeWithName($name, $context->isInGlobalScope())) {
                 continue;
             }
             $seeded[] = $name;
+        }
+        if ($inherited) {
+            $context = $context->withLoopCarriedVariableNames($inherited);
         }
         if (!$seeded) {
             return $context;
@@ -185,6 +200,17 @@ final class LoopCarriedVariables
                     // Assigned on a path that may reach the next iteration
                     continue 2;
                 }
+            }
+            // If an outer loop also tracks this variable, its iterations may set it: that loop decides.
+            $outer_loop_node = $body_end_context->getOuterLoopNodeOfLoopCarriedVariable($name, $loop_node);
+            if ($outer_loop_node) {
+                $all_reads = self::$reads_of_unassigned ??= new WeakMap();
+                $outer_reads = $all_reads[$outer_loop_node] ?? [];
+                foreach ($read_contexts as $lineno => $read) {
+                    $outer_reads[$name][$lineno] ??= $read;
+                }
+                $all_reads[$outer_loop_node] = $outer_reads;
+                continue;
             }
             foreach ($read_contexts as $lineno => [$read_context, $suggestion]) {
                 Issue::maybeEmitWithParameters(

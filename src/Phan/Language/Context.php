@@ -93,8 +93,9 @@ class Context extends FileRef
     protected $loop_nodes = [];
 
     /**
-     * @var array<string,int> the names of the loop-carried variables (see LoopCarriedVariables) of the loops that this context is in,
-     * mapped to the number of loops that this context was in when they were added
+     * @var array<string,non-empty-list<int>> the names of the loop-carried variables (see LoopCarriedVariables) of the loops that this context is in,
+     * mapped to the numbers of loops that this context was in when they were added, outermost first
+     * (an inner loop that also assigns a loop-carried variable of an outer loop tracks it as well)
      */
     protected $loop_carried_variable_names = [];
 
@@ -408,10 +409,14 @@ class Context extends FileRef
             if ($popped_node === $node) {
                 if ($context->loop_carried_variable_names) {
                     $depth = \count($context->loop_nodes);
-                    $context->loop_carried_variable_names = \array_filter(
-                        $context->loop_carried_variable_names,
-                        static fn(int $loop_depth): bool => $loop_depth <= $depth
-                    );
+                    $names = [];
+                    foreach ($context->loop_carried_variable_names as $name => $depths) {
+                        $depths = \array_values(\array_filter($depths, static fn(int $loop_depth): bool => $loop_depth <= $depth));
+                        if ($depths) {
+                            $names[$name] = $depths;
+                        }
+                    }
+                    $context->loop_carried_variable_names = $names;
                 }
                 if (\count($context->loop_nodes) === 0) {
                     // @phan-suppress-next-line PhanUndeclaredProperty
@@ -449,7 +454,7 @@ class Context extends FileRef
         $context = clone($this);
         $depth = \count($this->loop_nodes);
         foreach ($names as $name) {
-            $context->loop_carried_variable_names[$name] = $depth;
+            $context->loop_carried_variable_names[$name][] = $depth;
         }
         return $context;
     }
@@ -467,11 +472,28 @@ class Context extends FileRef
      */
     public function getLoopNodeOfLoopCarriedVariable(string $name): ?Node
     {
-        $depth = $this->loop_carried_variable_names[$name] ?? null;
-        if ($depth === null) {
+        $depths = $this->loop_carried_variable_names[$name] ?? null;
+        if ($depths === null) {
             return null;
         }
-        return $this->loop_nodes[$depth - 1] ?? null;
+        return $this->loop_nodes[\end($depths) - 1] ?? null;
+    }
+
+    /**
+     * Returns the loop that tracks the loop-carried variable $name outside of the loop $loop_node, if any:
+     * the loop around $loop_node that also assigns $name (see LoopCarriedVariables)
+     */
+    public function getOuterLoopNodeOfLoopCarriedVariable(string $name, Node $loop_node): ?Node
+    {
+        $outer = null;
+        foreach ($this->loop_carried_variable_names[$name] ?? [] as $depth) {
+            $node = $this->loop_nodes[$depth - 1] ?? null;
+            if ($node === $loop_node) {
+                return $outer;
+            }
+            $outer = $node;
+        }
+        return null;
     }
 
     /**
