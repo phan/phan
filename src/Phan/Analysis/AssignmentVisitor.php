@@ -1552,15 +1552,18 @@ class AssignmentVisitor extends AnalysisVisitor
     private function analyzePropAssignment(Clazz $clazz, Property $property, Node $node): Context
     {
         $code_base = $this->code_base;
+        // A magic property that a subclass declared for an inherited non-public property (e.g. to narrow its type) is not read-only
+        // where the real property is accessible, but the restrictions of the real property (`readonly`, (at)phan-read-only, hooks) apply there.
+        $access_property = $property->getRealPropertyAccessibleFrom($code_base, $this->context, false) ?? $property;
         // A virtual property without a set hook cannot be assigned to, whatever else is declared for it
         // (`@phan-read-only` allows the assignment in the constructor)
-        if ($this->dim_depth === 0 && !$this->is_conditional_check && $this->analyzeAssignmentToGetOnlyVirtualProperty($property, $node)) {
+        if ($this->dim_depth === 0 && !$this->is_conditional_check && $this->analyzeAssignmentToGetOnlyVirtualProperty($access_property, $node)) {
             // Already reported
-        } elseif ($property->isReadOnly()) {
+        } elseif ($access_property->isReadOnly()) {
             // Skip read-only checks if this is a conditional check (isset/array_key_exists)
             // We're only inferring that the field exists, not actually modifying it
-            if (!$this->is_conditional_check && !$this->isInitializationByCloneWithProperties($property) && ($this->dim_depth === 0 || !self::shouldSkipReadOnlyDimAssignmentCheck($property))) {
-                $this->analyzeAssignmentToReadOnlyProperty($property, $node);
+            if (!$this->is_conditional_check && !$this->isInitializationByCloneWithProperties($access_property) && ($this->dim_depth === 0 || !self::shouldSkipReadOnlyDimAssignmentCheck($access_property))) {
+                $this->analyzeAssignmentToReadOnlyProperty($access_property, $node);
             }
         }
         // TODO: Iterate over individual types, don't look at the whole type at once?
@@ -2070,10 +2073,6 @@ class AssignmentVisitor extends AnalysisVisitor
         // Magic properties (@property-read) should always warn, even in __construct
         // They are handled by __get/__set methods, not direct assignment
         if ($is_from_phpdoc) {
-            if ($property->isMagicPropertyForRealPropertyAccessibleFrom($this->code_base, $this->context, false)) {
-                // A subclass documents an inherited non-public property with (at)property-read: it can be written where the real property is accessible.
-                return;
-            }
             $this->emitIssue(
                 Issue::AccessReadOnlyMagicProperty,
                 $node->lineno,

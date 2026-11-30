@@ -1025,11 +1025,21 @@ class Clazz extends AddressableElement
                     // The magic property of this class replaces the inherited real property (below)
                     $existing_property->setRealPropertyForAccessibleScope($property);
                 }
-            } elseif ($property->isMagicPropertyFromClassDocComment() && $existing_property->canHaveMagicPropertyForInaccessibleScope()) {
-                // An inherited magic property for a real property of this class
-                if (!$existing_property->getMagicPropertyForInaccessibleScope()) {
-                    $existing_property->setMagicPropertyForInaccessibleScope($property);
+            } elseif ($existing_property->canHaveMagicPropertyForInaccessibleScope() && !$existing_property->getMagicPropertyForInaccessibleScope()) {
+                // A real property of this class, and an inherited magic property (or an inherited real property with one) of the same name:
+                // the magic property stands for the real property of this class where that is inaccessible.
+                $inherited_magic_property = $property->isMagicPropertyFromClassDocComment() ? $property : $property->getMagicPropertyForInaccessibleScope();
+                if ($inherited_magic_property) {
+                    $existing_property->setMagicPropertyForInaccessibleScope(
+                        self::copyInheritedMagicProperty($code_base, $inherited_magic_property, $type_option, $existing_property->getFQSEN())
+                    );
+                    if ($property === $inherited_magic_property) {
+                        self::checkPropertyCompatibility($code_base, $property, $existing_property);
+                        return;
+                    }
                 }
+            } elseif ($property->isMagicPropertyFromClassDocComment() && $existing_property->canHaveMagicPropertyForInaccessibleScope()) {
+                // This class already has a magic property for its real property
                 self::checkPropertyCompatibility($code_base, $property, $existing_property);
                 return;
             }
@@ -1091,10 +1101,7 @@ class Clazz extends AddressableElement
             $inherited_magic_property = $property->getMagicPropertyForInaccessibleScope();
             if ($inherited_magic_property && !$magic_property_for_inaccessible_scope) {
                 // Copy the magic property for the real property in the same way.
-                $magic_property_for_inaccessible_scope = $type_option->isDefined()
-                    ? $inherited_magic_property->cloneWithTemplateParameterTypeMap($type_option->get()->getTemplateParameterTypeMap($code_base))
-                    : clone($inherited_magic_property);
-                $magic_property_for_inaccessible_scope->setFQSEN($property_fqsen);
+                $magic_property_for_inaccessible_scope = self::copyInheritedMagicProperty($code_base, $inherited_magic_property, $type_option, $property_fqsen);
             }
         }
         if ($magic_property_for_inaccessible_scope) {
@@ -1102,6 +1109,23 @@ class Clazz extends AddressableElement
         }
 
         $code_base->addProperty($property);
+    }
+
+    /**
+     * Returns a copy of the magic property $magic_property of an ancestor (declared with (at)property, (at)property-read or (at)property-write)
+     * for the real property $property_fqsen of this class, with the template types of the ancestor mapped.
+     * @param Option<Type> $type_option
+     */
+    private static function copyInheritedMagicProperty(CodeBase $code_base, Property $magic_property, Option $type_option, FullyQualifiedPropertyName $property_fqsen): Property
+    {
+        if ($magic_property->getFQSEN() === $property_fqsen) {
+            return $magic_property;
+        }
+        $copy = $type_option->isDefined()
+            ? $magic_property->cloneWithTemplateParameterTypeMap($type_option->get()->getTemplateParameterTypeMap($code_base))
+            : clone($magic_property);
+        $copy->setFQSEN($property_fqsen);
+        return $copy;
     }
 
     private static function checkPropertyCompatibility(
@@ -3455,6 +3479,8 @@ class Clazz extends AddressableElement
         }
         foreach ($class->getPropertyMap($code_base) as $name => $property) {
             if ($mixin) {
+                // A real non-public property is accessed from outside through the magic property that the doc comment declares for it.
+                $property = $property->getMagicPropertyForInaccessibleScope() ?? $property;
                 if (!$property->isPublic() || $property->isStatic()) {
                     // Skip private/protected/static properties. There's no __getStatic().
                     continue;

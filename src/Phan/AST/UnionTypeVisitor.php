@@ -3722,13 +3722,16 @@ class UnionTypeVisitor extends AnalysisVisitor
                 $node
             ))->getProperty($is_static);
 
-            if ($property->isWriteOnly() && !$property->isMagicPropertyForRealPropertyAccessibleFrom($this->code_base, $this->context, true)) {
+            // A magic property that a subclass declared for an inherited non-public property is not write-only
+            // where the real property is accessible: the real property's own restrictions apply there.
+            $access_property = $property->getRealPropertyAccessibleFrom($this->code_base, $this->context, true) ?? $property;
+            if ($access_property->isWriteOnly()) {
                 $this->emitIssue(
-                    $property->isFromPHPDoc() ? Issue::AccessWriteOnlyMagicProperty : Issue::AccessWriteOnlyProperty,
+                    $access_property->isFromPHPDoc() ? Issue::AccessWriteOnlyMagicProperty : Issue::AccessWriteOnlyProperty,
                     $node->lineno,
-                    $property->asPropertyFQSENString(),
-                    $property->getContext()->getFile(),
-                    $property->getContext()->getLineNumberStart()
+                    $access_property->asPropertyFQSENString(),
+                    $access_property->getContext()->getFile(),
+                    $access_property->getContext()->getLineNumberStart()
                 );
             }
 
@@ -3800,6 +3803,11 @@ class UnionTypeVisitor extends AnalysisVisitor
                     $declaring_property = null;
                     if ($this->code_base->hasPropertyWithFQSEN($defining_fqsen)) {
                         $declaring_property = $this->code_base->getPropertyByFQSEN($defining_fqsen);
+                        if ($property->isFromPHPDoc() && !$declaring_property->isFromPHPDoc()) {
+                            // $property is the magic property for a real property that is inaccessible here:
+                            // use the magic property of the declaring class, not the real property.
+                            $declaring_property = $declaring_property->getMagicPropertyForInaccessibleScope() ?? $declaring_property;
+                        }
                         $declaring_union_type = $declaring_property->getUnionType();
                         if ($declaring_union_type !== $union_type && !$declaring_union_type->hasTemplateTypeRecursive()) {
                             $union_type = $union_type->withUnionType($declaring_union_type);

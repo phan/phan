@@ -753,6 +753,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     // TODO: Warn if __get is defined but __unset isn't defined?
                     continue;
                 }
+                if ($prop->getMagicPropertyForInaccessibleScope()
+                    && !$prop->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull())) {
+                    // Outside of the scopes where the real property is accessible, the magic property that the doc comment declares is unset.
+                    continue;
+                }
                 if ($prop->isDynamicProperty()) {
                     continue;
                 }

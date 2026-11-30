@@ -248,7 +248,11 @@ final class ConditionalAssertionPlugin extends PluginV3 implements ConditionalCa
             }
             $property = $class->getPropertyByName($code_base, $property_name);
             if (!$property->isAccessibleFromClass($code_base, $accessing_class)) {
-                return null;
+                // The magic property that the doc comment of the class declares for an inaccessible real property is read here instead.
+                $property = $property->getMagicPropertyForInaccessibleScope();
+                if (!$property) {
+                    return null;
+                }
             }
             if ($method instanceof Method && !self::isSamePropertyForMethod($code_base, $method, $property)) {
                 return null;

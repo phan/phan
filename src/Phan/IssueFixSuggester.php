@@ -399,8 +399,12 @@ class IssueFixSuggester
                 continue;
             }
             if (!$property->isAccessibleFromClass($code_base, $class_fqsen_in_current_scope)) {
-                // Don't suggest inaccessible private or protected properties.
-                continue;
+                // Don't suggest inaccessible private or protected properties,
+                // but do suggest the magic property that the doc comment of the class declares for one.
+                $property = $property->getMagicPropertyForInaccessibleScope();
+                if (!$property) {
+                    continue;
+                }
             }
             // TODO: Check for access to protected outside of a class
             if ($property->isDynamicProperty()) {

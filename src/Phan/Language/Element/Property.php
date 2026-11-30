@@ -397,8 +397,20 @@ class Property extends ClassElement
      */
     public function isMagicPropertyForRealPropertyAccessibleFrom(CodeBase $code_base, Context $context, bool $is_read): bool
     {
+        return $this->getRealPropertyAccessibleFrom($code_base, $context, $is_read) !== null;
+    }
+
+    /**
+     * Returns the real property that this magic property replaces in a subclass, if it is accessible from $context.
+     * Its own restrictions (e.g. `readonly` or (at)phan-read-only) apply there instead of those of the magic property.
+     */
+    public function getRealPropertyAccessibleFrom(CodeBase $code_base, Context $context, bool $is_read): ?Property
+    {
         $real_property = $this->real_property_for_accessible_scope;
-        return $real_property !== null && $real_property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), $is_read);
+        if ($real_property !== null && $real_property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), $is_read)) {
+            return $real_property;
+        }
+        return null;
     }
 
     /**
