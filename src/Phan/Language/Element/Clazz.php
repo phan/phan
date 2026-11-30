@@ -1486,6 +1486,19 @@ class Clazz extends AddressableElement
 
         // If the property exists and is accessible, return it
         if ($is_property_accessible) {
+            if (Config::get_track_references() && $property) {
+                // A magic property that a subclass declares for an inherited real property: where the real property is accessible,
+                // this accesses the real property, so count it as a reference to the real property for dead code detection.
+                $real_property = $property->getRealPropertyAccessibleFrom($code_base, $context, !$is_write);
+                if ($real_property) {
+                    $real_property->addReference($context);
+                    if ($is_write) {
+                        $real_property->setHasWriteReference();
+                    } else {
+                        $real_property->setHasReadReference();
+                    }
+                }
+            }
             // @phan-suppress-next-line PhanTypeMismatchReturnNullable is_property_accessible ensures that this is non-null
             return $property;
         }
@@ -3974,6 +3987,12 @@ class Clazz extends AddressableElement
                     continue;
                 }
                 $child_property = $child_class->getPropertyByName($code_base, $name);
+                if ($child_property->isFromPHPDoc()) {
+                    // A magic property that the doc comment of the subclass declares (e.g. with (at)property-read) does not redeclare
+                    // the inherited property: the subclass still has the get-only property, and so may its subclasses.
+                    $queue[] = $child_class;
+                    continue;
+                }
                 if ($child_property->getDefiningFQSEN()->getFullyQualifiedClassName() === $child_class->getFQSEN()
                     && !self::isGetOnlyVirtualProperty($code_base, $child_class, $child_property, true)) {
                     return true;

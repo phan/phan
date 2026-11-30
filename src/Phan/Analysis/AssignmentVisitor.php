@@ -1900,6 +1900,10 @@ class AssignmentVisitor extends AnalysisVisitor
             return $type;
         }
         $property = $clazz->getPropertyByName($this->code_base, $prop_name);
+        if ($property->getMagicPropertyForInaccessibleScope() && !$property->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull(), false)) {
+            // The assignment goes through __set() to the magic property that the doc comment declares: its type is not enforced.
+            return $type;
+        }
         $declared_type = $property->getRealUnionType();
         if ($declared_type->isEmpty()) {
             return $type;
@@ -2056,7 +2060,15 @@ class AssignmentVisitor extends AnalysisVisitor
                 // A dynamic property, `__set`, or an undeclared property that is reported elsewhere
                 return true;
             }
-            if (!Clazz::isAssignmentToGetOnlyVirtualProperty($this->code_base, $clazz->getPropertyByName($this->code_base, $name))) {
+            $class_property = $clazz->getPropertyByName($this->code_base, $name);
+            // The property that is written from this scope: the real property that a subclass annotation replaces is written where it is accessible,
+            // and the magic property for an inaccessible real property is written through __set().
+            $class_property = $class_property->getRealPropertyAccessibleFrom($this->code_base, $this->context, false) ?? $class_property;
+            if ($class_property->getMagicPropertyForInaccessibleScope()
+                && !$class_property->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull(), false)) {
+                return true;
+            }
+            if (!Clazz::isAssignmentToGetOnlyVirtualProperty($this->code_base, $class_property)) {
                 return true;
             }
         }

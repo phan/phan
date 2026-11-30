@@ -1,0 +1,11 @@
+%s:15 PhanUnreferencedClass Possibly zero references to class \NS6064\C1
+%s:16 PhanUnreferencedPublicMethod Possibly zero references to public method \NS6064\C1::set()
+%s:17 PhanAccessGetOnlyVirtualProperty Cannot write to get-only virtual property \NS6064\B1->n defined at %s:6
+%s:22 PhanUnreferencedClass Possibly zero references to class \NS6064\D1
+%s:23 PhanUnreferencedPublicMethod Possibly zero references to public method \NS6064\D1::set()
+%s:24 PhanAccessGetOnlyVirtualProperty Cannot write to get-only virtual property \NS6064\D1->n defined at %s:6
+%s:31 PhanUnusedPublicNoOverrideMethodParameter Parameter $name is never used
+%s:32 PhanEmptyPublicMethod Empty public method \NS6064\E1::__set()
+%s:32 PhanUnusedPublicNoOverrideMethodParameter Parameter $name is never used
+%s:32 PhanUnusedPublicNoOverrideMethodParameter Parameter $value is never used
+%s:35 PhanUnreferencedFunction Possibly zero references to function \NS6064\outside()

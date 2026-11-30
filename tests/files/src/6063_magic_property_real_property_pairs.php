@@ -152,3 +152,17 @@ function t11(R11 $r): void {
     echo $r->id;
     byRef11($r->id);
 }
+
+// The native type of an inaccessible backing property does not narrow a write through __set().
+/** @property ?int $value */
+class P12 {
+    private int $value = 0;
+    public function __get(string $n): mixed { return null; }
+    public function __set(string $n, mixed $v): void {}
+}
+class C12 extends P12 {
+    public function f(?int $v): int {
+        $this->value = $v;
+        return $this->value;  // ?int, not int
+    }
+}
