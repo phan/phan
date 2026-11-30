@@ -125,3 +125,15 @@
 %s:548 PhanUnusedVariable Unused definition of variable $c
 %s:550 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type float
 %s:550 PhanUnusedVariable Unused definition of variable $d
+%s:572 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type callable():int
+%s:572 PhanUnusedVariable Unused definition of variable $a
+%s:574 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type callable():int
+%s:574 PhanUnusedVariable Unused definition of variable $b
+%s:577 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type array{0:'NS6057\\HiddenCallable',1:'hidden'}
+%s:577 PhanUnusedVariable Unused definition of variable $c
+%s:580 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type float
+%s:580 PhanUnusedVariable Unused definition of variable $d
+%s:582 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type float
+%s:582 PhanUnusedVariable Unused definition of variable $e
+%s:584 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type float
+%s:584 PhanUnusedVariable Unused definition of variable $f

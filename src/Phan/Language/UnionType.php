@@ -25,8 +25,10 @@ use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\AssociativeArrayType;
 use Phan\Language\Type\BoolType;
+use Phan\Language\Type\CallableArrayType;
 use Phan\Language\Type\CallableDeclarationType;
 use Phan\Language\Type\CallableInterface;
+use Phan\Language\Type\CallableObjectType;
 use Phan\Language\Type\CallableStringType;
 use Phan\Language\Type\CallableType;
 use Phan\Language\Type\ClassStringType;
@@ -7090,6 +7092,21 @@ class UnionType implements Serializable, Stringable
                 !$type->asPHPDocUnionType()->canCastToUnionTypeWithoutConfig($accepting->withIsNullable(false)->asPHPDocUnionType(), $code_base)) {
                 return false;
             }
+            // A callable with another representation is not wholly a narrower kind of callable:
+            // `callable(): int` may be an array or a string, so it is not wholly a `Closure`.
+            if (($accepting instanceof ClosureType || $accepting instanceof ClosureDeclarationType) &&
+                !($type instanceof ClosureType || $type instanceof ClosureDeclarationType)) {
+                return false;
+            }
+            if ($accepting instanceof CallableStringType && !($type instanceof StringType)) {
+                return false;
+            }
+            if ($accepting instanceof CallableArrayType && !($type instanceof ArrayType)) {
+                return false;
+            }
+            if ($accepting instanceof CallableObjectType && !($type instanceof ClosureType || $type instanceof ClosureDeclarationType || $type->isObjectWithKnownFQSEN())) {
+                return false;
+            }
             if ($accepting instanceof FunctionLikeDeclarationType) {
                 // `callable(): int` only takes a callable that is known to return an int
                 // (`Closure(): T` is read as `Closure(): mixed` or `Closure(): bound` here, see withArgumentTypesOfOtherTypesExcluded())
@@ -7423,7 +7440,9 @@ class UnionType implements Serializable, Stringable
             if (!$class->hasMethodWithName($code_base, $method_name, true)) {
                 return false;
             }
-            return !$must_be_static || $class->getMethodByName($code_base, $method_name)->isStatic();
+            $method = $class->getMethodByName($code_base, $method_name);
+            // (A method that is not public is only callable from inside its class: not known here)
+            return $method->isPublic() && (!$must_be_static || $method->isStatic());
         } catch (\Exception) {
             return false;
         }

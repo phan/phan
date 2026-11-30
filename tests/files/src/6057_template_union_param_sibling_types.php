@@ -550,3 +550,37 @@ function test_class_name_callables(): void {
     $d = template_or_callable([new CallableExample(), 'run']);
     '@phan-debug-var $d';
 }
+
+class HiddenCallable {
+    private static function hidden(): int { return 1; }
+}
+/**
+ * @template T = float
+ * @param T|\Closure $v
+ * @return T
+ */
+function template_or_closure($v) { throw new \Exception(); }
+/**
+ * @template T = float
+ * @param T|callable-string $v
+ * @return T
+ */
+function template_or_callable_string($v) { throw new \Exception(); }
+/** @param callable():int $callable */
+function test_narrower_callable_arms(callable $callable): void {
+    // A callable may be an array or a string, so it is not wholly a Closure or a callable-string: these stay candidates for T
+    $a = template_or_closure($callable);
+    '@phan-debug-var $a';
+    $b = template_or_callable_string($callable);
+    '@phan-debug-var $b';
+    // A method that is not public is not known to be callable here
+    $c = template_or_callable([HiddenCallable::class, 'hidden']);
+    '@phan-debug-var $c';
+    // These wholly belong to the other arm: T is its default
+    $d = template_or_closure(fn(): int => 1);
+    '@phan-debug-var $d';
+    $e = template_or_callable_string('strlen');
+    '@phan-debug-var $e';
+    $f = template_or_callable($callable);
+    '@phan-debug-var $f';
+}
