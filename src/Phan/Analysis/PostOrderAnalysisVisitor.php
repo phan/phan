@@ -2244,7 +2244,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
                 // Set the inferred type of the method based
                 // on what we're returning
-                $method->setUnionType($method->getUnionType()->withUnionType($expression_type));
+                $inferred_return_type = $method->getUnionType()->withUnionType($expression_type);
+                if ($expr !== null && $expression_type->isEmpty()) {
+                    $method->setPhanFlags($method->getPhanFlags() | \Phan\Language\Element\Flags::HAS_RETURN_OF_UNKNOWN_TYPE);
+                }
+                if ($method->getPhanFlagsHasState(\Phan\Language\Element\Flags::HAS_RETURN_OF_UNKNOWN_TYPE) && $inferred_return_type->hasType(VoidType::instance(false))) {
+                    // `return;` and `return $x->$method();` (of an unknown type), in either order: this is not a `void` function.
+                    $inferred_return_type = $inferred_return_type->withType(MixedType::instance(false));
+                }
+                $method->setUnionType($inferred_return_type);
 
                 // No point in comparing this type to the
                 // type we just set

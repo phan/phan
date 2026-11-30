@@ -1495,6 +1495,21 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
+     * @var array<string,UnionType> the types of the template types of the class that cloneWithTemplateParameterTypeMap() substituted
+     * in this clone (for the bounds of the template types of the method that refer to them: `(at)template T of TElement`)
+     */
+    private $template_specialization_map = [];
+
+    /**
+     * @return array<string,UnionType> the types of the template types of the class that were substituted in this clone of a method
+     * (empty for a method that is not such a clone)
+     */
+    public function getTemplateSpecializationMap(): array
+    {
+        return $this->template_specialization_map;
+    }
+
+    /**
      * Clone this, substituting the given types for the template types of the class in the return and parameter types,
      * for a call of this method (e.g. `parent::foo()` in a class with `(at)extends Base<X>`).
      * The clone shares the references of this method.
@@ -1525,6 +1540,14 @@ class Method extends ClassElement implements FunctionInterface
         // Early exit: if no template types to substitute, return clone
         if (!$template_type_map) {
             return $method;
+        }
+        if ($method->template_specialization_map) {
+            foreach ($method->template_specialization_map as $name => $type) {
+                $method->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
+            }
+            $method->template_specialization_map += $template_type_map;
+        } else {
+            $method->template_specialization_map = $template_type_map;
         }
 
         // Check if this method actually has any template types that need substitution

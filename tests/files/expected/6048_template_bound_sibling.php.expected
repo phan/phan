@@ -1,0 +1,6 @@
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6048\Delivery|null
+%s:36 PhanUnusedVariable Unused definition of variable $r
+%s:39 PhanTemplateTypeConstraintViolation Template type T of \NS6048\DeliveryCol::same() must be compatible with \NS6048\Delivery, but \NS6048\Order was provided in call to \NS6048\DeliveryCol::same()
+%s:59 PhanTemplateTypeConstraintViolation Template type TEntityCollection of \NS6048\BaseProvider must be compatible with \NS6048\EntityCol<\NS6048\CustEntity>, but \NS6048\OtherCol was provided in \NS6048\BadProvider
+%s:61 PhanTemplateTypeConstraintViolation Template type TEntityCollection of \NS6048\BaseProvider must be compatible with \NS6048\EntityCol<\NS6048\CustEntity>, but \stdClass was provided in \NS6048\BadProvider2
+%s:103 PhanTemplateTypeConstraintViolation Template type TObj of \NS6048\Runner::traceObject() must be compatible with object, but T was provided in call to \NS6048\Runner::traceObject()

@@ -614,6 +614,11 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
         return new UnionType([$literal], true, [StringType::instance(false)]);
     }
 
+    private static function realTypeIsUnknownOrExclusivelyArrayLike(CodeBase $code_base, UnionType $type): bool
+    {
+        return !$type->hasRealTypeSet() || $type->getRealUnionType()->isExclusivelyArrayLike($code_base);
+    }
+
     /**
      * @param Node $node
      * A node to check types on
@@ -639,8 +644,10 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
             $this->should_catch_issue_exception
         );
 
-        $left_is_array_like = $left->isExclusivelyArrayLike($code_base);
-        $right_is_array_like = $right->isExclusivelyArrayLike($code_base);
+        // When the real type of an operand can be something other than an array (`json_decode($json, true)` is an `array`
+        // with the real type `array|string|float|int|bool|null`), comparing it with a scalar is not reported.
+        $left_is_array_like = $left->isExclusivelyArrayLike($code_base) && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $left);
+        $right_is_array_like = $right->isExclusivelyArrayLike($code_base) && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $right);
 
         $left_can_cast_to_array = $left->canCastToUnionType(
             ArrayType::instance(false)->asPHPDocUnionType(),

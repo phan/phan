@@ -2245,6 +2245,7 @@ trait FunctionTrait
                         if ($resolved->isEmpty()) {
                             continue;
                         }
+                        $constraint = TemplateType::boundForFunction($constraint, $function);
                         if (!TemplateType::unionTypeSatisfiesBound($code_base, $resolved, $constraint)) {
                             $usage = 'call to ' . $function->getRepresentationForIssue();
                             $lineno = $call_node?->lineno ?? $context->getLineNumberStart();

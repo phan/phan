@@ -100,6 +100,10 @@ class Flags
     // and should have its real types erased to avoid incorrect literal type tracking
     public const HAS_REFERENCE = (1 << 31);
 
+    // only set on function-likes without a declared return type - one of the returns has an expression of an unknown type
+    // (so that `return;` in it does not make the inferred return type `void`)
+    public const HAS_RETURN_OF_UNKNOWN_TYPE = (1 << 32);
+
     /**
      * Either enable or disable the given flag on
      * the given bit vector.

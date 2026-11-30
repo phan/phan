@@ -1,0 +1,71 @@
+<?php
+
+namespace NS6047;
+
+/**
+ * @phpstan-type Pkg 'framework'|'fundamentals@framework'|'saas-infrastructure'
+ * @phpstan-type Sym '~'|'`cmd`'|'a{b}'|'[x]'|'(y)'|'App\Models\User'
+ * @phpstan-type Dq "a@b"|"c(d)"|"e$f"
+ * @phpstan-type Shape array{op: '(', close: ')', list: list<'[a]'|'{b}'>}
+ * @phpstan-type Truncated 'a'|'b'|
+ * @phpstan-type Config array{
+ *     path: string ,
+ *     webpack: string|null,
+ * }
+ * @phpstan-type Commented array{
+ *     type?: string, // @deprecated make this required
+ * }
+ */
+class PkgAttr {
+    /** @param Pkg $p */
+    public function __construct(public string $p) {}
+
+    /** @param Sym $s */
+    public function sym($s): void {
+        '@phan-debug-var $s';
+    }
+
+    /** @param Dq $d */
+    public function dq($d): void {
+        '@phan-debug-var $d';
+    }
+
+    /** @param Shape $shape */
+    public function shape($shape): void {
+        '@phan-debug-var $shape';
+    }
+
+    /** @param Config $config */
+    public function config($config): void {
+        '@phan-debug-var $config';
+    }
+
+    /** @param \Closure('a(b)'):void $c */
+    public function closure($c): void {
+        '@phan-debug-var $c';
+    }
+}
+
+/** @param 'a~b'|'c(d)'|'e[f]'|'ok' $x */
+function lit(string $x): void {
+    '@phan-debug-var $x';
+}
+
+/** @return array<'x@y', int> */
+function keyed(): array {
+    return ['x@y' => 1];
+}
+
+function test(PkgAttr $attr): void {
+    echo (new PkgAttr('fundamentals@framework'))->p;
+    echo (new PkgAttr('saas-infrastructure'))->p;
+    echo (new PkgAttr('other'))->p;  // must still be reported
+    lit('ok');
+    lit('c(d)');
+    lit('zz');  // must still be reported
+    $attr->sym('App\Models\User');
+    $attr->sym('(y)');
+    $attr->sym('(z)');  // must still be reported
+    $k = keyed();
+    '@phan-debug-var $k';
+}

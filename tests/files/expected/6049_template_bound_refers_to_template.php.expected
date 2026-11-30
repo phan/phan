@@ -1,0 +1,13 @@
+%s:12 PhanTemplateTypeNotUsedInFunctionReturn Template type TException not used in return value of function/method my_throw_if()
+%s:12 PhanTemplateTypeNotUsedInFunctionReturn Template type TExceptionValue not used in return value of function/method my_throw_if()
+%s:20 PhanTemplateTypeNotUsedInFunctionReturn Template type TItem not used in return value of function/method counts()
+%s:20 PhanTemplateTypeNotUsedInFunctionReturn Template type TValue not used in return value of function/method counts()
+%s:37 PhanTemplateTypeNotUsedInFunctionReturn Template type TException not used in return value of function/method throw_if()
+%s:37 PhanTemplateTypeNotUsedInFunctionReturn Template type TExceptionValue not used in return value of function/method throw_if()
+%s:37 PhanTemplateTypeNotUsedInFunctionReturn Template type TParams not used in return value of function/method throw_if()
+%s:37 PhanTypeInvalidThrowsNonObject @throws annotation of throw_if has invalid non-object type TException, expected a class
+%s:37 PhanTypeMismatchDefault Default value for Closure(TParams):TExceptionValue|TExceptionValue $exception can't be 'RuntimeException'
+%s:41 PhanParamTooFewUnpack Call with 0 or more arg(s) to Closure(TParams):TExceptionValue which requires 1 arg(s) defined at %s:37. This may throw an ArgumentCountError if there are too few args at runtime.
+%s:52 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but 5 was provided in call to \NS6049\my_throw_if()
+%s:53 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but \stdClass was provided in call to \NS6049\my_throw_if()
+%s:55 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\counts() must be compatible with TItem[], but array{0:\stdClass} was provided in call to \NS6049\counts()

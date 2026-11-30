@@ -3747,6 +3747,15 @@ class Clazz extends AddressableElement
         if ($max === 0) {
             return;
         }
+        // The types given for the template types, for a bound that refers to another template type of the ancestor
+        // (`(at)template TCollection of EntityCollection<TEntity>`)
+        $template_parameter_type_map = [];
+        for ($i = 0; $i < $max; $i++) {
+            $template_type = $template_types[$i];
+            if ($template_type instanceof TemplateType) {
+                $template_parameter_type_map[$template_type->getName()] = $actual_type_list[$i];
+            }
+        }
         for ($i = 0; $i < $max; $i++) {
             $template_type = $template_types[$i];
             if (!($template_type instanceof TemplateType) || !$template_type->hasBound()) {
@@ -3755,6 +3764,9 @@ class Clazz extends AddressableElement
             $constraint = $template_type->getBoundUnionType();
             if (!$constraint) {
                 continue;
+            }
+            if ($constraint->hasTemplateTypeRecursive()) {
+                $constraint = $constraint->withTemplateParameterTypeMap($template_parameter_type_map);
             }
             $actual = $actual_type_list[$i] ?? null;
             if ($actual === null) {

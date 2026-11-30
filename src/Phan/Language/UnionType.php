@@ -27,8 +27,10 @@ use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableStringType;
 use Phan\Language\Type\CallableType;
 use Phan\Language\Type\ClassStringType;
+use Phan\Language\Type\ClosureType;
 use Phan\Language\Type\FalseType;
 use Phan\Language\Type\FloatType;
+use Phan\Language\Type\FunctionLikeDeclarationType;
 use Phan\Language\Type\GenericArrayInterface;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\IntersectionType;
@@ -683,7 +685,6 @@ class UnionType implements Serializable, Stringable
             $has_literal_ampersand = str_contains($type_string, "\0");
         }
         $parts = [];
-        // @phan-suppress-next-line PhanTypeInvalidExpressionArrayDestructuring FIXME: Fix preg_split type inference
         foreach (\preg_split('@[|&]@', $type_string, -1, \PREG_SPLIT_OFFSET_CAPTURE) as [$part, $offset]) {
             $parts[] = new TypePart(\trim($has_literal_ampersand ? \str_replace("\0", '&', $part) : $part), $offset > 0 ? $type_string[$offset - 1] : '|');
         }
@@ -6804,10 +6805,32 @@ class UnionType implements Serializable, Stringable
                 $type_closure = $type->getTemplateTypeExtractorClosureForClassNames($code_base, $template_type, $accepts_any_string);
             } else {
                 $type_closure = $type->getTemplateTypeExtractorClosure($code_base, $template_type);
+                if ($type_closure && $type instanceof TemplateType && $this->hasClosureTypeUsingTemplateType($template_type)) {
+                    // For `Closure(): T|T`, a closure argument is the closure, and not T: T is the return type of the closure.
+                    $type_closure = static function (UnionType $union_type, Context $context) use ($type_closure): UnionType {
+                        return $type_closure($union_type->makeFromFilter(static function (Type $type): bool {
+                            return !($type instanceof ClosureType || $type instanceof FunctionLikeDeclarationType);
+                        }), $context);
+                    };
+                }
             }
             $closure = TemplateType::combineParameterClosures($closure, $type_closure);
         }
         return $closure;
+    }
+
+    /**
+     * Whether this union type has a closure or callable type with the template type in its parameters or its return type
+     * (`Closure(TParams): TValue`)
+     */
+    private function hasClosureTypeUsingTemplateType(TemplateType $template_type): bool
+    {
+        foreach ($this->type_set as $type) {
+            if ($type instanceof FunctionLikeDeclarationType && $type->asPHPDocUnionType()->usesTemplateType($template_type)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
