@@ -44,7 +44,6 @@
 %s:306 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Box5935f<int>(real=\Box5935f<int>)
 %s:327 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T(real=T)
 %s:353 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T[]
-%s:363 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method testNestedStaticInNullableReturn()
 %s:365 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type ?T
 %s:384 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method testInheritedSelfResolvesToDeclaringClass()
 %s:388 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Base5935i

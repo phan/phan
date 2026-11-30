@@ -102,6 +102,14 @@ class Method extends ClassElement implements FunctionInterface
     private $is_template_specialized = false;
 
     /**
+     * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
+     * that was added as an instance method returning `static` (the reading of phpDocumentor).
+     * A class with a static `__callStatic` changes its copy into a static method with an unknown return type
+     * (see Clazz::resolveMagicMethodsWithStaticKeywordWithoutReturnType()). Kept by clones.
+     */
+    private $has_static_keyword_without_return_type = false;
+
+    /**
      * The phan flags that the declaration analysis replayed by Analysis\CloneReplay does not read
      * (IS_OVERRIDE and IS_OVERRIDDEN_BY_ANOTHER are set for each clone, HAS_TEMPLATE_TYPE is overwritten)
      */
@@ -244,6 +252,27 @@ class Method extends ClassElement implements FunctionInterface
     public function isFromPHPDoc(): bool
     {
         return $this->getPhanFlagsHasState(Flags::IS_FROM_PHPDOC);
+    }
+
+    /**
+     * Returns true if this is a magic method declared as `(at)method static name(...)` without a return type,
+     * that is still an instance method returning `static`.
+     * @internal
+     */
+    public function hasStaticKeywordWithoutReturnType(): bool
+    {
+        return $this->has_static_keyword_without_return_type;
+    }
+
+    /**
+     * Sets whether this is a magic method declared as `(at)method static name(...)` without a return type,
+     * that is still an instance method returning `static`.
+     * @internal
+     */
+    public function setHasStaticKeywordWithoutReturnType(bool $value): void
+    {
+        $this->bumpStateVersion();
+        $this->has_static_keyword_without_return_type = $value;
     }
 
     /**
@@ -525,6 +554,7 @@ class Method extends ClassElement implements FunctionInterface
         $method->setPhanFlags($this->getPhanFlags() & ~(Flags::IS_OVERRIDE | Flags::IS_OVERRIDDEN_BY_ANOTHER));
         // A trait method specialized with `@use T<...>` keeps its parameters of its own when adapted into the using class.
         $method->is_template_specialized = $this->is_template_specialized;
+        $method->has_static_keyword_without_return_type = $this->has_static_keyword_without_return_type;
         switch ($new_visibility_flags) {
             case ast\flags\MODIFIER_PUBLIC:
             case ast\flags\MODIFIER_PROTECTED:

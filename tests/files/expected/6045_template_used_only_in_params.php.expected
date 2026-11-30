@@ -15,3 +15,4 @@
 %s:109 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method unused_6045()
 %s:112 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is unused_6045('x') of type string but \intdiv() takes int
 %s:124 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is last_or_6045(['x'], new stdClass()) of type \stdClass|string but \intdiv() takes int
+%s:153 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is return_nullable_6045(new stdClass()) of type ?\stdClass but \intdiv() takes int

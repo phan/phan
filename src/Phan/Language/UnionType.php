@@ -6840,8 +6840,11 @@ class UnionType implements Serializable, Stringable
      */
     public function usesTemplateType(TemplateType $template_type): bool
     {
+        // Template types are identical if they have the same name and nullability (see TemplateType::instanceForId),
+        // so compare the non-nullable forms to also find `?T`.
+        $template_type = $template_type->withIsNullable(false);
         foreach ($this->getTypesRecursively() as $type) {
-            if ($type === $template_type) {
+            if ($type instanceof TemplateType && $type->withIsNullable(false) === $template_type) {
                 return true;
             }
         }

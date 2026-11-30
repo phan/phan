@@ -122,3 +122,32 @@ function last_or_6045(array $values, $default) {
     return $values ? $values[count($values) - 1] : $default;
 }
 echo intdiv(last_or_6045(['x'], new stdClass()), 2);
+
+/**
+ * Nullable uses of a template count as uses (not reported)
+ * @template T
+ * @param ?T $a
+ * @param ?T $b
+ */
+function both_nullable_6045($a, $b): bool {
+    return $a === $b;
+}
+
+/**
+ * @template T
+ * @param T $a
+ * @param ?T $b
+ */
+function one_nullable_6045($a, $b): bool {
+    return $a === $b;
+}
+
+/**
+ * @template T
+ * @param ?T $a
+ * @return ?T
+ */
+function return_nullable_6045($a) {
+    return $a;
+}
+echo intdiv(return_nullable_6045(new stdClass()), 2);

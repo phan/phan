@@ -72,3 +72,49 @@ function test6046(Settings6046 $settings, Plain6046 $plain, OwnCallStatic6046 $o
     echo intdiv($plain->withPlain(), 2);
     Plain6046::withPlain();
 }
+
+/**
+ * A final facade: the unknown return type is not inferred to be void
+ * @method static get(string $name)
+ */
+final class FinalSettings6046 extends Facade6046 {}
+
+function test_final_6046(): string {
+    $value = FinalSettings6046::get('timezone');
+    return strlen($value) > 0 ? 'set' : 'empty';
+}
+
+/**
+ * Declared on a trait without __callStatic, used by a class with a static __callStatic
+ * @method static fetch(string $name)
+ */
+trait DeclaresFetch6046 {}
+
+class UsesDeclaresFetch6046 {
+    use DeclaresFetch6046;
+    /** @param list<mixed> $args */
+    public static function __callStatic(string $method, array $args): mixed {
+        return null;
+    }
+}
+
+/**
+ * Declared on a parent class without __callStatic
+ * @method static lookup(string $name)
+ */
+class ParentWithoutCallStatic6046 {}
+
+class ChildWithCallStatic6046 extends ParentWithoutCallStatic6046 {
+    /** @param list<mixed> $args */
+    public static function __callStatic(string $method, array $args): mixed {
+        return null;
+    }
+}
+
+function test_inherited_6046(ParentWithoutCallStatic6046 $parent): void {
+    echo strlen(UsesDeclaresFetch6046::fetch('key'));
+    echo strlen(ChildWithCallStatic6046::lookup('key'));
+    // Still reported: the parent class keeps the reading of phpDocumentor
+    echo intdiv($parent->lookup('key'), 2);
+    ParentWithoutCallStatic6046::lookup('key');
+}
