@@ -374,7 +374,7 @@ final class CLITest extends TestBase
                 'packages/http/src/Http.php',
                 'legacy/includes/common.inc',
                 'legacy/node.module',
-            ], $cli->getFileList());
+            ], \array_map(static fn(string $path): string => \str_replace('\\', '/', $path), $cli->getFileList()));
         } finally {
             if (\is_string($original_cwd)) {
                 \chdir($original_cwd);
@@ -403,6 +403,49 @@ final class CLITest extends TestBase
                 'Add these extensions to analyzed_file_extensions to analyze them.',
                 CLI::getWarningForDirectoryWithoutFiles('legacy')
             );
+        } finally {
+            if (\is_string($original_cwd)) {
+                \chdir($original_cwd);
+            }
+        }
+    }
+
+    /**
+     * The diagnostic visits the directories that the walk of directory_list visits, including those that `phan --init` skips
+     * (tests, vendor, dot-directories) and symlinked directories, and only suggests extensions that would make Phan parse files.
+     */
+    public function testWarningForDirectoryWithoutFilesVisitsWhatTheWalkVisits(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'src/tests/a.php' => "<?php\n",
+            'lib/.hidden/b.php' => "<?php\n",
+            'real/pkg/c.php' => "<?php\n",
+            'linked/README.txt' => "\n",
+            'legacy/a.inc' => "<?php\n",
+            'mixed/excluded/a.inc' => "<?php\n",
+            'mixed/kept/b.module' => "<?php\n",
+        ]);
+        $original_cwd = \getcwd();
+        \chdir($root);
+        try {
+            Config::setValue('exclude_file_regex', '@(?:tests/|\.hidden/|pkg/|^legacy/|^mixed/excluded/)@');
+            $this->assertSame(
+                'The directory "src" of directory_list yielded no files to parse, although it contains 1 file with an extension of analyzed_file_extensions: ' .
+                'exclude_file_regex "@(?:tests/|\\\\.hidden/|pkg/|^legacy/|^mixed/excluded/)@" matches "src/tests/". ' .
+                "(exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
+                CLI::getWarningForDirectoryWithoutFiles('src')
+            );
+            $this->assertStringContainsString('matches "lib/.hidden/"', (string)CLI::getWarningForDirectoryWithoutFiles('lib'));
+            // Adding 'inc' would not make Phan parse legacy/a.inc
+            $this->assertNull(CLI::getWarningForDirectoryWithoutFiles('legacy'));
+            $this->assertSame(
+                'The directory "mixed" of directory_list yielded no files to parse, although it contains PHP files with other extensions (1 .module). ' .
+                'Add these extensions to analyzed_file_extensions to analyze them.',
+                CLI::getWarningForDirectoryWithoutFiles('mixed')
+            );
+
+            $this->createSymlinkOrSkip("$root/real/pkg", "$root/linked/pkg");
+            $this->assertStringContainsString('matches "linked/pkg/"', (string)CLI::getWarningForDirectoryWithoutFiles('linked'));
         } finally {
             if (\is_string($original_cwd)) {
                 \chdir($original_cwd);

@@ -90,54 +90,151 @@ final class PHPFileFinderTest extends TestBase
     }
 
     /**
-     * FIFOs, broken symlinks and unreadable files are skipped without being opened (opening a FIFO would block).
+     * A FIFO is skipped without being opened (opening it would block).
      */
-    public function testSkipsFilesThatAreNotReadableRegularFiles(): void
+    public function testSkipsFIFOs(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            $this->markTestSkipped('posix_mkfifo() is not available (e.g. on Windows)');
+        }
+        $root = $this->createTemporaryFileTree(['src/a.inc' => "<?php\n"]);
+        $this->assertTrue(\posix_mkfifo("$root/src/fifo.inc", 0600));
+        $this->assertSame(['a.inc'], self::walkBasenames($root));
+        $this->assertSame(['inc' => 1], PHPFileFinder::countPHPFilesByExtension([$root]));
+        $this->assertFalse(PHPFileFinder::startsWithPHPOpenTag("$root/src/fifo.inc"));
+    }
+
+    /**
+     * A broken symlink is skipped, and a symlink to a file is like the file.
+     */
+    public function testSymlinksToFiles(): void
     {
         $root = $this->createTemporaryFileTree([
             'src/a.inc' => "<?php\n",
             'src/target.inc' => "<?php\n",
-            'src/unreadable.inc' => "<?php\n",
         ]);
-        if (\function_exists('posix_mkfifo')) {
-            $this->assertTrue(\posix_mkfifo("$root/src/fifo.inc", 0600));
-        }
-        \symlink("$root/src/missing.inc", "$root/src/broken.inc");
-        \symlink("$root/src/target.inc", "$root/src/link.inc");
-        \chmod("$root/src/unreadable.inc", 0);
-        $expected = \is_readable("$root/src/unreadable.inc") ? 4 : 3;  // (when the tests run as root)
-        $paths = [];
-        PHPFileFinder::walk([$root], 1000, static function (string $path) use (&$paths): bool {
-            $paths[] = \basename($path);
-            return true;
-        });
-        \chmod("$root/src/unreadable.inc", 0600);
-        $this->assertSame(['a.inc', 'link.inc', 'target.inc'], \array_values(\array_diff($paths, ['unreadable.inc'])));
-        $this->assertCount($expected, $paths);
-        // (unreadable.inc is readable again)
-        $this->assertSame(['inc' => 4], PHPFileFinder::countPHPFilesByExtension([$root]));
+        $this->createSymlinkOrSkip("$root/src/target.inc", "$root/src/link.inc");
+        // (On Windows, a symlink to a missing target may not be possible: this part is then skipped)
+        $this->createSymlinkOrSkip("$root/src/missing.inc", "$root/src/broken.inc");
+        $this->assertSame(['a.inc', 'link.inc', 'target.inc'], self::walkBasenames($root));
+        $this->assertSame(['inc' => 3], PHPFileFinder::countPHPFilesByExtension([$root]));
     }
 
     /**
-     * Symlinked directories are not followed, so a symlink loop terminates; deep trees don't recurse.
+     * A file without read permission is skipped quietly.
      */
-    public function testSymlinkLoopsAndDeepTrees(): void
+    public function testSkipsUnreadableFiles(): void
     {
-        $deep = \str_repeat('d/', 300) . 'deep.inc';
+        if (self::isWindows()) {
+            $this->markTestSkipped('chmod() does not make a file unreadable on Windows');
+        }
+        $root = $this->createTemporaryFileTree([
+            'src/a.inc' => "<?php\n",
+            'src/unreadable.inc' => "<?php\n",
+        ]);
+        \chmod("$root/src/unreadable.inc", 0);
+        if (\is_readable("$root/src/unreadable.inc")) {
+            $this->markTestSkipped('The tests run as a user who can read any file (e.g. root)');
+        }
+        $this->assertSame(['a.inc'], self::walkBasenames($root));
+        $this->assertSame(['inc' => 1], PHPFileFinder::countPHPFilesByExtension([$root]));
+        $this->assertFalse(PHPFileFinder::startsWithPHPOpenTag("$root/src/unreadable.inc"));
+    }
+
+    /**
+     * A directory without read permission is skipped quietly.
+     */
+    public function testSkipsUnreadableDirectories(): void
+    {
+        if (self::isWindows()) {
+            $this->markTestSkipped('chmod() does not make a directory unreadable on Windows');
+        }
+        $root = $this->createTemporaryFileTree([
+            'src/a.inc' => "<?php\n",
+            'src/private/b.inc' => "<?php\n",
+        ]);
+        \chmod("$root/src/private", 0);
+        if (\is_readable("$root/src/private")) {
+            $this->markTestSkipped('The tests run as a user who can read any directory (e.g. root)');
+        }
+        $this->assertSame(['a.inc'], self::walkBasenames($root));
+        $this->assertSame(['a.inc'], self::walkBasenames($root, PHPFileFinder::MODE_DIRECTORY_LIST));
+    }
+
+    /**
+     * Symlinked directories are not followed for --init, so a symlink loop terminates there.
+     * The walk for directory_list follows them (as Phan does), and the entry budget ends the loop.
+     */
+    public function testSymlinkLoops(): void
+    {
+        $root = $this->createTemporaryFileTree(['src/a.inc' => "<?php\n"]);
+        $this->createSymlinkOrSkip($root, "$root/src/loop");
+        $this->createSymlinkOrSkip("$root/src", "$root/src/self");
+        $this->createSymlinkOrSkip('..', "$root/src/parent");
+        $this->assertSame(['src/a.inc'], self::walkRelativePaths($root));
+        $this->assertFalse(PHPFileFinder::reachedLimit());
+
+        $paths = self::walkRelativePaths($root, PHPFileFinder::MODE_DIRECTORY_LIST, 1000);
+        $this->assertTrue(PHPFileFinder::reachedLimit());
+        $this->assertContains('src/a.inc', $paths);
+        $this->assertContains('src/loop/src/a.inc', $paths);
+    }
+
+    /**
+     * Deep trees are walked without recursion.
+     */
+    public function testDeepTree(): void
+    {
+        // (Windows has a limit of 260 characters for paths)
+        $deep = \str_repeat('d/', self::isWindows() ? 50 : 300) . 'deep.inc';
         $root = $this->createTemporaryFileTree([
             'src/a.inc' => "<?php\n",
             $deep => "<?php\n",
         ]);
-        \symlink($root, "$root/src/loop");
-        \symlink("$root/src", "$root/src/self");
-        \symlink('..', "$root/src/parent");
+        $this->assertSame([$deep, 'src/a.inc'], self::walkRelativePaths($root));
+        $this->assertSame(['inc' => 2], PHPFileFinder::countPHPFilesByExtension([$root]));
+    }
+
+    /**
+     * The walk for directory_list visits the directories that --init skips (tests, vendor, dot-directories).
+     */
+    public function testModes(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'src/a.inc' => "<?php\n",
+            'src/tests/b.inc' => "<?php\n",
+            'src/vendor/c.inc' => "<?php\n",
+            'src/.hidden/d.inc' => "<?php\n",
+        ]);
+        $this->assertSame(['src/a.inc'], self::walkRelativePaths($root));
+        $this->assertSame(['src/a.inc', 'src/.hidden/d.inc', 'src/tests/b.inc', 'src/vendor/c.inc'], self::walkRelativePaths($root, PHPFileFinder::MODE_DIRECTORY_LIST));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function walkBasenames(string $root, int $mode = PHPFileFinder::MODE_INIT): array
+    {
+        return \array_map('basename', self::walkRelativePaths($root, $mode));
+    }
+
+    /**
+     * @return list<string> the paths of the files passed to the callback, relative to $root, with `/`
+     */
+    private static function walkRelativePaths(string $root, int $mode = PHPFileFinder::MODE_INIT, int $max_entries = 100000): array
+    {
         $paths = [];
-        PHPFileFinder::walk([$root], 100000, /** @param list<string> $relative_parts */ static function (string $unused_path, string $unused_extension, array $relative_parts) use (&$paths): bool {
-            $paths[] = \implode('/', $relative_parts);
-            return true;
-        });
-        $this->assertFalse(PHPFileFinder::reachedLimit());
-        $this->assertSame([$deep, 'src/a.inc'], $paths);
+        PHPFileFinder::walk(
+            [$root],
+            $max_entries,
+            /** @param list<string> $relative_parts */
+            static function (string $unused_path, string $unused_extension, array $relative_parts) use (&$paths): bool {
+                $paths[] = \implode('/', $relative_parts);
+                return true;
+            },
+            $mode
+        );
+        return $paths;
     }
 
     /**

@@ -15,6 +15,8 @@ use function is_dir;
 use function is_link;
 use function opendir;
 use function readdir;
+use function restore_error_handler;
+use function set_error_handler;
 use function strpos;
 use function strrpos;
 use function strtolower;
@@ -24,8 +26,16 @@ use function substr;
  * Cheaply walks directory trees to find PHP files, for `phan --init` and for the warnings
  * about directories of `directory_list` in which Phan found no files to parse.
  *
- * Directories of version control systems, of dependencies and of tests, and directories whose names start with `.`, are skipped,
- * symlinked directories are not followed, and the walk stops after a fixed number of directory entries.
+ * There are two modes:
+ *
+ * - For `phan --init` (MODE_INIT), directories of version control systems, of dependencies and of tests,
+ *   and directories whose names start with `.`, are skipped, and symlinked directories are not followed.
+ * - For checking a directory of `directory_list` (MODE_DIRECTORY_LIST), the same directories are visited as by the walk of
+ *   `CLI::directoryNameToFileList()` (which follows symlinks and skips nothing but what `exclude_file_regex` matches).
+ *
+ * In both modes, the walk stops after a fixed number of directory entries (which also ends symlink loops),
+ * and only readable regular files (or symlinks to them) are passed to the callback.
+ * Nothing here emits PHP warnings (Phan's error handler treats a warning as a crash).
  */
 final class PHPFileFinder
 {
@@ -37,7 +47,7 @@ final class PHPFileFinder
      */
     public const OTHER_PHP_SOURCE_EXTENSIONS = ['inc', 'module', 'install', 'profile', 'theme', 'engine'];
 
-    /** Names of directories that are not walked (in addition to names starting with `.`) */
+    /** Names of directories that are not walked for `phan --init` (in addition to names starting with `.`) */
     public const SKIPPED_DIRECTORY_NAMES = [
         'CVS' => true,
         'vendor' => true,
@@ -50,6 +60,11 @@ final class PHPFileFinder
         'fixtures' => true,
         'Fixtures' => true,
     ];
+
+    /** Skip dependencies, tests, VCS and dot-directories, and don't follow symlinked directories (for `phan --init`) */
+    public const MODE_INIT = 0;
+    /** Visit the directories that the walk of `directory_list` visits */
+    public const MODE_DIRECTORY_LIST = 1;
 
     /** The maximum number of directory entries (files and directories) to look at in one walk */
     public const DEFAULT_MAX_ENTRIES = 100000;
@@ -70,10 +85,11 @@ final class PHPFileFinder
      *
      * @param list<string> $directories the directories to walk
      * @param list<string> $extensions extensions without the `.`
+     * @param int $mode MODE_INIT or MODE_DIRECTORY_LIST
      * @return array<string,int> maps each extension that was found, spelled as in the file names (e.g. `inc` and `INC` are counted separately),
      * to the number of PHP files with it, from the most common to the least common
      */
-    public static function countPHPFilesByExtension(array $directories, array $extensions = self::OTHER_PHP_SOURCE_EXTENSIONS, int $max_entries = self::DEFAULT_MAX_ENTRIES): array
+    public static function countPHPFilesByExtension(array $directories, array $extensions = self::OTHER_PHP_SOURCE_EXTENSIONS, int $max_entries = self::DEFAULT_MAX_ENTRIES, int $mode = self::MODE_INIT): array
     {
         $extension_set = [];
         foreach ($extensions as $extension) {
@@ -85,7 +101,16 @@ final class PHPFileFinder
                 $counts[$extension] = ($counts[$extension] ?? 0) + 1;
             }
             return true;
-        });
+        }, $mode);
+        return self::sortCounts($counts);
+    }
+
+    /**
+     * @param array<string,int> $counts
+     * @return array<string,int> $counts from the most common to the least common (and by name)
+     */
+    public static function sortCounts(array $counts): array
+    {
         \uksort($counts, static function (string $a, string $b) use ($counts): int {
             return ($counts[$b] <=> $counts[$a]) ?: \strcmp($a, $b);
         });
@@ -102,8 +127,9 @@ final class PHPFileFinder
      *
      * @param list<string> $directories
      * @param Closure(string,string,list<string>):bool $callback
+     * @param int $mode MODE_INIT or MODE_DIRECTORY_LIST
      */
-    public static function walk(array $directories, int $max_entries, Closure $callback): void
+    public static function walk(array $directories, int $max_entries, Closure $callback, int $mode = self::MODE_INIT): void
     {
         self::$reached_limit = false;
         $remaining = $max_entries;
@@ -114,27 +140,10 @@ final class PHPFileFinder
         }
         while (count($stack) > 0) {
             [$directory, $relative_parts] = \array_pop($stack);
-            if (!is_dir($directory) || !\is_readable($directory)) {
+            $entries = self::readDirectory($directory, $remaining);
+            if ($entries === null) {
                 continue;
             }
-            $handle = @opendir($directory);
-            if (!$handle) {
-                continue;
-            }
-            $entries = [];
-            while (($entry = readdir($handle)) !== false) {
-                if ($entry === '.' || $entry === '..') {
-                    continue;
-                }
-                if ($remaining <= 0) {
-                    // Don't read the rest of a huge directory.
-                    self::$reached_limit = true;
-                    break;
-                }
-                $remaining--;
-                $entries[] = $entry;
-            }
-            closedir($handle);
             \sort($entries, \SORT_STRING);
             $subdirectories = [];
             $prefix = \rtrim($directory, '/\\') . '/';
@@ -142,10 +151,9 @@ final class PHPFileFinder
                 $prefix = '';
             }
             foreach ($entries as $entry) {
-                $entry = (string)$entry;
                 $path = $prefix . $entry;
                 if (is_dir($path)) {
-                    if ($entry[0] !== '.' && !isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) && !is_link($path)) {
+                    if ($mode === self::MODE_DIRECTORY_LIST || ($entry[0] !== '.' && !isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) && !is_link($path))) {
                         $subdirectories[] = [$path, \array_merge($relative_parts, [$entry])];
                     }
                     continue;
@@ -172,16 +180,68 @@ final class PHPFileFinder
     }
 
     /**
+     * Reads the names of at most $remaining entries of a directory (other than `.` and `..`), without emitting warnings.
+     * Sets reached_limit if there were more.
+     *
+     * @return ?list<string> null if the directory can't be read
+     */
+    private static function readDirectory(string $directory, int &$remaining): ?array
+    {
+        if (!is_dir($directory)) {
+            return null;
+        }
+        // is_readable() is not reliable for directories on all platforms (e.g. ACLs on Windows), so ignore the warnings of opendir() instead.
+        // (The @-operator is not enough: Phan's error handler treats every warning as a crash.)
+        set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            $handle = opendir($directory);
+            if (!$handle) {
+                return null;
+            }
+            $entries = [];
+            while (($entry = readdir($handle)) !== false) {
+                if ($entry === '.' || $entry === '..') {
+                    continue;
+                }
+                if ($remaining <= 0) {
+                    // Don't read the rest of a huge directory.
+                    self::$reached_limit = true;
+                    break;
+                }
+                $remaining--;
+                $entries[] = (string)$entry;
+            }
+            closedir($handle);
+            return $entries;
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
      * Returns true if the file starts with `<?php` (after an optional `#!` line, as in a script).
      */
     public static function startsWithPHPOpenTag(string $path): bool
     {
-        $handle = @fopen($path, 'rb');
-        if (!$handle) {
+        if (!\is_file($path)) {
+            // Don't open a FIFO, which would block.
             return false;
         }
-        $contents = fread($handle, 512);
-        fclose($handle);
+        set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            $handle = fopen($path, 'rb');
+            if (!$handle) {
+                return false;
+            }
+            $contents = fread($handle, 512);
+            fclose($handle);
+        } finally {
+            restore_error_handler();
+        }
         if (!\is_string($contents)) {
             return false;
         }

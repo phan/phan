@@ -16,4 +16,5 @@ function use_aliases(): void
     var_export($app instanceof \Core6080);
     \Dynamic6080::make('y');
     \Missing6080::make('z');
+    \Broken6080::make('w');
 }

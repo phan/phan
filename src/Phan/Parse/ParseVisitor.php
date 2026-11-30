@@ -3052,14 +3052,15 @@ class ParseVisitor extends ScopeVisitor
                 return;
             }
         }
-        $alias_node = $args[1];
         try {
-            $alias_fqsen = (new ContextNode($this->code_base, $this->context, $alias_node))->resolveClassNameInContext();
+            $original_fqsen = (new ContextNode($this->code_base, $this->context, $args[0]))->resolveClassNameInContext();
+            $alias_fqsen = (new ContextNode($this->code_base, $this->context, $args[1]))->resolveClassNameInContext();
         } catch (IssueException) {
             return;
         }
-        if ($alias_fqsen !== null) {
-            $this->code_base->recordIgnoredClassAlias($alias_fqsen, $this->context, $node->lineno);
+        if ($original_fqsen !== null && $alias_fqsen !== null) {
+            // (Whether the original class exists is only known after parsing: CodeBase checks it when it is asked for the call.)
+            $this->code_base->recordIgnoredClassAlias($original_fqsen, $alias_fqsen, $this->context, $node->lineno);
         }
     }
 

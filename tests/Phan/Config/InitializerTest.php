@@ -138,7 +138,8 @@ final class InitializerTest extends TestBase
             $this->fail('Expected an ExitException');
         } catch (ExitException $e) {
             $this->assertSame(1, $e->getCode());
-            $this->assertStringContainsString("phan --init refuses to run: The Phan config already exists at '$root/.phan/config.php'\n", $e->getMessage());
+            // (Initializer uses getcwd(), which uses the directory separator of the platform)
+            $this->assertStringContainsString("phan --init refuses to run: The Phan config already exists at '" . \getcwd() . "/.phan/config.php'\n", $e->getMessage());
             $this->assertStringContainsString("(Pass --init-overwrite to overwrite that file", $e->getMessage());
         }
         $this->assertSame("<?php return [];\n", \file_get_contents("$root/.phan/config.php"));

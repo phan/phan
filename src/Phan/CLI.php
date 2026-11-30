@@ -1651,19 +1651,40 @@ class CLI
         }
         $file_extensions = \array_map('strval', $file_extensions);
         $exclude_file_regex = Config::getValue('exclude_file_regex');
+        if (!\is_string($exclude_file_regex) || $exclude_file_regex === '') {
+            $exclude_file_regex = null;
+        }
+        $other_extension_set = [];
+        foreach (PHPFileFinder::OTHER_PHP_SOURCE_EXTENSIONS as $extension) {
+            $other_extension_set[$extension] = true;
+        }
         $file_count = 0;
         $excluded_path = null;
-        PHPFileFinder::walk([$directory_name], PHPFileFinder::DEFAULT_MAX_ENTRIES, /** @param list<string> $relative_parts */ static function (string $unused_path, string $extension, array $relative_parts) use ($file_extensions, $exclude_file_regex, $directory_name, &$file_count, &$excluded_path): bool {
-            // Like directoryNameToFileList(), compare the extension case-sensitively.
-            if (!in_array($extension, $file_extensions, true)) {
+        $other_counts = [];
+        // Visit the same directories as directoryNameToFileList() (following symlinks, not skipping tests or dot-directories).
+        PHPFileFinder::walk(
+            [$directory_name],
+            PHPFileFinder::DEFAULT_MAX_ENTRIES,
+            /** @param list<string> $relative_parts */
+            static function (string $path, string $extension, array $relative_parts) use ($file_extensions, $exclude_file_regex, $directory_name, $other_extension_set, &$file_count, &$excluded_path, &$other_counts): bool {
+                // Like directoryNameToFileList(), compare the extension case-sensitively.
+                if (in_array($extension, $file_extensions, true)) {
+                    $file_count++;
+                    if ($excluded_path === null && $exclude_file_regex !== null) {
+                        $excluded_path = self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $relative_parts);
+                    }
+                    return $file_count < 1000;
+                }
+                // Only suggest an extension for the PHP files that adding it would make Phan parse.
+                if ($file_count === 0 && isset($other_extension_set[\strtolower($extension)]) &&
+                    ($exclude_file_regex === null || self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $relative_parts) === null) &&
+                    PHPFileFinder::startsWithPHPOpenTag($path)) {
+                    $other_counts[$extension] = ($other_counts[$extension] ?? 0) + 1;
+                }
                 return true;
-            }
-            $file_count++;
-            if ($excluded_path === null && \is_string($exclude_file_regex) && $exclude_file_regex !== '') {
-                $excluded_path = self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $relative_parts);
-            }
-            return $file_count < 1000;
-        });
+            },
+            PHPFileFinder::MODE_DIRECTORY_LIST
+        );
         $directory_repr = StringUtil::jsonEncode($directory_name);
         if ($file_count > 0) {
             if (!\is_string($excluded_path)) {
@@ -1671,27 +1692,20 @@ class CLI
                 return null;
             }
             return sprintf(
-                "The directory %s of directory_list yielded no files to parse, although it contains %s files with an extension of analyzed_file_extensions: exclude_file_regex %s matches %s. (exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
+                "The directory %s of directory_list yielded no files to parse, although it contains %s with an extension of analyzed_file_extensions: exclude_file_regex %s matches %s. (exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
                 $directory_repr,
-                $file_count >= 1000 ? 'at least 1000' : (string)$file_count,
+                $file_count >= 1000 ? 'at least 1000 files' : ($file_count === 1 ? '1 file' : "$file_count files"),
                 StringUtil::jsonEncode($exclude_file_regex),
                 StringUtil::jsonEncode($excluded_path)
             );
         }
-        $counts = \array_filter(
-            PHPFileFinder::countPHPFilesByExtension([$directory_name]),
-            static function (string $extension) use ($file_extensions): bool {
-                return !in_array($extension, $file_extensions, true);
-            },
-            \ARRAY_FILTER_USE_KEY
-        );
-        if (count($counts) === 0) {
+        if (count($other_counts) === 0) {
             return null;
         }
         return sprintf(
             "The directory %s of directory_list yielded no files to parse, although it contains PHP files with other extensions (%s). Add these extensions to analyzed_file_extensions to analyze them.",
             $directory_repr,
-            PHPFileFinder::describeCounts($counts)
+            PHPFileFinder::describeCounts(PHPFileFinder::sortCounts($other_counts))
         );
     }
 
@@ -1713,12 +1727,20 @@ class CLI
             $path = $directory_name;
         }
         $last = count($relative_parts) - 1;
-        foreach ($relative_parts as $i => $part) {
-            $path .= $separator . $part;
-            $candidate = self::normalizePathForExcludeFileRegex($i === $last ? $path : $path . '/', $separator);
-            if (@\preg_match($exclude_file_regex, $candidate) > 0) {
-                return $candidate;
+        // (An invalid regex already made the walk of directory_list fail. Don't emit its warning again: Phan's error handler treats warnings as crashes.)
+        \set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            foreach ($relative_parts as $i => $part) {
+                $path .= $separator . $part;
+                $candidate = self::normalizePathForExcludeFileRegex($i === $last ? $path : $path . '/', $separator);
+                if (\preg_match($exclude_file_regex, $candidate) > 0) {
+                    return $candidate;
+                }
             }
+        } finally {
+            \restore_error_handler();
         }
         return null;
     }

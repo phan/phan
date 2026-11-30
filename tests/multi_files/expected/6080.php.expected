@@ -3,3 +3,4 @@
 %s:16 PhanUndeclaredClassInstanceof Checking instanceof against undeclared class \Core6080 (Did you mean to set 'enable_class_alias_support' => true in the config (while it is false, Phan ignores the class_alias() call at %s:3 that creates this class))
 %s:17 PhanUndeclaredClassMethod Call to method make from undeclared class \Dynamic6080
 %s:18 PhanUndeclaredClassMethod Call to method make from undeclared class \Missing6080
+%s:19 PhanUndeclaredClassMethod Call to method make from undeclared class \Broken6080
