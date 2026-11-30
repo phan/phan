@@ -1,0 +1,17 @@
+%s:31 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->magic_only defined at %s:10
+%s:35 PhanTypeMismatchReturn Returning $this->typed of type int but realType() is declared to return string
+%s:45 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\D->counter defined at %s:6
+%s:46 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\D->magic_only defined at %s:10
+%s:52 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->counter defined at %s:6
+%s:53 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->name defined at %s:7
+%s:55 PhanAccessWriteOnlyMagicProperty Cannot read write-only magic property \NS6061\C->write_only defined at %s:8
+%s:57 PhanTypeMismatchProperty Assigning 5 of type int (value: 5) to property but \NS6061\C->typed is string
+%s:58 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->public_prop defined at %s:11
+%s:59 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->promoted defined at %s:12
+%s:60 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->magic_only defined at %s:10
+%s:62 PhanTypeMismatchReturn Returning $c->counter of type int but outside() is declared to return bool
+%s:81 PhanTypeMismatchReturn Returning $box->value of type int but templated() is declared to return string
+%s:95 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\ChildWithReal->declared_in_parent_doc defined at %s:84
+%s:111 PhanTypeMismatchReturn Returning $this->item->count() of type int but count() is declared to return string
+%s:129 PhanTypeMismatchReturn Returning $this->db->count() of type int but size() is declared to return string
+%s:141 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\NarrowedModel->db defined at %s:122

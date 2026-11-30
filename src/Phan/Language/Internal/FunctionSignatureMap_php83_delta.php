@@ -153,6 +153,11 @@ return [
       'old' => ['?bool', 'formatter'=>'IntlDateFormatter', 'timezone'=>'string'],
       'new' => ['bool', 'formatter'=>'IntlDateFormatter', 'timezone'=>'string'],
     ],
+    'dateinterval::createfromdatestring' => [
+      // Throws DateMalformedIntervalStringException instead of returning false since PHP 8.3
+      'old' => ['DateInterval|false', 'datetime'=>'string'],
+      'new' => ['DateInterval', 'datetime'=>'string'],
+    ],
     'deflate_init' => [
       'old' => ['DeflateContext|false', 'encoding'=>'int', 'options='=>'array'],
       'new' => ['DeflateContext|false', 'encoding'=>'int', 'options='=>'array|object'],

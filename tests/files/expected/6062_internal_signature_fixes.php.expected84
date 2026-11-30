@@ -1,0 +1,2 @@
+%s:24 PhanTypeMismatchArgumentProbablyReal Argument 1 ($i) is \DateInterval::createFromDateString($s) of type \DateInterval|false (real type \DateInterval) but \NS6062\takesInt() takes int (no real type) defined at %s:21 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:25 PhanTypeMismatchArgument Argument 1 ($i) is date_interval_create_from_date_string($s) of type \DateInterval|false but \NS6062\takesInt() takes int defined at %s:21

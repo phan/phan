@@ -1552,15 +1552,18 @@ class AssignmentVisitor extends AnalysisVisitor
     private function analyzePropAssignment(Clazz $clazz, Property $property, Node $node): Context
     {
         $code_base = $this->code_base;
+        // A magic property that a subclass declared for an inherited non-public property (e.g. to narrow its type) is not read-only
+        // where the real property is accessible, but the restrictions of the real property (`readonly`, (at)phan-read-only, hooks) apply there.
+        $access_property = $property->getRealPropertyAccessibleFrom($code_base, $this->context, false) ?? $property;
         // A virtual property without a set hook cannot be assigned to, whatever else is declared for it
         // (`@phan-read-only` allows the assignment in the constructor)
-        if ($this->dim_depth === 0 && !$this->is_conditional_check && $this->analyzeAssignmentToGetOnlyVirtualProperty($property, $node)) {
+        if ($this->dim_depth === 0 && !$this->is_conditional_check && $this->analyzeAssignmentToGetOnlyVirtualProperty($access_property, $node)) {
             // Already reported
-        } elseif ($property->isReadOnly()) {
+        } elseif ($access_property->isReadOnly()) {
             // Skip read-only checks if this is a conditional check (isset/array_key_exists)
             // We're only inferring that the field exists, not actually modifying it
-            if (!$this->is_conditional_check && !$this->isInitializationByCloneWithProperties($property) && ($this->dim_depth === 0 || !self::shouldSkipReadOnlyDimAssignmentCheck($property))) {
-                $this->analyzeAssignmentToReadOnlyProperty($property, $node);
+            if (!$this->is_conditional_check && !$this->isInitializationByCloneWithProperties($access_property) && ($this->dim_depth === 0 || !self::shouldSkipReadOnlyDimAssignmentCheck($access_property))) {
+                $this->analyzeAssignmentToReadOnlyProperty($access_property, $node);
             }
         }
         // TODO: Iterate over individual types, don't look at the whole type at once?
@@ -1897,6 +1900,10 @@ class AssignmentVisitor extends AnalysisVisitor
             return $type;
         }
         $property = $clazz->getPropertyByName($this->code_base, $prop_name);
+        if ($property->getMagicPropertyForInaccessibleScope() && !$property->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull(), false)) {
+            // The assignment goes through __set() to the magic property that the doc comment declares: its type is not enforced.
+            return $type;
+        }
         $declared_type = $property->getRealUnionType();
         if ($declared_type->isEmpty()) {
             return $type;
@@ -2053,7 +2060,15 @@ class AssignmentVisitor extends AnalysisVisitor
                 // A dynamic property, `__set`, or an undeclared property that is reported elsewhere
                 return true;
             }
-            if (!Clazz::isAssignmentToGetOnlyVirtualProperty($this->code_base, $clazz->getPropertyByName($this->code_base, $name))) {
+            $class_property = $clazz->getPropertyByName($this->code_base, $name);
+            // The property that is written from this scope: the real property that a subclass annotation replaces is written where it is accessible,
+            // and the magic property for an inaccessible real property is written through __set().
+            $class_property = $class_property->getRealPropertyAccessibleFrom($this->code_base, $this->context, false) ?? $class_property;
+            if ($class_property->getMagicPropertyForInaccessibleScope()
+                && !$class_property->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull(), false)) {
+                return true;
+            }
+            if (!Clazz::isAssignmentToGetOnlyVirtualProperty($this->code_base, $class_property)) {
                 return true;
             }
         }

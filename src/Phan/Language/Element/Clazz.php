@@ -1009,7 +1009,49 @@ class Clazz extends AddressableElement
         // Ignore properties we already have
         // TODO: warn about private properties in subclass overriding ancestor private property.
         $property_name = $property->getName();
+        // A magic property declared with (at)property(-read|-write) in the doc comment of a class (or of an ancestor class)
+        // for a real, non-public property that the class declares stands for that property only in scopes where the real property
+        // is inaccessible (through __get()/__set()). The real property is used where it is accessible, e.g. within the class itself.
+        // (A magic property that a subclass declares for an inherited property, e.g. to narrow its type, still replaces it,
+        // but it can be read and written where the real property is accessible.)
+        $magic_property_for_inaccessible_scope = null;
         if ($this->hasPropertyWithName($code_base, $property_name)) {
+            $existing_property = $this->getPropertyByName($code_base, $property_name);
+            if ($existing_property->isMagicPropertyFromClassDocComment() && $property->canHaveMagicPropertyForInaccessibleScope()) {
+                if ($from_trait || $property->getFQSEN()->getFullyQualifiedClassName() === $this->fqsen) {
+                    // Replace the magic property with the real property that this class declares
+                    $magic_property_for_inaccessible_scope = $existing_property;
+                } else {
+                    // The magic property of this class replaces the inherited real property (below)
+                    $existing_property->setRealPropertyForAccessibleScope($property);
+                }
+            } elseif ($existing_property->canHaveMagicPropertyForInaccessibleScope() && !$existing_property->getMagicPropertyForInaccessibleScope()) {
+                // A real property of this class, and an inherited magic property (or an inherited real property with one) of the same name:
+                // the magic property stands for the real property of this class where that is inaccessible.
+                $inherited_magic_property = $property->isMagicPropertyFromClassDocComment() ? $property : $property->getMagicPropertyForInaccessibleScope();
+                if ($inherited_magic_property) {
+                    $existing_property->setMagicPropertyForInaccessibleScope(
+                        self::copyInheritedMagicProperty($code_base, $inherited_magic_property, $type_option, $existing_property->getFQSEN())
+                    );
+                    if ($property === $inherited_magic_property) {
+                        self::checkPropertyCompatibility($code_base, $property, $existing_property);
+                        return;
+                    }
+                }
+            } elseif ($existing_property->isMagicPropertyFromClassDocComment() && $property->isMagicPropertyFromClassDocComment()) {
+                // The magic property of this class replaces an inherited magic property that replaced a real property of an ancestor:
+                // keep the link to that real property (and the type of the nearer annotation).
+                $inherited_real_property = $property->getRealPropertyForAccessibleScope();
+                if ($inherited_real_property && !$existing_property->getRealPropertyForAccessibleScope()) {
+                    $existing_property->setRealPropertyForAccessibleScope($inherited_real_property);
+                }
+            } elseif ($property->isMagicPropertyFromClassDocComment() && $existing_property->canHaveMagicPropertyForInaccessibleScope()) {
+                // This class already has a magic property for its real property
+                self::checkPropertyCompatibility($code_base, $property, $existing_property);
+                return;
+            }
+        }
+        if (!$magic_property_for_inaccessible_scope && $this->hasPropertyWithName($code_base, $property_name)) {
             $existing_property = $this->getPropertyByName($code_base, $property_name);
             // A copy made for `@mixin` or `@require-extends`/`@require-implements` (see importMixin()) only stands for
             // a property that the class gets elsewhere (or forwards to with __get()): a real declaration of this class
@@ -1063,9 +1105,38 @@ class Clazz extends AddressableElement
             if ($from_trait) {
                 $property->setDefiningFQSEN($property_fqsen);
             }
+            $inherited_magic_property = $property->getMagicPropertyForInaccessibleScope();
+            if ($inherited_magic_property && !$magic_property_for_inaccessible_scope) {
+                // Copy the magic property for the real property in the same way.
+                $magic_property_for_inaccessible_scope = self::copyInheritedMagicProperty($code_base, $inherited_magic_property, $type_option, $property_fqsen);
+            }
+        }
+        if ($magic_property_for_inaccessible_scope) {
+            $property->setMagicPropertyForInaccessibleScope($magic_property_for_inaccessible_scope);
         }
 
         $code_base->addProperty($property);
+    }
+
+    /**
+     * Returns a copy of the magic property $magic_property of an ancestor (declared with (at)property, (at)property-read or (at)property-write)
+     * for the real property $property_fqsen of this class, with the template types of the ancestor mapped.
+     * @param Option<Type> $type_option
+     */
+    private static function copyInheritedMagicProperty(CodeBase $code_base, Property $magic_property, Option $type_option, FullyQualifiedPropertyName $property_fqsen): Property
+    {
+        if ($magic_property->getFQSEN() === $property_fqsen) {
+            return $magic_property;
+        }
+        $copy = $type_option->isDefined()
+            ? $magic_property->cloneWithTemplateParameterTypeMap($type_option->get()->getTemplateParameterTypeMap($code_base))
+            : clone($magic_property);
+        $copy->setFQSEN($property_fqsen);
+        if ($copy->hasStaticInUnionType()) {
+            // As for the inherited property itself: `static` in the type is the class of the object.
+            $copy->inheritStaticUnionType($magic_property->getFQSEN()->getFullyQualifiedClassName(), $property_fqsen->getFullyQualifiedClassName());
+        }
+        return $copy;
     }
 
     private static function checkPropertyCompatibility(
@@ -1415,8 +1486,38 @@ class Clazz extends AddressableElement
 
         // If the property exists and is accessible, return it
         if ($is_property_accessible) {
+            if (Config::get_track_references() && $property) {
+                // A magic property that a subclass declares for an inherited real property: where the real property is accessible,
+                // this accesses the real property, so count it as a reference to the real property for dead code detection.
+                $real_property = $property->getRealPropertyAccessibleFrom($code_base, $context, !$is_write);
+                if ($real_property) {
+                    $real_property->addReference($context);
+                    if ($is_write) {
+                        $real_property->setHasWriteReference();
+                    } else {
+                        $real_property->setHasReadReference();
+                    }
+                }
+            }
             // @phan-suppress-next-line PhanTypeMismatchReturnNullable is_property_accessible ensures that this is non-null
             return $property;
+        }
+        if ($property && !$is_static) {
+            $magic_property = $property->getMagicPropertyForInaccessibleScope();
+            if ($magic_property) {
+                // The real property is inaccessible from this scope: the magic property declared with (at)property(-read|-write)
+                // in the doc comment of the class is accessed instead (through __get()/__set()).
+                // That accesses the value of the real property, so count it as a reference to the real property for dead code detection.
+                if (Config::get_track_references()) {
+                    $property->addReference($context);
+                    if ($is_write) {
+                        $property->setHasWriteReference();
+                    } else {
+                        $property->setHasReadReference();
+                    }
+                }
+                return $magic_property;
+            }
         }
 
         // Check to see if we can use a __get magic method
@@ -2921,6 +3022,11 @@ class Clazz extends AddressableElement
             }
         }
         $property = $this->getPropertyByName($code_base, $prop_name);
+        if ($property->getMagicPropertyForInaccessibleScope() && !$property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), false)) {
+            // Where the real property is inaccessible, the magic property that the doc comment of the class declares for it is
+            // modified instead (through __set() or __unset()).
+            return false;
+        }
         if ($property->isReadOnlyReal()) {
             // A `readonly` property can only be mutated from within the declaration's own class scope.
             // (even public properties)
@@ -3402,6 +3508,8 @@ class Clazz extends AddressableElement
         }
         foreach ($class->getPropertyMap($code_base) as $name => $property) {
             if ($mixin) {
+                // A real non-public property is accessed from outside through the magic property that the doc comment declares for it.
+                $property = $property->getMagicPropertyForInaccessibleScope() ?? $property;
                 if (!$property->isPublic() || $property->isStatic()) {
                     // Skip private/protected/static properties. There's no __getStatic().
                     continue;
@@ -3879,6 +3987,18 @@ class Clazz extends AddressableElement
                     continue;
                 }
                 $child_property = $child_class->getPropertyByName($code_base, $name);
+                if ($child_property->isFromPHPDoc()) {
+                    if ($child_property->hidesRealDeclaration()
+                        && $child_property->getDefiningFQSEN()->getFullyQualifiedClassName() === $child_class->getFQSEN()) {
+                        // The annotation hides a real declaration of the subclass, which may be writable (e.g. with a set hook):
+                        // assume that it is.
+                        return true;
+                    }
+                    // A magic property that the doc comment of the subclass declares (e.g. with (at)property-read) does not redeclare
+                    // the inherited property: the subclass still has the get-only property, and so may its subclasses.
+                    $queue[] = $child_class;
+                    continue;
+                }
                 if ($child_property->getDefiningFQSEN()->getFullyQualifiedClassName() === $child_class->getFQSEN()
                     && !self::isGetOnlyVirtualProperty($code_base, $child_class, $child_property, true)) {
                     return true;
