@@ -2055,7 +2055,8 @@ trait FunctionTrait
         foreach ($return_type->withFlattenedArrayShapeOrLiteralTypeInstances()->getTypeSet() as $outer_type) {
             foreach ($outer_type->getReferencedClasses() as $type) {
                 // If its a reference to self, its OK
-                if ($this instanceof Method && $type instanceof StaticOrSelfType) {
+                // (including in closures declared in a trait, where `self` is left unresolved and refers to the class using the trait)
+                if ($type instanceof StaticOrSelfType && ($this instanceof Method || ($this instanceof Func && $this->isClosure() && $context->isInClassScope()))) {
                     continue;
                 }
 

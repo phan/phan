@@ -6593,7 +6593,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         switch ($parameter->getReferenceType()) {
             case Parameter::REFERENCE_WRITE_ONLY:
-                self::analyzeWriteOnlyReference($code_base, $context, $method, $set_variable_type, $argument_list, $parameter);
+                self::analyzeWriteOnlyReference($code_base, $context, $method, $set_variable_type, $argument_list, $parameter, $variable_type);
                 break;
             case Parameter::REFERENCE_READ_WRITE:
                 $reference_parameter_type = $parameter->getNonVariadicUnionType();
@@ -6661,6 +6661,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     /**
      * @param Closure(UnionType):void $set_variable_type
      * @param array<int,Node|string|int|float> $argument_list (see ArgumentType::normalizeNamedArgs())
+     * @param UnionType $variable_type the type of the argument before the call
      */
     private static function analyzeWriteOnlyReference(
         CodeBase $code_base,
@@ -6668,9 +6669,21 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         FunctionInterface $method,
         Closure $set_variable_type,
         array $argument_list,
-        Parameter $parameter
+        Parameter $parameter,
+        UnionType $variable_type
     ): void {
-        switch ($method->getFQSEN()->__toString()) {
+        // (For a method, use the class that declares it, so that subclasses of SplFileObject are covered)
+        switch (($method instanceof Method ? $method->getDefiningFQSEN() : $method->getFQSEN())->__toString()) {
+            case '\sscanf':
+            case '\fscanf':
+            case '\SplFileObject::fscanf':
+            case '\SplTempFileObject::fscanf':
+                // The value of an output variable is not read, but it is only replaced when its conversion succeeds:
+                // `sscanf('ok', '%s %d', $a, $b)` leaves `$b` unchanged, so the type it had before is kept.
+                // (A variable of unknown type, or one that the reference creates, gets the types of the outputs, as before:
+                // null for a failed conversion is not added, to avoid false positives where the format is known to match)
+                $set_variable_type($variable_type->withUnionType($parameter->getNonVariadicUnionType()));
+                return;
             case '\preg_match':
                 $set_variable_type(
                     RegexAnalyzer::getPregMatchUnionType($code_base, $context, $argument_list)

@@ -1,0 +1,9 @@
+%s:6 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type float|int|null|string
+%s:6 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type float|int|null|string
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $new - it has union type float|int|string
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \stdClass|float|int|string
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type float|int|null|string
+%s:35 PhanParamTooFewInternal Call with 0 arg(s) to \uploadprogress_get_info(string $identifier) which requires 1 arg(s)
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \stdClass|float|int|string
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type float|int|null|string
+%s:45 PhanDebugAnnotation @phan-debug-var requested for variable $obj2 - it has union type \stdClass|float|int|string

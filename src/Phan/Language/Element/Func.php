@@ -288,13 +288,20 @@ class Func extends AddressableElement implements FunctionInterface
         );
 
         // Take a look at function return types
-        if ($node->children['returnType'] !== null) {
-            // Get the type of the parameter
-            $union_type = UnionTypeVisitor::unionTypeFromNode(
-                $code_base,
-                $context,
-                $node->children['returnType']
-            );
+        $return_type_node = $node->children['returnType'];
+        if ($return_type_node !== null) {
+            if ($return_type_node instanceof Node && $context->getScope()->isInTraitScope()) {
+                // Keep `self`/`static` unresolved for closures declared in traits, as is done for parameters and trait methods:
+                // they refer to the class using the trait, not to the trait.
+                $union_type = (new UnionTypeVisitor($code_base, $context))->fromTypeInSignature($return_type_node);
+            } else {
+                // Get the type of the parameter
+                $union_type = UnionTypeVisitor::unionTypeFromNode(
+                    $code_base,
+                    $context,
+                    $return_type_node
+                );
+            }
             $func->setRealReturnType($union_type);
 
             $func->setUnionType($func->getUnionType()->withUnionType($union_type)->withRealTypeSet($union_type->getTypeSet()));

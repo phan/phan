@@ -2603,15 +2603,15 @@ e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/1106
 Saw use of attribute {CLASS} declared at {FILE}:{LINE} which supports being declared on {DETAILS} but it was declared on {CODE} which requires an attribute declared to support {DETAILS}
 ```
 
-e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/php82_files/expected/007_userland_attributes_promoted.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/php82_files/src/007_userland_attributes_promoted.php#L11).
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/1109_attribute_promoted_constructor_property.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/1109_attribute_promoted_constructor_property.php#L20).
 
 ## PhanAttributeWrongTargetPromotedProperty
 
 ```
-Attribute {CLASS} declared at {FILE}:{LINE} supports {DETAILS} but was used on constructor promoted property {CODE}. Promoted properties require attributes to support both \Attribute::TARGET_PARAMETER and \Attribute::TARGET_PROPERTY for full compatibility
+Attribute {CLASS} declared at {FILE}:{LINE} supports {DETAILS} but was used on constructor promoted property {CODE}. Promoted properties require attributes to support \Attribute::TARGET_PARAMETER or \Attribute::TARGET_PROPERTY
 ```
 
-e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/php82_files/expected/007_userland_attributes_promoted.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/php82_files/src/007_userland_attributes_promoted.php#L11).
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6037_attribute_promoted_property_targets.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6037_attribute_promoted_property_targets.php#L29).
 
 ## PhanCoalescingAlwaysNull
 

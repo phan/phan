@@ -1,0 +1,10 @@
+%s:12 PhanTypeMismatchArgument Argument 1 ($c) is [s6039(),s6039(),v6039()] of type array{0:\Stringable,1:\Stringable,2:\Countable} but \Schema6039::components() takes \Closure|array<int,\Stringable> defined at %s:5
+%s:13 PhanTypeMismatchArgument Argument 1 ($c) is [s6039(),v6039()] of type array{0:\Stringable,1:\Countable} but \Schema6039::components() takes \Closure|array<int,\Stringable> defined at %s:5
+%s:15 PhanTypeInvalidCallableArraySize In a place where phan was expecting a callable, saw an array of size 3, but callable arrays must be of size 2
+%s:15 PhanTypeMismatchArgument Argument 1 ($c) is [s6039(),s6039(),v6039()] of type array{0:\Stringable,1:\Stringable,2:\Countable} but \Schema6039::comp2() takes array<int,\Stringable>|callable defined at %s:7
+%s:26 PhanTypeInvalidDimOffset Invalid offset "data" of $this->priv of array type array{value:null}
+%s:26 PhanTypeSuspiciousEcho Suspicious argument $this->priv['data'] of type null for an echo/print statement
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type 1
+%s:37 PhanTypeInvalidDimOffset Invalid offset "data" of $a->doc of array type array{value:null}
+%s:37 PhanTypeSuspiciousEcho Suspicious argument $a->doc['data'] of type null for an echo/print statement
+%s:38 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $a->count['n'] of type int (value: 1) but \strlen() takes string

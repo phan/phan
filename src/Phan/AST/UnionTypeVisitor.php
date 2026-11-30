@@ -32,6 +32,7 @@ use Phan\Issue;
 use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
+use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
 use Phan\Language\Element\Property;
@@ -3983,6 +3984,17 @@ class UnionTypeVisitor extends AnalysisVisitor
             $function->analyzeReturnTypes($this->code_base);  // For daemon/server mode, call this to consistently ensure accurate return types.
 
             $function_types = $this->getDependentReturnTypeOfCall($function, $node);
+            if ($function instanceof Func
+                && $function->isClosure()
+                && !$function_types->isStaticResolutionNoOp()
+                && $function->getContext()->getScope()->isInTraitScope()
+                && !($this->context->isInClassScope() && $this->context->getClassFQSEN() === $function->getContext()->getClassFQSEN())) {
+                // `self` and `static` in the signature of a closure declared in a trait are left unresolved: they refer to the class using the trait.
+                // That class is not known where the closure is called outside of the trait
+                // (it is not the class of the caller, and not the trait), so the result of the call is unknown there.
+                // The whole result is unknown, also when the callable may be another function with a known return type.
+                return UnionType::empty();
+            }
             if ($possible_types) {
                 '@phan-var UnionType $possible_types';
                 $possible_types = $possible_types->withUnionType($function_types);
