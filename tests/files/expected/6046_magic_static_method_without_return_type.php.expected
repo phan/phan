@@ -5,3 +5,6 @@
 %s:73 PhanStaticCallToNonStatic Static call to non-static method \Plain6046::withPlain() defined at %s:51. This would throw an Error.
 %s:118 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $parent->lookup('key') of type \ParentWithoutCallStatic6046 but \intdiv() takes int
 %s:119 PhanStaticCallToNonStatic Static call to non-static method \ParentWithoutCallStatic6046::lookup() defined at %s:103. This would throw an Error.
+%s:143 PhanAccessStaticToNonStatic Cannot make static method \OverriddenFacade6046::explicitStatic() defined in %s:126 non static
+%s:155 PhanAccessNonStaticToStatic Cannot make non static method \NoCallStaticParent6046::fluent() static
+%s:155 PhanParamSignaturePHPDocMismatchReturnType Declaration of real/@method function fluent() : int should be compatible with real/@method function fluent() (method returning 'int' cannot override method returning '\NoCallStaticParent6046|static') defined in %s:150

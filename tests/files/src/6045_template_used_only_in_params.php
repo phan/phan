@@ -151,3 +151,48 @@ function return_nullable_6045($a) {
     return $a;
 }
 echo intdiv(return_nullable_6045(new stdClass()), 2);
+
+// An argument unpack may supply $default: its elements are possible types of it, not only the default value.
+// ([] gives no type for TValue, so the first result is unknown)
+function test_unpack_6045(): void {
+    $a = ArrHelper6045::last([], ...[null, 'fallback']);
+    '@phan-debug-var $a';
+    $b = ArrHelper6045::last(['x'], ...[null, 'fallback']);
+    '@phan-debug-var $b';
+    echo strlen($a), strlen($b);
+}
+
+// A template of an argument of an unknown type is unknown: the result is not just the other members (null)
+/**
+ * @template TKey of array-key
+ * @template-covariant TValue
+ */
+class Coll6045 {
+    /** @param iterable<TKey,TValue> $items */
+    public function __construct($items = []) {
+        var_dump($items);
+    }
+    /**
+     * @template TFirstDefault
+     * @param (callable(TValue, TKey): bool)|null $callback
+     * @param TFirstDefault|(\Closure(): TFirstDefault) $default
+     * @return TValue|TFirstDefault
+     */
+    public function first(?callable $callback = null, $default = null) {
+        var_dump($callback);
+        return $default;
+    }
+}
+
+/** @param mixed $mixed */
+function test_unknown_6045($mixed, object $o, $untyped): void {
+    echo (new Coll6045($mixed))->first()->prop;
+    echo (new Coll6045($o->data))->first()['key'];
+    echo ArrHelper6045::last($mixed)->prop;
+    echo ArrHelper6045::last($untyped)['key'];
+    // Still inferred
+    $first = (new Coll6045([1, 2]))->first();
+    '@phan-debug-var $first';
+    echo intdiv($first, 2);
+    echo intdiv(ArrHelper6045::last(['x']), 2);
+}

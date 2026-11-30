@@ -181,6 +181,12 @@ final class EmptyUnionType extends UnionType
         return $this;
     }
 
+    public function withTemplateParameterTypeMapKeepingUnknownMembers(
+        array $template_parameter_type_map
+    ): UnionType {
+        return $this;
+    }
+
     /**
      * @return bool
      * True if this union type has any types that are generic

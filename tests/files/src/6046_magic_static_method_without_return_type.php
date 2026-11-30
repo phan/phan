@@ -118,3 +118,41 @@ function test_inherited_6046(ParentWithoutCallStatic6046 $parent): void {
     echo intdiv($parent->lookup('key'), 2);
     ParentWithoutCallStatic6046::lookup('key');
 }
+
+/**
+ * Overriding such a method with a real static or instance method is valid
+ * @method static fluent()
+ * @method static other()
+ * @method static int explicitStatic()
+ */
+class OverriddenFacade6046 {
+    /** @param list<mixed> $args */
+    public static function __callStatic(string $method, array $args): mixed {
+        return null;
+    }
+}
+
+class OverridesFacade6046 extends OverriddenFacade6046 {
+    public function fluent(): static {
+        return $this;
+    }
+    public static function other(): int {
+        return 1;
+    }
+    // Still reported: the annotation has a return type, so it is static
+    public function explicitStatic(): int {
+        return 1;
+    }
+}
+
+/**
+ * Still reported: without __callStatic, this is an instance method returning static
+ * @method static fluent()
+ */
+class NoCallStaticParent6046 {}
+
+class OverridesNoCallStaticParent6046 extends NoCallStaticParent6046 {
+    public static function fluent(): int {
+        return 1;
+    }
+}

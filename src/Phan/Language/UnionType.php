@@ -1245,6 +1245,29 @@ class UnionType implements Serializable, Stringable
     }
 
     /**
+     * Like withTemplateParameterTypeMap(), but if a template type that is a member of this union type has an unknown type
+     * (empty in the map, e.g. inferred from an argument of an unknown type), the result is unknown (`mixed` with the real type, if any):
+     * the remaining members are not the complete type. (`T|null` with an unknown `T` is not `null`)
+     *
+     * @param array<string,UnionType> $template_parameter_type_map
+     * A map from template type identifiers to concrete types
+     */
+    public function withTemplateParameterTypeMapKeepingUnknownMembers(
+        array $template_parameter_type_map
+    ): UnionType {
+        foreach ($this->type_set as $type) {
+            if ($type instanceof TemplateType) {
+                $mapped_type = $template_parameter_type_map[$type->getName()] ?? null;
+                if ($mapped_type && $mapped_type->isEmpty()) {
+                    // (As withTemplateParameterTypeMap() does when nothing is left: can't have an empty union type with a real type set)
+                    return $this->real_type_set ? UnionType::of(UnionType::typeSetFromString('mixed'), $this->real_type_set) : UnionType::empty();
+                }
+            }
+        }
+        return $this->withTemplateParameterTypeMap($template_parameter_type_map);
+    }
+
+    /**
      * @return bool
      * True if this union type has any types that are template types
      * (e.g. true for the template type T, false for MyClass<T>)

@@ -2290,6 +2290,23 @@ trait FunctionTrait
          */
         $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map): UnionType {
             $args_types = self::computeArgumentUnionTypes($code_base, $context, $args);
+            foreach ($args as $i => $arg) {
+                if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                    // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
+                    // so their default values are not their only possible types.
+                    $unpacked_type = $args_types[$i];
+                    foreach ($function->getParameterList() as $j => $parameter) {
+                        if ($j <= $i || isset($args_types[$j])) {
+                            continue;
+                        }
+                        if ($parameter->isVariadic()) {
+                            break;
+                        }
+                        $args_types[$j] = $parameter->hasDefaultValue() ? $unpacked_type->withUnionType($parameter->getDefaultValueLiteralType()) : $unpacked_type;
+                    }
+                    break;
+                }
+            }
             $template_type_map = [];
             foreach ($parameter_extractor_map as $name => $closure) {
                 $template_type_map[$name] = $closure($args_types, $context);
@@ -2298,7 +2315,7 @@ trait FunctionTrait
             // templates substituted into the condition), then templates are substituted into the result.
             // Pass the raw $args so that argument unpacking is still detected.
             $base_type = $function->resolveConditionalReturnType($code_base, $context, $args, $template_type_map) ?? $function->getUnionType();
-            return $base_type->withTemplateParameterTypeMap($template_type_map);
+            return $base_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
         };
         $this->setDependentReturnTypeClosure($analyzer);
     }

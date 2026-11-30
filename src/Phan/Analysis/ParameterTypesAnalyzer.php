@@ -958,7 +958,9 @@ class ParameterTypesAnalyzer
         }
 
         // Static or non-static should match
-        if ($method->isStatic() != $overridden_method->isStatic()) {
+        // (Not for `(at)method static name()` without a return type in a class with __callStatic: it may also be read as
+        // an instance method returning static, see Clazz::resolveMagicMethodsWithStaticKeywordWithoutReturnType())
+        if ($method->isStatic() != $overridden_method->isStatic() && !$overridden_method->isStaticForCallStatic()) {
             if ($overridden_method->isStatic()) {
                 if ($overridden_method->isPHPInternal()) {
                     Issue::maybeEmit(

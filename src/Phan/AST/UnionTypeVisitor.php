@@ -3732,7 +3732,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     $this->should_catch_issue_exception
                 );
 
-                $union_type = $union_type->withTemplateParameterTypeMap(
+                $union_type = $union_type->withTemplateParameterTypeMapKeepingUnknownMembers(
                     $expression_type->getTemplateParameterTypeMap($this->code_base)
                 );
 
@@ -4415,7 +4415,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 );
                             }
                             // Map template types to concrete types
-                            $union_type = $union_type->withTemplateParameterTypeMap(
+                            $union_type = $union_type->withTemplateParameterTypeMapKeepingUnknownMembers(
                                 $expression_type->getTemplateParameterTypeMap($this->code_base)
                             );
                         }

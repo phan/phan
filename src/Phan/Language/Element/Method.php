@@ -110,6 +110,13 @@ class Method extends ClassElement implements FunctionInterface
     private $has_static_keyword_without_return_type = false;
 
     /**
+     * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
+     * that was changed into a static method because the class has a static `__callStatic`.
+     * (Either reading of the annotation is possible, so a method overriding it may be static or not). Kept by clones.
+     */
+    private $is_static_for_call_static = false;
+
+    /**
      * The phan flags that the declaration analysis replayed by Analysis\CloneReplay does not read
      * (IS_OVERRIDE and IS_OVERRIDDEN_BY_ANOTHER are set for each clone, HAS_TEMPLATE_TYPE is overwritten)
      */
@@ -273,6 +280,27 @@ class Method extends ClassElement implements FunctionInterface
     {
         $this->bumpStateVersion();
         $this->has_static_keyword_without_return_type = $value;
+    }
+
+    /**
+     * Returns true if this is a magic method declared as `(at)method static name(...)` without a return type
+     * that was changed into a static method because the class has a static `__callStatic`.
+     * @internal
+     */
+    public function isStaticForCallStatic(): bool
+    {
+        return $this->is_static_for_call_static;
+    }
+
+    /**
+     * Records that this magic method declared as `(at)method static name(...)` without a return type
+     * was changed into a static method because the class has a static `__callStatic`.
+     * @internal
+     */
+    public function markAsStaticForCallStatic(): void
+    {
+        $this->bumpStateVersion();
+        $this->is_static_for_call_static = true;
     }
 
     /**
@@ -555,6 +583,7 @@ class Method extends ClassElement implements FunctionInterface
         // A trait method specialized with `@use T<...>` keeps its parameters of its own when adapted into the using class.
         $method->is_template_specialized = $this->is_template_specialized;
         $method->has_static_keyword_without_return_type = $this->has_static_keyword_without_return_type;
+        $method->is_static_for_call_static = $this->is_static_for_call_static;
         switch ($new_visibility_flags) {
             case ast\flags\MODIFIER_PUBLIC:
             case ast\flags\MODIFIER_PROTECTED:

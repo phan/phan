@@ -1271,6 +1271,7 @@ class Clazz extends AddressableElement
                 continue;
             }
             $method->setHasStaticKeywordWithoutReturnType(false);
+            $method->markAsStaticForCallStatic();
             $method->setFlags($method->getFlags() | \ast\flags\MODIFIER_STATIC);
             // An unknown return type. (Not empty, which would become `void` for a method that can't be overridden)
             $method->setUnionType(MixedType::instance(false)->asPHPDocUnionType());
