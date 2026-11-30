@@ -98,6 +98,12 @@ class Property extends ClassElement
     private $real_property_for_accessible_scope = null;
 
     /**
+     * @var bool for a magic property declared in the doc comment of a class: whether the class also declares a real
+     * (public or static) property with that name, which the magic property replaces.
+     */
+    private $hides_real_declaration = false;
+
+    /**
      * @param Context $context
      * The context in which the structural element lives
      *
@@ -381,6 +387,23 @@ class Property extends ClassElement
     public function setMagicPropertyForInaccessibleScope(?Property $magic_property): void
     {
         $this->magic_property_for_inaccessible_scope = $magic_property;
+    }
+
+    /**
+     * Records that this magic property replaces a real (public or static) declaration of the same class.
+     */
+    public function setHidesRealDeclaration(): void
+    {
+        $this->hides_real_declaration = true;
+    }
+
+    /**
+     * Returns true if this magic property replaces a real (public or static) declaration of the same class.
+     * (What that declaration is, e.g. whether it has a set hook, is not known)
+     */
+    public function hidesRealDeclaration(): bool
+    {
+        return $this->hides_real_declaration;
     }
 
     /**

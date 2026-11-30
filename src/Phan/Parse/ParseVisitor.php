@@ -1462,6 +1462,8 @@ class ParseVisitor extends ScopeVisitor
                 // (A real private or protected instance property takes precedence over the magic property within the scopes
                 // where it is accessible, and the magic property is kept for the other scopes: see Clazz::addProperty())
                 if ($old_property->isFromPHPDoc()) {
+                    // The annotation hides this real (public or static) declaration, which may e.g. add a set hook.
+                    $old_property->setHidesRealDeclaration();
                     return null;
                 }
                 $this->emitIssue(

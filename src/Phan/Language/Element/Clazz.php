@@ -3988,6 +3988,12 @@ class Clazz extends AddressableElement
                 }
                 $child_property = $child_class->getPropertyByName($code_base, $name);
                 if ($child_property->isFromPHPDoc()) {
+                    if ($child_property->hidesRealDeclaration()
+                        && $child_property->getDefiningFQSEN()->getFullyQualifiedClassName() === $child_class->getFQSEN()) {
+                        // The annotation hides a real declaration of the subclass, which may be writable (e.g. with a set hook):
+                        // assume that it is.
+                        return true;
+                    }
                     // A magic property that the doc comment of the subclass declares (e.g. with (at)property-read) does not redeclare
                     // the inherited property: the subclass still has the get-only property, and so may its subclasses.
                     $queue[] = $child_class;

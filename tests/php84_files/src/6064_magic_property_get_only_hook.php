@@ -35,3 +35,17 @@ class E1 {
 function outside(E1 $e): void {
     $e->p = 2;  // through __set()
 }
+
+class B2 {
+    public int $n { get => 1; }
+}
+/**
+ * The annotation hides a redeclaration with a set hook: a write through B2 may succeed.
+ * @property int $n
+ */
+class C2 extends B2 {
+    public int $n { get => 2; set { } }
+}
+function writeThroughBase(B2 $b): void {
+    $b->n = 2;
+}
