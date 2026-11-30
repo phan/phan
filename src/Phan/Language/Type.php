@@ -3159,7 +3159,7 @@ class Type implements Stringable
         $template_parameter_type_map = $class->getTemplateTypeMap() ? $this->getTemplateParameterTypeMap($code_base) : [];
         foreach ($ancestor_fqsens as $ancestor_fqsen) {
             $visited = [];
-            $ancestor_type = $class->getInstantiatedAncestorType($code_base, $ancestor_fqsen, $template_parameter_type_map, $visited);
+            $ancestor_type = $class->getInstantiatedAncestorType($code_base, $ancestor_fqsen, $template_parameter_type_map, $visited, true);
             if ($ancestor_type && \count($ancestor_type->template_parameter_type_list) === 2) {
                 return $ancestor_type;
             }

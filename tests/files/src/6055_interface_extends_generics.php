@@ -208,3 +208,67 @@ interface PlainBox extends Box  // must still be reported
 interface WrongBox extends Box  // must still be reported
 {
 }
+
+// A subclass of an internal class (SplObjectStorage, which has `@implements Iterator<int, TObject>` in the stubs)
+// that overrides current() and key(): the iterated types are those of the methods (the ancestors of internal classes are not searched)
+/**
+ * @template K of object
+ * @template V
+ * @extends \SplObjectStorage<K,V>
+ */
+class ObjectMap extends \SplObjectStorage
+{
+    /**
+     * @return K
+     * @suppress PhanParamSignatureMismatchInternal
+     */
+    #[\ReturnTypeWillChange]
+    public function key()
+    {
+        return parent::current();
+    }
+
+    /**
+     * @return V
+     * @suppress PhanParamSignatureMismatchInternal
+     */
+    #[\ReturnTypeWillChange]
+    public function current()
+    {
+        return $this->getInfo();
+    }
+}
+
+/** @param ObjectMap<\ArrayObject, Suite> $map */
+function test_object_map(ObjectMap $map): void
+{
+    foreach ($map as $key => $value) {
+        '@phan-debug-var $key, $value';
+    }
+}
+
+// The key is still checked against the parameter of offsetGet()
+/** @extends ArrayCollection<int, Suite> */
+class IntKeyedSuites extends ArrayCollection
+{
+    public function offsetGet(mixed $offset): mixed
+    {
+        return parent::offsetGet((int)$offset);
+    }
+
+    public function test(IntSuites $suites): void
+    {
+        $suite = $suites['key'];  // must still be reported
+        '@phan-debug-var $suite';
+    }
+}
+
+/** @extends ArrayCollection<int, Suite> */
+class IntSuites extends ArrayCollection
+{
+    /** @param int $offset */
+    public function offsetGet($offset): mixed
+    {
+        return parent::offsetGet($offset);
+    }
+}

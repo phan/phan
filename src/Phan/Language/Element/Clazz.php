@@ -2325,12 +2325,15 @@ class Clazz extends AddressableElement
      * `@extends Ancestor<string>` or `@implements Ancestor<string>` on this class, or on a parent class or interface of this class
      * with the template types of that class mapped (`@extends Parent<string>` on this class and `@implements Ancestor<T>` on Parent).
      * null if $ancestor_fqsen is not found among the ancestors of this class.
+     * @param bool $only_through_user_defined_classes if true, the ancestors of internal classes are not searched
+     * (e.g. `Iterator<int, TObject>` of `SplObjectStorage`, whose methods a subclass may override with other types)
      */
     public function getInstantiatedAncestorType(
         CodeBase $code_base,
         FullyQualifiedClassName $ancestor_fqsen,
         array $template_parameter_type_map,
-        ?array &$visited = null
+        ?array &$visited = null,
+        bool $only_through_user_defined_classes = false
     ): ?Type {
         $visited ??= [];
         if (\count($visited) > 1000) {
@@ -2365,6 +2368,9 @@ class Clazz extends AddressableElement
                 // Usually the parent class or an interface of this class itself.
                 return $type;
             }
+            if ($only_through_user_defined_classes && $ancestor_class->isPHPInternal()) {
+                continue;
+            }
             $ancestors[] = [$type, $ancestor_class];
         }
         foreach ($ancestors as [$type, $ancestor_class]) {
@@ -2377,7 +2383,8 @@ class Clazz extends AddressableElement
                 $code_base,
                 $ancestor_fqsen,
                 $type->getTemplateParameterTypeMap($code_base),
-                $visited
+                $visited,
+                $only_through_user_defined_classes
             );
             if ($ancestor_type) {
                 return $ancestor_type;
@@ -3195,7 +3202,7 @@ class Clazz extends AddressableElement
             $this->importAncestorClass(
                 $code_base,
                 $ancestor,
-                $interface_type
+                self::withTemplateTypeDefaultsOfAncestor($ancestor, $interface_type)
             );
         }
 
@@ -3243,7 +3250,7 @@ class Clazz extends AddressableElement
             $this->importAncestorClass(
                 $code_base,
                 $ancestor,
-                $trait_type
+                self::withTemplateTypeDefaultsOfAncestor($ancestor, $trait_type)
             );
         }
 
@@ -4105,6 +4112,19 @@ class Clazz extends AddressableElement
             }
             $this->reference_list[$file_ref->__toString()] = $file_ref;
         }
+    }
+
+    /**
+     * @param Option<Type> $type_option the type of $ancestor in the `(at)implements` or `(at)use` annotation of this class, if any
+     * @return Option<Type> $type_option, or the type of $ancestor without template parameter types if $ancestor has template types
+     * with defaults (`(at)template T = int`), so that the inherited members use the defaults instead of the template types
+     */
+    private static function withTemplateTypeDefaultsOfAncestor(Clazz $ancestor, Option $type_option): Option
+    {
+        if ($type_option->isDefined() || !$ancestor->getTemplateTypeDefaultMap()) {
+            return $type_option;
+        }
+        return new Some($ancestor->getFQSEN()->asType());
     }
 
     /**

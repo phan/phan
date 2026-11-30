@@ -22,3 +22,10 @@
 %s:189 PhanUnusedVariable Unused definition of variable $value
 %s:198 PhanGenericMissingParameters Class \NS6055\PlainBox must substitute all 1 template parameters when inheriting \NS6055\Box (found 0) defined at %s:156 (use @extends or @inherit)
 %s:208 PhanCommentExtendsUnrelatedInterface Saw an @extends annotation for \ArrayAccess<int,T> on interface \NS6055\WrongBox, but the interfaces it extends do not include that interface
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type \ArrayObject
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \NS6055\Suite
+%s:245 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $value as the value of a foreach loop that included keys
+%s:245 PhanUnusedVariable Unused definition of variable $key
+%s:261 PhanDebugAnnotation @phan-debug-var requested for variable $suite - it has union type \NS6055\Suite
+%s:261 PhanTypeMismatchDimFetch When fetching an array index from a value of type \NS6055\IntSuites, found an array index of type 'key', but expected the index to be of type int
+%s:261 PhanUnusedVariable Unused definition of variable $suite (Did you mean $suites)

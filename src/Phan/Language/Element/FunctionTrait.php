@@ -2226,6 +2226,8 @@ trait FunctionTrait
                     $parameter_extractor = static function (array $unused_arg_list, Context $unused_context) use ($template_type_default): UnionType {
                         return $template_type_default;
                     };
+                    // (So that a default that refers to another template type (`(at)template U = T`) is resolved below)
+                    $template_type_defaults[$template_type->getName()] = [$template_type_default, []];
                 } else {
                     $template_type_defaults[$template_type->getName()] = [$template_type_default, $this->getIndexesOfParametersUsingTemplateType($code_base, $template_type)];
                 }
@@ -2344,7 +2346,10 @@ trait FunctionTrait
                 // (If the arguments are omitted, this is the default instead of the type inferred from the default values of the parameters)
                 if (($template_type_map[$name]->isEmpty() || self::argumentsAreOmitted($args, $parameter_indexes)) &&
                     self::argumentsAllowTemplateTypeDefault($args, $args_types, $parameter_indexes)) {
-                    $template_type_map[$name] = $template_type_default;
+                    // A default can refer to the template types declared before it: `(at)template U = T`
+                    $template_type_map[$name] = $template_type_default->hasTemplateTypeRecursive()
+                        ? $template_type_default->withTemplateParameterTypeMap($template_type_map)
+                        : $template_type_default;
                 }
             }
             // A conditional return type (`(at)return ($x is null ? T : int)`) picks the branch first (with the inferred

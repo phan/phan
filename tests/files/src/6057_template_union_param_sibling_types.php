@@ -130,3 +130,48 @@ function test_value(): void
     $r = identity_with_default([1]);
     '@phan-debug-var $r';
 }
+
+// A template type with a bound in a union of template types only gets the argument types that satisfy its bound
+/**
+ * @template-covariant T
+ * @template-covariant R
+ */
+interface PromiseLike {}
+
+/** @implements PromiseLike<mixed,mixed> */
+class RejectedPromise implements PromiseLike {}
+
+class Create
+{
+    /**
+     * @template TReason
+     * @template TPromise of PromiseLike<mixed, mixed>
+     * @param TReason|TPromise $reason
+     * @return ($reason is PromiseLike ? TPromise : PromiseLike<never, TReason>)
+     */
+    public static function rejectionFor($reason): PromiseLike
+    {
+        return $reason instanceof PromiseLike ? $reason : new RejectedPromise();
+    }
+
+    /**
+     * @template TPromise of PromiseLike<mixed, mixed>
+     * @param TPromise $promise
+     * @return TPromise
+     */
+    public static function only($promise)
+    {
+        return $promise;
+    }
+}
+
+function test_promises(): void
+{
+    $p = Create::rejectionFor(new \RuntimeException('x'));
+    '@phan-debug-var $p';
+    $p = Create::rejectionFor('reason');
+    '@phan-debug-var $p';
+    $p = Create::rejectionFor(new RejectedPromise());
+    '@phan-debug-var $p';
+    Create::only(new \RuntimeException('x'));  // must still be reported
+}

@@ -36,3 +36,34 @@ final class HealthQuery
         echo \intdiv($report['row'], 2);  // must still be reported
     }
 }
+
+// One alias, used before it is declared; and the key of an array shape that has the name of an alias is not a reference to it
+/**
+ * @return Payload
+ * @phan-type Payload = array{id: int}
+ */
+function payload(): array
+{
+    return ['id' => 1];
+}
+
+/**
+ * @phpstan-type ReportRow array{Totals: int, 'Totals2': string}
+ * @phpstan-type Totals list<ReportRow>
+ */
+class Totals
+{
+    /** @return Totals */
+    public function get(): array
+    {
+        return [];
+    }
+}
+
+function test_payload(Totals $totals): void
+{
+    $p = payload();
+    '@phan-debug-var $p';
+    $t = $totals->get();
+    '@phan-debug-var $t';
+}

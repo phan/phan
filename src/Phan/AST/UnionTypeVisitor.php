@@ -2270,7 +2270,7 @@ class UnionTypeVisitor extends AnalysisVisitor
             }
         }
         $visited = [];
-        $array_access_type = $class->getInstantiatedAncestorType($code_base, $array_access_fqsen, $template_parameter_type_map, $visited);
+        $array_access_type = $class->getInstantiatedAncestorType($code_base, $array_access_fqsen, $template_parameter_type_map, $visited, true);
         if (!$array_access_type) {
             return null;
         }
@@ -2491,6 +2491,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     ) {
                         // Check if the class has @implements ArrayAccess<TKey, TValue> with template parameters
                         $array_access_fqsen = FullyQualifiedClassName::fromType($array_access_type);
+                        $ancestor_value_type = null;
                         $array_access_interface_type_option = $class->getInterfaceType($array_access_fqsen);
                         if ($array_access_interface_type_option->isDefined() && !$class->isInterface()) {
                             $array_access_interface_type = $array_access_interface_type_option->get();
@@ -2517,10 +2518,8 @@ class UnionTypeVisitor extends AnalysisVisitor
                             // (or of this interface): e.g. `(at)extends ArrayCollection<int, Item>`, where ArrayCollection implements
                             // `Collection<TKey, T>`, and Collection has `(at)extends ArrayAccess<TKey, T>`.
                             // (The element is null for a missing offset of some implementations: this is not a real type)
-                            $value_type = $this->getArrayAccessValueTypeFromAncestors($class, $union_type, $array_access_fqsen);
-                            if ($value_type) {
-                                return $value_type;
-                            }
+                            // (The key is still checked against the parameter of offsetGet() below)
+                            $ancestor_value_type = $this->getArrayAccessValueTypeFromAncestors($class, $union_type, $array_access_fqsen);
                         }
                         // No template parameters found - try using offsetGet() method signature
                         if ($class->hasMethodWithName($code_base, 'offsetGet', true)) {
@@ -2573,6 +2572,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                                     }
                                 }
 
+                                if ($ancestor_value_type) {
+                                    return $ancestor_value_type;
+                                }
                                 // Use return type from offsetGet() instead of mixed
                                 if (!$return_type->isEmpty()) {
                                     return $return_type;
@@ -2580,6 +2582,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                             } catch (CodeBaseException) {
                                 // Fall through to mixed fallback if method lookup fails
                             }
+                        }
+                        if ($ancestor_value_type) {
+                            return $ancestor_value_type;
                         }
 
                         if ($expanded_types->hasType($simple_xml_element_type)) {

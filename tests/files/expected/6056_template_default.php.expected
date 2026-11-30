@@ -28,3 +28,15 @@
 %s:146 PhanUnusedVariable Unused definition of variable $c
 %s:148 PhanDebugAnnotation @phan-debug-var requested for variable $ids - it has union type string[](real=array)
 %s:148 PhanUnusedVariable Unused definition of variable $ids
+%s:176 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{first:int,second:int}
+%s:176 PhanUnusedVariable Unused definition of variable $r
+%s:178 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{a:5,b:5}
+%s:178 PhanUnusedVariable Unused definition of variable $r
+%s:214 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:214 PhanUnusedVariable Unused definition of variable $x
+%s:216 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:216 PhanUnusedVariable Unused definition of variable $x
+%s:218 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:218 PhanUnusedVariable Unused definition of variable $x
+%s:220 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:220 PhanUnusedVariable Unused definition of variable $x

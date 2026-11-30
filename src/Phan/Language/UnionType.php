@@ -6860,9 +6860,15 @@ class UnionType implements Serializable, Stringable
         $bare_template_type = null;
         $other_types = [];
         $template_types = [];
+        // The other template types in this union type (`TReason` in `TReason|TPromise`)
+        $sibling_template_types = [];
         foreach ($this->type_set as $type) {
-            if ($type instanceof TemplateType && $type->withIsNullable(false) === $template_type) {
-                $bare_template_type = $type;
+            if ($type instanceof TemplateType) {
+                if ($type->withIsNullable(false) === $template_type) {
+                    $bare_template_type = $type;
+                } else {
+                    $sibling_template_types[] = $type;
+                }
                 continue;
             }
             if ($type->asPHPDocUnionType()->usesTemplateType($template_type)) {
@@ -6897,6 +6903,10 @@ class UnionType implements Serializable, Stringable
                 }
             }
         }
+        $bound = $template_type->getBoundUnionType();
+        if ($bare_template_type && $sibling_template_types && $bound && !$bound->isEmpty()) {
+            $closure = self::withArgumentTypesOfSiblingTemplateTypesExcluded($code_base, $closure, $bound, $sibling_template_types);
+        }
         if (!$other_types) {
             return $closure;
         }
@@ -6910,6 +6920,49 @@ class UnionType implements Serializable, Stringable
                 return $remaining_type;
             }
             return $closure($remaining_type, $context);
+        };
+    }
+
+    /**
+     * For a template type with a bound in a union type with other template types (`(at)template TPromise of PromiseInterface`
+     * in `TReason|TPromise`), the types of an argument that do not satisfy the bound are not candidates for it
+     * if another of those template types accepts them (it has no bound, or they satisfy its bound).
+     * If nothing is left, the template type is not inferred from the argument.
+     *
+     * @param Closure(UnionType, Context):UnionType $closure
+     * @param list<TemplateType> $sibling_template_types
+     * @return Closure(UnionType, Context):UnionType
+     */
+    private static function withArgumentTypesOfSiblingTemplateTypesExcluded(CodeBase $code_base, Closure $closure, UnionType $bound, array $sibling_template_types): Closure
+    {
+        return static function (UnionType $argument_type, Context $context) use ($code_base, $closure, $bound, $sibling_template_types): UnionType {
+            $kept_types = [];
+            $changed = false;
+            foreach ($argument_type->getTypeSet() as $type) {
+                if ($type instanceof MixedType || $type instanceof TemplateType) {
+                    $kept_types[] = $type;
+                    continue;
+                }
+                $type_as_union_type = $type->asPHPDocUnionType();
+                if (!TemplateType::unionTypeSatisfiesBound($code_base, $type_as_union_type, $bound)) {
+                    foreach ($sibling_template_types as $sibling_template_type) {
+                        $sibling_bound = $sibling_template_type->getBoundUnionType();
+                        if (!$sibling_bound || $sibling_bound->isEmpty() || TemplateType::unionTypeSatisfiesBound($code_base, $type_as_union_type, $sibling_bound)) {
+                            // e.g. an exception for `TReason|TPromise`
+                            $changed = true;
+                            continue 2;
+                        }
+                    }
+                }
+                $kept_types[] = $type;
+            }
+            if (!$changed) {
+                return $closure($argument_type, $context);
+            }
+            if (!$kept_types) {
+                return UnionType::empty();
+            }
+            return $closure(UnionType::of($kept_types), $context);
         };
     }
 

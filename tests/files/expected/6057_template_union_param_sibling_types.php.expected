@@ -19,3 +19,10 @@
 %s:127 PhanUnusedVariable Unused definition of variable $r
 %s:130 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{0:1}
 %s:130 PhanUnusedVariable Unused definition of variable $r
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\PromiseLike<never,\RuntimeException>(real=\NS6057\PromiseLike)
+%s:170 PhanUnusedVariable Unused definition of variable $p
+%s:172 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\PromiseLike<never,'reason'>(real=\NS6057\PromiseLike)
+%s:172 PhanUnusedVariable Unused definition of variable $p
+%s:174 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6057\RejectedPromise(real=\NS6057\PromiseLike)
+%s:174 PhanUnusedVariable Unused definition of variable $p
+%s:176 PhanTemplateTypeConstraintViolation Template type TPromise of \NS6057\Create::only() must be compatible with \NS6057\PromiseLike<mixed,mixed>, but \RuntimeException was provided in call to \NS6057\Create::only()

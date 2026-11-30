@@ -148,3 +148,75 @@ function test_criteria(Criteria $criteria): void
     $ids = $criteria->getIds();
     '@phan-debug-var $ids';
 }
+
+// A default can refer to the template types declared before it
+/**
+ * @template T = int
+ * @template U = T
+ * @return array{first:T,second:U}
+ */
+function default_pair()
+{
+    throw new \RuntimeException();
+}
+
+/**
+ * @template T
+ * @template U = T
+ * @param T $value
+ * @return array{a:T,b:U}
+ */
+function inferred_pair($value)
+{
+    throw new \RuntimeException((string)$value);
+}
+
+function test_default_refers_to_template(): void
+{
+    $r = default_pair();
+    '@phan-debug-var $r';
+    $r = inferred_pair(5);
+    '@phan-debug-var $r';
+}
+
+// An interface or trait with template types with defaults that is used without template parameter types
+/** @template T = int */
+interface DefaultGetter
+{
+    /** @return T */
+    public function get();
+}
+
+interface ExtendsDefaultGetter extends DefaultGetter {}
+
+abstract class ImplementsDefaultGetter implements DefaultGetter {}
+
+/** @template T = string */
+trait DefaultProperty
+{
+    /** @var T */
+    public $value;
+
+    /** @return T */
+    public function getValue()
+    {
+        return $this->value;
+    }
+}
+
+class UsesDefaultProperty
+{
+    use DefaultProperty;
+}
+
+function test_unannotated_defaults(ExtendsDefaultGetter $a, ImplementsDefaultGetter $b, UsesDefaultProperty $c): void
+{
+    $x = $a->get();
+    '@phan-debug-var $x';
+    $x = $b->get();
+    '@phan-debug-var $x';
+    $x = $c->getValue();
+    '@phan-debug-var $x';
+    $x = $c->value;
+    '@phan-debug-var $x';
+}

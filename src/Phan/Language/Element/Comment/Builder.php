@@ -1010,7 +1010,7 @@ final class Builder
                 }
             }
         }
-        if (!$import_lines && \count($alias_lines) < 2) {
+        if (!$import_lines && !$alias_lines) {
             return $tag_lines;
         }
         $result = [];
@@ -1026,6 +1026,8 @@ final class Builder
             $visiting[$name] = true;
             // The aliases of this comment that the type refers to (the text after the name of the alias)
             $type_string = (string)\preg_replace('/^@\S+\s+' . self::WORD_REGEX . '/', '', $tag_lines[$i][1]);
+            // Not the keys of array shapes (`array{Report: int}`) or the contents of quoted literals
+            $type_string = (string)\preg_replace('/[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff-]*\s*\??\s*:(?!:)/', '', self::withoutQuotedLiterals($type_string));
             if (\preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?![a-zA-Z0-9_\x7f-\xff\\\\])/', $type_string, $matches) > 0) {
                 foreach ($matches[0] as $word) {
                     if ($word !== $name && isset($alias_lines[$word])) {
