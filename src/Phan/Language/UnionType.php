@@ -38,6 +38,7 @@ use Phan\Language\Type\FunctionLikeDeclarationType;
 use Phan\Language\Type\GenericArrayInterface;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\IntersectionType;
+use Phan\Language\Type\IntRangeType;
 use Phan\Language\Type\IntType;
 use Phan\Language\Type\IterableType;
 use Phan\Language\Type\ListType;
@@ -52,6 +53,7 @@ use Phan\Language\Type\NonEmptyArrayInterface;
 use Phan\Language\Type\NonEmptyAssociativeArrayType;
 use Phan\Language\Type\NonEmptyListType;
 use Phan\Language\Type\NonEmptyMixedType;
+use Phan\Language\Type\NonNullMixedType;
 use Phan\Language\Type\NonFalsyStringType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
@@ -7068,7 +7070,14 @@ class UnionType implements Serializable, Stringable
     private static function isArgumentTypeWhollyAcceptedByType(CodeBase $code_base, Type $type, Type $accepting): bool
     {
         if ($accepting instanceof MixedType) {
-            return !($accepting instanceof NonEmptyMixedType) || $accepting->isNullable() || !$type->isPossiblyFalsey();
+            if ($accepting instanceof NonNullMixedType) {
+                // (`null` stays a candidate for the template type)
+                return !($type instanceof NullType);
+            }
+            if ($accepting instanceof NonEmptyMixedType) {
+                return $type instanceof NullType ? $accepting->isNullable() : !$type->isPossiblyFalsey();
+            }
+            return true;
         }
         if ($type instanceof NullType) {
             return $accepting instanceof NullType || $accepting->isNullable();
@@ -7077,8 +7086,20 @@ class UnionType implements Serializable, Stringable
             return false;
         }
         if ($accepting instanceof CallableInterface || $accepting instanceof ClosureType || $accepting instanceof FunctionLikeDeclarationType) {
-            return self::isCallableArgumentType($code_base, $type) &&
-                $type->asPHPDocUnionType()->canCastToUnionTypeWithoutConfig($accepting->withIsNullable(false)->asPHPDocUnionType(), $code_base);
+            if (!self::isCallableArgumentType($code_base, $type) ||
+                !$type->asPHPDocUnionType()->canCastToUnionTypeWithoutConfig($accepting->withIsNullable(false)->asPHPDocUnionType(), $code_base)) {
+                return false;
+            }
+            if ($accepting instanceof FunctionLikeDeclarationType) {
+                // `callable(): int` only takes a callable that is known to return an int
+                // (`Closure(): T` is read as `Closure(): mixed` or `Closure(): bound` here, see withArgumentTypesOfOtherTypesExcluded())
+                $accepting_return_type = $accepting->getUnionType();
+                if (!$accepting_return_type->isEmpty() && !$accepting_return_type->hasMixedOrNonEmptyMixedType()) {
+                    $return_type = self::getReturnTypeOfCallableArgumentType($code_base, $type);
+                    return $return_type !== null && self::isArgumentUnionTypeWhollyAcceptedBy($code_base, $return_type, $accepting_return_type);
+                }
+            }
+            return true;
         }
         if ($accepting instanceof ClassStringType) {
             return self::isClassStringWhollyAcceptedBy($code_base, $type, $accepting);
@@ -7161,8 +7182,20 @@ class UnionType implements Serializable, Stringable
         if ($accepting_class === ScalarRawType::class) {
             return $type instanceof ScalarType && !($type instanceof NullType);
         }
-        // e.g. non-empty-string, int ranges, numeric-string: the same type only
-        return \get_class($type) === $accepting_class && !($type instanceof LiteralTypeInterface);
+        if ($accepting instanceof IntRangeType) {
+            // `int<2,3>` or `3` for `int<1,5>`
+            [$min, $max] = $accepting->getIntBounds();
+            if ($type instanceof LiteralIntType) {
+                return $accepting->containsValue($type->getValue());
+            }
+            if (!($type instanceof IntRangeType)) {
+                return false;
+            }
+            [$type_min, $type_max] = $type->getIntBounds();
+            return ($min === null || ($type_min !== null && $type_min >= $min)) && ($max === null || ($type_max !== null && $type_max <= $max));
+        }
+        // e.g. non-empty-string, numeric-string: the same type only (the same object, for a type with parameters)
+        return $type === $accepting->withIsNullable(false) || ($type instanceof $accepting_class && \get_class($type) === $accepting_class && !$type->getTemplateParameterTypeList() && !$accepting->getTemplateParameterTypeList() && !($type instanceof LiteralTypeInterface));
     }
 
     /**
@@ -7324,13 +7357,32 @@ class UnionType implements Serializable, Stringable
             return true;
         }
         if ($type instanceof ArrayShapeType) {
+            // `[ClassName::class, 'method']` or `[$object, 'method']` with a method that exists
             $field_types = $type->getFieldTypes();
-            return \count($field_types) === 2 && isset($field_types[0], $field_types[1]);
+            if (\count($field_types) !== 2 || !isset($field_types[0], $field_types[1])) {
+                return false;
+            }
+            $method_name = $field_types[1]->asSingleScalarValueOrNull();
+            if (!\is_string($method_name)) {
+                return false;
+            }
+            $class_part = $field_types[0];
+            $class_name = $class_part->asSingleScalarValueOrNull();
+            if (\is_string($class_name)) {
+                return self::isDeclaredMethod($code_base, $class_name, $method_name);
+            }
+            foreach ($class_part->getTypeSet() as $class_type) {
+                if (!$class_type->isObjectWithKnownFQSEN() || !self::isDeclaredMethod($code_base, FullyQualifiedClassName::fromType($class_type)->__toString(), $method_name)) {
+                    return false;
+                }
+            }
+            return $class_part->typeCount() > 0;
         }
         if ($type instanceof LiteralStringType) {
             $name = $type->getValue();
             if (\str_contains($name, '::')) {
-                return true;
+                [$class_name, $method_name] = \explode('::', $name, 2);
+                return self::isDeclaredMethod($code_base, $class_name, $method_name);
             }
             try {
                 return $code_base->hasFunctionWithFQSEN(FullyQualifiedFunctionName::fromFullyQualifiedString($name));
@@ -7338,7 +7390,33 @@ class UnionType implements Serializable, Stringable
                 return false;
             }
         }
-        return $type->isObjectWithKnownFQSEN();
+        // An object with `__invoke()`
+        return $type->isObjectWithKnownFQSEN() && self::isDeclaredMethod($code_base, FullyQualifiedClassName::fromType($type)->__toString(), '__invoke');
+    }
+
+    /**
+     * @return ?UnionType the return type of a closure or callable type with a signature, or null if it is not known
+     */
+    private static function getReturnTypeOfCallableArgumentType(CodeBase $code_base, Type $type): ?UnionType
+    {
+        if ($type instanceof FunctionLikeDeclarationType) {
+            return $type->getUnionType();
+        }
+        if ($type instanceof ClosureType) {
+            $function = $type->asFunctionInterfaceOrNull($code_base, new Context());
+            return $function ? $function->getUnionType() : null;
+        }
+        return null;
+    }
+
+    private static function isDeclaredMethod(CodeBase $code_base, string $class_name, string $method_name): bool
+    {
+        try {
+            $fqsen = FullyQualifiedClassName::fromFullyQualifiedString($class_name);
+            return $code_base->hasClassWithFQSEN($fqsen) && $code_base->getClassByFQSEN($fqsen)->hasMethodWithName($code_base, $method_name, true);
+        } catch (\Exception) {
+            return false;
+        }
     }
 
     private static function isDeclaredClassName(CodeBase $code_base, string $name): bool

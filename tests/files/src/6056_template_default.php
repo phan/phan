@@ -304,3 +304,51 @@ function test_constructor_default(): void
     $box = new NoDefaultBox();  // must still be reported
     '@phan-debug-var $box';
 }
+
+// A default that refers to a template type without a type has no type either
+/**
+ * @template T
+ * @template U = T|string
+ * @param T $value
+ * @return U
+ */
+function default_with_template($value)
+{
+    throw new \RuntimeException((string)$value);
+}
+
+/**
+ * @template T
+ * @template U = T|string
+ */
+class Pair
+{
+    /** @return U */
+    public function second()
+    {
+        throw new \RuntimeException();
+    }
+}
+
+/**
+ * @template X
+ * @param X $value
+ * @return Pair<X>
+ */
+function make_pair($value)
+{
+    throw new \RuntimeException((string)$value);
+}
+
+/** @param mixed $mixed */
+function test_default_with_unknown($mixed, $untyped): void
+{
+    $r = default_with_template($untyped);
+    '@phan-debug-var $r';
+    $r = default_with_template(1);
+    '@phan-debug-var $r';
+    $r = make_pair($untyped)->second();
+    '@phan-debug-var $r';
+    $r = make_pair(1)->second();
+    '@phan-debug-var $r';
+}

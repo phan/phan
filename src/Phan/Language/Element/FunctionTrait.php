@@ -2376,11 +2376,11 @@ trait FunctionTrait
                     // and to the template types of the class of a method (`(at)template U = T` on a method of `Base<T>`): those have the types
                     // that the class inheriting the method gives them (`(at)extends Base<int>`), or the types of the object it is called on.
                     if ($template_type_default->hasTemplateTypeRecursive()) {
-                        $template_type_default = $template_type_default->withTemplateParameterTypeMap($template_type_map);
+                        $template_type_default = $template_type_default->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
                         if ($function instanceof Method && $template_type_default->hasTemplateTypeRecursive()) {
                             $specialization_map = $function->getTemplateSpecializationMap();
                             if ($specialization_map) {
-                                $template_type_default = $template_type_default->withTemplateParameterTypeMap($specialization_map);
+                                $template_type_default = $template_type_default->withTemplateParameterTypeMapKeepingUnknownMembers($specialization_map);
                             }
                         }
                     }

@@ -3328,7 +3328,8 @@ class Type implements Stringable
                 // `(at)template T of Base = Impl`: the default may refer to the template types before it (`(at)template TValue = TKey`)
                 // (Not when omitting the missing template types: those are not known yet, e.g. for `new Foo(...)`, which infers them)
                 $default = $template_type_default_map[$identifier];
-                $map[$identifier] = $map && $default->hasTemplateTypeRecursive() ? $default->withTemplateParameterTypeMap($map) : $default;
+                // (A template type before it without a type leaves it without a type: `(at)template U = T|string`)
+                $map[$identifier] = $map && $default->hasTemplateTypeRecursive() ? $default->withTemplateParameterTypeMapKeepingUnknownMembers($map) : $default;
             } elseif (!$omit_missing) {
                 $map[$identifier] = MixedType::instance(false)->asPHPDocUnionType();
             }

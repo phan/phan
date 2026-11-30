@@ -466,3 +466,64 @@ function test_generic_object(GenericBox $entity_box, GenericBox $int_box): void
     $r = or_entity_box($int_box);  // stays a candidate for T
     '@phan-debug-var $r';
 }
+
+/**
+ * @template T = float
+ * @param T|int-range<1,5> $value
+ * @return T
+ */
+function or_small_int($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|non-null-mixed $value
+ * @return T
+ */
+function or_non_null($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @template T = float
+ * @param T|(callable(): int) $value
+ * @return T
+ */
+function or_int_callable($value)
+{
+    throw new \RuntimeException(\gettype($value));
+}
+
+/**
+ * @param int-range<10,20> $large
+ * @param int-range<2,3> $small
+ * @param callable(): (int|string) $int_or_string_callable
+ */
+function test_wholly_accepted_round_5(int $large, int $small, callable $int_or_string_callable): void
+{
+    // Stay candidates for T
+    $r = or_small_int($large);
+    '@phan-debug-var $r';
+    $r = or_small_int(9);
+    '@phan-debug-var $r';
+    $r = or_non_null(null);
+    '@phan-debug-var $r';
+    $r = or_int_callable($int_or_string_callable);
+    '@phan-debug-var $r';
+    $r = or_int_callable('stdClass::missing');
+    '@phan-debug-var $r';
+    $r = or_int_callable(['stdClass', 'missing']);
+    '@phan-debug-var $r';
+    // Discarded (the default `float`)
+    $r = or_small_int($small);
+    '@phan-debug-var $r';
+    $r = or_small_int(3);
+    '@phan-debug-var $r';
+    $r = or_non_null(5);
+    '@phan-debug-var $r';
+    $r = or_int_callable(static fn(): int => 1);
+    '@phan-debug-var $r';
+}

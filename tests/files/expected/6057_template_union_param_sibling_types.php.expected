@@ -95,3 +95,25 @@
 %s:464 PhanUnusedVariable Unused definition of variable $r
 %s:466 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6057\GenericBox<int>
 %s:466 PhanUnusedVariable Unused definition of variable $r
+%s:508 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type int-range<10, 20>
+%s:508 PhanUnusedVariable Unused definition of variable $r
+%s:510 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 9
+%s:510 PhanUnusedVariable Unused definition of variable $r
+%s:512 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type null
+%s:512 PhanUnusedVariable Unused definition of variable $r
+%s:514 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type callable():(int|string)
+%s:514 PhanUnusedVariable Unused definition of variable $r
+%s:516 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 'stdClass::missing'
+%s:516 PhanUndeclaredStaticMethodInCallable Reference to undeclared static method \stdClass::missing in callable
+%s:516 PhanUnusedVariable Unused definition of variable $r
+%s:518 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{0:'stdClass',1:'missing'}
+%s:518 PhanUndeclaredStaticMethodInCallable Reference to undeclared static method \stdClass::missing in callable
+%s:518 PhanUnusedVariable Unused definition of variable $r
+%s:521 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:521 PhanUnusedVariable Unused definition of variable $r
+%s:523 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:523 PhanUnusedVariable Unused definition of variable $r
+%s:525 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:525 PhanUnusedVariable Unused definition of variable $r
+%s:527 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type float
+%s:527 PhanUnusedVariable Unused definition of variable $r
