@@ -16,6 +16,13 @@ namespace NS6047;
  * @phpstan-type MultiLinePkg array{pkg: 'fundamentals@framework',
  *     other: 'a@b'|'c',
  * }
+ * @phpstan-type LiteralFirst 'a@b'|array{
+ *     k: int,
+ * }
+ * @phpstan-type OtherQuote array{
+ *     email: "user's@example.com",
+ *     n: int,
+ * }
  * @phpstan-type Commented array{
  *     type?: string, // @deprecated make this required
  * }
@@ -54,6 +61,25 @@ class PkgAttr {
         '@phan-debug-var $pkg';
     }
 
+    /** @param LiteralFirst $literal_first */
+    public function literalFirst($literal_first): void {
+        '@phan-debug-var $literal_first';
+    }
+
+    /** @param OtherQuote $other_quote */
+    public function otherQuote($other_quote): void {
+        '@phan-debug-var $other_quote';
+    }
+
+    /**
+     * @return 'a@b'|array{
+     *     k: int,
+     * }
+     */
+    public function returnsLiteralFirst() {
+        return 'a@b';
+    }
+
     /** @param 'x ,y' $comma */
     public function comma($comma): void {
     }
@@ -67,6 +93,24 @@ class PkgAttr {
 /** @param 'a~b'|'c(d)'|'e[f]'|'ok' $x */
 function lit(string $x): void {
     '@phan-debug-var $x';
+}
+
+/**
+ * @template T of 'a@b'
+ * @param T $value
+ * @return T
+ */
+function templateOfLiteral($value) {
+    return $value;
+}
+
+/**
+ * @template T of (int
+ * @param T $value
+ * @return T
+ */
+function unreadableTemplateBound($value) {  // the bound is reported, and not silently dropped
+    return $value;
 }
 
 /** @return array<'x@y', int> */
@@ -90,6 +134,15 @@ function test(PkgAttr $attr): void {
     $attr->oneLine(['a' => 'a', 'b' => 1, 'c' => 'x,y']);  // must still be reported
     $attr->multiLinePkg(['pkg' => 'fundamentals@framework', 'other' => 'a@b']);
     $attr->multiLinePkg(['pkg' => 'framework', 'other' => 'a@b']);  // must still be reported
+    $attr->literalFirst(['k' => 1]);
+    $attr->literalFirst('a@b');
+    $attr->literalFirst('a');  // must still be reported
+    $attr->otherQuote(['email' => "user's@example.com", 'n' => 1]);
+    $attr->otherQuote(['email' => 'user@example.com', 'n' => 1]);  // must still be reported
+    echo $attr->returnsLiteralFirst() === 'a@b' ? 'yes' : 'no';
+    echo templateOfLiteral('a@b');
+    echo templateOfLiteral('ab');  // must still be reported
+    echo unreadableTemplateBound(1);
     $k = keyed();
     '@phan-debug-var $k';
 }

@@ -17,14 +17,21 @@
 %s:78 PhanTemplateTypeNotUsedInFunctionReturn Template type B not used in return value of function/method cycle()
 %s:89 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method selfRecursive()
 %s:89 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method selfRecursive()
-%s:97 PhanTemplateTypeNotUsedInFunctionReturn Template type A not used in return value of function/method mutual()
-%s:97 PhanTemplateTypeNotUsedInFunctionReturn Template type B not used in return value of function/method mutual()
-%s:103 PhanTemplateTypeNotUsedInFunctionReturn Template type TItem not used in return value of function/method callerWithSameName()
-%s:104 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\counts() must be compatible with TItem[], but TItem was provided in call to \NS6049\counts()
-%s:109 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\arrays() must be compatible with T[], but 1 was provided in call to \NS6049\arrays()
-%s:111 PhanTemplateTypeConstraintViolation Template type T0 of \NS6049\chain() must be compatible with T1, but \stdClass was provided in call to \NS6049\chain()
-%s:114 PhanTemplateTypeConstraintViolation Template type T of \NS6049\selfRecursive() must be compatible with \Iterator<T>, but 1 was provided in call to \NS6049\selfRecursive()
-%s:116 PhanTemplateTypeConstraintViolation Template type A of \NS6049\mutual() must be compatible with B[], but 1 was provided in call to \NS6049\mutual()
-%s:120 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but 5 was provided in call to \NS6049\my_throw_if()
-%s:121 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but \stdClass was provided in call to \NS6049\my_throw_if()
-%s:123 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\counts() must be compatible with TItem[], but array{0:\stdClass} was provided in call to \NS6049\counts()
+%s:128 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type callable():int|int
+%s:128 PhanUnusedVariable Unused definition of variable $a
+%s:130 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
+%s:130 PhanUnusedVariable Unused definition of variable $b
+%s:132 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:132 PhanUnusedVariable Unused definition of variable $c
+%s:142 PhanTemplateTypeNotUsedInFunctionReturn Template type A not used in return value of function/method mutual()
+%s:142 PhanTemplateTypeNotUsedInFunctionReturn Template type B not used in return value of function/method mutual()
+%s:148 PhanTemplateTypeNotUsedInFunctionReturn Template type TItem not used in return value of function/method callerWithSameName()
+%s:149 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\counts() must be compatible with TItem[], but TItem was provided in call to \NS6049\counts()
+%s:154 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\arrays() must be compatible with T[], but 1 was provided in call to \NS6049\arrays()
+%s:156 PhanTemplateTypeConstraintViolation Template type T0 of \NS6049\chain() must be compatible with T1, but \stdClass was provided in call to \NS6049\chain()
+%s:159 PhanTemplateTypeConstraintViolation Template type T of \NS6049\selfRecursive() must be compatible with \Iterator<T>, but 1 was provided in call to \NS6049\selfRecursive()
+%s:161 PhanTemplateTypeConstraintViolation Template type T of \NS6049\singleSelfRecursive() must be compatible with \NS6049\Box<T>, but 1 was provided in call to \NS6049\singleSelfRecursive()
+%s:163 PhanTemplateTypeConstraintViolation Template type A of \NS6049\mutual() must be compatible with B[], but 1 was provided in call to \NS6049\mutual()
+%s:167 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but 5 was provided in call to \NS6049\my_throw_if()
+%s:168 PhanTemplateTypeConstraintViolation Template type TExceptionValue of \NS6049\my_throw_if() must be compatible with TException|class-string<TException>|string, but \stdClass was provided in call to \NS6049\my_throw_if()
+%s:170 PhanTemplateTypeConstraintViolation Template type TValue of \NS6049\counts() must be compatible with TItem[], but array{0:\stdClass} was provided in call to \NS6049\counts()

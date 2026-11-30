@@ -88,6 +88,51 @@ function cycle($a) {
  */
 function selfRecursive($it, $other): void {}
 
+/** @template V */
+class Box {}
+/** @extends Box<int> */
+class IntBox extends Box {}
+
+/**
+ * A bound that refers to the only template type of the comment
+ * @template T of Box<T>
+ * @param T $box
+ * @return T
+ */
+function singleSelfRecursive($box) {
+    return $box;
+}
+
+/**
+ * For `Closure(): T|T`, a callable that is not a Closure may be a T
+ * @template T
+ * @param Closure(): T|T $value
+ * @return T
+ */
+function evaluateClosure($value) {
+    return $value instanceof Closure ? $value() : $value;
+}
+
+/**
+ * For `callable(): T|T`, any callable is called
+ * @template T
+ * @param callable(): T|T $value
+ * @return T
+ */
+function evaluateCallable($value) {
+    return is_callable($value) ? $value() : $value;
+}
+
+/** @param callable():int $callable */
+function evaluate_callables($callable): void {
+    $a = evaluateClosure($callable);
+    '@phan-debug-var $a';
+    $b = evaluateCallable($callable);
+    '@phan-debug-var $b';
+    $c = evaluateClosure(fn (): int => 1);
+    '@phan-debug-var $c';
+}
+
 /**
  * @template A of B[]
  * @template B of A
@@ -112,6 +157,8 @@ function test(bool $b, \ArrayObject $o): void {
     cycle(1);
     selfRecursive(new \ArrayIterator([]), 1);
     selfRecursive(1, 1);  // must still be reported
+    singleSelfRecursive(new IntBox());
+    singleSelfRecursive(1);  // must still be reported
     mutual([1], [2]);
     mutual(1, 2);  // must still be reported
     my_throw_if(true, new \RuntimeException('oops'));

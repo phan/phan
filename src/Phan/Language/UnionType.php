@@ -24,9 +24,11 @@ use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\AssociativeArrayType;
 use Phan\Language\Type\BoolType;
+use Phan\Language\Type\CallableDeclarationType;
 use Phan\Language\Type\CallableStringType;
 use Phan\Language\Type\CallableType;
 use Phan\Language\Type\ClassStringType;
+use Phan\Language\Type\ClosureDeclarationType;
 use Phan\Language\Type\ClosureType;
 use Phan\Language\Type\FalseType;
 use Phan\Language\Type\FloatType;
@@ -6828,13 +6830,22 @@ class UnionType implements Serializable, Stringable
                 $type_closure = $type->getTemplateTypeExtractorClosureForClassNames($code_base, $template_type, $accepts_any_string);
             } else {
                 $type_closure = $type->getTemplateTypeExtractorClosure($code_base, $template_type);
-                if ($type_closure && $type instanceof TemplateType && $this->hasClosureTypeUsingTemplateType($template_type)) {
-                    // For `Closure(): T|T`, a closure argument is the closure, and not T: T is the return type of the closure.
-                    $type_closure = static function (UnionType $union_type, Context $context) use ($type_closure): UnionType {
-                        return $type_closure($union_type->makeFromFilter(static function (Type $type): bool {
-                            return !($type instanceof ClosureType || $type instanceof FunctionLikeDeclarationType);
-                        }), $context);
-                    };
+                if ($type_closure && $type instanceof TemplateType) {
+                    $function_like_arm = $this->functionLikeTypeKindUsingTemplateType($template_type);
+                    if ($function_like_arm !== null) {
+                        // For `Closure(): T|T`, a closure argument is the closure, and not T: T is the return type of the closure.
+                        // For `callable(): T|T`, the same is true for any callable type (`callable(): int`, `Closure`).
+                        // (For `Closure(): T|T`, a callable that is not a Closure, such as an array callable, may be a T)
+                        $only_closures = $function_like_arm === ClosureDeclarationType::class;
+                        $type_closure = static function (UnionType $union_type, Context $context) use ($type_closure, $only_closures): UnionType {
+                            return $type_closure($union_type->makeFromFilter(static function (Type $type) use ($only_closures): bool {
+                                if ($only_closures) {
+                                    return !($type instanceof ClosureType || $type instanceof ClosureDeclarationType);
+                                }
+                                return !($type instanceof ClosureType || $type instanceof FunctionLikeDeclarationType);
+                            }), $context);
+                        };
+                    }
                 }
             }
             $closure = TemplateType::combineParameterClosures($closure, $type_closure);
@@ -6843,17 +6854,24 @@ class UnionType implements Serializable, Stringable
     }
 
     /**
-     * Whether this union type has a closure or callable type with the template type in its parameters or its return type
-     * (`Closure(TParams): TValue`)
+     * The kind of the closure or callable types of this union type with the template type in their parameters or return types
+     * (`Closure(TParams): TValue`): CallableDeclarationType::class if one is `callable(...)`, ClosureDeclarationType::class if they are
+     * all `Closure(...)`, or null if there are none.
+     *
+     * @return ?class-string<FunctionLikeDeclarationType>
      */
-    private function hasClosureTypeUsingTemplateType(TemplateType $template_type): bool
+    private function functionLikeTypeKindUsingTemplateType(TemplateType $template_type): ?string
     {
+        $kind = null;
         foreach ($this->type_set as $type) {
             if ($type instanceof FunctionLikeDeclarationType && $type->asPHPDocUnionType()->usesTemplateType($template_type)) {
-                return true;
+                if ($type instanceof CallableDeclarationType) {
+                    return CallableDeclarationType::class;
+                }
+                $kind = ClosureDeclarationType::class;
             }
         }
-        return false;
+        return $kind;
     }
 
     /**
