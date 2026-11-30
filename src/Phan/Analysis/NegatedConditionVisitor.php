@@ -150,6 +150,14 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
             case flags\BINARY_IS_SMALLER_OR_EQUAL:
                 $this->checkVariablesDefined($node);
                 return $this->analyzeAndUpdateToBeCompared($node->children['left'], $node->children['right'], flags\BINARY_IS_GREATER);
+            case flags\BINARY_COALESCE:
+                $this->checkVariablesDefined($node);
+                $empty_node = $this->coalesceWithFalseyDefaultAsEmptyNode($node);
+                if ($empty_node) {
+                    // `if (!($x['key'] ?? null))` is equivalent to `if (empty($x['key']))`
+                    return (new ConditionVisitor($this->code_base, $this->context))->visitEmpty($empty_node);
+                }
+                return $this->context;
             default:
                 $this->checkVariablesDefined($node);
                 return $this->context;

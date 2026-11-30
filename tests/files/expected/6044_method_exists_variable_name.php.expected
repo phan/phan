@@ -1,0 +1,2 @@
+%s:24 PhanUndeclaredMethod Call to undeclared method \Checker6044::one
+%s:30 PhanUndeclaredMethod Call to undeclared method \Checker6044::other
