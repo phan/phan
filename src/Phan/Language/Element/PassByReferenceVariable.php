@@ -37,6 +37,12 @@ class PassByReferenceVariable extends Variable
     private $context_of_created_reference;
 
     /**
+     * @var \stdClass{reported:bool} whether an assignment through this reference was already reported as an incompatible
+     * assignment to the property (shared by the clones of this variable that the analysis of the function body creates)
+     */
+    private $write_back_state;
+
+    /**
      * @param TypedElement|UnaddressableTypedElement $element
      * NOTE: Non-null $code_base will be mandatory for $element Property in a future Phan release
      * NOTE: Non-null $context will be mandatory for $element Property in a future Phan release
@@ -53,6 +59,7 @@ class PassByReferenceVariable extends Variable
     ) {
         $this->parameter = $parameter;
         $this->element = $element;
+        $this->write_back_state = (object)['reported' => false];
         $this->type = $initial_type !== null && !$initial_type->isEmpty() ? $initial_type : $element->getNonVariadicUnionType();
         if ($element instanceof Property) {
             $this->code_base = $code_base;
@@ -130,6 +137,23 @@ class PassByReferenceVariable extends Variable
             $this->element->getUnionType()
         ]);
         $this->element->setUnionType($new_element_type);
+    }
+
+    /**
+     * Whether an incompatible assignment to the property through this reference should still be reported:
+     * it is reported at most once for the call that created the reference.
+     */
+    public function shouldReportWriteBack(): bool
+    {
+        return !$this->write_back_state->reported;
+    }
+
+    /**
+     * Records that an incompatible assignment to the property through this reference was reported (or does not need to be)
+     */
+    public function markWriteBackReported(): void
+    {
+        $this->write_back_state->reported = true;
     }
 
     /**

@@ -7301,6 +7301,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $this->context,
                 $keeps_declared_type ? $parameter->getNonVariadicUnionType() : $variable->getUnionType()->withStaticResolvedInContext($this->context)
             );
+        if ($variable instanceof Property && self::hasPropertyReferenceMismatch($argument)) {
+            // The call already reports that the type of the parameter is incompatible with the type of the property:
+            // the assignments to the parameter in the body would only report the same problem again.
+            $pass_by_reference_variable->markWriteBackReported();
+        }
         // Add it to the (cloned) scope of the function wrapped
         // in a way that makes it addressable as the
         // parameter its mimicking
@@ -7327,6 +7332,24 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Emit warnings if the pass-by-reference call would set the property to an invalid type
      * @param Node $argument a node of kind ast\AST_PROP or ast\AST_STATIC_PROP
      */
+    /**
+     * @var ?\WeakMap<Node,true> the property arguments for which the call reports that the type of the parameter passed by reference
+     * is incompatible with the type of the property (PhanTypeMismatchArgumentPropertyReference*).
+     * The assignments to the parameter in the body of the function are not reported again (PhanTypeMismatchPropertyByRef).
+     */
+    private static $property_reference_mismatch_arguments = null;
+
+    private static function recordPropertyReferenceMismatch(Node $argument): void
+    {
+        $map = self::$property_reference_mismatch_arguments ??= new \WeakMap();
+        $map[$argument] = true;
+    }
+
+    private static function hasPropertyReferenceMismatch(Node $argument): bool
+    {
+        return isset(self::$property_reference_mismatch_arguments[$argument]);
+    }
+
     private static function checkPassingPropertyByReference(CodeBase $code_base, Context $context, FunctionInterface $method, Parameter $parameter, Node $argument, Property $property, int $parameter_offset): void
     {
         $parameter_type = $parameter->getNonVariadicUnionType();
@@ -7351,12 +7374,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Barely any reference parameters will have real union types (and phan would already warn about passing them in if they did),
             // so warn if the phpdoc type doesn't match the property's real type.
             if (!$parameter_type->canCastToDeclaredType($code_base, $context, $property_type)) {
+                self::recordPropertyReferenceMismatch($argument);
                 Issue::maybeEmit(
                     $code_base,
                     $context,
                     Issue::TypeMismatchArgumentPropertyReferenceReal,
                     $argument->lineno,
-                    $parameter_offset,
+                    $parameter_offset + 1,
                     $property->getRepresentationForIssue(),
                     $property_type,
                     self::toDetailsForRealTypeMismatch($property_type),
@@ -7370,12 +7394,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($parameter_type->canCastToDeclaredType($code_base, $context, $property_type)) {
             return;
         }
+        self::recordPropertyReferenceMismatch($argument);
         Issue::maybeEmit(
             $code_base,
             $context,
             Issue::TypeMismatchArgumentPropertyReference,
             $argument->lineno,
-            $parameter_offset,
+            $parameter_offset + 1,
             $property->getRepresentationForIssue(),
             $property_type,
             $method->getRepresentationForIssue(),

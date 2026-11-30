@@ -1987,9 +1987,21 @@ trait ConditionVisitorUtil
             $context->addScopeVariable($variable);
             return $variable;
         }
-        return $context->getScope()->getVariableByName(
+        $variable = $context->getScope()->getVariableByName(
             $variable_name
         );
+        if (($var_node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) && LoopCarriedVariables::isSeedType($variable->getUnionType())) {
+            // A variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables):
+            // `isset($x)`, `empty($x)` or `$x ?? ...` in a condition treats it like a variable that does not exist (above).
+            $variable = new Variable(
+                $context,
+                $variable_name,
+                UnionType::empty(),
+                0
+            );
+            $context->addScopeVariable($variable);
+        }
+        return $variable;
     }
 
     /**
