@@ -66,11 +66,12 @@ final class PHPFileFinder
     }
 
     /**
-     * Counts the files with one of the given extensions (case-insensitive) that start with `<?php` (after an optional `#!` line).
+     * Counts the files with one of the given extensions (compared case-insensitively) that start with `<?php` (after an optional `#!` line).
      *
      * @param list<string> $directories the directories to walk
-     * @param list<string> $extensions lowercase extensions, without the `.`
-     * @return array<string,int> maps each extension that was found to the number of PHP files with it, from the most common to the least common
+     * @param list<string> $extensions extensions without the `.`
+     * @return array<string,int> maps each extension that was found, spelled as in the file names (e.g. `inc` and `INC` are counted separately),
+     * to the number of PHP files with it, from the most common to the least common
      */
     public static function countPHPFilesByExtension(array $directories, array $extensions = self::OTHER_PHP_SOURCE_EXTENSIONS, int $max_entries = self::DEFAULT_MAX_ENTRIES): array
     {
@@ -80,7 +81,7 @@ final class PHPFileFinder
         }
         $counts = [];
         self::walk($directories, $max_entries, static function (string $path, string $extension) use ($extension_set, &$counts): bool {
-            if (isset($extension_set[$extension]) && self::startsWithPHPOpenTag($path)) {
+            if (isset($extension_set[strtolower($extension)]) && self::startsWithPHPOpenTag($path)) {
                 $counts[$extension] = ($counts[$extension] ?? 0) + 1;
             }
             return true;
@@ -92,18 +93,27 @@ final class PHPFileFinder
     }
 
     /**
-     * Calls $callback for each file, with its path and its lowercase extension, until the callback returns false.
+     * Calls $callback for each readable regular file (or symlink to one) with an extension, until the callback returns false.
+     * The callback is passed the path of the file (the directory as given joined with `/`), its extension as spelled in the file name,
+     * and its path relative to the directory of $directories that contains it, as a list of path components.
+     *
+     * At most $max_entries directory entries are read in all, also within one directory (reachedLimit() is then true and the result is partial).
+     * The entries of each directory are visited in sorted order.
      *
      * @param list<string> $directories
-     * @param Closure(string,string):bool $callback
+     * @param Closure(string,string,list<string>):bool $callback
      */
     public static function walk(array $directories, int $max_entries, Closure $callback): void
     {
         self::$reached_limit = false;
         $remaining = $max_entries;
-        $stack = \array_reverse($directories);
+        /** @var list<array{0:string,1:list<string>}> $stack */
+        $stack = [];
+        foreach (\array_reverse($directories) as $directory) {
+            $stack[] = [$directory, []];
+        }
         while (count($stack) > 0) {
-            $directory = \array_pop($stack);
+            [$directory, $relative_parts] = \array_pop($stack);
             if (!is_dir($directory) || !\is_readable($directory)) {
                 continue;
             }
@@ -113,26 +123,30 @@ final class PHPFileFinder
             }
             $entries = [];
             while (($entry = readdir($handle)) !== false) {
-                if ($entry !== '.' && $entry !== '..') {
-                    $entries[] = $entry;
+                if ($entry === '.' || $entry === '..') {
+                    continue;
                 }
+                if ($remaining <= 0) {
+                    // Don't read the rest of a huge directory.
+                    self::$reached_limit = true;
+                    break;
+                }
+                $remaining--;
+                $entries[] = $entry;
             }
             closedir($handle);
-            \sort($entries);
+            \sort($entries, \SORT_STRING);
             $subdirectories = [];
             $prefix = \rtrim($directory, '/\\') . '/';
             if ($prefix === './') {
                 $prefix = '';
             }
             foreach ($entries as $entry) {
-                if (--$remaining < 0) {
-                    self::$reached_limit = true;
-                    return;
-                }
+                $entry = (string)$entry;
                 $path = $prefix . $entry;
                 if (is_dir($path)) {
                     if ($entry[0] !== '.' && !isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) && !is_link($path)) {
-                        $subdirectories[] = $path;
+                        $subdirectories[] = [$path, \array_merge($relative_parts, [$entry])];
                     }
                     continue;
                 }
@@ -140,9 +154,16 @@ final class PHPFileFinder
                 if ($dot === false || $dot === 0) {
                     continue;
                 }
-                if (!$callback($path, strtolower(substr($entry, $dot + 1)))) {
+                // Skip FIFOs, sockets, devices, broken symlinks and unreadable files: reading them could block or fail.
+                if (!\is_file($path) || !\is_readable($path)) {
+                    continue;
+                }
+                if (!$callback($path, substr($entry, $dot + 1), \array_merge($relative_parts, [$entry]))) {
                     return;
                 }
+            }
+            if (self::$reached_limit) {
+                return;
             }
             foreach (\array_reverse($subdirectories) as $subdirectory) {
                 $stack[] = $subdirectory;
@@ -190,5 +211,15 @@ final class PHPFileFinder
         }
         $last = \array_pop($parts);
         return \implode(', ', $parts) . " and $last";
+    }
+
+    /**
+     * Formats counts such as `['inc' => 549, 'module' => 49]` as "549 .inc and 49 .module PHP files" (or "1 .inc PHP file").
+     *
+     * @param array<string,int> $counts
+     */
+    public static function describePHPFileCounts(array $counts): string
+    {
+        return self::describeCounts($counts) . (\array_sum($counts) === 1 ? ' PHP file' : ' PHP files');
     }
 }

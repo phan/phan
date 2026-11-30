@@ -487,8 +487,11 @@ EOT;
         $extension_counts = self::detectOtherPHPFileExtensions(\array_values($phan_settings['directory_list']));
         if (count($extension_counts) > 0) {
             $description = PHPFileFinder::describeCounts($extension_counts);
-            echo "Found $description PHP files; adding them to analyzed_file_extensions\n";
-            $phan_settings['analyzed_file_extensions'] = \array_merge(['php'], \array_keys($extension_counts));
+            $extension_list = \array_map('strval', \array_keys($extension_counts));
+            echo 'Found ' . PHPFileFinder::describePHPFileCounts($extension_counts) . '; adding ' .
+                (count($extension_list) === 1 ? 'this extension' : 'these extensions') . " to analyzed_file_extensions\n";
+            // Phan compares the extensions of files with analyzed_file_extensions case-sensitively, so use the spellings of the file names.
+            $phan_settings['analyzed_file_extensions'] = \array_merge(['php'], $extension_list);
             $comments['analyzed_file_extensions'] = [
                 "Added by 'phan --init', which found PHP files with these extensions in directory_list ($description)",
                 '(not counting directories named vendor, tests, test or fixtures, and directories starting with a dot)',

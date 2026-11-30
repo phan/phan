@@ -61,7 +61,7 @@ final class InitializerTest extends TestBase
         } finally {
             $output = (string)\ob_get_clean();
         }
-        $this->assertStringContainsString("Found 2 .inc, 1 .install and 1 .module PHP files; adding them to analyzed_file_extensions\n", $output);
+        $this->assertStringContainsString("Found 2 .inc, 1 .install and 1 .module PHP files; adding these extensions to analyzed_file_extensions\n", $output);
         $settings = $settings_object->settings;
         $this->assertSame(['.'], $settings['directory_list']);
         $this->assertSame(['php', 'inc', 'install', 'module'], $settings['analyzed_file_extensions']);
@@ -106,6 +106,27 @@ final class InitializerTest extends TestBase
         $this->assertStringNotContainsString('analyzed_file_extensions', $output);
         $this->assertSame(['php'], $settings['analyzed_file_extensions']);
         $this->assertArrayNotHasKey('minimum_target_php_version', $settings);
+    }
+
+    /**
+     * Phan compares analyzed_file_extensions with the extensions of files case-sensitively, so --init uses the spellings of the file names.
+     */
+    public function testUppercaseExtensions(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'src/a.php' => "<?php\n",
+            'src/Legacy.INC' => "<?php\nfunction legacy() {}\n",
+        ]);
+        \chdir($root);
+        \ob_start();
+        try {
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $settings = Initializer::createPhanSettingsForComposerSettings([], null, [])->settings;
+        } finally {
+            $output = (string)\ob_get_clean();
+        }
+        $this->assertStringContainsString("Found 1 .INC PHP file; adding this extension to analyzed_file_extensions\n", $output);
+        $this->assertSame(['php', 'INC'], $settings['analyzed_file_extensions']);
     }
 
     public function testInitRefusesToOverwriteConfig(): void

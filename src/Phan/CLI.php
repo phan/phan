@@ -1649,27 +1649,25 @@ class CLI
             // directoryNameToFileList already warned about this.
             return null;
         }
-        $extension_set = [];
-        foreach ($file_extensions as $extension) {
-            $extension_set[\strtolower((string)$extension)] = true;
-        }
+        $file_extensions = \array_map('strval', $file_extensions);
         $exclude_file_regex = Config::getValue('exclude_file_regex');
         $file_count = 0;
         $excluded_path = null;
-        PHPFileFinder::walk([$directory_name], PHPFileFinder::DEFAULT_MAX_ENTRIES, static function (string $path, string $extension) use ($extension_set, $exclude_file_regex, $directory_name, &$file_count, &$excluded_path): bool {
-            if (!isset($extension_set[$extension])) {
+        PHPFileFinder::walk([$directory_name], PHPFileFinder::DEFAULT_MAX_ENTRIES, /** @param list<string> $relative_parts */ static function (string $unused_path, string $extension, array $relative_parts) use ($file_extensions, $exclude_file_regex, $directory_name, &$file_count, &$excluded_path): bool {
+            // Like directoryNameToFileList(), compare the extension case-sensitively.
+            if (!in_array($extension, $file_extensions, true)) {
                 return true;
             }
             $file_count++;
             if ($excluded_path === null && \is_string($exclude_file_regex) && $exclude_file_regex !== '') {
-                $excluded_path = self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $path);
+                $excluded_path = self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $relative_parts);
             }
             return $file_count < 1000;
         });
         $directory_repr = StringUtil::jsonEncode($directory_name);
         if ($file_count > 0) {
             if (!\is_string($excluded_path)) {
-                // Excluded for another reason (e.g. unreadable files)
+                // Excluded for another reason
                 return null;
             }
             return sprintf(
@@ -1680,8 +1678,13 @@ class CLI
                 StringUtil::jsonEncode($excluded_path)
             );
         }
-        $other_extensions = \array_values(\array_diff(PHPFileFinder::OTHER_PHP_SOURCE_EXTENSIONS, \array_keys($extension_set)));
-        $counts = PHPFileFinder::countPHPFilesByExtension([$directory_name], $other_extensions);
+        $counts = \array_filter(
+            PHPFileFinder::countPHPFilesByExtension([$directory_name]),
+            static function (string $extension) use ($file_extensions): bool {
+                return !in_array($extension, $file_extensions, true);
+            },
+            \ARRAY_FILTER_USE_KEY
+        );
         if (count($counts) === 0) {
             return null;
         }
@@ -1693,26 +1696,28 @@ class CLI
     }
 
     /**
-     * Returns the path of the first directory containing $file_path (with a trailing `/`) or $file_path itself
-     * that the walk of directory_list would match against $exclude_file_regex, or null if none of them match.
+     * Returns the first path that the walk of directory_list in directoryNameToFileList() would match against $exclude_file_regex
+     * on the way to the file $relative_parts in $directory_name: a directory with a trailing `/`, or the file itself.
+     * The paths are built and normalized the same way as in that walk (RecursiveDirectoryIterator and isPathMatchedByRegex()).
+     *
+     * @param list<string> $relative_parts the path of the file relative to $directory_name, as a list of components
+     * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
+     * @return ?string the matching path (normalized to `/`), or null if none of them match
+     * @internal
      */
-    private static function findPathMatchedByExcludeFileRegex(string $exclude_file_regex, string $directory_name, string $file_path): ?string
+    public static function findPathMatchedByExcludeFileRegex(string $exclude_file_regex, string $directory_name, array $relative_parts, string $separator = DIRECTORY_SEPARATOR): ?string
     {
         // The directory of directory_list itself is not matched against the regex, only what is in it.
-        $root = \rtrim($directory_name, '/\\');
-        $prefix = ($root === '.' || $root === '') ? '' : $root . '/';
-        if (!\str_starts_with($file_path, $prefix)) {
-            return null;
+        $path = \rtrim($directory_name, '/' . $separator);
+        if ($path === '') {
+            $path = $directory_name;
         }
-        $parts = \explode('/', substr($file_path, strlen($prefix)));
-        $last = count($parts) - 1;
-        foreach ($parts as $i => $part) {
-            $prefix .= $part;
-            if ($i !== $last) {
-                $prefix .= '/';
-            }
-            if (@\preg_match($exclude_file_regex, $prefix) > 0) {
-                return $prefix;
+        $last = count($relative_parts) - 1;
+        foreach ($relative_parts as $i => $part) {
+            $path .= $separator . $part;
+            $candidate = self::normalizePathForExcludeFileRegex($i === $last ? $path : $path . '/', $separator);
+            if (@\preg_match($exclude_file_regex, $candidate) > 0) {
+                return $candidate;
             }
         }
         return null;
@@ -2681,11 +2686,21 @@ EOB
         string $exclude_file_regex,
         string $path_name
     ): bool {
-        // Make this behave the same way on Linux/Unix and on Windows.
-        if (DIRECTORY_SEPARATOR === '\\') {
-            $path_name = \str_replace(DIRECTORY_SEPARATOR, '/', $path_name);
+        return \preg_match($exclude_file_regex, self::normalizePathForExcludeFileRegex($path_name)) > 0;
+    }
+
+    /**
+     * Makes exclude_file_regex behave the same way on Linux/Unix and on Windows: on Windows, '\' is replaced with '/'.
+     *
+     * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
+     * @internal
+     */
+    public static function normalizePathForExcludeFileRegex(string $path_name, string $separator = DIRECTORY_SEPARATOR): string
+    {
+        if ($separator === '\\') {
+            return \str_replace('\\', '/', $path_name);
         }
-        return \preg_match($exclude_file_regex, $path_name) > 0;
+        return $path_name;
     }
 
     // Bound the percentage to [0, 1]
