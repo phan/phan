@@ -21,6 +21,7 @@ use Phan\Language\Element\VariadicParameter;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Scope\BranchScope;
 use Phan\Language\Type;
+use Phan\Language\Type\MixedType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\VoidType;
 use Phan\Language\UnionType;
@@ -34,9 +35,10 @@ use Phan\Language\UnionType;
  *   returns the result of the base query builder for the methods in its `$passthru` list, and returns itself for the other methods
  *   of the base query builder and for dynamic wheres (`whereEmail()`).
  * - A call of a local scope on a builder (`User::query()->active()`).
+ * - A read of a relation property (`$user->posts`) is the result of `getResults()` of the relation that the method `posts()` returns.
  *
- * The result types are those that the framework declares for the method that handles the call, with the template type
- * of the builder (TModel) substituted. Whatever is not known statically keeps the type that Phan infers without the plugin.
+ * The result types are those that the framework declares for the method that handles the call, with the template types
+ * of the builder (TModel) or the relation substituted. Whatever is not known statically keeps the type that Phan infers without the plugin.
  *
  * Nothing here is done for a framework whose Eloquent builder is not generic (Laravel 10 and older): the builder's methods
  * are then documented with `static` for the model, which would give wrong types.
@@ -47,6 +49,7 @@ final class Eloquent
     public const BUILDER_CLASS = '\Illuminate\Database\Eloquent\Builder';
     public const BUILDER_CONTRACT = '\Illuminate\Contracts\Database\Eloquent\Builder';
     public const QUERY_BUILDER_CLASS = '\Illuminate\Database\Query\Builder';
+    public const RELATION_CLASS = '\Illuminate\Database\Eloquent\Relations\Relation';
     public const SCOPE_ATTRIBUTE = '\Illuminate\Database\Eloquent\Attributes\Scope';
     public const USE_ELOQUENT_BUILDER_ATTRIBUTE = '\Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder';
 
@@ -71,11 +74,15 @@ final class Eloquent
     /** @var array<string,bool> scope FQSEN and builder type => whether the scope returns the builder it is called on */
     private array $scope_result_cache = [];
 
+    /** @var array<string,?UnionType> model FQSEN and property name => the type of the relation property (null if not known) */
+    private array $relation_property_cache = [];
+
     private function __construct(
         private readonly Clazz $model_class,
         private readonly Clazz $builder_class,
         private readonly string $builder_template_name,
         private readonly ?Clazz $query_builder_class,
+        private readonly ?Clazz $relation_class,
         private readonly bool $has_scope_attribute,
     ) {
     }
@@ -100,6 +107,7 @@ final class Eloquent
             $builder_class,
             (string)$template_names[0],
             self::getClass($code_base, self::QUERY_BUILDER_CLASS),
+            self::getClass($code_base, self::RELATION_CLASS),
             // (Laravel 12+ has the attribute for local scopes)
             self::getClass($code_base, self::SCOPE_ATTRIBUTE) !== null
         );
@@ -902,5 +910,136 @@ final class Eloquent
             return UnresolvedValue::instance();
         }
         return StaticEvaluator::findPropertyDefault($root, \ltrim($class_fqsen->__toString(), '\\'), $property_name);
+    }
+
+    /**
+     * Returns the type of the relation property $property_name of a model (the result of the relation that the method of that name returns),
+     * or null if it is not known (see \Phan\PluginV3\MagicPropertyCapability::getMagicPropertyType()).
+     */
+    public function getRelationPropertyType(CodeBase $code_base, Clazz $class, string $property_name): ?UnionType
+    {
+        if (!$this->isModel($code_base, $class)) {
+            return null;
+        }
+        $key = $class->getFQSEN()->__toString() . '->' . $property_name;
+        if (\array_key_exists($key, $this->relation_property_cache)) {
+            return $this->relation_property_cache[$key];
+        }
+        return $this->relation_property_cache[$key] = $this->computeRelationPropertyType($code_base, $class, $property_name);
+    }
+
+    private function computeRelationPropertyType(CodeBase $code_base, Clazz $model, string $property_name): ?UnionType
+    {
+        $relation_class = $this->relation_class;
+        if (!$relation_class || $property_name === '') {
+            return null;
+        }
+        // Model::__get() → getAttribute() → getRelationValue() → getRelationshipFromMethod() of the framework, not of the application
+        foreach (['__get', 'getAttribute', 'getRelationValue', 'getRelationshipFromMethod'] as $method_name) {
+            $method = self::getRealMethod($code_base, $model, $method_name);
+            if (!$method || !\str_starts_with(\strtolower($method->getRealDefiningFQSEN()->__toString()), '\illuminate\database\eloquent\\')) {
+                return null;
+            }
+        }
+        // getAttribute(): a method of Model itself is never a relation. A get mutator (`getPostsAttribute()`, or `posts(): Attribute` for `$posts`)
+        // makes it an attribute.
+        if ($this->model_class->hasMethodWithName($code_base, $property_name, true)) {
+            return null;
+        }
+        $studly = \str_replace(' ', '', \ucwords(\str_replace(['-', '_'], ' ', $property_name)));
+        if ($model->hasMethodWithName($code_base, 'get' . $studly . 'Attribute', true)) {
+            return null;
+        }
+        $camel = \lcfirst($studly);
+        if ($camel !== $property_name && $model->hasMethodWithName($code_base, $camel, true)) {
+            return null;
+        }
+        $method = self::getRealMethod($code_base, $model, $property_name);
+        if (!$method || $method->isPrivate() || $method->isStatic() || $method->getNumberOfRequiredParameters() > 0) {
+            return null;
+        }
+        $model_type = $model->getFQSEN()->asType()->asPHPDocUnionType();
+        // The relation that the method declares (`(at)return HasMany<Post, $this>`)
+        $relation_type = self::typeOfMethodCall($code_base, $model->getInternalContext(), $model_type, $method->getName(), []);
+        $result = $this->getResultsOfRelation($code_base, $model->getInternalContext(), $relation_type);
+        if ($result) {
+            return $result;
+        }
+        // The relation that the method body creates (`return $this->hasMany(Post::class);`)
+        $defining_method = $method;
+        $real_fqsen = $method->getRealDefiningFQSEN();
+        if ($real_fqsen !== $method->getFQSEN() && $code_base->hasMethodWithFQSEN($real_fqsen)) {
+            $defining_method = $code_base->getMethodByFQSEN($real_fqsen);
+        }
+        $stmts = $defining_method->getNode()?->children['stmts'] ?? null;
+        if (!($stmts instanceof Node)) {
+            return null;
+        }
+        $found = RelationReader::findRelationCall($stmts);
+        if (!$found) {
+            return null;
+        }
+        [$call, $is_chained] = $found;
+        $args_node = $call->children['args'];
+        $method_name = $call->children['method'];
+        if (!($args_node instanceof Node) || !\is_string($method_name)) {
+            return null;
+        }
+        $args = [];
+        foreach ($args_node->children as $arg) {
+            if ($arg === null || ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG)) {
+                // (A named argument may be any parameter of the method that creates the relation: not read)
+                return null;
+            }
+            $args[] = $arg;
+        }
+        $context = $defining_method->getContext()->withLineNumberStart($call->lineno);
+        $base_relation_type = self::typeOfMethodCall($code_base, $context, $model_type, $method_name, $args);
+        if ($is_chained || !$relation_type->isEmpty()) {
+            // The calls that follow, or the declared return type, must keep the relation class: the declared class must be that of the call
+            $phpdoc_type = $method->getPHPDocReturnType();
+            $declared_type = $phpdoc_type && !$phpdoc_type->isEmpty() ? $phpdoc_type : $method->getRealReturnType();
+            if ($declared_type->typeCount() !== 1 || $base_relation_type->typeCount() !== 1) {
+                return null;
+            }
+            $declared = $declared_type->getTypeSet()[0];
+            $base = $base_relation_type->getTypeSet()[0];
+            if (!$declared->isObjectWithKnownFQSEN() || !$base->isObjectWithKnownFQSEN() ||
+                FullyQualifiedClassName::fromType($declared) !== FullyQualifiedClassName::fromType($base)) {
+                return null;
+            }
+        }
+        return $this->getResultsOfRelation($code_base, $context, $base_relation_type);
+    }
+
+    /**
+     * Returns the type of `getResults()` of a relation type with template arguments (`HasMany<Post, User>` → `Collection<int, Post>`),
+     * or null if it is not a single relation type, or the result is not known.
+     */
+    private function getResultsOfRelation(CodeBase $code_base, Context $context, UnionType $relation_type): ?UnionType
+    {
+        $relation_class = $this->relation_class;
+        if (!$relation_class || $relation_type->typeCount() !== 1) {
+            return null;
+        }
+        $type = $relation_type->getTypeSet()[0];
+        if (!$type->isObjectWithKnownFQSEN() || $type->isNullable() || !$type->hasTemplateParameterTypes() || $type->hasTemplateTypeRecursive()) {
+            return null;
+        }
+        $fqsen = FullyQualifiedClassName::fromType($type);
+        if (!$code_base->hasClassWithFQSEN($fqsen)) {
+            return null;
+        }
+        $cache = [];
+        if (!self::extendsClass($code_base, $code_base->getClassByFQSEN($fqsen), $relation_class, $cache)) {
+            return null;
+        }
+        $result = self::typeOfMethodCall($code_base, $context, $type->asPHPDocUnionType(), 'getResults', []);
+        if ($result->isEmpty() || $result->hasTemplateTypeRecursive() || $result->hasTypeMatchingCallback(static function (Type $type): bool {
+            return $type instanceof MixedType;
+        })) {
+            return null;
+        }
+        return $result;
     }
 }

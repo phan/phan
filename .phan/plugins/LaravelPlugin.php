@@ -25,10 +25,12 @@ use Phan\PluginV3;
 use Phan\PluginV3\AnalyzeFunctionCallCapability;
 use Phan\PluginV3\BeforeAnalyzeCapability;
 use Phan\PluginV3\MagicMethodCapability;
+use Phan\PluginV3\MagicPropertyCapability;
 use Phan\PluginV3\ReturnTypeOverrideCapability;
 
 require_once __DIR__ . '/LaravelPlugin/StaticEvaluator.php';
 require_once __DIR__ . '/LaravelPlugin/ProjectReader.php';
+require_once __DIR__ . '/LaravelPlugin/RelationReader.php';
 require_once __DIR__ . '/LaravelPlugin/Eloquent.php';
 
 /**
@@ -43,7 +45,8 @@ require_once __DIR__ . '/LaravelPlugin/Eloquent.php';
  * - `abort_if()`, `abort_unless()`, `throw_if()` and `throw_unless()` narrow their condition (AnalyzeFunctionCallCapability).
  * - Eloquent: a call that a model forwards to its query builder (`User::where(...)`, `User::find(1)`, `$user->where(...)`), a local scope
  *   (`User::active()`, `User::query()->active()`) and a dynamic where are the method of the builder, the scope or the base query builder
- *   that handles it, with the builder's template type TModel substituted (MagicMethodCapability). See LaravelPlugin/Eloquent.php.
+ *   that handles it, with the builder's template type TModel substituted (MagicMethodCapability); a relation property (`$user->posts`)
+ *   is the result of the relation that the method of that name returns (MagicPropertyCapability). See LaravelPlugin/Eloquent.php.
  *
  * Everything is read statically: the configuration files and the framework's files are parsed, never included or run.
  * The plugin does nothing if the code base does not have the classes of laravel/framework.
@@ -54,6 +57,7 @@ final class LaravelPlugin extends PluginV3 implements
     AnalyzeFunctionCallCapability,
     BeforeAnalyzeCapability,
     MagicMethodCapability,
+    MagicPropertyCapability,
     ReturnTypeOverrideCapability
 {
     private const AUTH_HELPER = 'auth helper';
@@ -671,6 +675,30 @@ final class LaravelPlugin extends PluginV3 implements
             return $eloquent->getMagicMethod($code_base, $class, $object_type, $method_name, $is_static, $method);
         } catch (\Throwable $e) {
             self::debug("failed to resolve $method_name of {$class->getFQSEN()}: " . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * A relation property of an Eloquent model.
+     * @unused-param $context
+     * @unused-param $object_type
+     */
+    public function getMagicPropertyType(
+        CodeBase $code_base,
+        Context $context,
+        Clazz $class,
+        UnionType $object_type,
+        string $property_name
+    ): ?UnionType {
+        $eloquent = $this->getEloquent($code_base);
+        if (!$eloquent) {
+            return null;
+        }
+        try {
+            return $eloquent->getRelationPropertyType($code_base, $class, $property_name);
+        } catch (\Throwable $e) {
+            self::debug("failed to resolve the property $property_name of {$class->getFQSEN()}: " . $e->getMessage());
             return null;
         }
     }
