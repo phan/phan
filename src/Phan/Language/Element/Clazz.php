@@ -2770,6 +2770,7 @@ class Clazz extends AddressableElement
         if ($old_adaptations) {
             $old_adaptations->alias_methods += $trait_adaptations->alias_methods;
             $old_adaptations->hidden_methods += $trait_adaptations->hidden_methods;
+            $old_adaptations->alias_methods_without_source_trait += $trait_adaptations->alias_methods_without_source_trait;
         } else {
             $this->trait_adaptations_map[$key] = $trait_adaptations;
         }
@@ -3312,6 +3313,8 @@ class Clazz extends AddressableElement
             );
         }
 
+        $this->resolveTraitAliasesWithoutSourceTrait($code_base);
+
         foreach ($this->trait_fqsen_list as $i => $fqsen) {
             if (!$code_base->hasClassWithFQSEN($fqsen)) {
                 continue;
@@ -3374,6 +3377,68 @@ class Clazz extends AddressableElement
         }
         foreach ($this->required_implements_fqsen_list as $fqsen) {
             $this->importMixin($code_base, $fqsen, false);
+        }
+    }
+
+    /**
+     * Resolves the aliases that do not name the trait of their method (`use A, B { foo as bar; }`)
+     * to the one trait of the `use` statement that has the method (or a trait it uses), as PHP does.
+     * PHP refuses the class when several of the traits or none of them have the method.
+     */
+    private function resolveTraitAliasesWithoutSourceTrait(CodeBase $code_base): void
+    {
+        /** @var array<string,list<TraitAdaptations>> $candidates_by_alias */
+        $candidates_by_alias = [];
+        /** @var array<string,TraitAliasSource> $source_by_alias */
+        $source_by_alias = [];
+        foreach ($this->trait_adaptations_map as $adaptations) {
+            foreach ($adaptations->alias_methods_without_source_trait as $alias_method_name => $source) {
+                $candidates_by_alias[$alias_method_name][] = $adaptations;
+                $source_by_alias[$alias_method_name] = $source;
+            }
+        }
+        foreach ($candidates_by_alias as $alias_method_name => $candidates) {
+            $alias_method_name = (string)$alias_method_name;
+            $source = $source_by_alias[$alias_method_name];
+            $source_method_name = $source->getSourceMethodName();
+            $declaring_candidates = [];
+            $has_unknown_trait = false;
+            foreach ($candidates as $adaptations) {
+                $trait_fqsen = $adaptations->getTraitFQSEN();
+                if (!$code_base->hasClassWithFQSEN($trait_fqsen)) {
+                    $has_unknown_trait = true;
+                    continue;
+                }
+                $trait = $code_base->getClassByFQSEN($trait_fqsen);
+                if ($trait->hasMethodWithName($code_base, $source_method_name, true) &&
+                    !$trait->getMethodByName($code_base, $source_method_name)->isFromPHPDoc()) {
+                    $declaring_candidates[] = $adaptations;
+                }
+            }
+            if (count($declaring_candidates) === 1) {
+                $adaptations = $declaring_candidates[0];
+                $adaptations->alias_methods[$alias_method_name] = $source;
+                // Handle `use A, B { myMethod as private; }` by skipping the original method.
+                if (\strcasecmp($alias_method_name, $source_method_name) === 0) {
+                    $adaptations->hidden_methods[\strtolower($source_method_name)] = true;
+                }
+                continue;
+            }
+            if (!$declaring_candidates && $has_unknown_trait) {
+                // The method may be in a trait that is not declared, which is reported elsewhere
+                continue;
+            }
+            Issue::maybeEmit(
+                $code_base,
+                $this->getContext(),
+                Issue::AmbiguousTraitAliasSource,
+                $source->getAliasLineno(),
+                $alias_method_name,
+                $source_method_name,
+                '[' . \implode(', ', \array_map(static function (TraitAdaptations $t): string {
+                    return (string) $t->getTraitFQSEN();
+                }, $declaring_candidates ?: $candidates)) . ']'
+            );
         }
     }
 
