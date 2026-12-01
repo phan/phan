@@ -1,0 +1,2 @@
+%s:12 PhanArgumentUnpackingUsedWithNamedArgument Cannot use argument unpacking after a named argument in (slot: 'z', ...($list))
+%s:12 PhanPositionalArgumentAfterNamedArgument Saw positional argument (...($list)) after a named argument slot: 'z'

@@ -5262,7 +5262,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     public function visitArgList(Node $node): Context
     {
         $argument_name_set = [];
-        $has_unpack = false;
+        $has_unpack_after_named_argument = false;
 
         foreach ($node->children as $i => $argument) {
             if (!\is_int($i)) {
@@ -5300,11 +5300,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
 
             if (($argument->kind ?? 0) === ast\AST_UNPACK) {
-                $has_unpack = true;
+                if ($argument_name_set) {
+                    $has_unpack_after_named_argument = true;
+                }
             }
         }
-        // TODO: Make this a check that runs even without the $method object
-        if ($has_unpack && $argument_name_set) {
+        // Since PHP 8.1 (the oldest version Phan targets), named arguments may follow argument unpacking
+        // (`f(...$args, name: $x)`). Only unpacking after a named argument is an error.
+        if ($has_unpack_after_named_argument) {
             $this->emitIssue(
                 Issue::ArgumentUnpackingUsedWithNamedArgument,
                 $node->lineno,

@@ -5,7 +5,7 @@
 %s:14 PhanTypeMismatchArgumentReal Argument 1 ($a) is null of type null but \test_named_arg() takes int defined at %s:7
 %s:14 PhanTypeMismatchArgumentReal Argument 2 ($other) is true of type true but \test_named_arg() takes ?\stdClass defined at %s:7
 %s:14 PhanTypeMismatchArgumentReal Argument 3 ($flag) is 'invalid' of type string but \test_named_arg() takes bool defined at %s:7
-%s:15 PhanArgumentUnpackingUsedWithNamedArgument Cannot mix named arguments and argument unpacking in (flag: 'invalid', ...($argv))
+%s:15 PhanArgumentUnpackingUsedWithNamedArgument Cannot use argument unpacking after a named argument in (flag: 'invalid', ...($argv))
 %s:15 PhanMissingNamedArgument Missing named argument for int $a in call to \test_named_arg(int $a, ?\stdClass $other = null, bool $flag = false) defined at %s:7
 %s:15 PhanPositionalArgumentAfterNamedArgument Saw positional argument (...($argv)) after a named argument flag: 'invalid'
 %s:15 PhanTypeMismatchArgumentReal Argument 3 ($flag) is 'invalid' of type string but \test_named_arg() takes bool defined at %s:7
