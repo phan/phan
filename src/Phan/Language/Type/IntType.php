@@ -187,6 +187,24 @@ class IntType extends ScalarType
         return -$bound;
     }
 
+    protected function canCastToNonNullableType(Type $type, CodeBase $code_base): bool
+    {
+        if ($type instanceof IntRangeType && \get_class($this) === self::class) {
+            // An int can be in the range of `int<1, 10>`: as for a literal int, this is only checked for a value that is known.
+            // (Phan does not infer a range from comparisons such as `if ($h < 0 || $h > 23) { throw ...; }`)
+            return true;
+        }
+        return parent::canCastToNonNullableType($type, $code_base);
+    }
+
+    protected function canCastToNonNullableTypeWithoutConfig(Type $type, CodeBase $code_base): bool
+    {
+        if ($type instanceof IntRangeType && \get_class($this) === self::class) {
+            return true;
+        }
+        return parent::canCastToNonNullableTypeWithoutConfig($type, $code_base);
+    }
+
     /**
      * Check if this type can possibly cast to the declared type, ignoring nullability of this type
      */
