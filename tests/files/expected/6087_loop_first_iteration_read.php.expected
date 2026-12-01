@@ -1,0 +1,5 @@
+%s:7 PhanUndeclaredVariable Variable $name is undeclared
+%s:14 PhanUndeclaredVariable Variable $previous is undeclared
+%s:21 PhanUndeclaredVariable Variable $s is undeclared
+%s:74 PhanUndeclaredVariable Variable $state is undeclared
+%s:104 PhanUndeclaredVariable Variable $nameStatic is undeclared

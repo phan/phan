@@ -5,7 +5,7 @@
 %s:18 PhanTypeMismatchPropertyRealByRef 'invalid instance value' of type 'invalid instance value' may end up assigned to property \NS1060\HasTypedProperties::$static_int of type int by reference at %s:26
 %s:21 PhanTypeMismatchPropertyRealByRef 'invalid value' of type 'invalid value' may end up assigned to property \NS1060\HasTypedProperties->obj of type \stdClass by reference at %s:29
 %s:23 PhanTypeMismatchPropertyRealByRef null of type null may end up assigned to property \NS1060\HasTypedProperties::$static_int of type int by reference at %s:23
-%s:33 PhanTypeMismatchArgumentPropertyReferenceReal Argument 2 is property \NS1060\HasTypedProperties->obj with type \stdClass but \preg_match() takes a reference of type string[] (no real type)
-%s:34 PhanTypeMismatchArgumentPropertyReferenceReal Argument 2 is property \NS1060\HasTypedProperties::$static_int with type int but \preg_match() takes a reference of type string[] (no real type)
+%s:33 PhanTypeMismatchArgumentPropertyReferenceReal Argument 3 is property \NS1060\HasTypedProperties->obj with type \stdClass but \preg_match() takes a reference of type string[] (no real type)
+%s:34 PhanTypeMismatchArgumentPropertyReferenceReal Argument 3 is property \NS1060\HasTypedProperties::$static_int with type int but \preg_match() takes a reference of type string[] (no real type)
 %s:36 PhanTypeMismatchPropertyByRef self::makeArray('[]') of type array may end up assigned to property \NS1060\HasTypedProperties->obj of type \stdClass by reference at %s:41
 %s:37 PhanTypeMismatchPropertyByRef self::makeArray('[]') of type array may end up assigned to property \NS1060\HasTypedProperties::$static_int of type int by reference at %s:41

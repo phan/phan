@@ -1,0 +1,8 @@
+%s:18 PhanTypeMismatchPropertyRealByRef [] of type array{} may end up assigned to property \NS6088\S->v of type string by reference at %s:14
+%s:26 PhanTypeMismatchArgument Argument 1 ($v) is $o->value of type int but \NS6088\change() takes string defined at %s:21
+%s:26 PhanTypeMismatchPropertyByRef 42 of type 42 may end up assigned to property \NS6088\StrP->value of type string by reference at %s:22
+%s:48 PhanTypeMismatchPropertyByRef 1 of type 1 may end up assigned to property \NS6088\S->v of type string by reference at %s:43
+%s:48 PhanTypeMismatchPropertyByRef 2 of type 2 may end up assigned to property \NS6088\S->v of type string by reference at %s:44
+%s:58 PhanTypeMismatchArgumentPropertyReferenceReal Argument 1 is property \NS6088\IntQ->value with type int but \NS6088\changeArray() takes a reference of type array
+%s:58 PhanTypeMismatchArgumentReal Argument 1 ($v) is $o->value of type int but \NS6088\changeArray() takes array defined at %s:51
+%s:58 PhanTypeMismatchPropertyRealByRef 'x' of type 'x' may end up assigned to property \NS6088\ArrQ->value of type array by reference at %s:52

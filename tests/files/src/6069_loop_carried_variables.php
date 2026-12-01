@@ -70,7 +70,7 @@ function nested(array $rows): void {
             }
             $prevCell = $cell;
         }
-        echo count($lastRow);
+        echo count($lastRow);  // should warn: undefined on the first iteration of the outer loop
         $lastRow = $row;
     }
 }
