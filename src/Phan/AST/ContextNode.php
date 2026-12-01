@@ -26,6 +26,7 @@ use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\ClassConstant;
 use Phan\Language\Element\Clazz;
+use Phan\Language\Element\Flags;
 use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\GlobalConstant;
@@ -52,6 +53,7 @@ use Phan\Language\Type\StringType;
 use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 use Phan\Library\None;
+use Phan\Plugin\ConfigPluginSet;
 
 use function implode;
 use function is_object;
@@ -758,6 +760,52 @@ class ContextNode
     }
 
     /**
+     * Returns the method that a plugin (MagicMethodCapability) says handles the call $call_node of $method_name on $class,
+     * if PHP sends that call to `__call()` or `__callStatic()` of $class: $class has no such method ($method is null),
+     * has it only as a copy for (at)mixin, or has one that is not accessible from $context.
+     * Returns null otherwise, or if no plugin knows the method.
+     *
+     * @param Node $call_node an AST_METHOD_CALL, AST_NULLSAFE_METHOD_CALL or AST_STATIC_CALL
+     * @param ?Method $method the method $method_name of $class, or null if it has none
+     * @param bool $asked set to true if a plugin was asked (whatever it answered)
+     * @internal
+     */
+    public static function getMagicMethodFromPlugins(
+        CodeBase $code_base,
+        Context $context,
+        Clazz $class,
+        Node $call_node,
+        string $method_name,
+        bool $is_static,
+        ?Method $method,
+        bool &$asked = false
+    ): ?Method {
+        $plugin_set = ConfigPluginSet::instance();
+        if (!$plugin_set->hasMagicMethodPlugins()) {
+            return null;
+        }
+        if ($method !== null && !($method->getPhanFlags() & Flags::IS_FROM_MIXIN)) {
+            // A real method (or a magic method of the class's own doc comment): PHP calls it if it is accessible here
+            if ($method->isPublic() || $method->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull())) {
+                return null;
+            }
+        }
+        if (!($is_static ? $class->hasCallStaticMethod($code_base) : $class->hasCallMethod($code_base))) {
+            return null;
+        }
+        $asked = true;
+        $class_node = $call_node->children['class'] ?? $call_node->children['expr'] ?? null;
+        try {
+            $object_type = $is_static && $class_node instanceof Node && $class_node->kind === ast\AST_NAME
+                ? UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node)
+                : UnionTypeVisitor::unionTypeFromNode($code_base, $context, $class_node, false);
+        } catch (Exception) {
+            $object_type = UnionType::empty();
+        }
+        return $plugin_set->getMagicMethod($code_base, $context, $class, $object_type, $method_name, $is_static, $method);
+    }
+
+    /**
      * Returns true if $node is a chain of dereferences (method calls, property and element accesses, instance or static)
      * that PHP short-circuits as a whole because it contains a nullsafe access whose receiver is definitely null,
      * e.g. `$x?->method()` in `$x?->method()->other()` or `$x?->method()::other()` when $x is null: `other()` is never called.
@@ -1140,6 +1188,13 @@ class ContextNode
                     continue;
                 }
                 $method = $class->getMethodByName($this->code_base, $method_name);
+                // A plugin may know the method that handles the call if PHP sends it to __call() or __callStatic()
+                // (for a copy of a method for (at)mixin, or a method that is not accessible here)
+                $magic_method = self::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static, $method);
+                if ($magic_method) {
+                    $methods[] = $magic_method;
+                    continue;
+                }
                 if ($method->hasTemplateType()) {
                     try {
                         $object_union_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node->children['expr'] ?? $node->children['class']);
@@ -1157,6 +1212,11 @@ class ContextNode
                     }
                 }
                 $methods[] = $method;
+            } elseif (($magic_method = self::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static, null))) {
+                if ($should_return_first_match && $methods) {
+                    continue;
+                }
+                $methods[] = $magic_method;
             } elseif (!$is_static && $class->allowsCallingUndeclaredInstanceMethod($this->code_base)) {
                 $last_call_method = $class->getCallMethod($this->code_base);
                 $call_methods[] = $last_call_method;

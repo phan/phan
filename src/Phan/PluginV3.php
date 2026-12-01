@@ -165,6 +165,18 @@ use Phan\PluginV3\IssueEmitter;
  *     AddressableElementInterface::getCustomAnnotations() returns the annotations of an element later (also for inherited copies).
  *
  *     (implement \Phan\PluginV3\CustomAnnotationCapability)
+ * 25. public function getMagicMethod(CodeBase $code_base, Context $context, Clazz $class, UnionType $object_type, string $method_name, bool $is_static, ?Method $method): ?Method
+ *     Returns the method that handles a call that PHP sends to `__call()` or `__callStatic()` of $class (the class has no method
+ *     with that name, only a copy for `(at)mixin`, or one that is not accessible from the caller), or null to leave it to Phan.
+ *     The arguments of the call are checked against the parameters of the returned method, whose return type
+ *     (or dependent return type closure) is the type of the call.
+ *
+ *     (implement \Phan\PluginV3\MagicMethodCapability)
+ * 26. public function getMagicPropertyType(CodeBase $code_base, Context $context, Clazz $class, UnionType $object_type, string $property_name): ?UnionType
+ *     Returns the type of a read of a property that PHP reads through `__get()` of $class (the class has no such property),
+ *     or null to leave it to Phan (the return type of `__get()`).
+ *
+ *     (implement \Phan\PluginV3\MagicPropertyCapability)
  */
 abstract class PluginV3
 {

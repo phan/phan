@@ -79,6 +79,8 @@ use Phan\PluginV3\CustomAnnotationCapability;
 use Phan\PluginV3\FinalizeProcessCapability;
 use Phan\PluginV3\HandleLazyLoadInternalFunctionCapability;
 use Phan\PluginV3\HandleLazyLoadInternalMethodCapability;
+use Phan\PluginV3\MagicMethodCapability;
+use Phan\PluginV3\MagicPropertyCapability;
 use Phan\PluginV3\MergeVariableInfoCapability;
 use Phan\PluginV3\PluginAwarePostAnalysisVisitor;
 use Phan\PluginV3\PluginAwarePreAnalysisVisitor;
@@ -213,6 +215,12 @@ final class ConfigPluginSet extends PluginV3 implements
     /** @var list<HandleLazyLoadInternalMethodCapability>|null - plugins to modify Phan's information about the Methods of internal classes when loaded for the first time */
     private $handle_lazy_load_internal_method_plugin_set;
 
+
+    /** @var list<MagicMethodCapability> - plugins that know the method handling a call that PHP sends to __call() or __callStatic() */
+    private $magic_method_plugin_set = [];
+
+    /** @var list<MagicPropertyCapability> - plugins that know the type of a property that PHP reads through __get() */
+    private $magic_property_plugin_set = [];
 
     /** @var list<FinalizeProcessCapability>|null - plugins to call finalize() on after analysis is finished. */
     private $finalize_process_plugin_set;
@@ -717,6 +725,66 @@ final class ConfigPluginSet extends PluginV3 implements
         foreach ($this->finalize_process_plugin_set as $plugin) {
             $plugin->finalizeProcess($code_base);
         }
+    }
+
+    /**
+     * Returns true if a plugin may know the method that handles a call that PHP sends to __call() or __callStatic()
+     * (see getMagicMethod())
+     */
+    public function hasMagicMethodPlugins(): bool
+    {
+        return \count($this->magic_method_plugin_set) > 0;
+    }
+
+    /**
+     * Returns the method that handles a call that PHP sends to `__call()` or `__callStatic()` of $class, according to the plugins,
+     * or null if no plugin knows it.
+     *
+     * @param ?Method $method the method of $class with that name that PHP does not call (see MagicMethodCapability)
+     */
+    public function getMagicMethod(
+        CodeBase $code_base,
+        Context $context,
+        Clazz $class,
+        UnionType $object_type,
+        string $method_name,
+        bool $is_static,
+        ?Method $method
+    ): ?Method {
+        foreach ($this->magic_method_plugin_set as $plugin) {
+            $result = $plugin->getMagicMethod($code_base, $context, $class, $object_type, $method_name, $is_static, $method);
+            if ($result) {
+                return $result;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns true if a plugin may know the type of a property that PHP reads through __get() (see getMagicPropertyType())
+     */
+    public function hasMagicPropertyPlugins(): bool
+    {
+        return \count($this->magic_property_plugin_set) > 0;
+    }
+
+    /**
+     * Returns the type of a property of $class that PHP reads through `__get()`, according to the plugins, or null if no plugin knows it.
+     */
+    public function getMagicPropertyType(
+        CodeBase $code_base,
+        Context $context,
+        Clazz $class,
+        UnionType $object_type,
+        string $property_name
+    ): ?UnionType {
+        foreach ($this->magic_property_plugin_set as $plugin) {
+            $result = $plugin->getMagicPropertyType($code_base, $context, $class, $object_type, $property_name);
+            if ($result) {
+                return $result;
+            }
+        }
+        return null;
     }
 
     /**
@@ -1259,6 +1327,8 @@ final class ConfigPluginSet extends PluginV3 implements
         $this->analyze_callable_argument_plugin_set = self::filterByClass($plugin_set, AnalyzeCallableArgumentCapability::class);
         $this->handle_lazy_load_internal_function_plugin_set = self::filterByClass($plugin_set, HandleLazyLoadInternalFunctionCapability::class);
         $this->handle_lazy_load_internal_method_plugin_set = self::filterByClass($plugin_set, HandleLazyLoadInternalMethodCapability::class);
+        $this->magic_method_plugin_set              = self::filterByClass($plugin_set, MagicMethodCapability::class);
+        $this->magic_property_plugin_set            = self::filterByClass($plugin_set, MagicPropertyCapability::class);
         $this->unused_suppression_plugin        = self::findUnusedSuppressionPlugin($plugin_set);
         self::registerIssueFixerClosures($plugin_set);
         self::registerMergeVariableInfoClosure($plugin_set);
