@@ -46,6 +46,7 @@ TEST_SUITES+=" __FakeConvergenceTest"
 TEST_SUITES+=" __FakeTrackAllInferredTypesTest"
 TEST_SUITES+=" __FakeEmptyMethodsPluginTest"
 TEST_SUITES+=" __FakeCaseMismatchLazyTest"
+TEST_SUITES+=" __FakeLaravelPluginTest"
 
 FAILURES=""
 

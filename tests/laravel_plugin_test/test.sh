@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Tests LaravelPlugin on small Laravel projects that use the minimal framework stand-in in framework/:
+# - merge: config/app.php merges its aliases into Facade::defaultAliases(), two guards, package aliases (composer.json vendor-dir and dont-discover)
+# - literal: a literal 'aliases' array in config/app.php, a user model that is not known statically
+# - absent: no config/app.php or config/auth.php (the framework's base configuration)
+# - notlaravel: the plugin is enabled for a project without laravel/framework
+if [ ! -d framework  ]; then
+	echo "Error: must run this script from tests/laravel_plugin_test folder" 1>&2
+	exit 1
+fi
+EXIT_CODE=0
+for project in absent literal merge notlaravel; do
+	echo "Running phan in '$PWD/$project' ..."
+	EXPECTED_PATH=expected/all_output.expected
+	ACTUAL_PATH=all_output.actual
+	(
+		cd "$project" || exit 1
+		rm -f $ACTUAL_PATH
+		../../../phan --no-progress-bar | tee $ACTUAL_PATH
+		sed -i -e 's/src\\/src\//g' $ACTUAL_PATH
+		echo
+		echo "Comparing the output:"
+		if diff $EXPECTED_PATH $ACTUAL_PATH; then
+			echo "Files $project/$EXPECTED_PATH and output $project/$ACTUAL_PATH are identical"
+			rm $ACTUAL_PATH
+		else
+			exit 1
+		fi
+	) || EXIT_CODE=1
+done
+exit $EXIT_CODE

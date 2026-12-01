@@ -1,0 +1,44 @@
+<?php
+
+use App\Models\User;
+use Illuminate\Cache\CacheManager;
+use Illuminate\Support\Facades\App;
+
+function laravel_container(string $key): void
+{
+    // Container keys from Application::registerCoreContainerAliases()
+    $cache = app('cache');                           '@phan-debug-var $cache';
+    $config = resolve('config');                     '@phan-debug-var $config';
+    $cache2 = App::make('cache');                    '@phan-debug-var $cache2';
+    echo app('config')->get('app.name');
+    // Class names
+    $cache3 = app(CacheManager::class);              '@phan-debug-var $cache3';
+    $cache4 = App::make(CacheManager::class);        '@phan-debug-var $cache4';
+    $cache5 = App::makeWith(CacheManager::class, []); '@phan-debug-var $cache5';
+    $app = app();                                    '@phan-debug-var $app';
+    // As declared: unknown keys, a key whose class does not exist, a key that is not a literal
+    $unknown = app('unknown');                       '@phan-debug-var $unknown';
+    $missing = app('missing');                       '@phan-debug-var $missing';
+    $dynamic = App::make($key);                      '@phan-debug-var $dynamic';
+    // Still reported
+    app('cache')->undeclaredMethod();
+}
+
+function laravel_dates(): void
+{
+    $now = now();                                    '@phan-debug-var $now';
+    $today = today();                                '@phan-debug-var $today';
+    $now->when(true)->toDateString();
+}
+
+function laravel_assertions(?User $a, ?User $b, ?User $c, ?User $d): void
+{
+    abort_if($a === null, 404);
+    '@phan-debug-var $a';
+    abort_unless($b !== null, 403);
+    '@phan-debug-var $b';
+    throw_if(!$c, \RuntimeException::class);
+    '@phan-debug-var $c';
+    throw_unless($d, \RuntimeException::class);
+    '@phan-debug-var $d';
+}
