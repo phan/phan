@@ -6,3 +6,4 @@
 %s:22 PhanDebugAnnotation @phan-debug-var requested for variable $ns - it has union type ?'mysql'|?'postgresql'|?'redis'|?string(real=?string)
 %s:25 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type 1|2(real=int)
 %s:28 PhanDebugAnnotation @phan-debug-var requested for variable $numeric - it has union type string(real=string)
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $ns - it has union type ''|'a'(real=?string)

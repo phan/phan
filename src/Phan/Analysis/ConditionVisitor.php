@@ -1740,13 +1740,32 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             return $context;
         }
         $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node);
-        $is_strict = isset($args[2]) && UnionTypeVisitor::checkCondUnconditionalTruthiness($args[2]) === true;
+        $is_strict = self::isStrictInArrayCall($args);
         if (!$is_strict && !self::isLooseInArrayNarrowingSafe($var_type, $element_type)) {
             // e.g. an object with __toString() or a numeric string can be loosely equal to elements of a different type.
             return $context;
         }
         $new_type = self::calculateNarrowedUnionType($this->code_base, $this->context, $var_type, $element_type);
         return $this->updateVariableWithNewType($var_node, $context, $new_type, true, $is_strict);
+    }
+
+    /**
+     * Returns true if the third argument of `in_array()` (also `strict: true`) is true.
+     * @param list<Node|string|int|float> $args
+     */
+    private static function isStrictInArrayCall(array $args): bool
+    {
+        $strict_arg = null;
+        foreach ($args as $i => $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                if (\strcasecmp((string)$arg->children['name'], 'strict') === 0) {
+                    $strict_arg = $arg->children['expr'];
+                }
+            } elseif ($i === 2) {
+                $strict_arg = $arg;
+            }
+        }
+        return $strict_arg !== null && UnionTypeVisitor::checkCondUnconditionalTruthiness($strict_arg) === true;
     }
 
     /**

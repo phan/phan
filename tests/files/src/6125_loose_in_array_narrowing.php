@@ -28,4 +28,7 @@ function loose_in_array_6125(Str6125 $type, string $s, ?string $ns, int $i, stri
     if (in_array($numeric, [1, 2])) {
         '@phan-debug-var $numeric';  // '1' == 1
     }
+    if (in_array($ns, ['', 'a'], strict: true)) {
+        '@phan-debug-var $ns';  // a named strict argument
+    }
 }
