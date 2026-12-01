@@ -1548,7 +1548,7 @@ class ParameterTypesAnalyzer
                     if ($parameter->getFlags() & Parameter::PARAM_MODIFIER_FLAGS) {
                         self::inheritPromotedPropertyType($code_base, $method, $parameter, $parent_parameter_type, $child_class_index);
                     }
-                    $method->recordInheritedPHPDocType($i);
+                    $method->recordInheritedPHPDocType($i, $overridden_method);
                     $inherited = true;
                     continue;
                 }
@@ -1561,7 +1561,7 @@ class ParameterTypesAnalyzer
             if ($phpdoc_return_type->isEmpty()) {
                 $method->setUnionType($parent_phpdoc_return_type);
                 self::maybeInheritConditionalReturnType($method, $overridden_method);
-                $method->recordInheritedPHPDocType(-1);
+                $method->recordInheritedPHPDocType(-1, $overridden_method);
                 $inherited = true;
             } else {
                 self::maybeInheritCommentReturnType($code_base, $method, $overridden_method, $parent_phpdoc_return_type);
@@ -1693,7 +1693,7 @@ class ParameterTypesAnalyzer
             }
             $method->setUnionType($inherited_union_type);
             self::maybeInheritConditionalReturnType($method, $overridden_method);
-            $method->recordInheritedPHPDocType(-1);
+            $method->recordInheritedPHPDocType(-1, $overridden_method);
         }
     }
 

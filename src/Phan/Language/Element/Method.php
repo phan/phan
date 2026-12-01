@@ -119,6 +119,13 @@ class Method extends ClassElement implements FunctionInterface
     private static $inherited_phpdoc_type_offsets = null;
 
     /**
+     * @var ?\WeakMap<Method,array<string,true>> for the methods that inherited phpdoc types (see $inherited_phpdoc_type_offsets)
+     * from a method that declares template types of its own (`(at)template T` on the method of the interface), the names of those
+     * template types: they are not the template types of the class in the inherited types, even with the same name.
+     */
+    private static $inherited_method_template_names = null;
+
+    /**
      * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
      * that was added as an instance method returning `static` (the reading of phpDocumentor).
      * A class with a static `__callStatic` changes its copy into a static method with an unknown return type
@@ -1028,8 +1035,15 @@ class Method extends ClassElement implements FunctionInterface
      * (or of the return type, for -1) of this method.
      * @internal
      */
-    public function recordInheritedPHPDocType(int $offset): void
+    public function recordInheritedPHPDocType(int $offset, ?Method $from = null): void
     {
+        if ($from) {
+            $names = self::getMethodTemplateNamesOf($from);
+            if ($names) {
+                $names_map = self::$inherited_method_template_names ??= new \WeakMap();
+                $names_map[$this] = ($names_map[$this] ?? []) + $names;
+            }
+        }
         $map = self::$inherited_phpdoc_type_offsets ??= new \WeakMap();
         $offsets = $map[$this] ?? [];
         if (!isset($offsets[$offset])) {
@@ -1037,6 +1051,22 @@ class Method extends ClassElement implements FunctionInterface
             $offsets[$offset] = true;
             $map[$this] = $offsets;
         }
+    }
+
+    /**
+     * @return array<string,true> the names of the template types of $method itself that may be in its phpdoc types:
+     * those its doc comment declares, and those of the methods it inherited phpdoc types from
+     */
+    private static function getMethodTemplateNamesOf(Method $method): array
+    {
+        $names = self::$inherited_method_template_names[$method] ?? [];
+        $comment = $method->comment;
+        if ($comment) {
+            foreach ($comment->getTemplateTypeList() as $template_type) {
+                $names[$template_type->getName()] = true;
+            }
+        }
+        return $names;
     }
 
     /**
@@ -1068,13 +1098,20 @@ class Method extends ClassElement implements FunctionInterface
         array $offsets,
         array $link_template_parameter_type_map = []
     ): void {
-        $source_comment = $source->comment;
-        if ($template_parameter_type_map && $source_comment) {
-            // A template type that the method declares itself is not the template type of the class
-            foreach ($source_comment->getTemplateTypeList() as $method_template_type) {
-                unset($template_parameter_type_map[$method_template_type->getName()]);
-            }
+        // A template type that the method declares itself (or the method it inherited the types from) is not
+        // the template type of the class with that name
+        $method_template_names = self::getMethodTemplateNamesOf($source);
+        if ($method_template_names) {
+            $template_parameter_type_map = \array_diff_key($template_parameter_type_map, $method_template_names);
+            $link_template_parameter_type_map = \array_diff_key($link_template_parameter_type_map, $method_template_names);
         }
+        // Phan infers the template types of a method from the arguments of a call only for those that its doc comment
+        // declares, so an inherited type with such a template type is not taken: the copy keeps its type.
+        $method_template_mixed_map = $method_template_names ? \array_fill_keys(\array_keys($method_template_names), \Phan\Language\Type\MixedType::instance(false)->asPHPDocUnionType()) : [];
+        $has_method_template_type = static function (UnionType $type) use ($method_template_mixed_map): bool {
+            return $method_template_mixed_map && $type->hasTemplateTypeRecursive() &&
+                !$type->withTemplateParameterTypeMap($method_template_mixed_map)->isEqualTo($type);
+        };
         $map = static function (UnionType $type) use ($template_parameter_type_map): UnionType {
             return $template_parameter_type_map && $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($template_parameter_type_map) : $type;
         };
@@ -1096,6 +1133,9 @@ class Method extends ClassElement implements FunctionInterface
                 }
                 $current_type = parent::getUnionType();
                 $new_type = $map($source->getUnionTypeWithStatic());
+                if ($has_method_template_type($new_type)) {
+                    continue;
+                }
                 if (!$current_type->isEmpty()) {
                     // Never less precise than the type this copy has (e.g. `mixed` for a template type without a bound)
                     if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
@@ -1120,6 +1160,9 @@ class Method extends ClassElement implements FunctionInterface
                 $current_type = $parameter->getNonVariadicUnionType();
                 $source_type = $source_parameter->getNonVariadicUnionType();
                 $new_type = $map($source_type);
+                if ($has_method_template_type($new_type)) {
+                    continue;
+                }
                 if (!$current_type->isEmpty()) {
                     if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
                         continue;
@@ -1141,6 +1184,10 @@ class Method extends ClassElement implements FunctionInterface
             $taken[$offset] = true;
         }
         if ($taken) {
+            if ($method_template_names) {
+                $names_map = self::$inherited_method_template_names ??= new \WeakMap();
+                $names_map[$this] = ($names_map[$this] ?? []) + $method_template_names;
+            }
             $map = self::$inherited_phpdoc_type_offsets ??= new \WeakMap();
             $map[$this] = ($map[$this] ?? []) + $taken;
             $this->bumpStateVersion();

@@ -13,3 +13,9 @@
 %s:58 PhanUnusedVariable Unused definition of variable $first
 %s:83 PhanUndeclaredFunctionInCallable Call to undeclared function no_such_function_6098 in callable
 %s:85 PhanUndeclaredFunctionInCallable Call to undeclared function no_such_function_6098 in callable
+%s:125 PhanDebugAnnotation @phan-debug-var requested for variable $r1 - it has union type mixed(real=mixed)
+%s:125 PhanUnusedVariable Unused definition of variable $r1
+%s:127 PhanDebugAnnotation @phan-debug-var requested for variable $r2 - it has union type array(real=array)
+%s:127 PhanUnusedVariable Unused definition of variable $r2
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $r3 - it has union type mixed(real=mixed)
+%s:129 PhanUnusedVariable Unused definition of variable $r3

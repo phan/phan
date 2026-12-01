@@ -85,3 +85,47 @@ function testRunner(CallableRunner $r, SubCallableRunner $s, StringRunner $t): v
     $s->run('no_such_function_6098');  // should warn
     $t->run('no_such_function_6098');  // a string, not a callable
 }
+
+// Template types that the interface method declares itself are not the template types of the class,
+// also when they have the same name
+interface Ident {
+    /**
+     * @template T
+     * @param T $x
+     * @return T
+     */
+    public function id($x): mixed;
+    /**
+     * @template TItem
+     * @param TItem $x
+     * @return list<TItem>
+     */
+    public function wrap($x): array;
+}
+/**
+ * @template T
+ */
+abstract class IdBase implements Ident {
+    /** @inheritDoc */
+    public function id($x): mixed { return $x; }
+    /** @inheritDoc */
+    public function wrap($x): array { return [$x]; }
+}
+/** @extends IdBase<int> */
+class IdChild extends IdBase {}
+abstract class IdNoTemplates implements Ident {
+    /** @inheritDoc */
+    public function id($x): mixed { return $x; }
+    /** @inheritDoc */
+    public function wrap($x): array { return [$x]; }
+}
+class IdNoTemplatesChild extends IdNoTemplates {}
+
+function testMethodTemplates(IdChild $c, IdNoTemplatesChild $n): void {
+    $r1 = $c->id('text');
+    '@phan-debug-var $r1';
+    $r2 = $c->wrap('text');
+    '@phan-debug-var $r2';
+    $r3 = $n->id('text');
+    '@phan-debug-var $r3';
+}
