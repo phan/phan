@@ -262,19 +262,22 @@ final class InitializerProjectTest extends TestBase
             ['name' => 'tracy/tracy', 'install-path' => '../tracy/tracy', 'autoload' => ['classmap' => ['src']]],
             ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['classmap' => ['src/']]],
             ['name' => 'laravel/pint', 'install-path' => '../laravel/pint', 'autoload' => ['psr-4' => ['App\\' => 'app/']]],
+            ['name' => 'pclzip/pclzip', 'install-path' => '../pclzip/pclzip', 'autoload' => ['classmap' => ['pclzip.lib.php']]],
         ];
         $root = $this->createTemporaryFileTree([
             'composer.json' => self::json([
                 'require' => ['acme/lib' => '*'],
-                'require-dev' => ['behat/behat' => '*', 'tecnickcom/tcpdf' => '*', 'tracy/tracy' => '*', 'phpunit/phpunit' => '*', 'laravel/pint' => '*'],
+                'require-dev' => ['behat/behat' => '*', 'tecnickcom/tcpdf' => '*', 'tracy/tracy' => '*', 'phpunit/phpunit' => '*', 'laravel/pint' => '*', 'pclzip/pclzip' => '*'],
                 'autoload' => ['psr-4' => ['App\\' => 'app/']],
             ]),
             'app/Behat/FeatureContext.php' => "<?php\nnamespace App\\Behat;\nuse Behat\\Behat\\Context\\Context;\nuse App\\Models\\User;\nclass FeatureContext implements Context {}\n",
             'app/Pdf/Writer.php' => "<?php\nnamespace App\\Pdf;\nuse Tracy;\nclass Writer { public function f(): \\TCPDF { Tracy\\Debugger::log(1); return new \\TCPDF(); } }\n",
             'app/Models/User.php' => "<?php\nnamespace App\\Models;\nclass User {}\n",
+            // (A copy of PclZip in the project: the dev package that has the same class is not needed)
+            'app/Shared/pclzip.lib.php' => "<?php\nclass PclZip {}\nfunction pcl(): \\PclZip { return new \\PclZip(); }\n",
             'app/Tests/UserTest.php' => "<?php\nnamespace App\\Tests;\nclass UserTest extends \\PHPUnit\\Framework\\TestCase {}\n",
             'vendor/composer/installed.json' => self::json(self::installedJson($packages)),
-            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'PHPUnit\\\\Framework\\\\TestCase' => \$vendorDir . '/phpunit/phpunit/src/Framework/TestCase.php',\n    'TCPDF' => \$vendorDir . '/tecnickcom/tcpdf/tcpdf.php',\n    'Tracy\\\\Debugger' => \$vendorDir . '/tracy/tracy/src/Debugger.php',\n);\n",
+            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'PHPUnit\\\\Framework\\\\TestCase' => \$vendorDir . '/phpunit/phpunit/src/Framework/TestCase.php',\n    'TCPDF' => \$vendorDir . '/tecnickcom/tcpdf/tcpdf.php',\n    'Tracy\\\\Debugger' => \$vendorDir . '/tracy/tracy/src/Debugger.php',\n    'PclZip' => \$vendorDir . '/pclzip/pclzip/pclzip.lib.php',\n);\n",
             'vendor/composer/InstalledVersions.php' => "<?php\nnamespace Composer;\nclass InstalledVersions {}\n",
             'vendor/acme/lib/loader.php' => "<?php\nif (PHP_VERSION_ID >= 80400) {\n    require_once __DIR__ . '/8.4/functions.php';\n} else {\n    require_once __DIR__ . '/8.1/functions.php';\n}\nrequire_once __DIR__ . '/../../other/outside.php';\n",
             'vendor/acme/lib/8.1/functions.php' => "<?php\nfunction acme() {}\n",
@@ -286,6 +289,7 @@ final class InitializerProjectTest extends TestBase
             'vendor/tracy/tracy/src/Debugger.php' => "<?php\n",
             'vendor/phpunit/phpunit/src/Framework/TestCase.php' => "<?php\n",
             'vendor/laravel/pint/app/Commands.php' => "<?php\n",
+            'vendor/pclzip/pclzip/pclzip.lib.php' => "<?php\nclass PclZip {}\n",
         ]);
         [$settings, $output] = $this->runInit($root);
         $this->assertSame(['app', 'vendor/behat/behat/src/Behat/Behat', 'vendor/behat/gherkin/src', 'vendor/tracy/tracy/src'], $settings['directory_list']);
@@ -296,7 +300,7 @@ final class InitializerProjectTest extends TestBase
             'vendor/composer/InstalledVersions.php',
             'vendor/tecnickcom/tcpdf/tcpdf.php',
         ], $settings['file_list']);
-        $this->assertStringContainsString('including 3 of require-dev that the code uses: behat/behat, tecnickcom/tcpdf, tracy/tracy); 2 only needed by require-dev are left out', $output);
+        $this->assertStringContainsString('including 3 of require-dev that the code uses: behat/behat, tecnickcom/tcpdf, tracy/tracy); 3 only needed by require-dev are left out', $output);
     }
 
     /**

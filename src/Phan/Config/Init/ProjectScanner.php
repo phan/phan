@@ -1307,8 +1307,16 @@ final class ProjectScanner
             }
         }
         $referenced = [];
-        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced): void {
+        $declared = [];
+        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared): void {
             $contents = self::readFile($path);
+            // The classes that the project declares itself (PHPWord has a copy of PclZip, which a dev package also provides)
+            if ($contents !== null && \preg_match_all('/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+([A-Za-z_]\w*)/m', $contents, $declarations)) {
+                $namespace = \preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ? $namespace_match[1] . '\\' : '';
+                foreach ($declarations[1] as $class) {
+                    $declared[\strtolower($namespace . $class)] = true;
+                }
+            }
             // `use` statements (also of one name, e.g. `use Tracy;`), qualified names (`Tracy\Helpers`, `\Foo\Bar`),
             // and fully qualified names of global classes (`\TCPDF`, only looked up in the classmap)
             if ($contents === null || !\preg_match_all('/\buse\s+(?:function\s+|const\s+)?\\\\?([A-Za-z_]\w*(?:\\\\\w+)*)|(?<![\w\\\\$])\\\\?([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches)) {
@@ -1324,7 +1332,7 @@ final class ProjectScanner
         });
         $classmap = $this->readClassmapPackages($installed);
         $used = [];
-        foreach ($referenced as $name => $_) {
+        foreach (\array_diff_key($referenced, $declared) as $name => $_) {
             $package = $classmap[$name] ?? null;
             if ($package !== null) {
                 if (!isset($needed[$package])) {
