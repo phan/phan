@@ -37,6 +37,13 @@ class PassByReferenceVariable extends Variable
     private $context_of_created_reference;
 
     /**
+     * @var \stdClass{all:bool,types:array<string,true>} the issue types for which an incompatible assignment to the property through
+     * this reference was already reported (`all` when none should be reported).
+     * This is shared by the clones of this variable that the analysis of the function body creates.
+     */
+    private $write_back_state;
+
+    /**
      * @param TypedElement|UnaddressableTypedElement $element
      * NOTE: Non-null $code_base will be mandatory for $element Property in a future Phan release
      * NOTE: Non-null $context will be mandatory for $element Property in a future Phan release
@@ -53,6 +60,7 @@ class PassByReferenceVariable extends Variable
     ) {
         $this->parameter = $parameter;
         $this->element = $element;
+        $this->write_back_state = (object)['all' => false, 'types' => []];
         $this->type = $initial_type !== null && !$initial_type->isEmpty() ? $initial_type : $element->getNonVariadicUnionType();
         if ($element instanceof Property) {
             $this->code_base = $code_base;
@@ -130,6 +138,28 @@ class PassByReferenceVariable extends Variable
             $this->element->getUnionType()
         ]);
         $this->element->setUnionType($new_element_type);
+    }
+
+    /**
+     * Whether an incompatible assignment to the property through this reference should still be reported as $issue_type:
+     * it is reported at most once for the call that created the reference.
+     */
+    public function shouldReportWriteBack(string $issue_type): bool
+    {
+        return !$this->write_back_state->all && !isset($this->write_back_state->types[$issue_type]);
+    }
+
+    /**
+     * Records that an incompatible assignment to the property through this reference was reported as $issue_type,
+     * or that none should be reported (null)
+     */
+    public function markWriteBackReported(?string $issue_type = null): void
+    {
+        if ($issue_type === null) {
+            $this->write_back_state->all = true;
+        } else {
+            $this->write_back_state->types[$issue_type] = true;
+        }
     }
 
     /**

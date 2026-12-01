@@ -728,7 +728,10 @@ class AssignmentVisitor extends AnalysisVisitor
             $element_type = $element_type->asNonLiteralType();
         }
 
-        if ($this->assignment_node->flags & self::FLAG_CREATES_REFERENCE_TARGET) {
+        if ($this->is_conditional_check) {
+            // A condition narrows the type of the variable (`if (empty($ref['k']))`): it assigns nothing.
+            $is_assignment = false;
+        } elseif ($this->assignment_node->flags & self::FLAG_CREATES_REFERENCE_TARGET) {
             // The reference only assigns something if it turns null (or an undefined variable or offset) into an array:
             // $var of `&$var['k']`, and also $var['k'] of `&$var['k']['j']`.
             $node = $this->assignment_node->children['var'];
@@ -738,7 +741,8 @@ class AssignmentVisitor extends AnalysisVisitor
         }
         $element->setUnionType($element_type);
         if ($is_assignment && $element instanceof PassByReferenceVariable) {
-            $assign_node = new Node(ast\AST_ASSIGN, 0, ['expr' => $node], $node->lineno ?? $this->assignment_node->lineno);
+            // (Without a value node, e.g. for the argument of a call that assigns to it by reference, show what is assigned to)
+            $assign_node = new Node(ast\AST_ASSIGN, 0, ['expr' => $node ?? $this->assignment_node->children['var'] ?? null], $node->lineno ?? $this->assignment_node->lineno);
             self::analyzeSetUnionTypePassByRef($this->code_base, $this->context, $element, $element_type, $assign_node);
         }
     }
@@ -806,6 +810,20 @@ class AssignmentVisitor extends AnalysisVisitor
      *
      * @param Node|string|int|float $node the assignment expression
      */
+    /**
+     * Records that the assignment through $reference_element is reported as $issue_type, unless the issue is not emitted:
+     * in code that cannot run on any targeted PHP version (Issue::$is_hiding_issues) or while issues are discarded.
+     * (A suppression of the issue type applies to every assignment of the same call, since they are reported at the call:
+     * the first assignment is the one that is suppressed)
+     */
+    private static function markWriteBackReported(PassByReferenceVariable $reference_element, string $issue_type): void
+    {
+        if (Issue::$is_hiding_issues || Issue::$is_discarding_issues) {
+            return;
+        }
+        $reference_element->markWriteBackReported($issue_type);
+    }
+
     private static function analyzeSetUnionTypePassByRef(
         CodeBase $code_base,
         Context $context,
@@ -822,7 +840,9 @@ class AssignmentVisitor extends AnalysisVisitor
             $real_union_type = $element->getRealUnionType();
             if (!$real_union_type->isEmpty() && !$new_type->getRealUnionType()->canCastToDeclaredType($code_base, $context, $real_union_type)) {
                 $reference_context = $reference_element->getContextOfCreatedReference();
-                if ($reference_context) {
+                if ($reference_context && $reference_element->shouldReportWriteBack(Issue::TypeMismatchPropertyRealByRef)) {
+                    // (Reported once per call that passes the property by reference: for the first incompatible assignment)
+                    self::markWriteBackReported($reference_element, Issue::TypeMismatchPropertyRealByRef);
                     // Here, we emit the issue at the place where the reference was created,
                     // since that's the code that can be changed or where issues should be suppressed.
                     Issue::maybeEmit(
@@ -830,7 +850,7 @@ class AssignmentVisitor extends AnalysisVisitor
                         $reference_context,
                         Issue::TypeMismatchPropertyRealByRef,
                         $reference_context->getLineNumberStart(),
-                        isset($node->children['expr']) ? ASTReverter::toShortString($node->children['expr']) : '(unknown)',
+                        isset($node->children['expr']) ? ASTReverter::toShortString($node->children['expr']) : '$' . $reference_element->getName(),
                         $new_type,
                         $element->getRepresentationForIssue(),
                         $real_union_type,
@@ -842,13 +862,14 @@ class AssignmentVisitor extends AnalysisVisitor
             }
             if (!$new_type->canCastToUnionType($element->getPHPDocUnionType(), $code_base)) {
                 $reference_context = $reference_element->getContextOfCreatedReference();
-                if ($reference_context) {
+                if ($reference_context && $reference_element->shouldReportWriteBack(Issue::TypeMismatchPropertyByRef)) {
+                    self::markWriteBackReported($reference_element, Issue::TypeMismatchPropertyByRef);
                     Issue::maybeEmit(
                         $code_base,
                         $reference_context,
                         Issue::TypeMismatchPropertyByRef,
                         $reference_context->getLineNumberStart(),
-                        isset($node->children['expr']) ? ASTReverter::toShortString($node->children['expr']) : '(unknown)',
+                        isset($node->children['expr']) ? ASTReverter::toShortString($node->children['expr']) : '$' . $reference_element->getName(),
                         $new_type,
                         $element->getRepresentationForIssue(),
                         $element->getPHPDocUnionType(),

@@ -1,0 +1,5 @@
+%s:13 PhanTypeMismatchArgumentPropertyReferenceReal Argument 1 is property \NS6085\Tree->top with type \stdClass but \NS6085\Tree::check() takes a reference of type array
+%s:13 PhanTypeMismatchArgumentReal Argument 1 ($element) is $this->top of type \stdClass but \NS6085\Tree::check() takes array defined at %s:20
+%s:15 PhanTypeMismatchPropertyByRef 'first' of type 'first' may end up assigned to property \NS6085\Tree->top of type object by reference at %s:38
+%s:16 PhanTypeMismatchPropertyByRef [] of type array{} may end up assigned to property \NS6085\Tree->top of type object by reference at %s:48
+%s:60 PhanTypeMismatchPropertyByRef 42 of type 42 may end up assigned to property \NS6085\Compatible->name of type string by reference at %s:71

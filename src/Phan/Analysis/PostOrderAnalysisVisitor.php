@@ -946,6 +946,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!\is_string($variable_name)) {
             return;
         }
+        if (!$was_undeclared) {
+            $variable = $this->context->getScope()->getVariableByNameOrNull($variable_name);
+            if ($variable && LoopCarriedVariables::isSeedType($variable->getUnionType())) {
+                // A read of a variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables),
+                // e.g. the subject of `switch ($var)`, whose type nothing else asks for.
+                LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $node->lineno, $node->flags, $node);
+                return;
+            }
+        }
 
         // Don't worry about non-existent undeclared variables
         // in the global scope if configured to do so
@@ -1026,7 +1035,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $variable_name = (string)$var_node->children['name'];
         if ($issue_type === self::LOOP_CARRIED_VARIABLE_READ) {
-            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $var_node->lineno, $var_node->flags);
+            LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $var_node->lineno, $var_node->flags, $var_node);
             return;
         }
         $this->emitIssue($issue_type, $var_node->lineno, $variable_name);
@@ -6266,6 +6275,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 continue;
             }
             $parameter = $method->getParameterForCaller($i);
+            self::clearPropertyReferenceMismatch($argument);
 
             // If the parameter is pass-by-reference and we're
             // passing a variable in, see if we should pass
@@ -7309,6 +7319,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $this->context,
                 $keeps_declared_type ? $parameter->getNonVariadicUnionType() : $variable->getUnionType()->withStaticResolvedInContext($this->context)
             );
+        if ($variable instanceof Property && self::hasPropertyReferenceMismatch($argument)) {
+            // The call already reports that the type of the parameter is incompatible with the type of the property:
+            // the assignments to the parameter in the body would only report the same problem again.
+            $pass_by_reference_variable->markWriteBackReported();
+        }
         // Add it to the (cloned) scope of the function wrapped
         // in a way that makes it addressable as the
         // parameter its mimicking
@@ -7335,6 +7350,34 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Emit warnings if the pass-by-reference call would set the property to an invalid type
      * @param Node $argument a node of kind ast\AST_PROP or ast\AST_STATIC_PROP
      */
+    /**
+     * @var ?\WeakMap<Node,true> the property arguments for which the call reports that the type of the parameter passed by reference
+     * is incompatible with the type of the property (PhanTypeMismatchArgumentPropertyReference*).
+     * The assignments to the parameter in the body of the function are not reported again (PhanTypeMismatchPropertyByRef).
+     */
+    private static $property_reference_mismatch_arguments = null;
+
+    private static function recordPropertyReferenceMismatch(Node $argument): void
+    {
+        $map = self::$property_reference_mismatch_arguments ??= new \WeakMap();
+        $map[$argument] = true;
+    }
+
+    /**
+     * Forgets the result of an earlier analysis of the same argument node (e.g. of a function analyzed again for another caller)
+     */
+    private static function clearPropertyReferenceMismatch(Node $argument): void
+    {
+        if (self::$property_reference_mismatch_arguments !== null) {
+            unset(self::$property_reference_mismatch_arguments[$argument]);
+        }
+    }
+
+    private static function hasPropertyReferenceMismatch(Node $argument): bool
+    {
+        return isset(self::$property_reference_mismatch_arguments[$argument]);
+    }
+
     private static function checkPassingPropertyByReference(CodeBase $code_base, Context $context, FunctionInterface $method, Parameter $parameter, Node $argument, Property $property, int $parameter_offset): void
     {
         $parameter_type = $parameter->getNonVariadicUnionType();
@@ -7359,36 +7402,44 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Barely any reference parameters will have real union types (and phan would already warn about passing them in if they did),
             // so warn if the phpdoc type doesn't match the property's real type.
             if (!$parameter_type->canCastToDeclaredType($code_base, $context, $property_type)) {
-                Issue::maybeEmit(
-                    $code_base,
-                    $context,
-                    Issue::TypeMismatchArgumentPropertyReferenceReal,
-                    $argument->lineno,
-                    $parameter_offset,
+                self::emitPropertyReferenceMismatch($code_base, $context, $argument, Issue::TypeMismatchArgumentPropertyReferenceReal, [
+                    $parameter_offset + 1,
                     $property->getRepresentationForIssue(),
                     $property_type,
                     self::toDetailsForRealTypeMismatch($property_type),
                     $method->getRepresentationForIssue(),
                     $parameter_type,
-                    self::toDetailsForRealTypeMismatch($parameter_type)
-                );
+                    self::toDetailsForRealTypeMismatch($parameter_type),
+                ]);
                 return;
             }
         }
         if ($parameter_type->canCastToDeclaredType($code_base, $context, $property_type)) {
             return;
         }
-        Issue::maybeEmit(
-            $code_base,
-            $context,
-            Issue::TypeMismatchArgumentPropertyReference,
-            $argument->lineno,
-            $parameter_offset,
+        self::emitPropertyReferenceMismatch($code_base, $context, $argument, Issue::TypeMismatchArgumentPropertyReference, [
+            $parameter_offset + 1,
             $property->getRepresentationForIssue(),
             $property_type,
             $method->getRepresentationForIssue(),
-            $parameter_type
-        );
+            $parameter_type,
+        ]);
+    }
+
+    /**
+     * Emits the issue for a property passed by reference to a parameter of an incompatible type, and records the mismatch
+     * so that the assignments to the parameter in the body do not report the same problem again.
+     * Nothing is recorded if the issue is suppressed: suppressing it must not also hide the reports of those assignments.
+     *
+     * @param list<mixed> $parameters
+     */
+    private static function emitPropertyReferenceMismatch(CodeBase $code_base, Context $context, Node $argument, string $issue_type, array $parameters): void
+    {
+        if (Issue::shouldSuppressIssue($code_base, $context, $issue_type, $argument->lineno, $parameters)) {
+            return;
+        }
+        self::recordPropertyReferenceMismatch($argument);
+        Issue::maybeEmitWithParameters($code_base, $context, $issue_type, $argument->lineno, $parameters);
     }
 
     /**
