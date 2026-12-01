@@ -17,6 +17,7 @@ use Phan\Language\Element\Comment\Builder;
 use Phan\Language\FQSEN;
 use Phan\Language\Type;
 use Phan\Library\PhaseTimer;
+use Phan\Library\PHPFileFinder;
 use Phan\Library\Restarter;
 use Phan\Library\StderrLogger;
 use Phan\Library\StringUtil;
@@ -253,6 +254,11 @@ class CLI
      * A possibly null path to the config file to load
      */
     private $config_file = null;
+
+    /**
+     * @var list<string> the warnings about unknown settings of the config file, until they are printed after the restart check
+     */
+    private $unknown_config_setting_warnings = [];
 
     /**
      * @param string|string[] $value
@@ -508,6 +514,7 @@ class CLI
         PhaseTimer::begin('cli_options');
 
         // Only after restarting, emit output.
+        $this->printUnknownConfigSettingWarnings();
         $this->warnSuspiciousShortOptions($argv);
 
         $this->output = new ConsoleOutput();
@@ -1560,9 +1567,13 @@ class CLI
 
             // Merge in any directories given in the config
             foreach ($directory_list as $directory_name) {
+                $directory_file_list = self::directoryNameToFileList($directory_name);
+                if (count($directory_file_list) === 0) {
+                    self::warnAboutDirectoryWithoutFiles($directory_name);
+                }
                 $this->file_list = \array_merge(
                     $this->file_list,
-                    self::directoryNameToFileList($directory_name)
+                    $directory_file_list
                 );
             }
 
@@ -1610,6 +1621,134 @@ class CLI
                 ));
             }
         }
+    }
+
+    /**
+     * Called when a directory of `directory_list` yielded no files to parse.
+     * If that directory contains PHP files, this warns (once per directory and process) about what excluded them:
+     * `exclude_file_regex` (which is also matched against directories) or `analyzed_file_extensions`.
+     */
+    private static function warnAboutDirectoryWithoutFiles(string $directory_name): void
+    {
+        static $warned_directories = [];
+        if (isset($warned_directories[$directory_name])) {
+            return;
+        }
+        $warned_directories[$directory_name] = true;
+        $warning = self::getWarningForDirectoryWithoutFiles($directory_name);
+        if ($warning !== null) {
+            self::printWarningToStderr($warning . "\n");
+        }
+    }
+
+    /**
+     * Returns the warning about a directory of `directory_list` that yielded no files to parse, or null if it contains no PHP files.
+     * @internal
+     */
+    public static function getWarningForDirectoryWithoutFiles(string $directory_name): ?string
+    {
+        if (!\is_dir($directory_name)) {
+            return null;
+        }
+        $file_extensions = Config::getValue('analyzed_file_extensions');
+        if (!\is_array($file_extensions) || count($file_extensions) === 0) {
+            // directoryNameToFileList already warned about this.
+            return null;
+        }
+        $file_extensions = \array_map('strval', $file_extensions);
+        $exclude_file_regex = Config::getValue('exclude_file_regex');
+        if (!\is_string($exclude_file_regex) || $exclude_file_regex === '') {
+            $exclude_file_regex = null;
+        }
+        $other_extension_set = [];
+        foreach (PHPFileFinder::OTHER_PHP_SOURCE_EXTENSIONS as $extension) {
+            $other_extension_set[$extension] = true;
+        }
+        $file_count = 0;
+        $excluded_path = null;
+        $other_counts = [];
+        // Visit the same directories as directoryNameToFileList() (following symlinks, not skipping tests or dot-directories).
+        PHPFileFinder::walk(
+            [$directory_name],
+            PHPFileFinder::DEFAULT_MAX_ENTRIES,
+            /** @param list<string> $relative_parts */
+            static function (string $path, string $extension, array $relative_parts) use ($file_extensions, $exclude_file_regex, $directory_name, $other_extension_set, &$file_count, &$excluded_path, &$other_counts): bool {
+                // Like directoryNameToFileList(), compare the extension case-sensitively.
+                if (in_array($extension, $file_extensions, true)) {
+                    $file_count++;
+                    if ($excluded_path === null && $exclude_file_regex !== null) {
+                        $excluded_path = self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $relative_parts);
+                    }
+                    return $file_count < 1000;
+                }
+                // Only suggest an extension for the PHP files that adding it would make Phan parse.
+                if ($file_count === 0 && isset($other_extension_set[\strtolower($extension)]) &&
+                    ($exclude_file_regex === null || self::findPathMatchedByExcludeFileRegex($exclude_file_regex, $directory_name, $relative_parts) === null) &&
+                    PHPFileFinder::startsWithPHPOpenTag($path)) {
+                    $other_counts[$extension] = ($other_counts[$extension] ?? 0) + 1;
+                }
+                return true;
+            },
+            PHPFileFinder::MODE_DIRECTORY_LIST
+        );
+        $directory_repr = StringUtil::jsonEncode($directory_name);
+        if ($file_count > 0) {
+            if (!\is_string($excluded_path)) {
+                // Excluded for another reason
+                return null;
+            }
+            return sprintf(
+                "The directory %s of directory_list yielded no files to parse, although it contains %s with an extension of analyzed_file_extensions: exclude_file_regex %s matches %s. (exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
+                $directory_repr,
+                $file_count >= 1000 ? 'at least 1000 files' : ($file_count === 1 ? '1 file' : "$file_count files"),
+                StringUtil::jsonEncode($exclude_file_regex),
+                StringUtil::jsonEncode($excluded_path)
+            );
+        }
+        if (count($other_counts) === 0) {
+            return null;
+        }
+        return sprintf(
+            "The directory %s of directory_list yielded no files to parse, although it contains PHP files with other extensions (%s). Add these extensions to analyzed_file_extensions to analyze them.",
+            $directory_repr,
+            PHPFileFinder::describeCounts(PHPFileFinder::sortCounts($other_counts))
+        );
+    }
+
+    /**
+     * Returns the first path that the walk of directory_list in directoryNameToFileList() would match against $exclude_file_regex
+     * on the way to the file $relative_parts in $directory_name: a directory with a trailing `/`, or the file itself.
+     * The paths are built and normalized the same way as in that walk (RecursiveDirectoryIterator and isPathMatchedByRegex()).
+     *
+     * @param list<string> $relative_parts the path of the file relative to $directory_name, as a list of components
+     * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
+     * @return ?string the matching path (normalized to `/`), or null if none of them match
+     * @internal
+     */
+    public static function findPathMatchedByExcludeFileRegex(string $exclude_file_regex, string $directory_name, array $relative_parts, string $separator = DIRECTORY_SEPARATOR): ?string
+    {
+        // The directory of directory_list itself is not matched against the regex, only what is in it.
+        $path = \rtrim($directory_name, '/' . $separator);
+        if ($path === '') {
+            $path = $directory_name;
+        }
+        $last = count($relative_parts) - 1;
+        // (An invalid regex already made the walk of directory_list fail. Don't emit its warning again: Phan's error handler treats warnings as crashes.)
+        \set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            foreach ($relative_parts as $i => $part) {
+                $path .= $separator . $part;
+                $candidate = self::normalizePathForExcludeFileRegex($i === $last ? $path : $path . '/', $separator);
+                if (\preg_match($exclude_file_regex, $candidate) > 0) {
+                    return $candidate;
+                }
+            }
+        } finally {
+            \restore_error_handler();
+        }
+        return null;
     }
 
     /**
@@ -1668,6 +1807,9 @@ class CLI
   Generates a `.phan/config.php` in the current directory
   based on the project's composer.json.
   The logic used to generate the config file is currently very simple.
+  If the directories to analyze contain PHP files with the extensions
+  .inc, .module, .install, .profile, .theme or .engine (e.g. Drupal 7),
+  these extensions are added to 'analyzed_file_extensions'.
   Some third party classes (e.g. in vendor/)
   will need to be manually added to 'directory_list' or excluded,
   and you may end up with a large number of issues to be manually suppressed.
@@ -2572,11 +2714,21 @@ EOB
         string $exclude_file_regex,
         string $path_name
     ): bool {
-        // Make this behave the same way on Linux/Unix and on Windows.
-        if (DIRECTORY_SEPARATOR === '\\') {
-            $path_name = \str_replace(DIRECTORY_SEPARATOR, '/', $path_name);
+        return \preg_match($exclude_file_regex, self::normalizePathForExcludeFileRegex($path_name)) > 0;
+    }
+
+    /**
+     * Makes exclude_file_regex behave the same way on Linux/Unix and on Windows: on Windows, '\' is replaced with '/'.
+     *
+     * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
+     * @internal
+     */
+    public static function normalizePathForExcludeFileRegex(string $path_name, string $separator = DIRECTORY_SEPARATOR): string
+    {
+        if ($separator === '\\') {
+            return \str_replace('\\', '/', $path_name);
         }
-        return \preg_match($exclude_file_regex, $path_name) > 0;
+        return $path_name;
     }
 
     // Bound the percentage to [0, 1]
@@ -3130,6 +3282,30 @@ EOB
             Config::setValue($key, $value);
         }
         Config::setProjectConfigKeys(\array_map('strval', \array_keys($config)));
+        if ($print_notes) {
+            // Printed by printUnknownConfigSettingWarnings() after the decision to restart without problematic extensions,
+            // so that a restarted Phan doesn't print them twice.
+            $this->unknown_config_setting_warnings = Config::getUnknownConfigSettingWarnings($config, $config_file_name);
+        }
+    }
+
+    /**
+     * Prints a warning to stderr for each setting of the config file that Phan does not know.
+     * This is called once per invocation: after Phan decided not to restart itself without problematic extensions
+     * (a restarted Phan reads the config again and prints the warnings itself),
+     * and before any daemon, language server or analysis process is forked.
+     */
+    private function printUnknownConfigSettingWarnings(): void
+    {
+        $warnings = $this->unknown_config_setting_warnings;
+        $this->unknown_config_setting_warnings = [];
+        if (count($warnings) === 0) {
+            return;
+        }
+        foreach ($warnings as $warning) {
+            self::printWarningToStderr("$warning\n");
+        }
+        self::printToStderr("(Set 'skip_unknown_config_settings_warning' => true in the config to hide warnings about unknown settings)\n");
     }
 
     /**
@@ -3266,7 +3442,7 @@ EOB
 [info] Disabling Xdebug: Phan is around five times as slow when Xdebug is enabled (Xdebug only makes sense when debugging Phan itself)
 [info] To run Phan with Xdebug, set the environment variable PHAN_ALLOW_XDEBUG to 1.
 [info] To disable this warning, set the environment variable PHAN_DISABLE_XDEBUG_WARN to 1.
-[info] To include function signatures of Xdebug, see .phan/internal_stubs/xdebug.phan_php
+[info] To include function signatures of Xdebug, see internal/stubs/xdebug.phan_php in the Phan installation (autoload_internal_extension_signatures)
 
 EOT
                 );

@@ -53,7 +53,7 @@ return [
     // Phan will act as though functions added in newer PHP versions exist.
     //
     // NOTE: Currently, this only affects Closure::fromCallable
-    'pretend_newer_core_functions_exist' => true,
+    'pretend_newer_core_methods_exist' => true,
 
     // If true, missing properties will be created when
     // they are first seen. If false, we'll report an

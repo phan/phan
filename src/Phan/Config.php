@@ -10,6 +10,7 @@ use Phan\Library\Paths;
 use Phan\Library\StringUtil;
 
 use function array_key_exists;
+use function count;
 use function gettype;
 use function in_array;
 use function is_array;
@@ -211,6 +212,10 @@ class Config
         // directories/files, unanalyzable files, or files that
         // can't be removed for whatever reason.
         // (e.g. `'@Test\.php$@'`, or `'@vendor/.*/(tests|Tests)/@'`)
+        //
+        // This regex is also matched against the directories in `directory_list` (with a trailing `/`, e.g. `packages/core/`),
+        // and a directory that matches is skipped with everything in it: `'@packages/[^/]+/(?!src/)@'` excludes
+        // all of `packages/`, while `'@packages/[^/]+/(?!src(?:/|$))[^/]+@'` keeps `packages/*/src/`.
         'exclude_file_regex' => '',
 
         // Maximum number of literal array elements that ASTSimplifier keeps from a single array level
@@ -950,6 +955,13 @@ class Config
 
         // By default, Phan will warn if the 'tokenizer' module isn't installed and enabled.
         'skip_missing_tokenizer_warning' => false,
+
+        // By default, Phan prints a warning to stderr for each setting of `.phan/config.php`
+        // (or of the file passed to `--config-file`) that it does not know,
+        // such as a misspelled setting or a setting that was removed from Phan.
+        // Set this to true to hide these warnings (e.g. for settings that a third party plugin reads).
+        // Settings of plugins in `plugin_config` are never reported.
+        'skip_unknown_config_settings_warning' => false,
 
         // This is the maximum frame length for crash reports
         'debug_max_frame_length' => 1000,
@@ -2003,6 +2015,7 @@ class Config
             'simplify_ast' => $is_bool,
             'skip_missing_tokenizer_warning' => $is_bool,
             'skip_slow_php_options_warning' => $is_bool,
+            'skip_unknown_config_settings_warning' => $is_bool,
             'strict_method_checking' => $is_bool,
             'strict_param_checking' => $is_bool,
             'strict_property_checking' => $is_bool,
@@ -2047,6 +2060,66 @@ class Config
             // @phan-suppress-next-line PhanPluginRemoveDebugCall
             \fwrite(STDERR, $error . PHP_EOL);
         }
+    }
+
+    /**
+     * Settings that Phan does not read, which config files are known to contain, mapped to an explanation:
+     * settings that Phan used to read, and names that were never settings.
+     * (Used in the warning about an unknown setting of a config file.)
+     */
+    public const UNKNOWN_CONFIG_SETTING_EXPLANATIONS = [
+        'allow_method_param_type_widening' => 'removed in Phan 6 (parameter type widening is always allowed)',
+        'backward_compatibility_checks' => 'removed in Phan 6 (there is no separate backward compatibility check any more)',
+        'language_server_min_diagnostics_delay_ms' => 'removed in Phan 5',
+        'progress_bar_sample_rate' => "removed in Phan 1.0 (replaced by 'progress_bar_sample_interval', in seconds)",
+        'ast_version' => 'removed before Phan 1.0',
+        'expand_file_list' => 'removed before Phan 1.0',
+        'should_visit_all_nodes' => 'removed before Phan 1.0',
+        'stored_state_file_path' => 'removed before Phan 1.0',
+        'exclude_analysis_file_list' => "never a setting of Phan (use 'exclude_file_list' for files that are not parsed at all, or 'exclude_analysis_directory_list' for directories that are parsed but not analyzed)",
+    ];
+
+    /**
+     * Returns warnings about the settings of a config file that Phan does not know
+     * (misspelled settings, and settings that were removed from Phan).
+     *
+     * Settings whose names start with `__` are internal and are not reported, and nothing in `plugin_config` is checked.
+     *
+     * @param array<mixed,mixed> $configuration the array returned by a config file
+     * @param string $config_file_name the path of the config file, for the messages
+     * @return list<string> one message (without a trailing newline) per unknown setting
+     */
+    public static function getUnknownConfigSettingWarnings(array $configuration, string $config_file_name): array
+    {
+        if (($configuration['skip_unknown_config_settings_warning'] ?? false) === true) {
+            return [];
+        }
+        $candidates = [];
+        foreach (self::DEFAULT_CONFIGURATION as $name => $_) {
+            if (!\str_starts_with($name, '__')) {
+                $candidates[$name] = true;
+            }
+        }
+        $result = [];
+        foreach ($configuration as $name => $_) {
+            $name = (string)$name;
+            if (array_key_exists($name, self::DEFAULT_CONFIGURATION) || \str_starts_with($name, '__')) {
+                continue;
+            }
+            $message = "Unknown config setting '$name' in $config_file_name";
+            $explanation = self::UNKNOWN_CONFIG_SETTING_EXPLANATIONS[$name] ?? null;
+            if ($explanation !== null) {
+                $result[] = "$message: $explanation, it has no effect";
+                continue;
+            }
+            $suggestions = \array_keys(IssueFixSuggester::getSuggestionsForStringSet($name, $candidates));
+            \sort($suggestions);
+            if (count($suggestions) > 0) {
+                $message .= " (did you mean '" . \implode("' or '", \array_slice($suggestions, 0, 3)) . "'?)";
+            }
+            $result[] = "$message: it has no effect";
+        }
+        return $result;
     }
 
     /**
