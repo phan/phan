@@ -51,3 +51,16 @@ function j6100(array $l, array $o, array $any): void {
 r1_6100(...['a' => 'x'], b: 'y');
 r1_6100(...[], b: 'y');  // still reported: $a is missing
 r1_6100(...['b' => 'x'], b: 'y');  // still reported: duplicate
+// A string key that PHP converts to an integer key is not a named argument.
+r1_6100(...['0' => 'x'], b: 'y');
+/**
+ * A string key is only known to be supplied when every part of the union type has it.
+ * @param array{a:string}|list<string> $shape_or_list
+ * @param list<string>|array{a:string} $list_or_shape
+ * @param array{a:string}|array{a:string,b:string} $shapes
+ */
+function k6100($shape_or_list, $list_or_shape, $shapes): void {
+    r1_6100(...$shape_or_list, a: 'x', b: 'y');
+    r1_6100(...$list_or_shape, a: 'x', b: 'y');
+    r1_6100(...$shapes, a: 'x');  // still reported: duplicate
+}

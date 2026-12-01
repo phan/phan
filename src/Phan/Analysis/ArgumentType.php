@@ -930,9 +930,10 @@ final class ArgumentType
                         return [$count, false, $names, false];
                     }
                     $count++;
-                } elseif (\is_string($key)) {
+                } elseif (\is_string($key) && (string)(int)$key !== $key) {
                     $names[$key] = true;
                 } else {
+                    // An integer key, or a string that PHP converts to an integer key (`'0' => $x`)
                     return [$count, false, $names, false];
                 }
             }
@@ -967,25 +968,27 @@ final class ArgumentType
                         $is_exact = false;
                     }
                 }
-                if ($names === null) {
-                    $names = $part_names;
-                } else {
-                    // Definite only if definite in every part of the union type
-                    foreach ($part_names as $key => $is_definite) {
-                        $names[$key] = isset($names[$key]) ? ($names[$key] && $is_definite) : false;
-                    }
-                    foreach ($names as $key => $_) {
-                        if (!isset($part_names[$key])) {
-                            $names[$key] = false;
-                        }
-                    }
-                }
             } else {
                 $count = $type_part instanceof NonEmptyListType ? 1 : 0;
                 $is_exact = false;
+                // No string key is definite in this part of the union type (`array{a:string}|list<string>`)
+                $part_names = [];
                 if (!$type_part instanceof ListType) {
                     // e.g. array<string,mixed> or array: any parameter may be supplied by name
                     $names_are_exact = false;
+                }
+            }
+            if ($names === null) {
+                $names = $part_names;
+            } else {
+                // Definite only if definite in every part of the union type
+                foreach ($part_names as $key => $is_definite) {
+                    $names[$key] = isset($names[$key]) ? ($names[$key] && $is_definite) : false;
+                }
+                foreach ($names as $key => $_) {
+                    if (!isset($part_names[$key])) {
+                        $names[$key] = false;
+                    }
                 }
             }
             if ($min !== null && $min !== $count) {
@@ -993,7 +996,7 @@ final class ArgumentType
             }
             $min = $min === null ? $count : \min($min, $count);
         }
-        return [$min ?? 0, $is_exact, $names ?? [], $names_are_exact];
+        return [$min ?? 0, $is_exact, $names, $names_are_exact];
     }
 
     /**
