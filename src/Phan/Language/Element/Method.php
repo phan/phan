@@ -1057,10 +1057,17 @@ class Method extends ClassElement implements FunctionInterface
      * @param array<string,UnionType> $template_parameter_type_map the types that the class of this copy gives
      * the template types of the class of $source (`(at)extends Base<Album>`)
      * @param array<int,true> $offsets the offsets of the parameters (and -1 for the return type) to take
+     * @param array<string,UnionType> $link_template_parameter_type_map for a copy that uses the return type of another method
+     * (ensureClonesReturnType()), the types that the class of this copy gives the template types of the class of that method
      * @internal
      */
-    public function inheritPHPDocTypesFromCloneSource(CodeBase $code_base, Method $source, array $template_parameter_type_map, array $offsets): void
-    {
+    public function inheritPHPDocTypesFromCloneSource(
+        CodeBase $code_base,
+        Method $source,
+        array $template_parameter_type_map,
+        array $offsets,
+        array $link_template_parameter_type_map = []
+    ): void {
         $source_comment = $source->comment;
         if ($template_parameter_type_map && $source_comment) {
             // A template type that the method declares itself is not the template type of the class
@@ -1076,8 +1083,15 @@ class Method extends ClassElement implements FunctionInterface
         $taken = [];
         foreach ($offsets as $offset => $_) {
             if ($offset < 0) {
-                if ($this->defining_method_for_type_fetching !== null && $this->defining_method_for_type_fetching === $this->clone_source) {
-                    // This copy already uses the return type of the method it was cloned from (ensureClonesReturnType())
+                $link_target = $this->defining_method_for_type_fetching;
+                if ($link_target !== null && ($link_target === $source || $link_target === $source->defining_method_for_type_fetching)) {
+                    // This copy already uses the return type of the method that $source uses (ensureClonesReturnType()),
+                    // which is the inherited type. The template types of the class of that method that the class of this copy
+                    // does not give a type are their bounds (getLinkedUnionType() would make them `mixed`).
+                    if ($link_template_parameter_type_map && $link_template_parameter_type_map !== $this->return_type_link_template_parameter_type_map) {
+                        $this->return_type_link_template_parameter_type_map = $link_template_parameter_type_map;
+                    }
+                    $taken[$offset] = true;
                     continue;
                 }
                 $current_type = parent::getUnionType();

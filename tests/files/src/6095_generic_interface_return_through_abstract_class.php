@@ -139,3 +139,70 @@ function unbound(PlainRepository $p, PlainMiddleRepository $m, PlainDefaultRepos
     '@phan-debug-var $g';
     takeSong($p->getOne(1));  // should warn (a Model)
 }
+
+// The method of the abstract class has no return type of its own: the copies use its (inherited) return type
+/** @template T of Model */
+interface UntypedContract {
+    /** @return T|null */
+    public function find(int $id);
+}
+/**
+ * @template T of Model
+ * @implements UntypedContract<T>
+ */
+abstract class UntypedRepository implements UntypedContract {
+    public function find(int $id) { return null; }
+}
+class PlainUntypedRepository extends UntypedRepository {}
+/** @extends UntypedRepository<Album> */
+class AlbumUntypedRepository extends UntypedRepository {}
+/**
+ * @template TEntity of Model
+ * @extends UntypedRepository<TEntity>
+ */
+abstract class MiddleUntypedRepository extends UntypedRepository {}
+class PlainMiddleUntypedRepository extends MiddleUntypedRepository {}
+class PlainPlainUntypedRepository extends PlainUntypedRepository {}
+/**
+ * @template T of Model = Album
+ * @implements UntypedContract<T>
+ */
+abstract class DefaultUntypedRepository implements UntypedContract {
+    public function find(int $id) { return null; }
+}
+class PlainDefaultUntypedRepository extends DefaultUntypedRepository {}
+/** @template T */
+interface UnboundedUntyped {
+    /** @return T|null */
+    public function find(int $id);
+}
+/**
+ * @template T
+ * @implements UnboundedUntyped<T>
+ */
+abstract class UnboundedUntypedBase implements UnboundedUntyped {
+    public function find(int $id) { return null; }
+}
+class PlainUnboundedUntyped extends UnboundedUntypedBase {}
+
+function untypedParent(
+    PlainUntypedRepository $p,
+    AlbumUntypedRepository $a,
+    PlainMiddleUntypedRepository $m,
+    PlainPlainUntypedRepository $pp,
+    PlainDefaultUntypedRepository $d,
+    PlainUnboundedUntyped $u
+): void {
+    $x1 = $p->find(1);
+    '@phan-debug-var $x1';
+    $x2 = $a->find(1);
+    '@phan-debug-var $x2';
+    $x3 = $m->find(1);
+    '@phan-debug-var $x3';
+    $x4 = $pp->find(1);
+    '@phan-debug-var $x4';
+    $x5 = $d->find(1);
+    '@phan-debug-var $x5';
+    $x6 = $u->find(1);
+    '@phan-debug-var $x6';
+}

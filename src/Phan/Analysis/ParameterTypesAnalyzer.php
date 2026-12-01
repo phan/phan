@@ -137,11 +137,16 @@ class ParameterTypesAnalyzer
                 if ($offsets !== null) {
                     // The method this was cloned from inherited phpdoc types after this copy was created
                     // (from an interface, through the abstract class that this class extends)
+                    $class = $method->getClass($code_base);
+                    $link_target = isset($offsets[-1]) ? $method->getReturnTypeLink() : null;
                     $method->inheritPHPDocTypesFromCloneSource(
                         $code_base,
                         $clone_source,
-                        self::getCloneSourceTemplateParameterTypeMap($code_base, $method->getClass($code_base), $clone_source),
-                        $offsets
+                        self::getCloneSourceTemplateParameterTypeMap($code_base, $class, $clone_source),
+                        $offsets,
+                        // The copy uses the return type of $link_target (a method without a return type): map that with the
+                        // bounds of the template types that this class does not give a type, too.
+                        $link_target ? self::getCloneSourceTemplateParameterTypeMap($code_base, $class, $link_target) : []
                     );
                 }
             }
