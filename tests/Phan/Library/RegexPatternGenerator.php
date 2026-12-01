@@ -44,6 +44,7 @@ final class RegexPatternGenerator
         return $patterns;
     }
 
+    /** @param list<string> $list */
     private static function pick(array $list): string
     {
         return $list[\mt_rand(0, \count($list) - 1)];

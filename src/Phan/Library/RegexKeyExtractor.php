@@ -298,7 +298,7 @@ class RegexKeyExtractor
                 if ($next === 'Q') {
                     $end = strpos($pattern, '\\E', $this->offset + 1);
                     if ($end === false) {
-                        self::fail('Unterminated \\Q in a character class');
+                        throw new InvalidArgumentException('Unterminated \\Q in a character class');
                     }
                     $this->offset = $end + 2;
                 } elseif ($next === 'c') {
@@ -480,7 +480,7 @@ class RegexKeyExtractor
             while (true) {
                 $end = strpos($pattern, $end_delimiter, $i);
                 if ($end === false) {
-                    self::fail('Unterminated callout string');
+                    throw new InvalidArgumentException('Unterminated callout string');
                 }
                 if (($pattern[$end + 1] ?? '') === $end_delimiter) {
                     $i = $end + 2;
