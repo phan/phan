@@ -6069,14 +6069,17 @@ class UnionTypeVisitor extends AnalysisVisitor
             $context,
             $node
         );
+        $result = null;
         foreach ($node_type->getTypeSet() as $type) {
-            if ($type instanceof LiteralStringType) {
-                // Arbitrarily return only the first value.
-                // TODO: Rewrite code using this to work with lists of possible values?
-                return $type->getValue();
+            if (!$type instanceof LiteralStringType) {
+                // e.g. `''|string`: the value may be any string, not one of the literals.
+                return null;
             }
+            // Arbitrarily return only the first value.
+            // TODO: Rewrite code using this to work with lists of possible values?
+            $result ??= $type->getValue();
         }
-        return null;
+        return $result;
     }
 
     /**
