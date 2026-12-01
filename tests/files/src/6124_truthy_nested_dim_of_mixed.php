@@ -61,3 +61,16 @@ function truthy_nested_dim_possibly_undefined_6124(bool $b, array $ids, $p): voi
     }
     echo $a['z'];  // still reported
 }
+
+// A truthy field shows that the root is not null or false (it isn't made an array shape when it may be an object)
+/** @param ArrayAccess<string,bool>|false $obj */
+function truthy_field_root_1_6124($obj): void { if (@$obj['enabled']) { '@phan-debug-var $obj'; $obj->offsetGet('x'); } }
+/** @param ArrayAccess<string,bool>|null $obj */
+function truthy_field_root_2_6124($obj): void { if (@$obj['enabled']) { '@phan-debug-var $obj'; $obj->offsetGet('x'); } }
+/** @param ArrayAccess<string,bool>|false|null $obj */
+function truthy_field_root_3_6124($obj): void { if (@$obj['enabled']) { '@phan-debug-var $obj'; $obj->offsetGet('x'); } }
+/** @param array|false $obj */
+function truthy_field_root_4_6124($obj): void { if (@$obj['enabled']) { '@phan-debug-var $obj'; } }
+function truthy_field_root_5_6124(mixed $obj): void { if (@$obj['enabled']) { '@phan-debug-var $obj'; } }
+/** @param ArrayAccess<string,array>|false $obj */
+function truthy_field_root_6_6124($obj): void { if (@$obj['a']['b']) { '@phan-debug-var $obj'; $obj->offsetGet('x'); } }

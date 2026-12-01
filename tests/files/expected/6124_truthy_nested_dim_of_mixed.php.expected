@@ -8,3 +8,9 @@
 %s:38 PhanTypeArraySuspiciousNullable Suspicious array access to $row of nullable type array|bool|null|object
 %s:59 PhanPossiblyUndeclaredVariable Variable $a is possibly undeclared
 %s:62 PhanPossiblyUndeclaredVariable Variable $a is possibly undeclared
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \ArrayAccess<string,bool>(real=non-null-mixed)
+%s:69 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \ArrayAccess<string,bool>(real=non-null-mixed)
+%s:71 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \ArrayAccess<string,bool>(real=non-null-mixed)
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type array{enabled:non-empty-mixed}|non-empty-array<mixed,mixed>(real=non-empty-mixed)
+%s:74 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type mixed(real=mixed)
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \ArrayAccess<string,array>(real=non-null-mixed)

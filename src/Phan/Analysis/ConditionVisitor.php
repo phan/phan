@@ -29,6 +29,7 @@ use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableType;
 use Phan\Language\Type\ClassStringType;
+use Phan\Language\Type\FalseType;
 use Phan\Language\Type\IntersectionType;
 use Phan\Language\Type\IntType;
 use Phan\Language\Type\MixedType;
@@ -905,8 +906,15 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         }
         $type = $variable->getUnionType();
         $new_type = $type->withIsPossiblyUndefined(false);
-        if ($new_type->containsNullable() && !$new_type->hasMixedOrNonEmptyMixedType()) {
-            $new_type = $new_type->nonNullableClone();
+        if (!$new_type->hasMixedOrNonEmptyMixedType() && ($new_type->containsNullable() || $new_type->hasTypeMatchingCallback(static fn(Type $t): bool => $t instanceof FalseType))) {
+            // `null['a']` and `false['a']` are null: the root is neither. (Other falsey values are left alone)
+            $without_null_or_false = $new_type->nonNullableClone()->asMappedListUnionType(
+                /** @return list<Type> */
+                static fn(Type $t): array => $t instanceof FalseType ? [] : [$t]
+            );
+            if (!$without_null_or_false->isEmpty()) {
+                $new_type = $without_null_or_false;
+            }
         }
         if ($new_type->isIdenticalTo($type)) {
             return $context;
