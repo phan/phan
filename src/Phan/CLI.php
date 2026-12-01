@@ -2344,11 +2344,20 @@ EOB
     }
 
     /**
+     * @var ?\Closure(string):void when set (by tests), receives the messages that printToStderr() would write to stderr
+     */
+    public static $stderr_printer = null;
+
+    /**
      * Prints to stderr, clearing the progress bar if needed.
      * NOTE: Callers should usually add a trailing newline.
      */
     public static function printToStderr(string $message): void
     {
+        if (self::$stderr_printer) {
+            (self::$stderr_printer)($message);
+            return;
+        }
         if (self::shouldClearStderrBeforePrinting()) {
             // http://ascii-table.com/ansi-escape-sequences.php
             // > Clears all characters from the cursor position to the end of the line (including the character at the cursor position).

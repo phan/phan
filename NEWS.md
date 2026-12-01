@@ -401,6 +401,7 @@ Maintenance:
 - Add `internal/check_signature_map_against_reflection.php` and `internal/update_signature_map_from_reflection.php`, which compare the signature map of each PHP version with Reflection and update it (run with each PHP version from 8.1 to the newest in order), and `internal/lib/SignatureReflectionCheckPlugin.php`, which compares the signatures that Phan loads from the map, the bundled stubs and Reflection
 - The PHPUnit test suite runs in a third of the time: the file tests collect PHP's reference cycles once the heap has grown by 64 MB instead of after every test ([#5626](https://github.com/phan/phan/issues/5626))
 - Remove the unmaintained Code Climate engine (`plugins/codeclimate/`): its Dockerfile built on PHP 8.0 with php-ast 1.0.16 and could no longer install Phan's dependencies, and no image is published for it. The `codeclimate` output format is unaffected
+- The unit tests of `lazy_inherited_methods` capture the messages of its verify mode (`PHAN_LAZY_INHERIT_VERIFY: ...`) instead of printing them in the middle of the PHPUnit progress output, and check the text of the violation they test. Tests can set `CLI::$stderr_printer` to a closure that receives what `CLI::printToStderr()` would print.
 
 Oct 15 2026, Phan 6.0.11
 --------------
