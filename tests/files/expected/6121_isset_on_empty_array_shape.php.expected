@@ -1,0 +1,4 @@
+%s:25 PhanImpossibleCondition Impossible attempt to cast $q['b'] of type null to isset
+%s:26 PhanTypeInvalidDimOffset Invalid offset "c" of $q of array type array{b:mixed,a:1}
+%s:26 PhanTypeSuspiciousEcho Suspicious argument $q['c'] of type null for an echo/print statement
+%s:29 PhanTypeInvalidDimOffset Invalid offset "x" of $e of array type array{}

@@ -6470,7 +6470,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private static function getParameterPositionOfNamedArgument(FunctionInterface $method, string $name): ?int
     {
-        $parameter_list = $method->getRealParameterList();
+        $parameter_list = ArgumentType::getParameterListForNamedArguments($method);
         foreach ($parameter_list as $i => $parameter) {
             if ($parameter->getName() === $name) {
                 return $i;

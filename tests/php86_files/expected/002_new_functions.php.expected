@@ -6,5 +6,5 @@
 %s:24 PhanTypeMismatchArgumentInternal Argument 1 ($string) is new ReflectionProperty(\Exception::class, 'message')->isReadable(null) of type bool but \strlen() takes string
 %s:27 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is Duration::fromSeconds(5) of type \Time\Duration but \strlen() takes string
 %s:28 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is Duration::fromSeconds(5)->negate() of type \Time\Duration but \strlen() takes string
-%s:29 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is SortDirection::Ascending of type \SortDirection|\UnitEnum but \strlen() takes string
+%s:29 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is SortDirection::Ascending of type \SortDirection but \strlen() takes string
 %s:32 PhanTypeMismatchArgumentInternal Argument 1 ($string) is stream_is_local($s, null) of type bool but \strlen() takes string

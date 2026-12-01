@@ -22,6 +22,7 @@ use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Scope\ClassScope;
 use Phan\Language\Scope\FunctionLikeScope;
 use Phan\Language\Scope\GlobalScope;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 use Phan\Library\Set;
 use Phan\Memoize;
@@ -229,6 +230,27 @@ class Method extends ClassElement implements FunctionInterface
         $this->overridden_methods_cache = null;
         // Only Clazz::addMethod() records the method that a clone was created from
         $this->clone_source = null;
+    }
+
+    /**
+     * Sets the template types of a magic method (`(at)method T pick<T>(T $value)`)
+     * @param list<TemplateType> $template_type_list
+     */
+    public function setMagicMethodTemplateTypeList(array $template_type_list): void
+    {
+        $this->bumpStateVersion();
+        $this->magic_method_template_type_list = $template_type_list;
+    }
+
+    /**
+     * Infers the template types of a magic method (`(at)method T pick<T>(T $value)`) from the arguments of a call.
+     * (The setters that this calls increment the state version)
+     */
+    public function inferMagicMethodTemplateTypesAtCalls(CodeBase $code_base, Context $context): void
+    {
+        if ($this->magic_method_template_type_list) {
+            $this->addClosureForDependentTemplateType($code_base, $context, $this->magic_method_template_type_list);
+        }
     }
 
     /**
@@ -645,6 +667,8 @@ class Method extends ClassElement implements FunctionInterface
         // Copy the comment so that features such as templates will work
         $method->comment = $this->comment;
         $method->conditional_return_type = $this->conditional_return_type;
+        // (The class using the trait infers them at calls, see Clazz::addTemplateTypeClosuresOfMagicMethods())
+        $method->magic_method_template_type_list = $this->magic_method_template_type_list;
 
         return $method;
     }
@@ -1831,7 +1855,7 @@ class Method extends ClassElement implements FunctionInterface
         }
         $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base);
         // (A template type of the method with the name of one of the class (PhanTemplateTypeShadowsClass) is inferred from the arguments)
-        foreach ($this->comment?->getTemplateTypeList() ?? [] as $method_template_type) {
+        foreach ($this->getOwnTemplateTypeList() as $method_template_type) {
             unset($template_type_map[$method_template_type->getName()]);
         }
         if (!$template_type_map) {
@@ -1863,7 +1887,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     private function hasTemplateBoundReferringToTemplateType(): bool
     {
-        foreach ($this->comment?->getTemplateTypeList() ?? [] as $template_type) {
+        foreach ($this->getOwnTemplateTypeList() as $template_type) {
             if ($template_type->getBoundUnionType()?->hasTemplateTypeRecursive()) {
                 return true;
             }
@@ -1910,8 +1934,8 @@ class Method extends ClassElement implements FunctionInterface
 
         // A template type that the method declares itself (with the name of one of the class: PhanTemplateTypeShadowsClass)
         // is inferred from the arguments, and is not the template type of the class.
-        if ($template_type_map && $this->comment) {
-            foreach ($this->comment->getTemplateTypeList() as $method_template_type) {
+        if ($template_type_map) {
+            foreach ($this->getOwnTemplateTypeList() as $method_template_type) {
                 unset($template_type_map[$method_template_type->getName()]);
             }
         }

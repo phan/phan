@@ -33,6 +33,7 @@ use Phan\Issue;
 use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
+use Phan\Language\Element\ClassConstant;
 use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
@@ -3595,7 +3596,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     // static::X should be treated like self::X in a final class.
                     return $union_type;
                 }
-                $union_type = $union_type->eraseRealTypeSet();
+                return self::typeOfOverridableClassConstant($this->code_base, $constant, $union_type);
             }
 
             return $union_type;
@@ -3604,6 +3605,48 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return UnionType::empty();
+    }
+
+    /**
+     * Returns the type of `static::NAME`, where a subclass may override the constant with another value.
+     *
+     * - A constant with a declared type (PHP 8.3) has that type, which an override must be compatible with.
+     * - A constant with a `(at)var` type has that type.
+     * - Otherwise, the value is only an example: `null` is unknown, `true` and `false` are `bool`,
+     *   and an array shape is a generic array (`['a' => 1]` is `array<string,int>`).
+     *   A literal string or int is kept: it is often a class name (`static::MODEL::find()`),
+     *   and the real type is not kept, so it is not used to report impossible comparisons.
+     */
+    private static function typeOfOverridableClassConstant(CodeBase $code_base, ClassConstant $constant, UnionType $union_type): UnionType
+    {
+        if ($constant->hasDeclaredType()) {
+            $real_union_type = $union_type->getRealUnionType();
+            if (!$real_union_type->isEmpty()) {
+                return $real_union_type;
+            }
+        }
+        $comment = $constant->getComment();
+        if (!$comment) {
+            // A constant imported from a trait has no comment of its own: read the one of the constant of the trait
+            $real_defining_fqsen = $constant->getRealDefiningFQSEN();
+            if ($real_defining_fqsen !== $constant->getFQSEN() && $code_base->hasClassConstantWithFQSEN($real_defining_fqsen)) {
+                $comment = $code_base->getClassConstantByFQSEN($real_defining_fqsen)->getComment();
+            }
+        }
+        foreach ($comment?->getVariableList() ?? [] as $var) {
+            $var_union_type = $var->getUnionType();
+            if (!$var_union_type->isEmpty()) {
+                return $var_union_type->eraseRealTypeSet();
+            }
+            break;
+        }
+        if ($union_type->isNull()) {
+            // E.g. `const NAME = null;`, which subclasses override with a value of any type.
+            return UnionType::empty();
+        }
+        return $union_type->withFlattenedTopLevelArrayShapeTypeInstances()->asMappedUnionType(static function (Type $type): Type {
+            return $type instanceof TrueType || $type instanceof FalseType ? BoolType::instance($type->isNullable()) : $type;
+        })->eraseRealTypeSet();
     }
 
     /**
@@ -4269,7 +4312,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         $template_map = $parent_type_option->get()->getTemplateParameterTypeMap($this->code_base, true);
         $method_template_names = [];
-        foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+        foreach ($method->getOwnTemplateTypeList() as $method_template_type) {
             $method_template_names[$method_template_type->getName()] = true;
             unset($template_map[$method_template_type->getName()]);
         }

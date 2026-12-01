@@ -1,0 +1,5 @@
+%s:26 PhanAmbiguousTraitAliasSource Trait alias bar has an ambiguous source method foo with more than one possible source trait. Possibilities: [\Both6115A, \Both6115B]
+%s:27 PhanAmbiguousTraitAliasSource Trait alias other has an ambiguous source method missing with more than one possible source trait. Possibilities: [\Both6115A, \Both6115B]
+%s:32 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $u->nestedAlias() of type int but \strlen() takes string
+%s:33 PhanAccessMethodProtected Cannot access protected method \UsesTraits6115::getArchivedAt defined at %s:13
+%s:34 PhanAccessMethodPrivate Cannot access private method \UsesTraits6115::initializeTranslations defined at %s:15

@@ -30,6 +30,15 @@ class TraitAdaptations
      */
     public $hidden_methods = [];
 
+    /**
+     * @var array<string,TraitAliasSource>
+     * maps alias methods that do not name their source trait (`use A, B { foo as bar; }`)
+     * to the info about the source method.
+     * Each trait of the `use` statement has the alias here, until the trait declaring the method is known
+     * (see Clazz::resolveTraitAliasesWithoutSourceTrait())
+     */
+    public $alias_methods_without_source_trait = [];
+
     public function __construct(FullyQualifiedClassName $trait_fqsen)
     {
         $this->trait_fqsen = $trait_fqsen;

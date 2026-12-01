@@ -9,7 +9,7 @@
 %s:107 PhanUnusedVariable Unused definition of variable $p1 (Did you mean $p)
 %s:109 PhanDebugAnnotation @phan-debug-var requested for variable $w1 - it has union type array<string,\NS6097\Album>(real=array)
 %s:109 PhanUnusedVariable Unused definition of variable $w1 (Did you mean $w)
-%s:112 PhanTypeMismatchArgument Argument 1 ($s) is $w->second() of type \NS6097\Album|\NS6097\Model but \NS6097\takeSong() takes \NS6097\Song defined at %s:98
-%s:114 PhanTypeMismatchArgument Argument 1 ($s) is $x of type \NS6097\Album|\NS6097\Model but \NS6097\takeSong() takes \NS6097\Song defined at %s:98
+%s:112 PhanTypeMismatchArgument Argument 1 ($s) is $w->second() of type \NS6097\Album but \NS6097\takeSong() takes \NS6097\Song defined at %s:98
+%s:114 PhanTypeMismatchArgument Argument 1 ($s) is $x of type \NS6097\Album but \NS6097\takeSong() takes \NS6097\Song defined at %s:98
 %s:135 PhanDebugAnnotation @phan-debug-var requested for variable $items - it has union type \ArrayObject<int,\NS6097\CoreItem>(real=\ArrayObject)
 %s:135 PhanUnusedVariable Unused definition of variable $items

@@ -5,9 +5,9 @@
 %s:49 PhanTemplateTypeNotUsedInFunctionReturn Template type TPivotModel not used in return value of function/method belongsToMany()
 %s:49 PhanTemplateTypeNotUsedInFunctionReturn Template type TPivotTable not used in return value of function/method belongsToMany()
 %s:59 PhanTemplateTypeNotUsedInFunctionReturn Template type TPivotTable not used in return value of function/method pivot()
-%s:64 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->belongsToMany(Post6045::class)->get() of type \Model6045|\Post6045 but \intdiv() takes int
-%s:65 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->belongsToMany(Post6045::class, 'post_user')->get() of type \Model6045|\Post6045 but \intdiv() takes int
-%s:66 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->pivot(MyPivot6045::class)->get() of type \Model6045|\MyPivot6045|\Pivot6045 but \intdiv() takes int
+%s:64 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->belongsToMany(Post6045::class)->get() of type \Post6045 but \intdiv() takes int
+%s:65 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->belongsToMany(Post6045::class, 'post_user')->get() of type \Post6045 but \intdiv() takes int
+%s:66 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $this->pivot(MyPivot6045::class)->get() of type \MyPivot6045 but \intdiv() takes int
 %s:67 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type (empty union type)
 %s:67 PhanUnusedVariable Unused definition of variable $p
 %s:96 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method first_6045()

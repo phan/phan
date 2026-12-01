@@ -302,6 +302,28 @@ class ArrayType extends IterableType
     }
 
     /**
+     * Returns $left with the field $field_dim_value, which a condition such as `isset($x['key'])` or `!empty($x['key'])` showed to exist,
+     * and which no array shape of $left has.
+     *
+     * If $left includes the empty array shape (`$prev = [];` before a loop that later assigns another array to `$prev`),
+     * the array is not the empty array, and is not known to have only that field: it may also be another non-empty array.
+     */
+    public static function combineArrayShapeTypesWithNewField(UnionType $left, bool|float|int|string $field_dim_value, UnionType $field_type): UnionType
+    {
+        $result = self::combineArrayShapeTypesWithField($left, $field_dim_value, $field_type);
+        foreach ($left->getTypeSet() as $type) {
+            if ($type instanceof ArrayShapeType && $type->isEmptyArrayShape()) {
+                $array_type = NonEmptyGenericArrayType::fromElementType(MixedType::instance(false), false, GenericArrayType::KEY_MIXED);
+                return UnionType::of(
+                    [...$result->getTypeSet(), $array_type],
+                    $result->hasRealTypeSet() ? [...$result->getRealTypeSet(), $array_type] : []
+                );
+            }
+        }
+        return $result;
+    }
+
+    /**
      * Precondition: $left has real types
      * @param UnionType $left the left-hand side (e.g. of an isset check).
      * @param int|string|float|bool $field_dim_value (Ideally int|string)

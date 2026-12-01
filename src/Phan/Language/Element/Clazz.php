@@ -254,6 +254,13 @@ class Clazz extends AddressableElement
     private $magic_methods_with_static_keyword_without_return_type = [];
 
     /**
+     * @var array<string,true> the names of the magic methods that this class declares, or gets from a trait,
+     * with template types (`(at)method T pick<T>(T $value)`).
+     * (The return types of calls are inferred once the class is hydrated, see addTemplateTypeClosuresOfMagicMethods())
+     */
+    private $magic_methods_with_template_types = [];
+
+    /**
      * @param Context $context
      * The context in which the structural element lives
      *
@@ -1314,9 +1321,36 @@ class Clazz extends AddressableElement
                 $this->magic_methods_with_static_keyword_without_return_type[\strtolower($method_name)] = $method_name;
             }
 
+            $template_type_list = $comment_method->getTemplateTypeList();
+            if ($template_type_list) {
+                $method->setMagicMethodTemplateTypeList($template_type_list);
+                $this->magic_methods_with_template_types[$method_name] = true;
+            }
+
             $this->addMethod($code_base, $method, None::instance());
         }
         return true;
+    }
+
+    /**
+     * Infers the template types of the magic methods of this class (`(at)method T pick<T>(T $value)`)
+     * from the arguments of a call, as for a method with `(at)template T`.
+     * (This is done when the class is hydrated: the types of the parameters may refer to classes that are parsed later)
+     */
+    private function addTemplateTypeClosuresOfMagicMethods(CodeBase $code_base): void
+    {
+        foreach ($this->magic_methods_with_template_types as $method_name => $_) {
+            $method_fqsen = FullyQualifiedMethodName::make($this->fqsen, (string)$method_name);
+            if (!$code_base->hasMethodWithFQSEN($method_fqsen)) {
+                continue;
+            }
+            $method = $code_base->getMethodByFQSEN($method_fqsen);
+            if (!$method->isFromPHPDoc()) {
+                // A real method of the class takes precedence
+                continue;
+            }
+            $method->inferMagicMethodTemplateTypesAtCalls($code_base, $method->getContext());
+        }
     }
 
     /**
@@ -2772,6 +2806,7 @@ class Clazz extends AddressableElement
         if ($old_adaptations) {
             $old_adaptations->alias_methods += $trait_adaptations->alias_methods;
             $old_adaptations->hidden_methods += $trait_adaptations->hidden_methods;
+            $old_adaptations->alias_methods_without_source_trait += $trait_adaptations->alias_methods_without_source_trait;
         } else {
             $this->trait_adaptations_map[$key] = $trait_adaptations;
         }
@@ -3314,6 +3349,8 @@ class Clazz extends AddressableElement
             );
         }
 
+        $this->resolveTraitAliasesWithoutSourceTrait($code_base);
+
         foreach ($this->trait_fqsen_list as $i => $fqsen) {
             if (!$code_base->hasClassWithFQSEN($fqsen)) {
                 continue;
@@ -3376,6 +3413,68 @@ class Clazz extends AddressableElement
         }
         foreach ($this->required_implements_fqsen_list as $fqsen) {
             $this->importMixin($code_base, $fqsen, false);
+        }
+    }
+
+    /**
+     * Resolves the aliases that do not name the trait of their method (`use A, B { foo as bar; }`)
+     * to the one trait of the `use` statement that has the method (or a trait it uses), as PHP does.
+     * PHP refuses the class when several of the traits or none of them have the method.
+     */
+    private function resolveTraitAliasesWithoutSourceTrait(CodeBase $code_base): void
+    {
+        /** @var array<string,list<TraitAdaptations>> $candidates_by_alias */
+        $candidates_by_alias = [];
+        /** @var array<string,TraitAliasSource> $source_by_alias */
+        $source_by_alias = [];
+        foreach ($this->trait_adaptations_map as $adaptations) {
+            foreach ($adaptations->alias_methods_without_source_trait as $alias_method_name => $source) {
+                $candidates_by_alias[$alias_method_name][] = $adaptations;
+                $source_by_alias[$alias_method_name] = $source;
+            }
+        }
+        foreach ($candidates_by_alias as $alias_method_name => $candidates) {
+            $alias_method_name = (string)$alias_method_name;
+            $source = $source_by_alias[$alias_method_name];
+            $source_method_name = $source->getSourceMethodName();
+            $declaring_candidates = [];
+            $has_unknown_trait = false;
+            foreach ($candidates as $adaptations) {
+                $trait_fqsen = $adaptations->getTraitFQSEN();
+                if (!$code_base->hasClassWithFQSEN($trait_fqsen)) {
+                    $has_unknown_trait = true;
+                    continue;
+                }
+                $trait = $code_base->getClassByFQSEN($trait_fqsen);
+                if ($trait->hasMethodWithName($code_base, $source_method_name, true) &&
+                    !$trait->getMethodByName($code_base, $source_method_name)->isFromPHPDoc()) {
+                    $declaring_candidates[] = $adaptations;
+                }
+            }
+            if (count($declaring_candidates) === 1) {
+                $adaptations = $declaring_candidates[0];
+                $adaptations->alias_methods[$alias_method_name] = $source;
+                // Handle `use A, B { myMethod as private; }` by skipping the original method.
+                if (\strcasecmp($alias_method_name, $source_method_name) === 0) {
+                    $adaptations->hidden_methods[\strtolower($source_method_name)] = true;
+                }
+                continue;
+            }
+            if (!$declaring_candidates && $has_unknown_trait) {
+                // The method may be in a trait that is not declared, which is reported elsewhere
+                continue;
+            }
+            Issue::maybeEmit(
+                $code_base,
+                $this->getContext(),
+                Issue::AmbiguousTraitAliasSource,
+                $source->getAliasLineno(),
+                $alias_method_name,
+                $source_method_name,
+                '[' . \implode(', ', \array_map(static function (TraitAdaptations $t): string {
+                    return (string) $t->getTraitFQSEN();
+                }, $declaring_candidates ?: $candidates)) . ']'
+            );
         }
     }
 
@@ -3473,7 +3572,7 @@ class Clazz extends AddressableElement
                 if ($template_parameter_type_map) {
                     $method_template_parameter_type_map = $template_parameter_type_map;
                     // A template type that the method declares itself (`@template T` on a method of `Builder<T>`) is not the class's
-                    foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+                    foreach ($method->getOwnTemplateTypeList() as $method_template_type) {
                         unset($method_template_parameter_type_map[$method_template_type->getName()]);
                     }
                     if ($method_template_parameter_type_map) {
@@ -4431,6 +4530,10 @@ class Clazz extends AddressableElement
                     );
                 }
                 $method = $this->adaptInheritedMethodFromTrait($method);
+                if ($method->isFromPHPDoc() && $method->getOwnTemplateTypeList()) {
+                    // A magic method of the trait with template types (`(at)method T pick<T>(T $value)`)
+                    $this->magic_methods_with_template_types[$method->getName()] = true;
+                }
             }
             $this->addMethod(
                 $code_base,
@@ -5094,6 +5197,7 @@ class Clazz extends AddressableElement
 
         $this->importAncestorClasses($code_base);
         $this->resolveMagicMethodsWithStaticKeywordWithoutReturnType($code_base);
+        $this->addTemplateTypeClosuresOfMagicMethods($code_base);
 
         self::analyzePropertyOverrides($code_base, $original_declared_properties);
 

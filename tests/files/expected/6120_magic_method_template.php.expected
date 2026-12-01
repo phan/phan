@@ -1,0 +1,30 @@
+%s:17 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type int (value: 42) but \strlen() takes string
+%s:19 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $y of type string but \intdiv() takes int
+%s:21 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $z of type float (value: 1.5)|float (value: 2.5) but \strlen() takes string
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \ArrayObject
+%s:22 PhanUnusedVariable Unused definition of variable $c
+%s:24 PhanTemplateTypeConstraintViolation Template type T of \Hooks6120::only() must be compatible with \Countable, but 'not countable' was provided in call to \Hooks6120::only()
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type array{0:'k',1:2}
+%s:25 PhanUnusedVariable Unused definition of variable $p
+%s:30 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method pick()
+%s:31 PhanTemplateTypeNotUsedInFunctionReturn Template type W not used in return value of function/method later()
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 2
+%s:35 PhanUnusedVariable Unused definition of variable $r
+%s:37 PhanTemplateTypeConstraintViolation Template type U of \Bounds6120::pick() must be compatible with T, but 'x' was provided in call to \Bounds6120::pick()
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type \ArrayObject
+%s:38 PhanUnusedVariable Unused definition of variable $l
+%s:40 PhanTemplateTypeConstraintViolation Template type V of \Bounds6120::later() must be compatible with W, but 'x' was provided in call to \Bounds6120::later()
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type 42
+%s:64 PhanUnusedVariable Unused definition of variable $a
+%s:66 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $c->get() of type string but \intdiv() takes int
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 42
+%s:67 PhanUnusedVariable Unused definition of variable $b
+%s:69 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $u->getT() of type string but \intdiv() takes int
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type 42
+%s:70 PhanUnusedVariable Unused definition of variable $d
+%s:72 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m->get() of type string but \intdiv() takes int
+%s:77 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method keep()
+%s:84 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{a:1,b:'x'}
+%s:84 PhanUnusedVariable Unused definition of variable $r
+%s:86 PhanTemplateTypeConstraintViolation Template type T of \ShapeBound6120::keep() must be compatible with array{a:int,b:string}, but 5 was provided in call to \ShapeBound6120::keep()
+%s:87 PhanTemplateTypeConstraintViolation Template type U of \ShapeBound6120::keep() must be compatible with int, but 'no' was provided in call to \ShapeBound6120::keep()
