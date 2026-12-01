@@ -9,7 +9,7 @@
 %s:72 PhanUndeclaredMethod Call to undeclared method \Offsets6017::b
 %s:76 PhanUndeclaredMethod Call to undeclared method \Offsets6017::c (Did you mean expr->count())
 %s:80 PhanUndeclaredMethod Call to undeclared method \Offsets6017::d
-%s:82 PhanTypeMismatchArgumentNullableInternal Argument 1 ($object_or_class) is $e of type ?\ArrayAccess|?\ArrayObject|?\Countable|?\IteratorAggregate|?\Offsets6017|?\Serializable|?\Traversable|?iterable but \method_exists() takes class-string|object (expected type to be non-nullable)
+%s:82 PhanTypeMismatchArgumentNullableInternal Argument 1 ($object_or_class) is $e of type ?\Offsets6017 but \method_exists() takes class-string|object (expected type to be non-nullable)
 %s:86 PhanUndeclaredMethod Call to undeclared method \Exception::e
 %s:120 PhanUndeclaredMethod Call to undeclared method \Driver6017::another
 %s:121 PhanUndeclaredMethod Call to undeclared method \Driver6017::capabilities

@@ -268,17 +268,13 @@ class ContextNode
             return;
         }
         if ($trait_fqsen === null) {
-            // TODO: try to analyze this rare special case instead of giving up in a subsequent PR?
-            // E.g. `use A, B{foo as bar}` is valid PHP, but hard to analyze.
-            $this->emitIssue(
-                Issue::AmbiguousTraitAliasSource,
-                $trait_method_node->lineno ?? 0,
-                $trait_new_method_name,
-                $trait_original_method_name,
-                '[' . implode(', ', \array_map(static function (TraitAdaptations $t): string {
-                    return (string) $t->getTraitFQSEN();
-                }, $adaptations_map)) . ']'
-            );
+            // E.g. `use A, B { foo as bar; }` is valid PHP when exactly one of the traits has a method foo.
+            // The traits may not have been parsed yet, so this is resolved when the class imports the methods of the traits
+            // (see Clazz::resolveTraitAliasesWithoutSourceTrait())
+            $alias_source = new TraitAliasSource($trait_original_method_name, $adaptation_node->lineno ?? 0, $adaptation_node->flags ?? 0);
+            foreach ($adaptations_map as $adaptations_info) {
+                $adaptations_info->alias_methods_without_source_trait[$trait_new_method_name] = $alias_source;
+            }
             return;
         }
 

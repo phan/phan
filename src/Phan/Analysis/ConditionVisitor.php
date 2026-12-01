@@ -685,7 +685,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             if (!$union_type->hasTopLevelArrayShapeTypeInstances()) {
                 return $union_type;
             }
-            return ArrayType::combineArrayShapeTypesWithField($union_type, $dim_value, MixedType::instance(false)->asPHPDocUnionType());
+            return ArrayType::combineArrayShapeTypesWithNewField($union_type, $dim_value, MixedType::instance(false)->asPHPDocUnionType());
         }
         // At this point, $dim_union_type must be UnionType
         if (!($dim_union_type instanceof UnionType)) {

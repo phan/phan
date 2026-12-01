@@ -9,7 +9,7 @@
 %s:66 PhanUnusedVariable Unused definition of variable $x
 %s:68 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6056\MyPivot
 %s:68 PhanUnusedVariable Unused definition of variable $x
-%s:70 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $default->pivot() of type \NS6056\Model|\NS6056\Pivot but \intdiv() takes int
+%s:70 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $default->pivot() of type \NS6056\Pivot but \intdiv() takes int
 %s:90 PhanTypeMismatchDefault Default value for T $value can't be 0
 %s:100 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6056\BelongsToMany<\NS6056\Model,\NS6056\Pivot>
 %s:100 PhanUnusedVariable Unused definition of variable $r
@@ -23,7 +23,7 @@
 %s:108 PhanUnusedVariable Unused definition of variable $r
 %s:111 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type mixed
 %s:111 PhanUnusedVariable Unused definition of variable $r
-%s:113 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is belongs_to_many(Model::class, $table)->pivot() of type \NS6056\Model|\NS6056\Pivot but \intdiv() takes int
+%s:113 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is belongs_to_many(Model::class, $table)->pivot() of type \NS6056\Pivot but \intdiv() takes int
 %s:146 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6056\Criteria<array{id:'x'}>(real=\NS6056\Criteria<array{id:'x'}>)
 %s:146 PhanUnusedVariable Unused definition of variable $c
 %s:148 PhanDebugAnnotation @phan-debug-var requested for variable $ids - it has union type string[](real=array)

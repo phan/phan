@@ -901,13 +901,22 @@ final class Builder
      */
     private function templateTypesWithSiblingBoundsResolved(Scope $old_scope): array
     {
-        $template_type_list = $this->template_type_list;
-        if (!$this->template_bound_strings) {
+        return $this->templateTypesWithBoundsResolved($old_scope, $this->template_type_list, $this->template_bound_strings);
+    }
+
+    /**
+     * @param array<string,TemplateType> $template_type_list the template types, with their bounds read without the other template types in scope
+     * @param array<string,string> $bound_strings the text of the bounds of those template types
+     * @return array<string,TemplateType> the template types, with bounds that refer to the other template types (see templateTypesWithSiblingBoundsResolved())
+     */
+    private function templateTypesWithBoundsResolved(Scope $old_scope, array $template_type_list, array $bound_strings): array
+    {
+        if (!$bound_strings) {
             return $template_type_list;
         }
         // The template types of this comment that each bound refers to
         $dependencies = [];
-        foreach ($this->template_bound_strings as $name => $bound_string) {
+        foreach ($bound_strings as $name => $bound_string) {
             $dependencies[$name] = [];
             if (\preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?![a-zA-Z0-9_\x7f-\xff\\\\-]|::)/', self::withoutQuotedLiterals($bound_string), $matches) > 0) {
                 foreach ($matches[0] as $word) {
@@ -922,34 +931,43 @@ final class Builder
         }
         $resolved = [];
         foreach ($template_type_list as $name => $_) {
-            $this->resolveTemplateTypeBound($name, $old_scope, $dependencies, $resolved, []);
+            $this->resolveTemplateTypeBound($name, $old_scope, $template_type_list, $bound_strings, $dependencies, $resolved, []);
         }
         return $resolved + $template_type_list;
     }
 
     /**
+     * @param array<string,TemplateType> $template_type_list
+     * @param array<string,string> $bound_strings
      * @param array<string,array<string,true>> $dependencies the template types that the bound of each template type refers to
      * @param array<string,TemplateType> $resolved the template types with resolved bounds
      * @param array<string,true> $visiting the template types whose bounds are being read
      */
-    private function resolveTemplateTypeBound(string $name, Scope $old_scope, array $dependencies, array &$resolved, array $visiting): TemplateType
-    {
+    private function resolveTemplateTypeBound(
+        string $name,
+        Scope $old_scope,
+        array $template_type_list,
+        array $bound_strings,
+        array $dependencies,
+        array &$resolved,
+        array $visiting
+    ): TemplateType {
         if (isset($resolved[$name])) {
             return $resolved[$name];
         }
-        $template_type = $this->template_type_list[$name];
-        $bound_string = $this->template_bound_strings[$name] ?? null;
+        $template_type = $template_type_list[$name];
+        $bound_string = $bound_strings[$name] ?? null;
         if ($bound_string === null || !($dependencies[$name] ?? [])) {
             // No bound, or a bound that does not refer to template types of this comment
             return $resolved[$name] = $template_type;
         }
         $visiting[$name] = true;
-        $scope_template_types = $this->template_type_list;
+        $scope_template_types = $template_type_list;
         foreach ($dependencies[$name] as $dependency => $_) {
             $scope_template_types[$dependency] = isset($visiting[$dependency])
                 // A bound that refers back to a template type whose bound is being read: no bound for that reference
-                ? TemplateType::instanceForId($dependency, false, null, $this->template_type_list[$dependency]->getVariance())
-                : $this->resolveTemplateTypeBound($dependency, $old_scope, $dependencies, $resolved, $visiting);
+                ? TemplateType::instanceForId($dependency, false, null, $template_type_list[$dependency]->getVariance())
+                : $this->resolveTemplateTypeBound($dependency, $old_scope, $template_type_list, $bound_strings, $dependencies, $resolved, $visiting);
         }
         $context = $this->context->withScope(new TemplateScope($old_scope, $scope_template_types));
         $bound = UnionType::fromStringInContext($bound_string, $context, Type::FROM_PHPDOC, $this->code_base);
@@ -2912,7 +2930,8 @@ final class Builder
     private function magicParamFromMagicMethodParamString(
         string $param_string,
         int $param_index,
-        int $comment_line_offset
+        int $comment_line_offset,
+        Context $type_context
     ): ?Parameter {
         $param_string = \trim($param_string);
         // Don't support trailing commas, or omitted params. Provide at least one of [type] or [parameter]
@@ -2929,7 +2948,7 @@ final class Builder
             $union_type_string = $param_match[1];
             $union_type = UnionType::fromStringInContext(
                 $union_type_string,
-                $this->context,
+                $type_context,
                 Type::FROM_PHPDOC,
                 $this->code_base
             );
@@ -2955,6 +2974,37 @@ final class Builder
     }
 
     /**
+     * Parses the template types of a magic method (`T, U of Foo` in `(at)method T pick<T, U of Foo>(T $value, U $other)`)
+     *
+     * @return ?array<string,TemplateType> null if they could not be parsed
+     */
+    private function magicMethodTemplateTypesFromString(string $template_string): ?array
+    {
+        $template_type_list = [];
+        $bound_strings = [];
+        // (Not on the commas inside a bound: `T of array{a:int,b:string}`, `T of array<int,string>`)
+        $parts = self::splitOnTopLevelCommas($template_string);
+        if ($parts === null) {
+            return null;
+        }
+        foreach ($parts as $part) {
+            if (!\preg_match('/^\s*' . self::WORD_REGEX . '(?:\s+of\s+(\S.*?))?\s*$/D', $part, $template_match)) {
+                return null;
+            }
+            $name = $template_match[1];
+            $bound_string = $template_match[2] ?? '';
+            $bound = null;
+            if ($bound_string !== '') {
+                $bound = UnionType::fromStringInContext($bound_string, $this->context, Type::FROM_PHPDOC, $this->code_base);
+                $bound_strings[$name] = $bound_string;
+            }
+            $template_type_list[$name] = TemplateType::instanceForId($name, false, $bound);
+        }
+        // A bound can refer to the other template types of the method (`pick<T of int, U of T>`), before or after it.
+        return $this->templateTypesWithBoundsResolved($this->context->getScope(), $template_type_list, $bound_strings);
+    }
+
+    /**
      * @param string $line
      * An individual line of a comment
      *
@@ -2975,7 +3025,8 @@ final class Builder
         //    As an exception, allows one level of matching brackets
         //    to support old style arrays such as $x = array(), $x = array(2) (Default values are ignored)
         $match = [];
-        $method_regex_prefix = '/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(';
+        // (The name can be followed by the template types of the method: `(at)method T pick<T, U of Foo>(T $value)`)
+        $method_regex_prefix = '/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '(?:\s*<([^<>()]*)>)?\s*\(';
         // The parameter list ends at the first ")" that is not in a quoted string (e.g. a default value `$s = ')'`),
         // or else (e.g. for an unterminated quote) at the first ")".
         if (Type::pregMatch($method_regex_prefix . '((?:[^()\'"]++|\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+"|\([()]*\))*+)\)\s*(.*)/', $line, $match) ||
@@ -2983,12 +3034,26 @@ final class Builder
             $is_static = $match[1] === 'static';
             $has_static_keyword_without_return_type = false;
             $is_returns_ref = ($match[22] ?? '') === '&';
+            $template_type_list = [];
+            $type_context = $this->context;
+            if (\trim($match[24]) !== '') {
+                $template_type_list = $this->magicMethodTemplateTypesFromString($match[24]);
+                if ($template_type_list === null) {
+                    $this->emitIssue(
+                        Issue::UnextractableAnnotation,
+                        $this->guessActualLineLocation($comment_line_offset),
+                        \trim($line)
+                    );
+                    return null;
+                }
+                $type_context = $this->context->withScope(new TemplateScope($this->context->getScope(), $template_type_list));
+            }
             $return_union_type_string = $match[2];
             if ($return_union_type_string !== '') {
                 $return_union_type =
                     UnionType::fromStringInContext(
                         $return_union_type_string,
-                        $this->context,
+                        $type_context,
                         Type::FROM_PHPDOC,
                         $this->code_base
                     );
@@ -3007,13 +3072,13 @@ final class Builder
             }
             $method_name = $match[23];
 
-            $arg_list = \trim($match[24]);
+            $arg_list = \trim($match[25]);
             $comment_params = [];
             // Special check if param list has 0 params.
             if ($arg_list !== '') {
                 $params_strings = self::extractMethodParts($arg_list);
                 foreach ($params_strings as $i => $param_string) {
-                    $param = $this->magicParamFromMagicMethodParamString($param_string, $i, $comment_line_offset);
+                    $param = $this->magicParamFromMagicMethodParamString($param_string, $i, $comment_line_offset, $type_context);
                     if ($param === null) {
                         $this->emitIssue(
                             Issue::UnextractableAnnotationPart,
@@ -3027,7 +3092,7 @@ final class Builder
                 }
             }
 
-            return new Method(
+            $method = new Method(
                 $method_name,
                 $return_union_type,
                 $comment_params,
@@ -3036,6 +3101,10 @@ final class Builder
                 $this->guessActualLineLocation($comment_line_offset),
                 $has_static_keyword_without_return_type
             );
+            if ($template_type_list) {
+                $method->setTemplateTypeList(\array_values($template_type_list));
+            }
+            return $method;
         } else {
             $this->emitIssue(
                 Issue::UnextractableAnnotation,
@@ -3435,6 +3504,30 @@ final class Builder
                 static function (array $match): string {
                     return $match[1] . (\preg_replace_callback(
                         '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|[ \t]+(?=,)|,[ \t]*(?=\})/',
+                        /** @param array{0:string} $inner */
+                        static function (array $inner): string {
+                            $c = $inner[0][0];
+                            return $c === "'" || $c === '"' ? $inner[0] : '';
+                        },
+                        $match[2]
+                    ) ?? $match[2]);
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '<') && \preg_match('/,[ \t]*>/', $comment)) {
+            // `array<string, int,>` and `list<int,>`: a comma before the `>` of the type arguments.
+            // (In a line with a tag and `<`, after the name of the tag. A literal string is matched first and kept, also one
+            // before the first `<` outside of literal strings: `array{'a<b,>': int}`)
+            $comment = \preg_replace_callback(
+                '/^([^\n@]*@[a-zA-Z][a-zA-Z-]*)([^\n]*)/m',
+                /** @param array{0:string,1:string,2:string} $match */
+                static function (array $match): string {
+                    if (!\str_contains($match[2], '<')) {
+                        return $match[0];
+                    }
+                    return $match[1] . (\preg_replace_callback(
+                        '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|[ \t]*,[ \t]*(?=>)/',
                         /** @param array{0:string} $inner */
                         static function (array $inner): string {
                             $c = $inner[0][0];

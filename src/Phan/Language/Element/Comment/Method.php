@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phan\Language\Element\Comment;
 
+use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 
 /**
@@ -58,6 +59,12 @@ class Method
     private $has_static_keyword_without_return_type;
 
     /**
+     * @var list<TemplateType>
+     * The template types of the method (`(at)method T pick<T>(T $value)`)
+     */
+    private $template_type_list = [];
+
+    /**
      * @param string $name
      * The name of the method
      *
@@ -95,6 +102,23 @@ class Method
         $this->is_returns_ref = $is_returns_ref;
         $this->line = $line;
         $this->has_static_keyword_without_return_type = $has_static_keyword_without_return_type;
+    }
+
+    /**
+     * Sets the template types of the method (`(at)method T pick<T>(T $value)`)
+     * @param list<TemplateType> $template_type_list
+     */
+    public function setTemplateTypeList(array $template_type_list): void
+    {
+        $this->template_type_list = $template_type_list;
+    }
+
+    /**
+     * @return list<TemplateType> the template types of the method (`(at)method T pick<T>(T $value)`)
+     */
+    public function getTemplateTypeList(): array
+    {
+        return $this->template_type_list;
     }
 
     /**

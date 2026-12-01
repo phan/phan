@@ -737,7 +737,7 @@ final class ArgumentType
                 }
                 $found = false;
                 // TODO: Could optimize for long lists by precomputing a map, probably not worth it
-                foreach ($method->getRealParameterList() as $j => $parameter) {
+                foreach (self::getParameterListForNamedArguments($method) as $j => $parameter) {
                     if ($parameter->getName() === $argument_name) {
                         if ($parameter->isVariadic()) {
                             self::emitSuspiciousNamedArgumentForVariadic($code_base, $context, $method, $argument);
@@ -892,7 +892,7 @@ final class ArgumentType
             }
         }
         if ($definite_names) {
-            foreach ($method->getRealParameterList() as $i => $parameter) {
+            foreach (self::getParameterListForNamedArguments($method) as $i => $parameter) {
                 $argument = $definite_names[$parameter->getName()] ?? null;
                 if ($argument !== null && !$parameter->isVariadic()) {
                     $definite[$i] ??= $argument;
@@ -1063,7 +1063,7 @@ final class ArgumentType
                 }
                 $found = false;
                 // TODO: Could optimize for long lists by precomputing a map, probably not worth it
-                foreach ($method->getRealParameterList() as $j => $parameter) {
+                foreach (self::getParameterListForNamedArguments($method) as $j => $parameter) {
                     if ($parameter->getName() === $argument_name) {
                         if ($parameter->isVariadic()) {
                             self::emitSuspiciousNamedArgumentForVariadic($code_base, $context, $method, $argument);
@@ -1231,6 +1231,22 @@ final class ArgumentType
         );
     }
 
+    /**
+     * Returns the parameters to match the names of named arguments against: the real parameters,
+     * or for an internal function that the running PHP does not have (so Reflection gives no parameters),
+     * the parameters of Phan's signature map (e.g. `imagewebp()` without WebP support in GD).
+     *
+     * @return list<Parameter>
+     */
+    public static function getParameterListForNamedArguments(FunctionInterface $method): array
+    {
+        $parameter_list = $method->getRealParameterList();
+        if (!$parameter_list && $method->isPHPInternal()) {
+            return $method->getParameterList();
+        }
+        return $parameter_list;
+    }
+
     private static function emitUndeclaredNamedArgument(
         CodeBase $code_base,
         Context $context,
@@ -1238,7 +1254,7 @@ final class ArgumentType
         Node $argument
     ): void {
         $parameter_suggestions = [];
-        foreach ($method->getRealParameterList() as $parameter) {
+        foreach (self::getParameterListForNamedArguments($method) as $parameter) {
             if (!$parameter->isVariadic()) {
                 $name = $parameter->getName();
                 $parameter_suggestions[$name] = $name;
@@ -1331,7 +1347,7 @@ final class ArgumentType
             // An unpacked array with unknown string keys may supply any parameter
             return;
         }
-        foreach ($method->getRealParameterList() as $i => $parameter) {
+        foreach (self::getParameterListForNamedArguments($method) as $i => $parameter) {
             if ($parameter->isOptional() || $parameter->isVariadic()) {
                 continue;
             }
@@ -1701,7 +1717,7 @@ final class ArgumentType
         }
         // Check suppressions and emit the issue
         if ($argument_node !== null) {
-            self::warnInvalidArgumentType($code_base, $context, $method, $alternate_parameter, $alternate_parameter_type, $argument_node, $argument_type, $argument_type->asExpandedTypes($code_base), $argument_type_expanded_resolved, $lineno, $i);
+            self::warnInvalidArgumentType($code_base, $context, $method, $alternate_parameter, $alternate_parameter_type, $argument_node, $argument_type, $argument_type_resolved, $argument_type_expanded_resolved, $lineno, $i);
         }
     }
 
@@ -1980,7 +1996,7 @@ final class ArgumentType
         UnionType $alternate_parameter_type,
         Node|float|int|string $argument_node,
         UnionType $argument_type,
-        UnionType $argument_type_expanded,
+        UnionType $argument_type_resolved,
         UnionType $argument_type_expanded_resolved,
         int $lineno,
         int $i
@@ -2044,10 +2060,10 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
+                    self::toMismatchMessageString($argument_type, $alternate_parameter_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                     $method->getRepresentationForIssue(),
-                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                     $issue_type === Issue::TypeMismatchArgumentInternalReal ? PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type) : ''
                 );
                 return;
@@ -2060,9 +2076,9 @@ final class ArgumentType
                 ($i + 1),
                 $alternate_parameter->getName(),
                 ASTReverter::toShortString($argument_node),
-                self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
+                self::toMismatchMessageString($argument_type, $alternate_parameter_type),
                 $method->getRepresentationForIssue(),
-                self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded)
+                self::toMismatchMessageString($alternate_parameter_type, $argument_type)
             );
             return;
         }
@@ -2080,10 +2096,10 @@ final class ArgumentType
                 ($i + 1),
                 $alternate_parameter->getName(),
                 ASTReverter::toShortString($argument_node),
-                self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
+                self::toMismatchMessageString($argument_type->withUnionType($argument_type_resolved), $alternate_parameter_type),
                 PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                 $method->getRepresentationForIssue(),
-                self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                 PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type),
                 $method->getFileRef()->getFile(),
                 $method->getFileRef()->getLineNumberStart()
@@ -2108,10 +2124,10 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
+                    self::toMismatchMessageString($argument_type, $alternate_parameter_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                     $method->getRepresentationForIssue(),
-                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type),
                     $method->getFileRef()->getFile(),
                     $method->getFileRef()->getLineNumberStart()
@@ -2135,9 +2151,9 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
+                    self::toMismatchMessageString($argument_type->withUnionType($argument_type_resolved), $alternate_parameter_type),
                     $method->getRepresentationForIssue(),
-                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                     $method->getFileRef()->getFile(),
                     $method->getFileRef()->getLineNumberStart()
                 );
@@ -2152,9 +2168,9 @@ final class ArgumentType
             ($i + 1),
             $alternate_parameter->getName(),
             ASTReverter::toShortString($argument_node),
-            self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
+            self::toMismatchMessageString($argument_type->withUnionType($argument_type_resolved), $alternate_parameter_type),
             $method->getRepresentationForIssue(),
-            self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+            self::toMismatchMessageString($alternate_parameter_type, $argument_type),
             $method->getFileRef()->getFile(),
             $method->getFileRef()->getLineNumberStart()
         );
