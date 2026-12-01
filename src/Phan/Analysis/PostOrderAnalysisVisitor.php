@@ -969,8 +969,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($was_undeclared || (!$this->context->getScope()->hasVariableWithName($variable_name)
             && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope()))
         ) {
-            $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
-            if ($unknown_variables_type) {
+            // (For a named argument, at the point where it was evaluated, before the later arguments)
+            // @phan-suppress-next-line PhanUndeclaredProperty set in visitVar()
+            $unknown_variables_type = $was_undeclared ? ($node->unknown_variable_type_of_named_argument ?? null)
+                : $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+            if ($unknown_variables_type instanceof UnionType) {
                 // e.g. extract($array) with keys Phan doesn't know may have defined this variable
                 // (on some of the branches that lead here, if the type is possibly undefined).
                 if ($unknown_variables_type->isPossiblyUndefined()) {
@@ -1370,9 +1373,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 // but with the scope of this point, since a later argument can assign the variable (`f(a: $var, b: $var = 1)`).
                 $variable_name = $node->children['name'];
                 // @phan-suppress-next-line PhanUndeclaredProperty this is added for analyzeCallToFunctionLike()
-                $node->is_undeclared_variable_of_named_argument = \is_string($variable_name)
+                $node->is_undeclared_variable_of_named_argument = $is_undeclared = \is_string($variable_name)
                     && !$this->context->getScope()->hasVariableWithName($variable_name)
                     && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope());
+                if ($is_undeclared) {
+                    // Whether an earlier extract() may have defined it at this point (a later argument may call extract())
+                    // @phan-suppress-next-line PhanUndeclaredProperty this is added for analyzeCallToFunctionLike()
+                    $node->unknown_variable_type_of_named_argument = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+                }
             }
             if (!\array_key_exists($parent_kind, self::SKIP_VAR_CHECK_TYPES)
                 && !($parent_kind === ast\AST_RETURN && $this->isInFunctionReturningReference())) {

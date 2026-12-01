@@ -176,3 +176,13 @@ function extract_assign_op_int_keys_6122(array $params): void {
     $a |= 1;  // still reported
     echo $a;
 }
+
+function receive_6122(int $value = 0, int $side = 0): void {
+    echo $value, $side;
+}
+
+/** @param array<string,int> $params */
+function extract_in_later_named_argument_6122(array $params): void {
+    receive_6122(value: $missing, side: extract($params));  // still reported: read before the extract()
+    receive_6122(value: $dateFrom);
+}

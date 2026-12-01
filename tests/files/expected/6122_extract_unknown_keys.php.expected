@@ -31,3 +31,4 @@
 %s:164 PhanTypeArraySuspicious Suspicious array access to $q of type int
 %s:176 PhanTypeInvalidLeftOperandOfBitwiseOp Invalid operator: left operand of |= is null (expected int|string)
 %s:176 PhanUndeclaredVariableAssignOp Variable $a was undeclared, but it is being used as the left-hand side of an assignment operation
+%s:186 PhanUndeclaredVariable Variable $missing is undeclared
