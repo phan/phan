@@ -16,6 +16,8 @@ use Phan\Language\Element\Method;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\Type\ClassStringType;
+use Phan\Language\Type\LiteralStringType;
+use Phan\Language\Type\NullType;
 use Phan\Language\UnionType;
 use Phan\PluginV3;
 use Phan\PluginV3\AnalyzeFunctionCallCapability;
@@ -228,7 +230,7 @@ final class LaravelPlugin extends PluginV3 implements
      * Returns the type that Phan infers for the call without this plugin: the declared type, with the conditional return type
      * and the template types resolved for the arguments.
      *
-     * @param list<Node|string|int|float> $args
+     * @param array<int,Node|string|int|float> $args (sparse if an argument is omitted, as for named arguments)
      */
     private static function getDeclaredReturnType(CodeBase $code_base, Context $context, FunctionInterface $function, array $args): UnionType
     {
@@ -249,6 +251,49 @@ final class LaravelPlugin extends PluginV3 implements
         }
         $type = $function->resolveConditionalReturnType($code_base, $context, $args, $template_type_map) ?? $function->getUnionType();
         return $template_type_map ? $type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map) : $type;
+    }
+
+    /**
+     * Returns the possible values of an argument if each of them is a literal string or null, e.g. `['cache']` for `'cache'`,
+     * `['cache', null]` for `$flag ? 'cache' : null`, and `[null]` for an omitted argument or `null`.
+     * Returns null if the argument may be anything else (`string`, a variable of unknown type, a class-string, ...):
+     * then only the declared type is known.
+     *
+     * @param Node|string|int|float|null $arg null for an omitted argument
+     * @return ?list<?string>
+     */
+    private static function getLiteralAlternatives(CodeBase $code_base, Context $context, Node|string|int|float|null $arg): ?array
+    {
+        if ($arg === null || self::isNullLiteral($arg)) {
+            return [null];
+        }
+        if (\is_string($arg)) {
+            return [$arg];
+        }
+        if (!($arg instanceof Node)) {
+            return null;
+        }
+        $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $arg);
+        if ($type->isEmpty()) {
+            return null;
+        }
+        $strings = [];
+        $has_null = false;
+        foreach ($type->getTypeSet() as $inner_type) {
+            if ($inner_type instanceof LiteralStringType) {
+                $strings[$inner_type->getValue()] = true;
+                $has_null = $has_null || $inner_type->isNullable();
+            } elseif ($inner_type instanceof NullType) {
+                $has_null = true;
+            } else {
+                return null;
+            }
+        }
+        $result = \array_map('strval', \array_keys($strings));
+        if ($has_null) {
+            $result[] = null;
+        }
+        return $result;
     }
 
     /**
@@ -293,11 +338,21 @@ final class LaravelPlugin extends PluginV3 implements
          * @param list<Node|string|int|float> $args
          */
         return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($auth_manager_type): UnionType {
-            $guard = $args[0] ?? null;
-            if ($guard === null || self::isNullLiteral($guard)) {
-                return $auth_manager_type;
+            $alternatives = self::getLiteralAlternatives($code_base, $context, $args[0] ?? null);
+            if ($alternatives === null) {
+                return self::getDeclaredReturnType($code_base, $context, $function, $args);
             }
-            return self::getDeclaredReturnType($code_base, $context, $function, $args);
+            // For each possible value: AuthManager for null, the declared type for a guard name
+            $result = UnionType::empty();
+            foreach ($alternatives as $guard) {
+                if ($guard === null) {
+                    $result = $result->withUnionType($auth_manager_type);
+                } else {
+                    $args[0] = $guard;
+                    $result = $result->withUnionType(self::getDeclaredReturnType($code_base, $context, $function, $args));
+                }
+            }
+            return $result;
         };
     }
 
@@ -391,13 +446,21 @@ final class LaravelPlugin extends PluginV3 implements
          * @param list<Node|string|int|float> $args
          */
         return function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args): UnionType {
-            $guard = $args[0] ?? null;
-            if ($guard === null || self::isNullLiteral($guard)) {
-                $type = $this->getUserType($code_base, null);
-            } elseif (\is_string($guard)) {
-                $type = $this->getUserType($code_base, $guard);
-            } else {
+            $alternatives = self::getLiteralAlternatives($code_base, $context, $args[0] ?? null);
+            if ($alternatives === null) {
+                // A guard name that is not known: any guard
                 $type = $this->getUserType($code_base, '');
+            } else {
+                // null for the default guard, or the guard names: the union of their user models, if all of them are known
+                $type = UnionType::empty();
+                foreach ($alternatives as $guard) {
+                    $guard_type = $this->getUserType($code_base, $guard);
+                    if (!$guard_type) {
+                        $type = null;
+                        break;
+                    }
+                    $type = $type->withUnionType($guard_type);
+                }
             }
             return $type ?? self::getDeclaredReturnType($code_base, $context, $function, $args);
         };
@@ -413,17 +476,32 @@ final class LaravelPlugin extends PluginV3 implements
          */
         return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($bindings): UnionType {
             $abstract = $args[0] ?? null;
-            if ($abstract !== null && !self::isNullLiteral($abstract)) {
-                $abstract_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $abstract);
-                $strings = $abstract_type->asStringScalarValues();
-                if (\count($strings) === 1) {
-                    $string = \ltrim((string)\reset($strings), '\\');
-                    $binding = $bindings[$string] ?? null;
-                    $type = self::getClassType($code_base, $binding ?? $string, true);
-                    if ($type) {
-                        return $type;
+            $alternatives = self::getLiteralAlternatives($code_base, $context, $abstract);
+            if ($alternatives !== null) {
+                // For each possible value: the bound class of a container key, the class of a class name,
+                // or the declared type (for null or another string)
+                $result = UnionType::empty();
+                foreach ($alternatives as $string) {
+                    $alternative_args = $args;
+                    if ($string === null) {
+                        unset($alternative_args[0]);
+                    } else {
+                        $name = \ltrim($string, '\\');
+                        $binding = $bindings[$name] ?? null;
+                        $type = self::getClassType($code_base, $binding ?? $name, true);
+                        if ($type) {
+                            $result = $result->withUnionType($type);
+                            continue;
+                        }
+                        $alternative_args[0] = $string;
                     }
-                } elseif (!$strings && $function instanceof Method) {
+                    $result = $result->withUnionType(self::getDeclaredReturnType($code_base, $context, $function, $alternative_args));
+                }
+                return $result;
+            }
+            if ($abstract instanceof Node) {
+                $abstract_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $abstract);
+                if ($function instanceof Method) {
                     // The facade's (at)method has no template: `App::make($class)` with a class-string<T>
                     $result = UnionType::empty();
                     foreach ($abstract_type->getTypeSet() as $type) {

@@ -19,6 +19,9 @@ src/002_auth.php:30 PhanDebugAnnotation @phan-debug-var requested for variable $
 src/002_auth.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $id2 - it has union type int|null|string
 src/002_auth.php:32 PhanDebugAnnotation @phan-debug-var requested for variable $check - it has union type bool
 src/002_auth.php:37 PhanUndeclaredMethod Call to undeclared method \App\Models\User::undeclaredMethod
+src/002_auth.php:44 PhanDebugAnnotation @phan-debug-var requested for variable $manager_or_guard - it has union type \Illuminate\Auth\AuthManager|\Illuminate\Contracts\Auth\Guard(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/002_auth.php:46 PhanDebugAnnotation @phan-debug-var requested for variable $user_or_admin - it has union type ?\App\Models\Admin|?\App\Models\User
+src/002_auth.php:48 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type mixed
 src/003_helpers.php:10 PhanDebugAnnotation @phan-debug-var requested for variable $cache - it has union type \Illuminate\Cache\CacheManager
 src/003_helpers.php:11 PhanDebugAnnotation @phan-debug-var requested for variable $config - it has union type \Illuminate\Config\Repository
 src/003_helpers.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $cache2 - it has union type \Illuminate\Cache\CacheManager
@@ -37,3 +40,7 @@ src/003_helpers.php:38 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/003_helpers.php:40 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \App\Models\User(real=\App\Models\User)
 src/003_helpers.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type \App\Models\User(real=\App\Models\User)
 src/003_helpers.php:49 PhanDebugAnnotation @phan-debug-var requested for variable $guard - it has union type \Illuminate\Contracts\Auth\Guard
+src/003_helpers.php:56 PhanDebugAnnotation @phan-debug-var requested for variable $cache_or_app - it has union type \Illuminate\Cache\CacheManager|\Illuminate\Foundation\Application
+src/003_helpers.php:57 PhanDebugAnnotation @phan-debug-var requested for variable $two_keys - it has union type \Illuminate\Cache\CacheManager|\Illuminate\Config\Repository
+src/003_helpers.php:59 PhanDebugAnnotation @phan-debug-var requested for variable $key_or_any - it has union type mixed
+src/003_helpers.php:60 PhanDebugAnnotation @phan-debug-var requested for variable $made - it has union type mixed|object

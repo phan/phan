@@ -37,3 +37,13 @@ function laravel_auth(Request $request, StoreUserRequest $form_request, string $
         $user1->undeclaredMethod();
     }
 }
+
+function laravel_auth_alternatives(bool $flag, Request $request): void
+{
+    // auth() with a guard name or null
+    $manager_or_guard = auth($flag ? 'admin' : null);   '@phan-debug-var $manager_or_guard';
+    // The default guard or the guard 'admin'
+    $user_or_admin = $request->user($flag ? 'admin' : null); '@phan-debug-var $user_or_admin';
+    // A guard that is not in config/auth.php among the alternatives: as declared
+    $unknown = $request->user($flag ? 'admin' : 'api'); '@phan-debug-var $unknown';
+}

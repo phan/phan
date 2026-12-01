@@ -48,3 +48,14 @@ function laravel_container_interface(): void
     // A key bound to an interface
     $guard = app('auth.driver');                     '@phan-debug-var $guard';
 }
+
+function laravel_container_alternatives(bool $flag, string $any): void
+{
+    // Each possible value of the argument is resolved: the key or the null of the helper's conditional return type
+    $maybe_key = $flag ? 'cache' : null;
+    $cache_or_app = app($maybe_key);                 '@phan-debug-var $cache_or_app';
+    $two_keys = app($flag ? 'cache' : 'config');     '@phan-debug-var $two_keys';
+    // A string that may be any string: as declared
+    $key_or_any = app($flag ? 'cache' : $any);       '@phan-debug-var $key_or_any';
+    $made = App::make($flag ? 'cache' : $any);       '@phan-debug-var $made';
+}
