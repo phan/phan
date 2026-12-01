@@ -4,12 +4,13 @@
 # - literal: a literal 'aliases' array in config/app.php, a user model that is not known statically
 # - absent: no config/app.php or config/auth.php (the framework's base configuration)
 # - notlaravel: the plugin is enabled for a project without laravel/framework
+# - unresolved: config/app.php and config/auth.php exist but cannot be read statically (the base configuration is not used)
 if [ ! -d framework  ]; then
 	echo "Error: must run this script from tests/laravel_plugin_test folder" 1>&2
 	exit 1
 fi
 EXIT_CODE=0
-for project in absent literal merge notlaravel; do
+for project in absent literal merge notlaravel unresolved; do
 	echo "Running phan in '$PWD/$project' ..."
 	EXPECTED_PATH=expected/all_output.expected
 	ACTUAL_PATH=all_output.actual

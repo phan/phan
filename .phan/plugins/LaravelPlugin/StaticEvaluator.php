@@ -349,6 +349,75 @@ final class StaticEvaluator
     }
 
     /**
+     * The most files that evaluateFile() follows through `return require __DIR__ . '/other.php';`
+     */
+    public const MAX_INCLUDE_DEPTH = 5;
+
+    /**
+     * Evaluates the value that a PHP file returns (as a configuration file does), without running it.
+     *
+     * If the file returns `require __DIR__ . '/other.php'` (or `include`, `require_once`, `include_once`) with a literal path
+     * that is in $allowed_root, the value that file returns is evaluated in the same way (at most MAX_INCLUDE_DEPTH files, no cycles).
+     *
+     * @param string $allowed_root the directory that included files must be in (the project root)
+     * @param ?array<mixed> $default_aliases see the constructor
+     * @param array<string,true> $visited the files being evaluated (to stop at cycles)
+     * @return array<mixed>|string|int|float|bool|UnresolvedValue|null null if the file does not exist,
+     * UnresolvedValue if it exists but what it returns is not known (unreadable, unparsable, no `return`, or not a literal value)
+     */
+    public static function evaluateFile(string $path, string $allowed_root, ?array $default_aliases = null, array $visited = []): array|string|int|float|bool|UnresolvedValue|null
+    {
+        if (!\file_exists($path)) {
+            return null;
+        }
+        $root = self::parseFile($path);
+        if (!$root) {
+            return UnresolvedValue::instance();
+        }
+        $found = self::findReturnedExpression($root, $default_aliases);
+        if (!$found) {
+            return UnresolvedValue::instance();
+        }
+        [$evaluator, $expr] = $found;
+        $included = self::getIncludedPath($expr, $path);
+        if ($included === null) {
+            return $evaluator->evaluate($expr);
+        }
+        // `return require __DIR__ . '/other.php';`
+        $real_path = \realpath($included);
+        $real_root = \realpath($allowed_root);
+        $visited[(string)\realpath($path)] = true;
+        if (!\is_string($real_path) || !\is_string($real_root) || isset($visited[$real_path]) || \count($visited) > self::MAX_INCLUDE_DEPTH ||
+            !\str_starts_with($real_path, \rtrim($real_root, \DIRECTORY_SEPARATOR) . \DIRECTORY_SEPARATOR)) {
+            return UnresolvedValue::instance();
+        }
+        return self::evaluateFile($real_path, $allowed_root, $default_aliases, $visited) ?? UnresolvedValue::instance();
+    }
+
+    /**
+     * Returns the path of the file in `require __DIR__ . '/other.php'` (also include, require_once, include_once), or null if $expr is not that.
+     *
+     * @param Node|string|int|float|bool|null $expr
+     */
+    private static function getIncludedPath(Node|string|int|float|bool|null $expr, string $path): ?string
+    {
+        if (!($expr instanceof Node) || $expr->kind !== ast\AST_INCLUDE_OR_EVAL || $expr->flags === ast\flags\EXEC_EVAL) {
+            return null;
+        }
+        $concat = $expr->children['expr'];
+        if (!($concat instanceof Node) || $concat->kind !== ast\AST_BINARY_OP || $concat->flags !== ast\flags\BINARY_CONCAT) {
+            return null;
+        }
+        $dir = $concat->children['left'];
+        $relative = $concat->children['right'];
+        if (!($dir instanceof Node) || $dir->kind !== ast\AST_MAGIC_CONST || $dir->flags !== ast\flags\MAGIC_DIR ||
+            !\is_string($relative) || $relative === '' || ($relative[0] !== '/' && $relative[0] !== '\\')) {
+            return null;
+        }
+        return \dirname($path) . $relative;
+    }
+
+    /**
      * Finds the `return <expr>;` statement at the top level of a file (as in a configuration file that returns an array),
      * and returns the expression with an evaluator for the namespace and `use` statements before it.
      *

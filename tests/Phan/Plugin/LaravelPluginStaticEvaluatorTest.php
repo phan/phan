@@ -7,6 +7,7 @@ namespace Phan\Tests\Plugin;
 use ast\Node;
 use LaravelPlugin\StaticEvaluator;
 use LaravelPlugin\UnresolvedValue;
+use Phan\Tests\TemporaryFileTreeTrait;
 use Phan\Tests\TestBase;
 
 require_once \dirname(__DIR__, 3) . '/.phan/plugins/LaravelPlugin/StaticEvaluator.php';
@@ -16,6 +17,14 @@ require_once \dirname(__DIR__, 3) . '/.phan/plugins/LaravelPlugin/StaticEvaluato
  */
 final class LaravelPluginStaticEvaluatorTest extends TestBase
 {
+    use TemporaryFileTreeTrait;
+
+    public function tearDown(): void
+    {
+        $this->removeTemporaryFileTrees();
+        parent::tearDown();
+    }
+
     /**
      * Evaluates the expression returned by $code.
      *
@@ -213,5 +222,47 @@ EOT;
         $root = StaticEvaluator::parseCode("<?php echo 'no return';");
         $this->assertInstanceOf(Node::class, $root);
         $this->assertNull(StaticEvaluator::findReturnedExpression($root));
+    }
+
+    /**
+     * A file that is missing (null) is distinguished from a file whose value is not known (UnresolvedValue),
+     * and `return require __DIR__ . '/x.php';` is followed (statically) inside the allowed root.
+     */
+    public function testEvaluateFile(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'project/config/literal.php' => "<?php\nreturn ['guard' => env('AUTH_GUARD', 'web'), 'unknown' => env('X')];\n",
+            'project/config/call.php' => "<?php\nreturn App\\Config::load('auth');\n",
+            'project/config/no_return.php' => "<?php\n\$x = 1;\n",
+            'project/config/unparsable.php' => "<?php\nreturn [;\n",
+            'project/config/string.php' => "<?php\nreturn 'x';\n",
+            'project/config/require.php' => "<?php\nreturn require __DIR__ . '/nested/inner.php';\n",
+            'project/config/nested/inner.php' => "<?php\nreturn require_once __DIR__ . '/../literal.php';\n",
+            'project/config/require_missing.php' => "<?php\nreturn require __DIR__ . '/missing.php';\n",
+            'project/config/require_dynamic.php' => "<?php\nreturn require dirname(__DIR__) . '/config/literal.php';\n",
+            'project/config/require_outside.php' => "<?php\nreturn require __DIR__ . '/../../outside.php';\n",
+            'project/config/cycle_a.php' => "<?php\nreturn require __DIR__ . '/cycle_b.php';\n",
+            'project/config/cycle_b.php' => "<?php\nreturn include __DIR__ . '/cycle_a.php';\n",
+            'outside.php' => "<?php\nreturn ['outside' => true];\n",
+        ]);
+        $project = "$root/project";
+        $config = "$project/config";
+        $unresolved = UnresolvedValue::instance();
+
+        $this->assertNull(StaticEvaluator::evaluateFile("$config/does_not_exist.php", $project));
+        $this->assertSame(['guard' => 'web', 'unknown' => $unresolved], StaticEvaluator::evaluateFile("$config/literal.php", $project));
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/call.php", $project));
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/no_return.php", $project));
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/unparsable.php", $project));
+        $this->assertSame('x', StaticEvaluator::evaluateFile("$config/string.php", $project));
+        // Followed (two levels)
+        $this->assertSame(['guard' => 'web', 'unknown' => $unresolved], StaticEvaluator::evaluateFile("$config/require.php", $project));
+        // The file exists, but the value it returns is not known
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/require_missing.php", $project));
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/require_dynamic.php", $project));
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/require_outside.php", $project));
+        $this->assertSame($unresolved, StaticEvaluator::evaluateFile("$config/cycle_a.php", $project));
+        // (With the outer directory as the allowed root, the file outside the project is read)
+        $this->assertSame(['outside' => true], StaticEvaluator::evaluateFile("$config/require_outside.php", $root));
     }
 }

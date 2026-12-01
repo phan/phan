@@ -70,6 +70,9 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
 The configuration files and the framework's files are parsed, never included or run, and only literal values are read:
 strings, numbers, arrays, `Foo::class` and `env('NAME', <default>)` (the default; the environment and `.env` are not read).
 A value that is anything else, such as `env('AUTH_MODEL')` without a default or a call of another function, is not known.
+`return require __DIR__ . '/other.php';` in a configuration file is followed (the other file is parsed in the same way).
+When `config/app.php` or `config/auth.php` exists but what it returns cannot be read, nothing is taken from it or from the framework's
+base configuration: no aliases from the configuration or the defaults (package aliases are still added), and `user()` keeps its declared type.
 The plugin does nothing for a project without `laravel/framework` in the code base.
 Set the environment variable `PHAN_DEBUG_LARAVEL_PLUGIN=1` to print what it read.
 

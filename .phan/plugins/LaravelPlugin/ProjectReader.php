@@ -54,7 +54,7 @@ final class ProjectReader
     /** @var list<string> */
     private array $notes = [];
 
-    /** @var array<string,?array<mixed>> the evaluated configuration files, by name */
+    /** @var array<string,array<mixed>|UnresolvedValue|null> the evaluated configuration files, by path (see readConfigFile()) */
     private array $config_cache = [];
 
     /** @var ?string the root directory of the laravel/framework package, if found */
@@ -192,6 +192,12 @@ final class ProjectReader
     private function readApplicationAliases(?array $default_aliases): array
     {
         $app_config = $this->readConfigFile($this->project_root . \DIRECTORY_SEPARATOR . 'config' . \DIRECTORY_SEPARATOR . 'app.php', $default_aliases);
+        if ($app_config instanceof UnresolvedValue) {
+            // config/app.php exists, but what it returns is not known: whether it keeps, replaces or extends the default aliases
+            // is exactly what is not known, so neither its aliases nor the defaults are used.
+            $this->note('no aliases from config/app.php or the defaults: what config/app.php returns cannot be read statically');
+            return [];
+        }
         if ($app_config !== null && \array_key_exists('aliases', $app_config)) {
             $aliases = $app_config['aliases'];
             $source = 'config/app.php';
@@ -199,7 +205,7 @@ final class ProjectReader
             // Laravel 11+ merges the framework's config/app.php into the application's, and it has
             // 'aliases' => Facade::defaultAliases()->merge([])->toArray()
             $base_config = $this->readBaseConfigFile('app', $default_aliases);
-            $aliases = $base_config['aliases'] ?? null;
+            $aliases = \is_array($base_config) ? ($base_config['aliases'] ?? null) : null;
             $source = 'the base config/app.php of laravel/framework';
         }
         if (!\is_array($aliases)) {
@@ -347,7 +353,15 @@ final class ProjectReader
     private function readAuthGuards(): array
     {
         $config = $this->readConfigFile($this->project_root . \DIRECTORY_SEPARATOR . 'config' . \DIRECTORY_SEPARATOR . 'auth.php');
+        if ($config instanceof UnresolvedValue) {
+            // The file exists, but what it returns is not known: the framework's base configuration would be a guess
+            $this->note('no guards: what config/auth.php returns cannot be read statically');
+            return [null, []];
+        }
         $base = $this->readBaseConfigFile('auth');
+        if (!\is_array($base)) {
+            $base = null;
+        }
         if ($base !== null) {
             // Laravel 11+ (LoadConfiguration::loadConfigurationFile()): array_merge() of the base configuration and the application's,
             // and again for 'guards', 'providers' and 'passwords'.
@@ -367,7 +381,8 @@ final class ProjectReader
             $this->note('no config/auth.php');
             return [null, []];
         }
-        $default_guard = $config['defaults']['guard'] ?? null;
+        $defaults = $config['defaults'] ?? null;
+        $default_guard = \is_array($defaults) ? ($defaults['guard'] ?? null) : null;
         if (!\is_string($default_guard)) {
             $default_guard = null;
         }
@@ -393,9 +408,9 @@ final class ProjectReader
      * Evaluates the array that a configuration file of the framework (`laravel/framework/config/<name>.php`, Laravel 11+) returns.
      *
      * @param ?array<mixed> $default_aliases
-     * @return ?array<mixed>
+     * @return array<mixed>|UnresolvedValue|null see readConfigFile()
      */
-    private function readBaseConfigFile(string $name, ?array $default_aliases = null): ?array
+    private function readBaseConfigFile(string $name, ?array $default_aliases = null): array|UnresolvedValue|null
     {
         if ($this->framework_root === null) {
             return null;
@@ -404,28 +419,22 @@ final class ProjectReader
     }
 
     /**
-     * Evaluates the array that a configuration file returns (null if it is missing, unparsable or does not return an array).
+     * Evaluates the array that a configuration file returns.
      *
      * @param ?array<mixed> $default_aliases
-     * @return ?array<mixed>
+     * @return array<mixed>|UnresolvedValue|null null if the file does not exist, UnresolvedValue if it exists but does not return
+     * an array that can be read statically (an element of the array may still be UnresolvedValue)
      */
-    private function readConfigFile(string $path, ?array $default_aliases = null): ?array
+    private function readConfigFile(string $path, ?array $default_aliases = null): array|UnresolvedValue|null
     {
         if (\array_key_exists($path, $this->config_cache)) {
             return $this->config_cache[$path];
         }
-        $result = null;
-        $root = StaticEvaluator::parseFile($path);
-        if ($root) {
-            $found = StaticEvaluator::findReturnedExpression($root, $default_aliases);
-            if ($found) {
-                $value = $found[0]->evaluate($found[1]);
-                if (\is_array($value)) {
-                    $result = $value;
-                }
-            }
+        $value = StaticEvaluator::evaluateFile($path, $this->project_root, $default_aliases);
+        if ($value !== null && !\is_array($value)) {
+            $value = UnresolvedValue::instance();
         }
-        return $this->config_cache[$path] = $result;
+        return $this->config_cache[$path] = $value;
     }
 
     /**
