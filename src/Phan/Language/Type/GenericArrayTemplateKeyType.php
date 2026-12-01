@@ -47,6 +47,19 @@ class GenericArrayTemplateKeyType extends GenericArrayType
         return new self($type, $is_nullable, $key_type);
     }
 
+    private static function isExclusivelyTemplateTypes(UnionType $union_type): bool
+    {
+        if ($union_type->isEmpty()) {
+            return false;
+        }
+        foreach ($union_type->getTypeSet() as $type) {
+            if (!$type instanceof TemplateType) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * @param array<string,UnionType> $template_parameter_type_map
      */
@@ -65,6 +78,14 @@ class GenericArrayTemplateKeyType extends GenericArrayType
         if ($this->template_key_type !== $new_key_type) {
             if ($new_element_type->isEmpty()) {
                 $new_element_type = MixedType::instance(false)->asPHPDocUnionType();
+            }
+            if (self::isExclusivelyTemplateTypes($new_key_type)) {
+                // The key template is mapped to a template type of another class (`(at)implements Pair<TKey, T>`):
+                // keep it, for the class that gives that template type a type (`(at)extends Base<string, Album>`)
+                $is_nullable = $this->is_nullable;
+                return $new_element_type->asMappedUnionType(static function (Type $type) use ($is_nullable, $new_key_type): Type {
+                    return self::fromTemplateAndElementType($type, $is_nullable, $new_key_type);
+                });
             }
             return $new_element_type->asGenericArrayTypes(
                 GenericArrayType::keyTypeFromUnionTypeValues($new_key_type)

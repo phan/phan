@@ -129,6 +129,27 @@ class ParameterTypesAnalyzer
         int $emit_only_checks
     ): void {
         if ($method instanceof Method) {
+            $clone_source = $method->getCloneSource();
+            // (A copy that overrides methods of its own class's ancestors inherits from those in analyzeOverrideSignature(),
+            // which include the methods its source inherited from, and may narrow them: `CoreOrderInterface::getItems()`.)
+            if ($clone_source !== null && !$method->isOverride()) {
+                $offsets = $clone_source->getInheritedPHPDocTypeOffsets();
+                if ($offsets !== null) {
+                    // The method this was cloned from inherited phpdoc types after this copy was created
+                    // (from an interface, through the abstract class that this class extends)
+                    $class = $method->getClass($code_base);
+                    $link_target = isset($offsets[-1]) ? $method->getReturnTypeLink() : null;
+                    $method->inheritPHPDocTypesFromCloneSource(
+                        $code_base,
+                        $clone_source,
+                        self::getCloneSourceTemplateParameterTypeMap($code_base, $class, $clone_source),
+                        $offsets,
+                        // The copy uses the return type of $link_target (a method without a return type): map that with the
+                        // bounds of the template types that this class does not give a type, too.
+                        $link_target ? self::getCloneSourceTemplateParameterTypeMap($code_base, $class, $link_target) : []
+                    );
+                }
+            }
             $generic_class = null;
             if ($method->getName() === '__construct') {
                 $class = $method->getClass($code_base);
@@ -1415,6 +1436,22 @@ class ParameterTypesAnalyzer
     }
 
     /**
+     * The types that $class gives the template types of the class of $source, the method that the copy of an inherited
+     * method in $class was cloned from (as mapOverriddenMethodToClass() uses). A template type that $class does not give
+     * a type (`class PlainRepo extends Repo` without `(at)extends Repo<Album>`, also further up: `@extends Repo<TEntity>` in a
+     * parent without template arguments) is `mixed` there: it is the bound of the template type instead
+     * (`(at)template T of Model`), as for a call on such an object.
+     *
+     * @return array<string,UnionType>
+     */
+    private static function getCloneSourceTemplateParameterTypeMap(CodeBase $code_base, Clazz $class, Method $source): array
+    {
+        $visited = [];
+        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $source->getClassFQSEN(), [], $visited, false, true);
+        return $ancestor_type ? $ancestor_type->getTemplateParameterTypeMapWithBounds($code_base) : [];
+    }
+
+    /**
      * @return bool true if the doc comment of $method has an (at)inheritDoc (or {(at)inheritDoc}) annotation
      */
     private static function hasInheritDocAnnotation(Method $method): bool
@@ -1511,6 +1548,7 @@ class ParameterTypesAnalyzer
                     if ($parameter->getFlags() & Parameter::PARAM_MODIFIER_FLAGS) {
                         self::inheritPromotedPropertyType($code_base, $method, $parameter, $parent_parameter_type, $child_class_index);
                     }
+                    $method->recordInheritedPHPDocType($i, $overridden_method);
                     $inherited = true;
                     continue;
                 }
@@ -1523,6 +1561,7 @@ class ParameterTypesAnalyzer
             if ($phpdoc_return_type->isEmpty()) {
                 $method->setUnionType($parent_phpdoc_return_type);
                 self::maybeInheritConditionalReturnType($method, $overridden_method);
+                $method->recordInheritedPHPDocType(-1, $overridden_method);
                 $inherited = true;
             } else {
                 self::maybeInheritCommentReturnType($code_base, $method, $overridden_method, $parent_phpdoc_return_type);
@@ -1654,6 +1693,7 @@ class ParameterTypesAnalyzer
             }
             $method->setUnionType($inherited_union_type);
             self::maybeInheritConditionalReturnType($method, $overridden_method);
+            $method->recordInheritedPHPDocType(-1, $overridden_method);
         }
     }
 
