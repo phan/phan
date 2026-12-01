@@ -466,6 +466,8 @@ EOT;
             }
         }
 
+        // More than one process needs pcntl: Phan stops with an error without it (always on Windows)
+        $use_processes = $scanner->first_party_file_count >= self::MANY_FILES && (self::$pcntl_available ?? \extension_loaded('pcntl'));
         $phan_settings += [
             'allow_missing_properties' => $is_weak_level,
             'null_casts_as_any_type'   => $is_weak_level,
@@ -498,7 +500,7 @@ EOT;
             'exclude_analysis_directory_list' => $exclude_analysis_directory_list,
             'enable_include_path_checks' => !$is_weak_level,
             'enable_class_alias_support' => $scanner->class_alias_count > 0,
-            'processes' => $scanner->first_party_file_count >= self::MANY_FILES ? 4 : 1,
+            'processes' => $use_processes ? 4 : 1,
             'analyzed_file_extensions' => ['php'],
             'plugins' => $plugins,
         ];
@@ -508,10 +510,16 @@ EOT;
             ];
             echo "Found {$scanner->class_alias_count} class_alias() " . ($scanner->class_alias_count === 1 ? 'call' : 'calls') . " with literal class names; setting enable_class_alias_support\n";
         }
-        if ($scanner->first_party_file_count >= self::MANY_FILES) {
+        if ($use_processes) {
             $comments['processes'] = [
                 "Set by 'phan --init' for a project with " . self::MANY_FILES . ' or more PHP files. Each process uses as much memory as the analysis of the whole project',
-                'needs at most; lower this on a machine with few cores or little memory',
+                'needs at most; lower this on a machine with few cores or little memory.',
+                'More than 1 process needs the pcntl extension (not available on Windows): without it, Phan stops with an error, so use 1 there.',
+            ];
+        } elseif ($scanner->first_party_file_count >= self::MANY_FILES) {
+            $comments['processes'] = [
+                "phan --init found " . self::MANY_FILES . ' or more PHP files, but the pcntl extension that Phan needs to fork is not loaded:',
+                'with pcntl (not available on Windows), more processes (e.g. 4) analyze faster.',
             ];
         }
         if ($vendor_path === null && !isset($comments['exclude_file_regex'])) {
@@ -659,8 +667,11 @@ EOT;
         return new InitializedSettings($phan_settings, $comments, $level, $summary, $exclude_patterns);
     }
 
-    /** The number of PHP files of the project from which phan --init sets 'processes' to 4 */
+    /** The number of PHP files of the project from which phan --init sets 'processes' to 4 (if pcntl is loaded) */
     public const MANY_FILES = 1000;
+
+    /** @var ?bool whether the pcntl extension is available (null: whether it is loaded; set by tests) */
+    public static ?bool $pcntl_available = null;
 
     /**
      * @param list<string> $items

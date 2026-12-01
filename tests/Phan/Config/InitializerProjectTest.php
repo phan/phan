@@ -1051,6 +1051,41 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A project with many PHP files gets 4 processes only if the pcntl extension (needed to fork) is loaded; the comment says that
+     * processes needs pcntl.
+     *
+     * @dataProvider processesProvider
+     */
+    public function testProcessesNeedPcntl(bool $pcntl, int $expected, string $expected_comment): void
+    {
+        $tree = ['composer.json' => self::json(['autoload' => ['classmap' => ['src/']]])];
+        for ($i = 0; $i < Initializer::MANY_FILES; $i++) {
+            $tree["src/f$i.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        $old = Initializer::$pcntl_available;
+        Initializer::$pcntl_available = $pcntl;
+        try {
+            [$settings, , $contents] = $this->runInit($root);
+        } finally {
+            Initializer::$pcntl_available = $old;
+        }
+        $this->assertSame($expected, $settings['processes']);
+        $this->assertStringContainsString($expected_comment, $contents);
+    }
+
+    /**
+     * @return array<string,array{0:bool,1:int,2:string}>
+     */
+    public static function processesProvider(): array
+    {
+        return [
+            'pcntl' => [true, 4, 'More than 1 process needs the pcntl extension'],
+            'no pcntl (e.g. Windows)' => [false, 1, 'but the pcntl extension that Phan needs to fork is not loaded'],
+        ];
+    }
+
+    /**
      * Directory, file and package names that are numeric strings ('2025', '1') become int keys of PHP arrays;
      * --init must not crash or lose them.
      */
