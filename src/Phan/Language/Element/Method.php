@@ -1128,6 +1128,18 @@ class Method extends ClassElement implements FunctionInterface
                     if ($link_template_parameter_type_map && $link_template_parameter_type_map !== $this->return_type_link_template_parameter_type_map) {
                         $this->return_type_link_template_parameter_type_map = $link_template_parameter_type_map;
                     }
+                    // The conditional return type is not read through the link: copy the one that $source inherited
+                    // (`(at)return ($flag is true ? Album : Song)` of the interface).
+                    $conditional = $source->getConditionalReturnType();
+                    if ($conditional && !$this->getConditionalReturnType()) {
+                        if ($link_template_parameter_type_map && $conditional->hasTemplateTypeRecursive()) {
+                            $link_map = $link_template_parameter_type_map;
+                            $conditional = $conditional->mapTypes(static function (UnionType $type) use ($link_map): UnionType {
+                                return $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($link_map) : $type;
+                            });
+                        }
+                        $this->setConditionalReturnType($conditional);
+                    }
                     $taken[$offset] = true;
                     continue;
                 }
