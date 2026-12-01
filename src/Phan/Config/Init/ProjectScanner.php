@@ -226,7 +226,8 @@ final class ProjectScanner
             // (The files of the packages don't matter for what phan --init decides)
             $skipped['vendor'] = true;
         }
-        $this->walker = new ProjectWalker($this->root, $skipped);
+        \sort($this->outside_roots, \SORT_STRING);
+        $this->walker = new ProjectWalker($this->root, $skipped, ProjectWalker::MAX_ENTRIES, $this->outside_roots);
         $this->walker->walk();
         if ($this->walker->reached_limit) {
             $this->messages[] = 'Stopped looking at the files of the project after ' . ProjectWalker::MAX_ENTRIES . ' files and directories';
@@ -284,8 +285,38 @@ final class ProjectScanner
 
     private function absolute(string $relative): string
     {
+        if (Paths::isAbsolutePath($relative)) {
+            return $relative;
+        }
         return $relative === '.' ? $this->root : $this->root . '/' . $relative;
     }
+
+    /**
+     * Returns the path relative to the project, also for a path outside of it (`../src`), as Phan resolves the entries of
+     * directory_list and file_list against the project. Returns the absolute path if there is no relative path (another drive or share).
+     */
+    public function relativeAllowingOutside(string $absolute): string
+    {
+        $relative = $this->relative($absolute);
+        if ($relative !== null) {
+            return $relative;
+        }
+        $path = InstalledPackages::normalizeAbsolutePath($absolute);
+        $root_parts = \explode('/', \rtrim($this->root, '/'));
+        $path_parts = \explode('/', $path);
+        $common = 0;
+        while ($common < count($root_parts) && $common < count($path_parts) && $root_parts[$common] === $path_parts[$common]) {
+            $common++;
+        }
+        // (No component in common, or only the empty component before the leading `/` or of `//server`: no relative path)
+        if ($common === 0 || ($common === 1 && $root_parts[0] === '') || \str_starts_with($this->root, '//')) {
+            return $path;
+        }
+        return \str_repeat('../', count($root_parts) - $common) . \implode('/', \array_slice($path_parts, $common));
+    }
+
+    /** @var list<string> autoload directories outside of the project (`../src`), which are walked too */
+    private array $outside_roots = [];
 
     /**
      * Normalizes a relative path given on the command line: `/` as the separator, no leading `./` and no trailing `/`.
@@ -333,6 +364,14 @@ final class ProjectScanner
     {
         foreach (self::autoloadPaths($autoload, $base) as [$absolute, $section]) {
             $relative = $this->relative($absolute);
+            if ($relative === null && $source === 'autoload' && \file_exists($absolute)) {
+                // An autoload path of the project outside of its directory (`"App\\": "../src/"` in a monorepo): kept as `../src`
+                $relative = $this->relativeAllowingOutside($absolute);
+                // (Not a directory that contains the project, such as `..`: the project is walked anyway)
+                if (\is_dir($absolute) && !in_array($relative, $this->outside_roots, true) && !\preg_match('@^(?:\.\./)*\.\.$@D', $relative)) {
+                    $this->outside_roots[] = $relative;
+                }
+            }
             if ($relative === null || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
                 continue;
             }

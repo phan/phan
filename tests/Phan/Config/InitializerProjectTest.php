@@ -1051,6 +1051,35 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Autoload roots outside the project directory (`"App\\": "../src/"`, as in a monorepo) are kept as relative `../` paths,
+     * walked for tests and for the code that they use, and the exclusion patterns match them as Phan sees them.
+     */
+    public function testAutoloadRootsOutsideTheProject(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'app/composer.json' => self::json([
+                'require-dev' => ['acme/dev' => '*', 'acme/unused' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => '../src/', 'Local\\' => 'lib/'], 'files' => ['../shared/helpers.php']],
+            ]),
+            'app/lib/Local.php' => "<?php\n",
+            'src/App.php' => "<?php\nnamespace App;\nuse Acme\\Dev\\Tool;\nclass App {}\n",
+            'src/Tests/AppTest.php' => "<?php\n",
+            'shared/helpers.php' => "<?php\nfunction helper() {}\n",
+            'app/vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
+                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['psr-4' => ['Acme\\Unused\\' => 'src/']]],
+            ])),
+            'app/vendor/acme/dev/src/Tool.php' => "<?php\n",
+            'app/vendor/acme/unused/src/X.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit("$root/app");
+        $this->assertSame(['../src', 'lib', 'vendor/acme/dev/src'], $settings['directory_list'], $output);
+        $this->assertSame(['../shared/helpers.php'], $settings['file_list']);
+        $this->assertSame(['../src/App.php', 'lib/Local.php'], self::parsedAmong($settings, ['../src/App.php', '../src/Tests/AppTest.php', 'lib/Local.php']));
+        $this->assertStringContainsString('First-party code (analyzed): 2 directories and 1 file with 3 PHP files', $output);
+    }
+
+    /**
      * A project with many PHP files gets 4 processes only if the pcntl extension (needed to fork) is loaded; the comment says that
      * processes needs pcntl.
      *

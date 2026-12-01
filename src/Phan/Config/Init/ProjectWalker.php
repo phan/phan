@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phan\Config\Init;
 
+use Phan\Library\Paths;
 use Phan\Library\PHPFileFinder;
 
 use function count;
@@ -72,9 +73,15 @@ final class ProjectWalker
     /**
      * @param string $root the absolute directory of the project
      * @param array<string,true> $skipped relative directories (with `/`) that are not entered (e.g. the vendor directory)
+     * @param list<string> $outside_roots directories outside of the project that are walked too, as relative paths (`../src`)
+     * or absolute paths (when there is no relative path, e.g. on another drive): their walked paths start with these
      */
-    public function __construct(private readonly string $root, private readonly array $skipped, private readonly int $max_entries = self::MAX_ENTRIES)
-    {
+    public function __construct(
+        private readonly string $root,
+        private readonly array $skipped,
+        private readonly int $max_entries = self::MAX_ENTRIES,
+        private readonly array $outside_roots = []
+    ) {
     }
 
     /**
@@ -83,12 +90,13 @@ final class ProjectWalker
     public function walk(): void
     {
         $remaining = $this->max_entries;
+        // (The project first, then the directories outside of it)
         /** @var list<string> $stack */
-        $stack = [''];
+        $stack = \array_merge(\array_reverse($this->outside_roots), ['']);
         while (count($stack) > 0) {
-            $relative = \array_pop($stack);
+            $relative = (string)\array_pop($stack);
             $this->order[] = $relative;
-            $absolute = $relative === '' ? $this->root : $this->root . '/' . $relative;
+            $absolute = $relative === '' ? $this->root : (Paths::isAbsolutePath($relative) ? $relative : $this->root . '/' . $relative);
             $entries = self::readDirectory($absolute, $remaining, $this->reached_limit);
             \sort($entries, \SORT_STRING);
             $prefix = $relative === '' ? '' : $relative . '/';
