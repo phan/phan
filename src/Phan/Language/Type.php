@@ -2805,11 +2805,17 @@ class Type implements Stringable
     /**
      * Returns true if this has any instance of `static` or `self`.
      * This is overridden in subclasses such as `SelfType` and `IterableType`
-     * @unused-param $code_base
+     * This includes the template arguments of this type: `Builder<static>` and `Builder<$this>`.
      */
     public function hasStaticOrSelfTypesRecursive(CodeBase $code_base): bool
     {
-        // TODO: Check template types?
+        foreach ($this->template_parameter_type_list as $union_type) {
+            foreach ($union_type->getTypeSet() as $type) {
+                if ($type->hasStaticOrSelfTypesRecursive($code_base)) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 

@@ -49,8 +49,7 @@
 %s:214 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type \NS5938\Box<'str'>
 %s:216 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \NS5938\IntBox
 %s:228 PhanCommentReturnConditionalWithoutRealParam Saw a conditional @return referring to $nope, but it was not found in the param list of \NS5938\unknownParam()
-%s:242 PhanUnextractableAnnotation Saw unextractable annotation for comment '* @return (T is int ? int : string)'
-%s:244 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method templateCondition()
+%s:244 PhanTypeMismatchReturn Returning $x of type T but templateCondition() is declared to return int|string
 %s:264 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS5938\SubFactory
 %s:266 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
 %s:268 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS5938\SubFactory

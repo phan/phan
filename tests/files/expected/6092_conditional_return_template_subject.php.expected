@@ -1,0 +1,35 @@
+%s:12 PhanTypeMismatchDefault Default value for 'scalar' $type can't be 'array'
+%s:12 PhanTypeMismatchDefault Default value for U $type can't be 'array'
+%s:17 PhanUnextractableAnnotation Saw unextractable annotation for comment '/** @return (U is 'array' ? ArrayNode : ScalarNode) */'
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6092\ArrayNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:20 PhanUnusedVariable Unused definition of variable $r
+%s:51 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6092\ArrayNode(real=\NS6092\Node)
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6092\ScalarNode(real=\NS6092\Node)
+%s:56 PhanUndeclaredMethod Call to undeclared method \NS6092\ScalarNode::children
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6092\ArrayNode(real=\NS6092\Node)
+%s:57 PhanUnusedVariable Unused definition of variable $c
+%s:59 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type \NS6092\ArrayNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:59 PhanUnusedVariable Unused definition of variable $d
+%s:61 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type \NS6092\ScalarNode(real=\NS6092\Node)
+%s:61 PhanUnusedVariable Unused definition of variable $e
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type \NS6092\ArrayNode(real=\NS6092\Node)
+%s:63 PhanUnusedVariable Unused definition of variable $f
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \NS6092\ScalarNode(real=\NS6092\Node)
+%s:65 PhanUnusedVariable Unused definition of variable $g
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type \NS6092\ArrayNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:67 PhanUnusedVariable Unused definition of variable $h
+%s:69 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type \NS6092\ScalarNode(real=\NS6092\Node)
+%s:69 PhanUnusedVariable Unused definition of variable $i
+%s:71 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type \NS6092\ArrayNode(real=\NS6092\Node)
+%s:71 PhanUnusedVariable Unused definition of variable $j
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type \NS6092\ScalarNode(real=\NS6092\Node)
+%s:73 PhanUnusedVariable Unused definition of variable $k
+%s:88 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6092\ScalarNode(real=\NS6092\Node)
+%s:88 PhanUnusedVariable Unused definition of variable $a
+%s:90 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6092\ArrayNode(real=\NS6092\Node)
+%s:90 PhanUnusedVariable Unused definition of variable $b
+%s:109 PhanTemplateTypeShadowsClass Template type T is already declared in the containing class
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6092\ArrayNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:119 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6092\ErrorNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:121 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type string
+%s:123 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type int

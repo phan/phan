@@ -3,7 +3,7 @@
 %s:40 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type mixed
 %s:40 PhanDebugAnnotation @phan-debug-var requested for variable $row - it has union type array{id:int,name:string}(real=array)
 %s:63 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type list<string>(real=array)
-%s:89 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type array|string
+%s:89 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type T
 %s:110 PhanDebugAnnotation @phan-debug-var requested for variable $id - it has union type int|list<int>
 %s:116 PhanUnusedVariable Unused definition of variable $all
 %s:117 PhanUnusedVariable Unused definition of variable $unparsed_return
@@ -26,9 +26,7 @@
 %s:127 PhanTypeMismatchArgumentProbablyReal Argument 2 ($kind) is 'c' of type 'c' but \NS5994\Model::all() takes 'a'|'b' (real type string) defined at %s:40 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:127 PhanTypeMismatchArgument Argument 1 ($row) is ['id'=>1] of type array{id:1} but \NS5994\Model::all() takes array{id:int,name:string} defined at %s:40
 %s:138 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type list<int>(real=array)
-%s:146 PhanUnextractableAnnotation Saw unextractable annotation for comment '* @psalm-return (T is string ? string : T)'
 %s:150 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type T
-%s:150 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method psalmTemplate()
 %s:160 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @psalm-param Foo['k'] $x': after Foo, did not see an element name (will guess based on comment order)
 %s:160 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @psalm-param Foo['k'] $x': after Foo, saw '['
 %s:163 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @psalm-return list<int>|Foo['k']': after list<int>|Foo, saw '['

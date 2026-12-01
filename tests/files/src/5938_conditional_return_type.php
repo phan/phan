@@ -236,7 +236,7 @@ function unknownParam(int $x) { return $x ? 1 : 'x'; }
 function mergedReturnLines(?int $x) { return $x === null ? new A() : new B(); }
 
 /**
- * Not supported (conditions on template names), so this still warns and falls back to the empty type.
+ * A condition on a template type: inside the function, T is not known, so `$x` is not the type of either branch.
  * @template T
  * @param T $x
  * @return (T is int ? int : string)

@@ -1618,6 +1618,43 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
+     * For a method whose conditional return type tests a template type of its class (`(at)return (T is 'array' ? A : B)`)
+     * that resolveTemplateType() did not substitute (the object type has no template arguments: `Tree $tree`),
+     * returns a copy where the template types of the class in the conditional return type are those of $object_union_type,
+     * which are the defaults of the template types (or mixed) when they are missing, as for a plain `(at)return T`.
+     */
+    public function withConditionalReturnTypeResolvedForObject(
+        CodeBase $code_base,
+        UnionType $object_union_type
+    ): Method {
+        $conditional = $this->conditional_return_type;
+        if (!$conditional || !$conditional->hasTemplateTypeSubject()) {
+            return $this;
+        }
+        $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base);
+        // (A template type of the method with the name of one of the class (PhanTemplateTypeShadowsClass) is inferred from the arguments)
+        foreach ($this->comment?->getTemplateTypeList() ?? [] as $method_template_type) {
+            unset($template_type_map[$method_template_type->getName()]);
+        }
+        if (!$template_type_map) {
+            return $this;
+        }
+        $new_conditional = $conditional->mapTypes(static function (UnionType $type) use ($template_type_map): UnionType {
+            return $type->withTemplateParameterTypeMap($template_type_map);
+        });
+        if ($new_conditional === $conditional) {
+            return $this;
+        }
+        $clone = clone($this);
+        $clone->conditional_return_type = $new_conditional;
+        if (Config::get_track_references()) {
+            // (See resolveTemplateType())
+            $clone->reference_list = &$this->reference_list;
+        }
+        return $clone;
+    }
+
+    /**
      * @var array<string,UnionType> the types of the template types of the class that cloneWithTemplateParameterTypeMap() substituted
      * in this clone (for the bounds of the template types of the method that refer to them: `(at)template T of TElement`)
      */
@@ -1673,6 +1710,13 @@ class Method extends ClassElement implements FunctionInterface
         // Parameters are mutated in place during analysis, so this is required.
         $method->cloneParameterList();
 
+        // A template type that the method declares itself (with the name of one of the class: PhanTemplateTypeShadowsClass)
+        // is inferred from the arguments, and is not the template type of the class.
+        if ($template_type_map && $this->comment) {
+            foreach ($this->comment->getTemplateTypeList() as $method_template_type) {
+                unset($template_type_map[$method_template_type->getName()]);
+            }
+        }
         // Early exit: if no template types to substitute, return clone
         if (!$template_type_map) {
             return $method;

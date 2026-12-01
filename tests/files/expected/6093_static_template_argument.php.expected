@@ -1,0 +1,18 @@
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6093\Builder<\NS6093\Def>(real=\NS6093\Builder)
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS6093\Def<\NS6093\Builder<\NS6093\Def>>(real=\NS6093\Def)
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $back - it has union type \NS6093\Builder<\NS6093\Def>
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $up - it has union type \NS6093\Def
+%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \NS6093\Builder<\NS6093\Def>
+%s:39 PhanUnusedVariable Unused definition of variable $s
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $top - it has union type null(real=?\NS6093\ParentI)
+%s:43 PhanNonClassMethodCall Call to method end on non-class type null
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6093\Box<\NS6093\WithSelf>|\NS6093\WithSelf(real=\NS6093\Box|\NS6093\WithSelf)
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS6093\Def<\NS6093\Builder<\NS6093\A>>|\NS6093\Def<\NS6093\Builder<\NS6093\B>>(real=\NS6093\Def)
+%s:69 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type \NS6093\A|\NS6093\B
+%s:71 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \NS6093\Gen<int>|\NS6093\Gen<string>(real=\NS6093\Gen<int>|\NS6093\Gen<string>)
+%s:73 PhanUndeclaredMethod Call to undeclared method \NS6093\A::end
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6093\Generic<int>
+%s:100 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \NS6093\Generic(real=\NS6093\Generic)
+%s:102 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type \NS6093\Generic|\NS6093\Generic<int>
+%s:104 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type bool|int
+%s:106 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type int|string
