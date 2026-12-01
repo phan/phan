@@ -961,7 +961,8 @@ final class ArgumentType
             // we're passing an allowable argument
             if ($parameter->isPassByReference()) {
                 if ((!$argument_expression instanceof Node) || !\in_array($argument_kind, self::REFERENCE_NODE_KINDS, true)) {
-                    $is_possible_reference = self::isExpressionReturningReference($code_base, $context, $argument_expression);
+                    $is_possible_reference = self::isPreferRefParameter($method, $parameter) ||
+                        self::isExpressionReturningReference($code_base, $context, $argument_expression);
 
                     if (!$is_possible_reference) {
                         Issue::maybeEmit(
@@ -1252,7 +1253,8 @@ final class ArgumentType
             // we're passing an allowable argument
             if ($parameter->isPassByReference()) {
                 if (!\in_array($argument_kind, self::REFERENCE_NODE_KINDS, true)) {
-                    $is_possible_reference = self::isExpressionReturningReference($code_base, $context, $argument);
+                    $is_possible_reference = self::isPreferRefParameter($method, $parameter) ||
+                        self::isExpressionReturningReference($code_base, $context, $argument);
 
                     if (!$is_possible_reference) {
                         Issue::maybeEmit(
@@ -2092,6 +2094,19 @@ final class ArgumentType
             }
         }
         return $is_internal ? Issue::PartialTypeMismatchArgumentInternal : Issue::PartialTypeMismatchArgument;
+    }
+
+    /**
+     * Returns true for the by-reference parameters that PHP declares as "prefer-ref" (ZEND_SEND_PREFER_REF):
+     * they are passed by reference if the argument is a variable, and by value otherwise (e.g. `extract(f())`).
+     */
+    private static function isPreferRefParameter(FunctionInterface $method, Parameter $parameter): bool
+    {
+        if (!$method->isPHPInternal() || !$method instanceof Func || $parameter->getName() !== 'array') {
+            return false;
+        }
+        $name = \strtolower($method->getFQSEN()->getNamespacedName());
+        return $name === 'extract' || $name === 'array_multisort';
     }
 
     /**
