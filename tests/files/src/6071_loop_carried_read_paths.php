@@ -14,7 +14,7 @@ function p_arg(array $rows): void { $first = true; foreach ($rows as $row) { if 
 function p_compact(array $rows): array { $r = []; $first = true; foreach ($rows as $row) { if (!$first) { $r[] = compact('g'); } $g = 1; $first = false; } return $r; }
 function p_closure(array $rows): void { $first = true; foreach ($rows as $row) { if (!$first) { $fn = function () use ($h) { return $h; }; $fn(); } $h = 1; $first = false; } }
 function p_isset(array $rows): void { $first = true; foreach ($rows as $row) { if (isset($i)) { echo $i; } $i = 1; $first = false; } }
-function p_cond(array $rows): void { foreach ($rows as $row) { if ($j) { echo 'x'; } $j = $row; } }
+function p_cond(array $rows): void { foreach ($rows as $row) { if ($j) { echo 'x'; } $j = $row; } }  // should warn: the first condition of the if is read on the first iteration
 function p_string(array $rows): void { $first = true; foreach ($rows as $row) { if (!$first) { echo "x$k"; } $k = 'a'; $first = false; } }
 function p_coal(array $rows): void { foreach ($rows as $v) { echo $memo ?? 'default'; $memo = $v; } }
 function neg_var(array $rows): void { foreach ($rows as $row) { echo $a; $a = $row; return; } }

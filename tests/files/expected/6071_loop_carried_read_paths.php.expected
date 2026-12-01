@@ -5,6 +5,7 @@
 %s:15 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
 %s:16 PhanUnusedVariable Unused definition of variable $first
 %s:16 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:17 PhanUndeclaredVariable Variable $j is undeclared
 %s:18 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
 %s:20 PhanUndeclaredVariable Variable $a is undeclared
 %s:21 PhanUndeclaredVariable Variable $b is undeclared

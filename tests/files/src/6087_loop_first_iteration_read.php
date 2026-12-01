@@ -53,3 +53,29 @@ function withDefault(array $list): void {
         $previous = $item;
     }
 }
+
+class Sink {
+    public function write(string $s): void {
+        echo $s;
+    }
+}
+
+function nullsafe(array $items): void {
+    $sink = null;
+    foreach ($items as $item) {
+        $sink?->write($previous . '!');  // not evaluated on the first iteration, when $sink is null
+        $previous = $item;
+        $sink = new Sink();
+    }
+}
+
+function switchSubject(array $items): void {
+    foreach ($items as $item) {
+        switch ($state) {  // should warn: undefined on the first iteration
+            case 1:
+                echo $item;
+                break;
+        }
+        $state = 1;
+    }
+}

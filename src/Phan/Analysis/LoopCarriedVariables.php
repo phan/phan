@@ -295,6 +295,23 @@ final class LoopCarriedVariables
     }
 
     /**
+     * Collects the variable nodes in $node that are certainly evaluated whenever $node is evaluated.
+     *
+     * Certainly evaluated (when the statement is reached): the operands of most expressions, including the arguments of
+     * calls and `new`, `clone`, `throw`, `yield`, `yield from`, `include`/`require`, `exit()`, string interpolation, `@`,
+     * the left side of `&&`, `||`, `??` and `?:`, the condition of `?:`, the receiver of `?->` (`$a` in `$a?->b()`),
+     * the subject of `match` and `switch`, the first condition of an `if`, the expression of `foreach`,
+     * the initialization of `for` and the condition of `while`.
+     *
+     * Not certainly evaluated (left to the deferred check): the right side of `&&`, `||`, `??` and `??=`, the branches of `?:`,
+     * everything after a `?->` in a chain (the arguments, a dynamic member name, and the rest of the chain:
+     * `$x` and `$y` in `$a?->b($x)->c($y)`), the arms of `match`, the cases of `switch`, the branches of `if` and its
+     * `elseif` conditions, loop bodies and the conditions after the first iteration, `try`, closures and arrow functions
+     * (not evaluated when they are defined), the arguments of `assert()` (which may be disabled).
+     *
+     * Not reads at all: `isset()`, `empty()`, `unset()` (these are not collected), assignment targets and arguments passed by
+     * reference (these are collected, but no read of a loop-carried variable is recorded for them).
+     *
      * @param array<int,true> $ids the object ids of the nodes of kind ast\AST_VAR that are evaluated whenever $node is
      */
     private static function collectUnconditionalVariableNodes(Node $node, array &$ids): void
@@ -303,13 +320,7 @@ final class LoopCarriedVariables
             case ast\AST_VAR:
                 $ids[\spl_object_id($node)] = true;
                 return;
-            case ast\AST_IF:
-            case ast\AST_SWITCH:
-            case ast\AST_MATCH:
             case ast\AST_TRY:
-            case ast\AST_FOR:
-            case ast\AST_FOREACH:
-            case ast\AST_WHILE:
             case ast\AST_DO_WHILE:
             case ast\AST_CLOSURE:
             case ast\AST_ARROW_FUNC:
@@ -317,24 +328,63 @@ final class LoopCarriedVariables
             case ast\AST_CLASS:
             case ast\AST_ISSET:
             case ast\AST_EMPTY:
+            case ast\AST_UNSET:
+                return;
+            case ast\AST_IF:
+                // Only the first condition
+                $first = $node->children[0] ?? null;
+                if ($first instanceof Node) {
+                    self::collectUnconditionalChild($first->children['cond'] ?? null, $ids);
+                }
+                return;
+            case ast\AST_SWITCH:
+            case ast\AST_MATCH:
+                // Only the subject
+                self::collectUnconditionalChild($node->children['cond'], $ids);
+                return;
+            case ast\AST_FOREACH:
+                self::collectUnconditionalChild($node->children['expr'], $ids);
+                return;
+            case ast\AST_FOR:
+                self::collectUnconditionalChild($node->children['init'], $ids);
+                return;
+            case ast\AST_WHILE:
+                self::collectUnconditionalChild($node->children['cond'], $ids);
                 return;
             case ast\AST_CONDITIONAL:
-                $cond = $node->children['cond'];
-                if ($cond instanceof Node) {
-                    self::collectUnconditionalVariableNodes($cond, $ids);
-                }
+                self::collectUnconditionalChild($node->children['cond'], $ids);
                 return;
             case ast\AST_BINARY_OP:
                 if (\in_array($node->flags, [ast\flags\BINARY_BOOL_AND, ast\flags\BINARY_BOOL_OR, ast\flags\BINARY_COALESCE], true)) {
-                    $left = $node->children['left'];
-                    if ($left instanceof Node) {
-                        self::collectUnconditionalVariableNodes($left, $ids);
-                    }
+                    self::collectUnconditionalChild($node->children['left'], $ids);
                     return;
                 }
                 break;
             case ast\AST_ASSIGN_OP:
                 if ($node->flags === ast\flags\BINARY_COALESCE) {
+                    return;
+                }
+                break;
+            case ast\AST_NULLSAFE_METHOD_CALL:
+            case ast\AST_NULLSAFE_PROP:
+                // Only the receiver: the rest is not evaluated when it is null
+                self::collectUnconditionalChild($node->children['expr'], $ids);
+                return;
+            case ast\AST_METHOD_CALL:
+            case ast\AST_PROP:
+            case ast\AST_DIM:
+                $receiver = self::getReceiverOfNullsafeInChain($node);
+                if ($receiver !== false) {
+                    // `$a?->b($x)->c($y)`: only `$a`
+                    self::collectUnconditionalChild($receiver, $ids);
+                    return;
+                }
+                break;
+            case ast\AST_CALL:
+                $name_node = $node->children['expr'];
+                if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME &&
+                    \strcasecmp(\ltrim((string)$name_node->children['name'], '\\'), 'assert') === 0) {
+                    // The arguments of assert() are not evaluated when assertions are disabled
                     return;
                 }
                 break;
@@ -344,6 +394,46 @@ final class LoopCarriedVariables
                 self::collectUnconditionalVariableNodes($child, $ids);
             }
         }
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     * @param array<int,true> $ids
+     */
+    private static function collectUnconditionalChild(Node|float|int|null|string $node, array &$ids): void
+    {
+        if ($node instanceof Node) {
+            self::collectUnconditionalVariableNodes($node, $ids);
+        }
+    }
+
+    /**
+     * For `$a?->b()->c()` (a chain of method calls, property accesses and offsets with a nullsafe operator in it),
+     * returns the receiver of the innermost nullsafe operator (`$a`). Returns false if the chain has no nullsafe operator.
+     *
+     * @return Node|string|int|float|null|false
+     */
+    private static function getReceiverOfNullsafeInChain(Node $node): Node|float|int|null|string|false
+    {
+        $result = false;
+        $current = $node;
+        while ($current instanceof Node) {
+            switch ($current->kind) {
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                case ast\AST_NULLSAFE_PROP:
+                    $result = $current->children['expr'];
+                    $current = $current->children['expr'];
+                    break;
+                case ast\AST_METHOD_CALL:
+                case ast\AST_PROP:
+                case ast\AST_DIM:
+                    $current = $current->children['expr'];
+                    break;
+                default:
+                    return $result;
+            }
+        }
+        return $result;
     }
 
     /**

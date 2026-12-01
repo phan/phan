@@ -946,6 +946,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!\is_string($variable_name)) {
             return;
         }
+        if (!$was_undeclared) {
+            $variable = $this->context->getScope()->getVariableByNameOrNull($variable_name);
+            if ($variable && LoopCarriedVariables::isSeedType($variable->getUnionType())) {
+                // A read of a variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables),
+                // e.g. the subject of `switch ($var)`, whose type nothing else asks for.
+                LoopCarriedVariables::recordReadOfUnassigned($this->code_base, $this->context, $variable_name, $node->lineno, $node->flags, $node);
+                return;
+            }
+        }
 
         // Don't worry about non-existent undeclared variables
         // in the global scope if configured to do so
