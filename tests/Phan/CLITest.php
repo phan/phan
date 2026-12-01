@@ -482,6 +482,51 @@ final class CLITest extends TestBase
         $this->assertSame(CLI::normalizePathForExcludeFileRegex('a\\b'), \DIRECTORY_SEPARATOR === '\\' ? 'a/b' : 'a\\b');
     }
 
+    /**
+     * The warnings about unknown config settings go to stderr once per invocation, never to stdout.
+     * When Phan restarts itself without a problematic extension (uopz here), only the restarted process prints them.
+     */
+    public function testUnknownConfigSettingWarningsArePrintedOnce(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['src'], 'dead_code_detecton' => true];\n",
+            'src/a.php' => "<?php\nfunction f(): int { return 1; }\n",
+        ]);
+        [$stdout, $stderr] = self::runPhan($root, [], ['--output-mode', 'json']);
+        $this->assertSame("[]\n", $stdout);
+        $this->assertSame(1, \substr_count($stderr, "Unknown config setting 'dead_code_detecton'"), $stderr);
+        $this->assertSame(1, \substr_count($stderr, "skip_unknown_config_settings_warning"), $stderr);
+
+        $extension_dir = (string)\ini_get('extension_dir');
+        if (self::isWindows() || \extension_loaded('uopz') || !\is_file("$extension_dir/uopz.so")) {
+            $this->markTestSkipped('Forcing Phan to restart needs the uopz extension (which can be loaded, but is not)');
+        }
+        [$stdout, $stderr] = self::runPhan($root, ['-d', 'opcache.jit=disable', '-d', 'extension=uopz.so'], ['--output-mode', 'json']);
+        $this->assertStringContainsString('Phan will restart', $stderr);
+        $this->assertSame("[]\n", $stdout);
+        $this->assertSame(1, \substr_count($stderr, "Unknown config setting 'dead_code_detecton'"), $stderr);
+    }
+
+    /**
+     * @param list<string> $php_args
+     * @param list<string> $phan_args
+     * @return array{0:string,1:string} stdout and stderr
+     */
+    private static function runPhan(string $directory, array $php_args, array $phan_args): array
+    {
+        $command = \array_merge([\PHP_BINARY], $php_args, [\dirname(__DIR__, 2) . '/phan', '--no-progress-bar'], $phan_args);
+        $process = \proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $directory);
+        if (!\is_resource($process)) {
+            throw new \RuntimeException('Failed to start Phan');
+        }
+        $stdout = (string)\stream_get_contents($pipes[1]);
+        $stderr = (string)\stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        \proc_close($process);
+        return [\str_replace("\r\n", "\n", $stdout), $stderr];
+    }
+
     // Should pass both on Windows and Unix
     public function testUniqueFileList(): void
     {

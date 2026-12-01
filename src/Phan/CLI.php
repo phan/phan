@@ -256,6 +256,11 @@ class CLI
     private $config_file = null;
 
     /**
+     * @var list<string> the warnings about unknown settings of the config file, until they are printed after the restart check
+     */
+    private $unknown_config_setting_warnings = [];
+
+    /**
      * @param string|string[] $value
      * @return list<string>
      */
@@ -509,6 +514,7 @@ class CLI
         PhaseTimer::begin('cli_options');
 
         // Only after restarting, emit output.
+        $this->printUnknownConfigSettingWarnings();
         $this->warnSuspiciousShortOptions($argv);
 
         $this->output = new ConsoleOutput();
@@ -3277,19 +3283,22 @@ EOB
         }
         Config::setProjectConfigKeys(\array_map('strval', \array_keys($config)));
         if ($print_notes) {
-            self::warnAboutUnknownConfigSettings($config, $config_file_name);
+            // Printed by printUnknownConfigSettingWarnings() after the decision to restart without problematic extensions,
+            // so that a restarted Phan doesn't print them twice.
+            $this->unknown_config_setting_warnings = Config::getUnknownConfigSettingWarnings($config, $config_file_name);
         }
     }
 
     /**
      * Prints a warning to stderr for each setting of the config file that Phan does not know.
-     * (This is called once, when the config file is read, before any daemon, language server or analysis process is forked.)
-     *
-     * @param array<mixed,mixed> $config
+     * This is called once per invocation: after Phan decided not to restart itself without problematic extensions
+     * (a restarted Phan reads the config again and prints the warnings itself),
+     * and before any daemon, language server or analysis process is forked.
      */
-    private static function warnAboutUnknownConfigSettings(array $config, string $config_file_name): void
+    private function printUnknownConfigSettingWarnings(): void
     {
-        $warnings = Config::getUnknownConfigSettingWarnings($config, $config_file_name);
+        $warnings = $this->unknown_config_setting_warnings;
+        $this->unknown_config_setting_warnings = [];
         if (count($warnings) === 0) {
             return;
         }
@@ -3433,7 +3442,7 @@ EOB
 [info] Disabling Xdebug: Phan is around five times as slow when Xdebug is enabled (Xdebug only makes sense when debugging Phan itself)
 [info] To run Phan with Xdebug, set the environment variable PHAN_ALLOW_XDEBUG to 1.
 [info] To disable this warning, set the environment variable PHAN_DISABLE_XDEBUG_WARN to 1.
-[info] To include function signatures of Xdebug, see .phan/internal_stubs/xdebug.phan_php
+[info] To include function signatures of Xdebug, see internal/stubs/xdebug.phan_php in the Phan installation (autoload_internal_extension_signatures)
 
 EOT
                 );
