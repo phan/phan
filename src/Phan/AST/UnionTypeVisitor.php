@@ -3596,7 +3596,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     // static::X should be treated like self::X in a final class.
                     return $union_type;
                 }
-                return self::typeOfOverridableClassConstant($constant, $union_type);
+                return self::typeOfOverridableClassConstant($this->code_base, $constant, $union_type);
             }
 
             return $union_type;
@@ -3617,7 +3617,7 @@ class UnionTypeVisitor extends AnalysisVisitor
      *   A literal string or int is kept: it is often a class name (`static::MODEL::find()`),
      *   and the real type is not kept, so it is not used to report impossible comparisons.
      */
-    private static function typeOfOverridableClassConstant(ClassConstant $constant, UnionType $union_type): UnionType
+    private static function typeOfOverridableClassConstant(CodeBase $code_base, ClassConstant $constant, UnionType $union_type): UnionType
     {
         if ($constant->hasDeclaredType()) {
             $real_union_type = $union_type->getRealUnionType();
@@ -3625,7 +3625,15 @@ class UnionTypeVisitor extends AnalysisVisitor
                 return $real_union_type;
             }
         }
-        foreach ($constant->getComment()?->getVariableList() ?? [] as $var) {
+        $comment = $constant->getComment();
+        if (!$comment) {
+            // A constant imported from a trait has no comment of its own: read the one of the constant of the trait
+            $real_defining_fqsen = $constant->getRealDefiningFQSEN();
+            if ($real_defining_fqsen !== $constant->getFQSEN() && $code_base->hasClassConstantWithFQSEN($real_defining_fqsen)) {
+                $comment = $code_base->getClassConstantByFQSEN($real_defining_fqsen)->getComment();
+            }
+        }
+        foreach ($comment?->getVariableList() ?? [] as $var) {
             $var_union_type = $var->getUnionType();
             if (!$var_union_type->isEmpty()) {
                 return $var_union_type->eraseRealTypeSet();

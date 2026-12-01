@@ -2982,7 +2982,12 @@ final class Builder
     {
         $template_type_list = [];
         $bound_strings = [];
-        foreach (\explode(',', $template_string) as $part) {
+        // (Not on the commas inside a bound: `T of array{a:int,b:string}`, `T of array<int,string>`)
+        $parts = self::splitOnTopLevelCommas($template_string);
+        if ($parts === null) {
+            return null;
+        }
+        foreach ($parts as $part) {
             if (!\preg_match('/^\s*' . self::WORD_REGEX . '(?:\s+of\s+(\S.*?))?\s*$/D', $part, $template_match)) {
                 return null;
             }

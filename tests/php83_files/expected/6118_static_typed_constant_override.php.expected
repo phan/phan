@@ -3,3 +3,7 @@
 %s:5 PhanUnreferencedProtectedMethod Possibly zero references to protected method \Base6118::name()
 %s:6 PhanUnreferencedProtectedMethod Possibly zero references to protected method \Base6118::id()
 %s:7 PhanUnreferencedProtectedMethod Possibly zero references to protected method \Base6118::idInt()
+%s:15 PhanUnreferencedClass Possibly zero references to class \UsesNamed6118
+%s:17 PhanUnreferencedPublicMethod Possibly zero references to public method \UsesNamed6118::name()
+%s:18 PhanTypeMismatchReturn Returning static::NAME of type ?string but wrong() is declared to return int
+%s:18 PhanUnreferencedPublicMethod Possibly zero references to public method \UsesNamed6118::wrong()

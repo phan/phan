@@ -71,3 +71,18 @@ function test_shadow_6120(Child6120 $c, UsesTrait6120 $u, Mixin6120 $m): void {
     '@phan-debug-var $d';
     echo intdiv($m->get(), 2);  // should warn
 }
+
+/**
+ * A bound with commas of its own.
+ * @method T keep<T of array{a:int,b:string}, U of int>(T $value, U $count)
+ */
+class ShapeBound6120 {
+    /** @param list<mixed> $args */
+    public function __call(string $name, array $args): mixed { return $args[0]; }
+}
+function shape_bound_6120(ShapeBound6120 $k): void {
+    $r = $k->keep(['a' => 1, 'b' => 'x'], 2);
+    '@phan-debug-var $r';
+    $k->keep(5, 2);  // should warn
+    $k->keep(['a' => 1, 'b' => 'x'], 'no');  // should warn
+}
