@@ -124,7 +124,6 @@ class Parameter extends Variable
 
     /**
      * Returns a clone of this parameter for the scope of the function body (see removeNullFromDefault()).
-     * @return static
      */
     public function cloneForFunctionScope(): static
     {
