@@ -133,6 +133,12 @@ class CodeBase
     private $ignored_class_alias_locations = [];
 
     /**
+     * @var bool true if a plugin registered a class alias with addClassAliasFromPlugin()
+     * (then resolveClassAliases() is called even if enable_class_alias_support is false)
+     */
+    private $has_plugin_class_aliases = false;
+
+    /**
      * @var ?array<string,list<FullyQualifiedClassName>>
      * The result of getDirectChildClassIndex(), until a class or a class alias is added or removed
      */
@@ -1049,6 +1055,7 @@ class CodeBase
         $code_base->fqsen_alias_map =
             clone($this->fqsen_alias_map);
         $code_base->ignored_class_alias_locations = $this->ignored_class_alias_locations;
+        $code_base->has_plugin_class_aliases = $this->has_plugin_class_aliases;
 
         $code_base->fqsen_global_constant_map =
             clone($this->fqsen_global_constant_map);
@@ -1231,6 +1238,38 @@ class CodeBase
                 $inner->direct_child_class_index = null;
             });
         }
+    }
+
+    /**
+     * Registers a class alias that a plugin derived from the project (e.g. the facade aliases of a Laravel application),
+     * as if `class_alias($original, $alias)` was called in the global scope.
+     *
+     * Call this from BeforeAnalyzeCapability::beforeAnalyze() (after parsing, before classes are hydrated).
+     * The alias is created by resolveClassAliases() whether or not `enable_class_alias_support` is set,
+     * if $original exists then and $alias is not a declared class (RedefineClassAlias is emitted at $context otherwise).
+     * Unlike addClassAlias(), this is not undone when a file is parsed again (daemon mode, language server),
+     * since it does not come from a parsed file.
+     */
+    public function addClassAliasFromPlugin(
+        FullyQualifiedClassName $original,
+        FullyQualifiedClassName $alias,
+        Context $context,
+        int $lineno
+    ): void {
+        if (!$this->fqsen_alias_map->offsetExists($original)) {
+            $this->fqsen_alias_map->offsetSet($original, new Set());
+        }
+        $this->fqsen_alias_map->offsetGet($original)->offsetSet(new ClassAliasRecord($alias, $context, $lineno));
+        $this->direct_child_class_index = null;
+        $this->has_plugin_class_aliases = true;
+    }
+
+    /**
+     * @return bool true if a plugin registered a class alias with addClassAliasFromPlugin()
+     */
+    public function hasPluginClassAliases(): bool
+    {
+        return $this->has_plugin_class_aliases;
     }
 
     /**
