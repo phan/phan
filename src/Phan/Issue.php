@@ -697,6 +697,7 @@ class Issue
     public const CommentObjectInClassConstantType = 'PhanCommentObjectInClassConstantType';
     public const CommentUnsupportedUnionType      = 'PhanCommentUnsupportedUnionType';
     public const CommentUnextractableTypeAlias    = 'PhanCommentUnextractableTypeAlias';
+    public const CommentUnknownPseudoType         = 'PhanCommentUnknownPseudoType';
     public const TypeAliasUsedOutsideComment      = 'PhanTypeAliasUsedOutsideComment';
     public const TypeAliasInternalTypeConflict    = 'PhanTypeAliasInternalTypeConflict';
     // phpcs:enable Generic.NamingConventions.UpperCaseConstantName.ClassConstantNotUpperCase
@@ -5835,6 +5836,14 @@ class Issue
                 "Saw an @extends annotation for {TYPE} on interface {INTERFACE}, but the interfaces it extends do not include that interface",
                 self::REMEDIATION_B,
                 16033
+            ),
+            new Issue(
+                self::CommentUnknownPseudoType,
+                self::CATEGORY_COMMENT,
+                self::SEVERITY_LOW,
+                "Unknown type {TYPE} in a doc comment: treating it as {TYPE} (did you mean {TYPE})",
+                self::REMEDIATION_A,
+                16034
             ),
             new Issue(
                 self::CommentReturnConditionalWithoutRealParam,

@@ -1,0 +1,33 @@
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int-range<1, 10>
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int-range<-5, -1>
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type 0|positive-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type positive-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type positive-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type negative-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type 0|negative-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type ?int-range<0, 100>
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type array<string,int-range<0, 100>>
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type 0|positive-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type positive-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type negative-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type 0|positive-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $q - it has union type 0|negative-int
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type non-zero-int
+%s:39 PhanTypeMismatchReturn Returning 150 of type int (value: 150) but percent() is declared to return int-range<0, 100>
+%s:45 PhanTypeMismatchArgument Argument 1 ($x) is 11 of type int (value: 11) but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32
+%s:46 PhanTypeMismatchArgument Argument 1 ($x) is 0 of type int (value: 0) but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32
+%s:50 PhanTypeMismatchArgument Argument 1 ($x) is -1 of type int (value: -1) but \NS6074\nonNegative() takes int (value: 0)|positive-int defined at %s:35
+%s:81 PhanTypeMismatchArgument Argument 1 ($x) is $limit of type int-range<1, 30> but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32
+%s:85 PhanTypeMismatchArgument Argument 1 ($x) is $offset of type int-range<-3, 3> but \NS6074\nonZero() takes negative-int|positive-int|string defined at %s:60
+%s:86 PhanTypeMismatchArgument Argument 1 ($x) is 0 of type int (value: 0) but \NS6074\nonZero() takes negative-int|positive-int|string defined at %s:60
+%s:101 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_non_zero of type ?non-zero-int but \NS6074\nonZeroOnly() takes negative-int|positive-int defined at %s:91 (expected type to be non-nullable)
+%s:103 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_range of type ?int-range<1, 5> but \NS6074\needInt() takes int defined at %s:54 (expected type to be non-nullable)
+%s:104 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $maybe_int of type ?int but \NS6074\oneToTen() takes int-range<1, 10> defined at %s:32 (expected type to be non-nullable)
+%s:117 PhanTypeMismatchArgument Argument 1 ($a) is $r of type int-range<1, 5> but \NS6074\literalFloats() takes float (value: 1.5) defined at %s:113
+%s:117 PhanTypeMismatchArgument Argument 2 ($b) is $r of type int-range<1, 5> but \NS6074\literalFloats() takes float (value: 99.0) defined at %s:113
+%s:131 PhanTypeMismatchArgument Argument 2 ($too_big) is $r of type int-range<9007199254740990, 9007199254740999> but \NS6074\bigFloats() takes float (value: 1.0E+19) defined at %s:125
+%s:136 PhanTypeMismatchArgument Argument 2 ($too_big) is $r of type int-range<9007199254740993, 9007199254740995> but \NS6074\bigFloats() takes float (value: 1.0E+19) defined at %s:125
+%s:172 PhanTypeMismatchArgument Argument 1 ($b) is $n of type negative-int but \NS6074\takesByte() takes int-range<0, 255> defined at %s:142

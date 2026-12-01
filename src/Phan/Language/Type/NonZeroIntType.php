@@ -64,6 +64,11 @@ class NonZeroIntType extends IntType
      */
     protected function canCastToNonNullableType(Type $type, CodeBase $code_base): bool
     {
+        if ($type instanceof IntRangeType) {
+            // As for `int`, a range is rejected only if it has none of these values (`int<0, 0>`):
+            // Phan infers this type from conditions (`if ($x)`), and does not infer a range.
+            return $type->overlaps(1, null) || $type->overlaps(null, -1);
+        }
         if ($type instanceof ScalarType) {
             switch ($type::NAME) {
                 case 'int':
@@ -113,6 +118,11 @@ class NonZeroIntType extends IntType
      */
     protected function canCastToNonNullableTypeWithoutConfig(Type $type, CodeBase $code_base): bool
     {
+        if ($type instanceof IntRangeType) {
+            // As for `int`, a range is rejected only if it has none of these values (`int<0, 0>`):
+            // Phan infers this type from conditions (`if ($x)`), and does not infer a range.
+            return $type->overlaps(1, null) || $type->overlaps(null, -1);
+        }
         if ($type instanceof ScalarType) {
             switch ($type::NAME) {
                 case 'int':
@@ -153,6 +163,58 @@ class NonZeroIntType extends IntType
         }
 
         return parent::canCastToNonNullableType($type, $code_base);
+    }
+
+    /**
+     * A non-zero int is either a positive or a negative int: `non-zero-int` can be used as `negative-int|positive-int`
+     * (which is how `int<min, -1>|int<1, max>` is read).
+     * @param Type[] $target_type_set
+     */
+    public function canCastToAnyTypeInSet(array $target_type_set, CodeBase $code_base): bool
+    {
+        return parent::canCastToAnyTypeInSet($target_type_set, $code_base)
+            || (self::hasPositiveAndNegativeIntTypes($target_type_set)
+                && (!$this->is_nullable || Config::get_null_casts_as_any_type() || self::acceptsNull($target_type_set)));
+    }
+
+    /**
+     * @param Type[] $target_type_set
+     */
+    public function canCastToAnyTypeInSetWithoutConfig(array $target_type_set, CodeBase $code_base): bool
+    {
+        return parent::canCastToAnyTypeInSetWithoutConfig($target_type_set, $code_base)
+            || (self::hasPositiveAndNegativeIntTypes($target_type_set) && (!$this->is_nullable || self::acceptsNull($target_type_set)));
+    }
+
+    /**
+     * Whether a null value can be used as one of these types (`?positive-int|negative-int`, `positive-int|negative-int|null`)
+     * @param Type[] $type_set
+     */
+    private static function acceptsNull(array $type_set): bool
+    {
+        foreach ($type_set as $type) {
+            if ($type->isNullable()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param Type[] $type_set
+     */
+    private static function hasPositiveAndNegativeIntTypes(array $type_set): bool
+    {
+        $has_positive = false;
+        $has_negative = false;
+        foreach ($type_set as $type) {
+            if ($type instanceof PositiveIntType) {
+                $has_positive = true;
+            } elseif ($type instanceof NegativeIntType) {
+                $has_negative = true;
+            }
+        }
+        return $has_positive && $has_negative;
     }
 
     public function asSignatureType(): Type

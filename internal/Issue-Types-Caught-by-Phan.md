@@ -5278,6 +5278,14 @@ Saw a line {COMMENT} with a type alias that could not be extracted
 
 e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/0966_phan_type_alias_incorrect.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/0966_phan_type_alias_incorrect.php#L13).
 
+## PhanCommentUnknownPseudoType
+
+```
+Unknown type {TYPE} in a doc comment: treating it as {TYPE} (did you mean {TYPE})
+```
+
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6079_misspelled_pseudo_types.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6079_misspelled_pseudo_types.php#L10).
+
 ## PhanCommentUnsupportedUnionType
 
 ```

@@ -1,0 +1,25 @@
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $commented - it has union type array{name:string,age?:int,url?:'http://example.com'}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $list_shape - it has union type array{0:int,1:string}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type array{outer:array{inner:int,list:list<string>},other?:string}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $non_empty_list_shape - it has union type array{0:int}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $non_empty_shape - it has union type array{id:int}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $numeric_keys - it has union type array{0:int,1?:string}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $quoted_keys - it has union type array{a\x20b:int,c-d?:string}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $spaced - it has union type array{files?:list<string>,name:string}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $trailing_comma - it has union type array{a:int,b:string}
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $unsealed - it has union type array{a:int}|mixed[]
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $unsealed_typed - it has union type array{a:int}|mixed[]
+%s:52 PhanTypeMismatchArgument Argument 1 ($options) is ['files'=>'a.txt'] of type array{files:'a.txt'} but \NS6077\upload() takes array{files?:list<string>} defined at %s:36
+%s:54 PhanTypeMismatchArgument Argument 1 ($person) is ['name'=>'x','age'=>'old'] of type array{name:'x',age:'old'} but \NS6077\person() takes array{name:string,age?:int} defined at %s:44
+%s:56 PhanTypeMismatchArgument Argument 1 ($pair) is ['a',1] of type array{0:'a',1:1} but \NS6077\pair() takes array{0:int,1:string} defined at %s:47
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $hash_comment - it has union type array(real=array)
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $with_at - it has union type array{id:int,url:'http://example.com',a//b?:string,name:string}(real=array)
+%s:73 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @param array{# not a comment id: int} $hash_comment': after array, did not see an element name (will guess based on comment order)
+%s:73 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @param array{# not a comment id: int} $hash_comment': after array, saw '{'
+%s:84 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @param array{': after array, did not see an element name (will guess based on comment order)
+%s:84 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @param array{': after array, saw '{'
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $key_with_slashes - it has union type array{a//b:string,c:int}(real=array)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $literal_question - it has union type 'a ?: b'|'c'(real=string)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $no_space - it has union type array(real=array)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $quoted_benevolent - it has union type '__benevolent\x3cint\x3e'|int(real=int|string)
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $quoted_question - it has union type array{k\x20\x3f\x3a\x20v:int,w?:string}(real=array)

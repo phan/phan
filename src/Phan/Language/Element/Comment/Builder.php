@@ -469,9 +469,12 @@ final class Builder
      * `numeric-string`, `literal-string` and `lowercase-string` (string), `int<1, 10>` (int), `Foo::BAR` (mixed),
      * and `class-string<Foo>` (the class that a string names is not compared with `Foo`).
      * `numeric` is read as `int|float|string`, which every string is.
+     * Any other pseudo-type with a `-` in its name that Phan has no type of its own for is read as a wider type
+     * (`view-string` as `string`, `int-mask<1, 2>` as `0|1|2|3`, `int-mask-of<...>` as `int`).
      * @internal
      */
-    public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|\b(?:closed-resource|finite-float)\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
+    public const APPROXIMATED_TYPE_REGEX = '/::|\bint(?:-range)?\s*<|\b(?:non-empty-)?(?:numeric|literal|lowercase)-string\b|\b(?:class|interface|trait|enum)-string\b|\b(?:closed-resource|finite-float)\b|(?<![-\\\\$\'"a-zA-Z0-9_])(?-i:numeric)(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))'
+        . '|(?<![-$\'"a-zA-Z0-9_])\\\\?(?!(?:array-key|associative-array|callable-(?:string|object|array)|key-of|value-of|non-(?:empty-(?:string|array|list|mixed|associative-array)|null-mixed|falsy-string|zero-int|negative-int|positive-int)|truthy-string|positive-int|negative-int|no-return|never-returns?|phan-intersection-type)(?![-a-zA-Z0-9_]))[a-zA-Z_][a-zA-Z0-9_]*(?:-[a-zA-Z_][a-zA-Z0-9_]*)+(?![-a-zA-Z0-9_\\\\]|\s*\??:(?!:))/i';
 
     /**
      * Parses `($name is [not] Type ? Branch : Branch)` starting at $offset.
@@ -719,8 +722,18 @@ final class Builder
             }
             $tag_lines[$i] = [$line, $trimmed];
         }
-        foreach (self::withTypeAliasLinesFirst($tag_lines) as $i => [$line, $trimmed]) {
-            $this->parseCommentLine($i, $line, $trimmed);
+        $outer_reports = Type::$misspelled_pseudo_type_reports;
+        try {
+            foreach (self::withTypeAliasLinesFirst($tag_lines) as $i => [$line, $trimmed]) {
+                Type::$misspelled_pseudo_type_reports = [];
+                $this->parseCommentLine($i, $line, $trimmed);
+                foreach (Type::$misspelled_pseudo_type_reports as [$name, $type_string, $suggestion]) {
+                    // `non-emtpy-string`: reported at the line of the annotation, and only if the comment does not suppress it.
+                    $this->emitIssue(Issue::CommentUnknownPseudoType, $this->guessActualLineLocation($i), $name, $type_string, $suggestion);
+                }
+            }
+        } finally {
+            Type::$misspelled_pseudo_type_reports = $outer_reports;
         }
 
         if (\count($this->template_type_list)) {
@@ -799,7 +812,14 @@ final class Builder
     private function buildWithTemplateTypes(): Comment
     {
         $old_scope = $this->context->getScope();
-        $resolved_template_types = $this->templateTypesWithSiblingBoundsResolved($old_scope);
+        // (A misspelled pseudo-type in a bound is reported by the builder below, which parses the `(at)template` line again)
+        $outer_reports = Type::$misspelled_pseudo_type_reports;
+        Type::$misspelled_pseudo_type_reports = [];
+        try {
+            $resolved_template_types = $this->templateTypesWithSiblingBoundsResolved($old_scope);
+        } finally {
+            Type::$misspelled_pseudo_type_reports = $outer_reports;
+        }
         $new_scope = new TemplateScope($old_scope, $resolved_template_types);
         $new_context = $this->context->withScope($new_scope);
         // $result = Type::fromStringInContext('T', $new_context, Type::FROM_PHPDOC, $this->code_base);
@@ -3375,6 +3395,30 @@ final class Builder
                 $comment
             ) ?? $comment;
         }
+        if (\str_contains($comment, '{') && \preg_match('/[ \t]\?[ \t]*:/', $comment)) {
+            // `array{files ?: list<string>}`: a space between the key of an optional field of an array shape and its `?`.
+            // (A string literal is matched first and kept: `'k ?: v'`. A quoted key is a key: `{'k' ?: int}`)
+            $comment = \preg_replace_callback(
+                '/([{,][ \t]*(?:[-.\/a-zA-Z0-9_\x7f-\xff]+|\'[^\'\n]*\'|"[^"\n]*"))[ \t]+\?[ \t]*:(?!:)|\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return ($match[1] ?? '') !== '' ? $match[1] . '?:' : $match[0];
+                },
+                $comment
+            ) ?? $comment;
+        }
+        if (\str_contains($comment, '__benevolent<')) {
+            // `__benevolent<int|false>` of PHPStan is the union type inside of it, which PHPStan checks less strictly.
+            // (A string literal is matched first and kept: `'__benevolent<int>'`)
+            $comment = \preg_replace_callback(
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|\b__benevolent<((?:[^<>\n]++|<(?1)>)*)>/',
+                /** @param array<int,string> $match */
+                static function (array $match): string {
+                    return isset($match[1]) ? '(' . $match[1] . ')' : $match[0];
+                },
+                $comment
+            ) ?? $comment;
+        }
         if (\str_contains($comment, 'variant')) {
             // (A string literal is matched first and kept: `'a, covariant b'`)
             $comment = \preg_replace_callback(
@@ -3555,6 +3599,23 @@ final class Builder
         return null;
     }
 
+    /**
+     * The start of a comment to the end of the line in a type on several lines, as PHPStan allows: `//` at the start of the line
+     * or after whitespace or after `,`, `{`, `}`, `<`, `>`, `(`, `)`, `[`, `]`, `|` or `&`
+     * (`name: string, // the name`, `id: int // the id`, `array{ // fields`).
+     * Not `//` after another character: `a//b` is a key, `https://x` is not a comment, and neither is `int// x`.
+     * (The caller skips quoted strings: `'http://x'`)
+     */
+    private const LINE_COMMENT_START_REGEX = '(?<![^\s,{}<>()\[\]|&])\/\/';
+
+    /**
+     * Whether a comment to the end of the line starts at this offset (see LINE_COMMENT_START_REGEX), which is not in a quoted string.
+     */
+    private static function isLineCommentAt(string $text, int $offset): bool
+    {
+        return \preg_match('/\G' . self::LINE_COMMENT_START_REGEX . '/', $text, $unused_match, 0, $offset) > 0;
+    }
+
     private static function joinMultilineTypes(string $comment): string
     {
         $comment = \str_replace("\r", '', $comment);
@@ -3568,9 +3629,12 @@ final class Builder
         // The quoted strings of a line are matched from its start, so that a quote of the other kind in one is a part of it.
         // (Annotations start at the start of a line: one in quotes in a description does not end the annotation before it either)
         $has_quoted_at = false;
-        if ((str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/[\'"][^\n]*@/', $comment)) {
+        // (Also an `@` in a comment to the end of the line in a type on several lines, as PHPStan allows: `id: int, // @see Foo`.
+        // Not `//` after `:` or a word, as in a URL `https://x` or a literal `'a//b'`)
+        $has_line_comment_at = str_contains($comment, '//') && \preg_match('/' . self::LINE_COMMENT_START_REGEX . '[^\n]*@/', $comment);
+        if ($has_line_comment_at || ((str_contains($comment, "'") || str_contains($comment, '"')) && \preg_match('/[\'"][^\n]*@/', $comment))) {
             $comment = \preg_replace_callback(
-                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"/',
+                '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*"' . ($has_line_comment_at ? '|' . self::LINE_COMMENT_START_REGEX . '[^\n]*' : '') . '/',
                 /** @param array{0:string} $match */
                 static function (array $match) use (&$has_quoted_at): string {
                     if (!str_contains($match[0], '@')) {
@@ -3683,6 +3747,18 @@ final class Builder
                     if ($depth > 0) {
                         // `path: string ,`
                         $buffer = \rtrim($buffer, " \t");
+                    }
+                    break;
+                case '/':
+                    if ($depth > 0 && self::isLineCommentAt($annotation, $i)) {
+                        // A comment to the end of the line, in a type over several lines (PHPStan): `name: string, // the name`
+                        $end = \strpos($annotation, "\n", $i);
+                        if ($end === false) {
+                            return null;
+                        }
+                        $buffer = \rtrim($buffer, " \t");
+                        $i = $end - 1;
+                        continue 2;
                     }
                     break;
                 case "'":
