@@ -25,3 +25,24 @@ abstract class Base6128 {
         $other->extra();  // still reported
     }
 }
+
+// With a true $syntax_only, is_callable() does not check that the method exists.
+class SyntaxOnly6128 {
+    public function t(bool $flag): void {
+        if (is_callable([$this, 'missing'], true)) {
+            $this->missing();  // should warn
+        }
+        if (is_callable([$this, 'missing2'], syntax_only: true)) {
+            $this->missing2();  // should warn
+        }
+        if (is_callable([$this, 'missing3'], $flag)) {
+            $this->missing3();  // should warn
+        }
+        if (is_callable([$this, 'checked'], false)) {
+            $this->checked();
+        }
+        if (is_callable([$this, 'checked2'], syntax_only: false)) {
+            $this->checked2();
+        }
+    }
+}

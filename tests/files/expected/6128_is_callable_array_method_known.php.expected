@@ -2,3 +2,6 @@
 %s:16 PhanUndeclaredMethodInCallable Call to undeclared method init in callable. Possible object type(s) for that method are static
 %s:18 PhanUndeclaredMethodInCallable Call to undeclared method init in callable. Possible object type(s) for that method are static
 %s:25 PhanUndeclaredMethod Call to undeclared method \Base6128::extra
+%s:33 PhanUndeclaredMethod Call to undeclared method \SyntaxOnly6128::missing
+%s:36 PhanUndeclaredMethod Call to undeclared method \SyntaxOnly6128::missing2
+%s:39 PhanUndeclaredMethod Call to undeclared method \SyntaxOnly6128::missing3

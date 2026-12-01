@@ -3283,9 +3283,11 @@ class Type implements Stringable
                 // Don't call asRealUnionType() - preserve template types with their constraints
                 return $template_key_type;
             }
-            if ($class->isPHPInternal() && $result->containsNullable()) {
-                // The key() of an internal iterator such as ArrayIterator is null only when the iterator is not valid(),
-                // which is never the case for the keys of an iteration.
+            if ($class->isPHPInternal() && $result->containsNullable() && !$result->hasMixedOrNonEmptyMixedType()) {
+                // The key() of an internal iterator such as ArrayIterator (`int|string|null`) is null only when the iterator
+                // is not valid(), which is never the case for the keys of an iteration.
+                // (Not for a key() declared as mixed: an IteratorIterator has the keys of the iterator that it wraps,
+                // and a generator may yield a null key.)
                 $non_null_result = $result->nonNullableClone();
                 if (!$non_null_result->isEmpty()) {
                     return $non_null_result;

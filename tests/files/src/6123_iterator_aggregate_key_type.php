@@ -48,3 +48,13 @@ function test6123(ArrayIterator $plain): void {
         '@phan-debug-var $k';
     }
 }
+
+// An iterator whose key() is mixed keeps a possibly null key: an IteratorIterator has the keys of what it wraps.
+function null_key_generator_6123(): \Generator {
+    yield null => 'a';
+}
+function wrapped_keys_6123(): void {
+    foreach (new \IteratorIterator(null_key_generator_6123()) as $key => $_) {
+        '@phan-debug-var $key';
+    }
+}

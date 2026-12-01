@@ -1492,6 +1492,44 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
     }
 
     /**
+     * @return bool whether a call of is_callable() with the arguments $args may pass a true `$syntax_only`:
+     * then is_callable() only checks that the value has the form of a callable, not that the method exists.
+     */
+    private static function mayCheckCallableSyntaxOnly(Node $args): bool
+    {
+        foreach ($args->children as $i => $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                return true;
+            }
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                if (\strcasecmp((string)$arg->children['name'], 'syntax_only') !== 0) {
+                    continue;
+                }
+                $arg = $arg->children['expr'];
+            } elseif ($i !== 1) {
+                continue;
+            }
+            // $arg is the value of $syntax_only: anything but a literal false may be true
+            if (!self::isFalseLiteral($arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     */
+    private static function isFalseLiteral(Node|string|int|float|null $node): bool
+    {
+        if (!$node instanceof Node || $node->kind !== ast\AST_CONST) {
+            return false;
+        }
+        $name_node = $node->children['name'];
+        return $name_node instanceof Node && \strcasecmp((string)$name_node->children['name'], 'false') === 0;
+    }
+
+    /**
      * Look at elements of the form `is_array($v)` and modify
      * the type of the variable.
      *
@@ -1528,7 +1566,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         } elseif ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'is_callable') === 0) {
             // `if (is_callable([$this, 'setDayValues'])) { $this->setDayValues(); }`: like method_exists() for an array callable
             $callable_node = $node->children['args']->children[0] ?? null;
-            if ($callable_node instanceof Node && $callable_node->kind === ast\AST_ARRAY && \count($callable_node->children) === 2) {
+            if ($callable_node instanceof Node && $callable_node->kind === ast\AST_ARRAY && \count($callable_node->children) === 2
+                && !self::mayCheckCallableSyntaxOnly($node->children['args'])) {
                 $object_element = $callable_node->children[0] ?? null;
                 $method_element = $callable_node->children[1] ?? null;
                 if ($object_element instanceof Node && $method_element instanceof Node

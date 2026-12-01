@@ -6,3 +6,5 @@
 %s:47 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string(real=int|string)
 %s:47 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
 %s:47 PhanUnusedVariable Unused definition of variable $k
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type mixed(real=mixed)
+%s:57 PhanUnusedVariable Unused definition of variable $key
