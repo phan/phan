@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Phan\Config\Init;
 
 use Phan\Library\Paths;
+use Phan\Library\PHPFileFinder;
 use Phan\Library\StaticIncludeResolver;
 
 use function count;
@@ -256,6 +257,8 @@ final class ProjectScanner
         $this->findTestDirectories();
         $this->excludeTemplates();
         $this->countFirstPartyFiles();
+        // (Also counts the class_alias() calls)
+        $this->scanFirstPartyCode();
 
         if ($this->vendor_dir !== null) {
             $this->addVendorPackages($installed);
@@ -1203,12 +1206,13 @@ final class ProjectScanner
                     // A path package (first-party, see addPathPackages()), a metapackage, or a package that is not installed (e.g. replaced)
                     continue;
                 }
+                $package = $installed->getPackage($name);
                 $this->package_count++;
                 if ($needed[$name]) {
                     $this->direct_package_count++;
                 }
-                $package = $installed->getPackage($name);
-                foreach (self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
+                $paths = !$needed[$name] ? $this->getUsedPartsOfHugePackage($name, $package, $path) : null;
+                foreach ($paths ?? self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
                     $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
                 }
             }
@@ -1311,30 +1315,7 @@ final class ProjectScanner
                 }
             }
         }
-        $referenced = [];
-        $declared = [];
-        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared): void {
-            $contents = self::readFile($path);
-            // The classes that the project declares itself (PHPWord has a copy of PclZip, which a dev package also provides)
-            if ($contents !== null && \preg_match_all('/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+([A-Za-z_]\w*)/m', $contents, $declarations)) {
-                $namespace = \preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ? $namespace_match[1] . '\\' : '';
-                foreach ($declarations[1] as $class) {
-                    $declared[\strtolower($namespace . $class)] = true;
-                }
-            }
-            // `use` statements (also of one name, e.g. `use Tracy;`), qualified names (`Tracy\Helpers`, `\Foo\Bar`),
-            // and fully qualified names of global classes (`\TCPDF`, only looked up in the classmap)
-            if ($contents === null || !\preg_match_all('/\buse\s+(?:function\s+|const\s+)?\\\\?([A-Za-z_]\w*(?:\\\\\w+)*)|(?<![\w\\\\$])\\\\?([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches)) {
-                return;
-            }
-            foreach ([1, 2, 3] as $group) {
-                foreach ($matches[$group] as $name) {
-                    if ($name !== '') {
-                        $referenced[\strtolower($name)] = true;
-                    }
-                }
-            }
-        });
+        [$referenced, $declared] = $this->scanFirstPartyCode();
         $classmap = $this->readClassmapPackages($installed);
         $used = [];
         foreach (\array_diff_key($referenced, $declared) as $name => $_) {
@@ -1391,6 +1372,135 @@ final class ProjectScanner
                 $result[\strtolower(\str_replace('\\\\', '\\', $class))] = $package;
             }
         }
+        return $result;
+    }
+
+    /** @var ?array{0:array<string,true>,1:array<string,true>} [the referenced names, the declared classes] (lowercase), see scanFirstPartyCode() */
+    private ?array $first_party_code = null;
+
+    /** @var int the number of calls of class_alias() with literal class names in the first-party code */
+    public int $class_alias_count = 0;
+
+    /**
+     * Reads the first-party files that are analyzed once, and collects (lowercase):
+     *
+     * - the names that they refer to: `use` statements (also of one name, e.g. `use Tracy;`), qualified names (`Tracy\Helpers`, `\Foo\Bar`),
+     *   and fully qualified names of global classes (`\TCPDF`),
+     * - the classes, interfaces, traits and enums that they declare,
+     * - the number of class_alias() calls with literal class names (class_alias_count).
+     *
+     * This is a textual scan (comments and strings count too), which is good enough to decide which packages are needed.
+     *
+     * @return array{0:array<string,true>,1:array<string,true>} [the referenced names, the declared classes]
+     */
+    public function scanFirstPartyCode(): array
+    {
+        if ($this->first_party_code !== null) {
+            return $this->first_party_code;
+        }
+        $referenced = [];
+        $declared = [];
+        $class_alias_count = 0;
+        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared, &$class_alias_count): void {
+            $contents = self::readFile($path);
+            if ($contents === null) {
+                return;
+            }
+            // The classes that the project declares itself (PHPWord has a copy of PclZip, which a dev package also provides)
+            if (\preg_match_all('/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+([A-Za-z_]\w*)/m', $contents, $declarations)) {
+                $namespace = \preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ? $namespace_match[1] . '\\' : '';
+                foreach ($declarations[1] as $class) {
+                    $declared[\strtolower($namespace . $class)] = true;
+                }
+            }
+            if (\stripos($contents, 'class_alias') !== false) {
+                $class_alias_count += \preg_match_all('/\bclass_alias\s*\(\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)\s*,\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)/i', $contents);
+            }
+            if (!\preg_match_all('/\buse\s+(?:function\s+|const\s+)?\\\\?([A-Za-z_]\w*(?:\\\\\w+)*)|(?<![\w\\\\$])\\\\?([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches)) {
+                return;
+            }
+            foreach ([1, 2, 3] as $group) {
+                foreach ($matches[$group] as $name) {
+                    if ($name !== '') {
+                        $referenced[\strtolower($name)] = true;
+                    }
+                }
+            }
+        });
+        $this->class_alias_count = $class_alias_count;
+        return $this->first_party_code = [$referenced, $declared];
+    }
+
+    /** A package that is only required indirectly is "huge" if it has more PHP files than this: only the parts that the project uses are parsed (changed by tests) */
+    public static int $huge_package_files = 5000;
+
+    /** @var list<string> descriptions of the huge packages of which only parts are parsed */
+    public array $huge_packages = [];
+
+    /**
+     * For a package that is only required indirectly and is huge (e.g. google/apiclient-services, with 38,000 files for all of Google's APIs),
+     * returns the autoload paths of the parts that the project's code uses: for each psr-4 prefix (e.g. `Google\Service\`), the directory and
+     * the file of each next namespace component that the code refers to (`Google\Service\Gmail` → `src/Gmail/` and `src/Gmail.php`),
+     * and the `files` of its autoload. Returns null for a package that is not huge (all of its autoload paths are used).
+     *
+     * @param array<string,mixed> $package the entry of installed.json
+     * @return ?list<array{0:string,1:string}> [absolute path, autoload section]
+     */
+    private function getUsedPartsOfHugePackage(string $name, array $package, string $path): ?array
+    {
+        $autoload = $package['autoload'] ?? null;
+        $psr4 = is_array($autoload) && is_array($autoload['psr-4'] ?? null) ? $autoload['psr-4'] : [];
+        if (count($psr4) === 0 || isset($autoload['psr-0']) || isset($autoload['classmap'])) {
+            // (Only psr-4 namespaces can be split this way)
+            return null;
+        }
+        $count = 0;
+        PHPFileFinder::walk([$path], self::$huge_package_files * 3, static function (string $_, string $extension) use (&$count): bool {
+            if (\strtolower($extension) === 'php') {
+                $count++;
+            }
+            return $count <= self::$huge_package_files;
+        });
+        if ($count <= self::$huge_package_files) {
+            return null;
+        }
+        $components = [];
+        foreach ($psr4 as $prefix => $_) {
+            $prefix = \strtolower(\trim((string)$prefix, '\\'));
+            if ($prefix === '') {
+                return null;
+            }
+            foreach ($this->scanFirstPartyCode()[0] as $referenced => $_) {
+                $referenced = (string)$referenced;
+                if (\str_starts_with($referenced, $prefix . '\\')) {
+                    $components[\explode('\\', \substr($referenced, \strlen($prefix) + 1))[0]] = true;
+                }
+            }
+        }
+        $result = [];
+        foreach (self::autoloadPaths(['files' => $autoload['files'] ?? []], $path) as $entry) {
+            $result[] = $entry;
+        }
+        $used = [];
+        foreach ($psr4 as $directories) {
+            foreach (is_array($directories) ? $directories : [$directories] as $directory) {
+                if (!is_string($directory)) {
+                    continue;
+                }
+                $base = InstalledPackages::normalizeAbsolutePath($path . '/' . $directory);
+                // The file names have the case of the namespace components: match them case-insensitively
+                foreach (self::scanDirectory($base) as $entry) {
+                    $component = \strtolower(\preg_replace('/\.php$/iD', '', $entry) ?? $entry);
+                    if (isset($components[$component])) {
+                        $result[] = ["$base/$entry", 'psr-4'];
+                        $used[\preg_replace('/\.php$/iD', '', $entry) ?? $entry] = true;
+                    }
+                }
+            }
+        }
+        \ksort($used, \SORT_STRING);
+        $this->huge_packages[] = "$name (more than " . \number_format(self::$huge_package_files) . ' PHP files): only ' .
+            (count($used) > 0 ? 'the parts that the code uses (' . \implode(', ', \array_keys($used)) . ')' : 'its autoload files, since the code does not use its namespace');
         return $result;
     }
 

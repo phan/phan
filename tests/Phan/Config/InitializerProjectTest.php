@@ -304,6 +304,45 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Of a huge package that is only required indirectly (google/apiclient-services), only the parts of its namespace that the code uses
+     * are parsed. A project that calls class_alias() with literal class names gets enable_class_alias_support.
+     */
+    public function testHugeIndirectPackageAndClassAliases(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['google/apiclient' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/Mail.php' => "<?php\nnamespace App;\nuse Google\\Service\\Gmail;\nclass Mail { public function f(Gmail\\Message \$m): \\Google\\Client { return new \\Google\\Client(); } }\n",
+            'src/aliases.php' => "<?php\nclass_alias(\\App\\Mail::class, 'OldMail');\nclass_alias('App\\\\Mail', 'OtherMail');\nclass_alias(\$dynamic, 'X');\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'google/apiclient', 'install-path' => '../google/apiclient', 'require' => ['google/apiclient-services' => '*'], 'autoload' => ['psr-4' => ['Google\\' => 'src/']]],
+                ['name' => 'google/apiclient-services', 'install-path' => '../google/apiclient-services', 'autoload' => ['psr-4' => ['Google\\Service\\' => 'src'], 'files' => ['autoload.php']]],
+            ])),
+            'vendor/google/apiclient/src/Client.php' => "<?php\n",
+            'vendor/google/apiclient-services/autoload.php' => "<?php\n",
+            'vendor/google/apiclient-services/src/Gmail.php' => "<?php\n",
+            'vendor/google/apiclient-services/src/Gmail/Message.php' => "<?php\n",
+        ];
+        for ($i = 0; $i < 12; $i++) {
+            $tree["vendor/google/apiclient-services/src/Service$i.php"] = "<?php\n";
+            $tree["vendor/google/apiclient-services/src/Service$i/Model.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        $old = ProjectScanner::$huge_package_files;
+        ProjectScanner::$huge_package_files = 10;
+        try {
+            [$settings, $output, $contents] = $this->runInit($root);
+        } finally {
+            ProjectScanner::$huge_package_files = $old;
+        }
+        $this->assertSame(['src', 'vendor/google/apiclient-services/src/Gmail', 'vendor/google/apiclient/src'], $settings['directory_list']);
+        $this->assertSame(['vendor/google/apiclient-services/autoload.php', 'vendor/google/apiclient-services/src/Gmail.php'], $settings['file_list']);
+        $this->assertStringContainsString('- Parsed in part: google/apiclient-services (more than 10 PHP files): only the parts that the code uses (Gmail)', $output);
+        $this->assertTrue($settings['enable_class_alias_support']);
+        $this->assertStringContainsString("Found 2 class_alias() calls with literal class names; setting enable_class_alias_support\n", $output);
+        $this->assertStringContainsString('the project calls class_alias() with literal class names (2 calls)', $contents);
+    }
+
+    /**
      * Tests of the project are excluded: autoload-dev directories inside the source roots, directories named tests/Tests,
      * and directories named test/spec with files of tests; a directory that autoload maps is never excluded.
      */

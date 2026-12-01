@@ -494,10 +494,17 @@ EOT;
             'exclude_file_list' => [],
             'exclude_analysis_directory_list' => $exclude_analysis_directory_list,
             'enable_include_path_checks' => !$is_weak_level,
+            'enable_class_alias_support' => $scanner->class_alias_count > 0,
             'processes' => $scanner->first_party_file_count >= self::MANY_FILES ? 4 : 1,
             'analyzed_file_extensions' => ['php'],
             'plugins' => $plugins,
         ];
+        if ($scanner->class_alias_count > 0) {
+            $comments['enable_class_alias_support'] = [
+                "Set by 'phan --init': the project calls class_alias() with literal class names ({$scanner->class_alias_count} " . ($scanner->class_alias_count === 1 ? 'call' : 'calls') . ')',
+            ];
+            echo "Found {$scanner->class_alias_count} class_alias() " . ($scanner->class_alias_count === 1 ? 'call' : 'calls') . " with literal class names; setting enable_class_alias_support\n";
+        }
         if ($scanner->first_party_file_count >= self::MANY_FILES) {
             $comments['processes'] = [
                 "Set by 'phan --init' for a project with " . self::MANY_FILES . ' or more PHP files. Each process uses as much memory as the analysis of the whole project',
@@ -560,6 +567,9 @@ EOT;
             if (count($scanner->dev_packages_used) > 0) {
                 $directory_comments[] = '(Packages of require-dev whose namespaces the analyzed code uses are parsed too: ' . \implode(', ', $scanner->dev_packages_used) . ')';
             }
+            foreach ($scanner->huge_packages as $description) {
+                $directory_comments[] = "Parsed in part: $description";
+            }
         }
         if (count($directory_comments) > 0) {
             $comments['directory_list'] = $directory_comments;
@@ -620,6 +630,9 @@ EOT;
             } else {
                 $summary[] = \sprintf('- Composer packages (parsed, not analyzed): the %d packages that composer.json requires (%s/composer/installed.json was not found)', $scanner->package_count, $scanner->vendor_dir);
             }
+        }
+        foreach ($scanner->huge_packages as $description) {
+            $summary[] = "- Parsed in part: $description";
         }
         if (count($scanner->excluded_tests) > 0) {
             $summary[] = '- Excluded as tests: ' . self::describeList($scanner->excluded_tests, 6) . ' (see exclude_file_regex to include them)';
