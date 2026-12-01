@@ -32,6 +32,7 @@ use Phan\Language\Type\ClassStringType;
 use Phan\Language\Type\IntersectionType;
 use Phan\Language\Type\IntType;
 use Phan\Language\Type\MixedType;
+use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
 use Phan\Language\Type\StringType;
 use Phan\Language\Type\TemplateType;
@@ -1711,9 +1712,52 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             return $context;
         }
         $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node);
-        $new_type = self::calculateNarrowedUnionType($this->code_base, $this->context, $var_type, $element_type);
         $is_strict = isset($args[2]) && UnionTypeVisitor::checkCondUnconditionalTruthiness($args[2]) === true;
+        if (!$is_strict && !self::isLooseInArrayNarrowingSafe($var_type, $element_type)) {
+            // e.g. an object with __toString() or a numeric string can be loosely equal to elements of a different type.
+            return $context;
+        }
+        $new_type = self::calculateNarrowedUnionType($this->code_base, $this->context, $var_type, $element_type);
         return $this->updateVariableWithNewType($var_node, $context, $new_type, true, $is_strict);
+    }
+
+    /**
+     * Returns true if a loose `in_array($needle, $haystack)` that is true shows that the needle has a type of an element of the haystack:
+     * if the needle is a string (or null, when no element is falsey) and the elements are strings, or the same for ints or for objects
+     * (objects are only loosely equal to objects of the same class).
+     * (An object compared with strings, a mixed value, or a string compared with ints can be loosely equal to an element of another type.)
+     */
+    private static function isLooseInArrayNarrowingSafe(UnionType $needle_type, UnionType $element_type): bool
+    {
+        if ($needle_type->isEmpty()) {
+            return false;
+        }
+        $checks = [
+            static fn(Type $type): bool => $type instanceof StringType,
+            static fn(Type $type): bool => $type instanceof IntType,
+            static fn(Type $type): bool => $type->isObject(),
+        ];
+        foreach ($checks as $check) {
+            foreach ($element_type->getTypeSet() as $type) {
+                if (!$check($type) || $type->isNullable()) {
+                    continue 2;
+                }
+            }
+            $needle_is_nullable = false;
+            foreach ($needle_type->getTypeSet() as $type) {
+                if ($type instanceof NullType) {
+                    $needle_is_nullable = true;
+                    continue;
+                }
+                if (!$check($type)) {
+                    continue 2;
+                }
+                $needle_is_nullable = $needle_is_nullable || $type->isNullable();
+            }
+            // null == '' and null == 0
+            return !$needle_is_nullable || !$element_type->containsFalsey();
+        }
+        return false;
     }
 
     /**
