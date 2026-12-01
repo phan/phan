@@ -1,0 +1,3 @@
+%s:18 PhanUndeclaredMethod Call to undeclared method \Element6101::nope
+%s:23 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \SimpleXMLElement(real=?\SimpleXMLElement)
+%s:25 PhanUndeclaredMethod Call to undeclared method \SimpleXMLElement::asArray

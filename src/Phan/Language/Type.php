@@ -3415,6 +3415,10 @@ class Type implements Stringable
             }
             $method = $class->getMethodByName($code_base, 'current');
             $result = $method->getUnionType();
+            if ($result->hasStaticType()) {
+                // e.g. SimpleXMLElement::current() returns an instance of the class of the iterated object.
+                $result = $result->withStaticResolvedTo($iterator_type->withIsNullable(false));
+            }
             if ($result->hasTemplateTypeRecursive()) {
                 $result = $result->withTemplateParameterTypeMap(
                     $iterator_type->getTemplateParameterTypeMap($code_base)
