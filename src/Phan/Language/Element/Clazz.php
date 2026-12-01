@@ -1349,7 +1349,7 @@ class Clazz extends AddressableElement
                 // A real method of the class takes precedence
                 continue;
             }
-            $method->addClosureForMagicMethodTemplateTypes($code_base, $method->getContext());
+            $method->inferMagicMethodTemplateTypesAtCalls($code_base, $method->getContext());
         }
     }
 

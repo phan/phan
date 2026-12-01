@@ -221,13 +221,15 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function setMagicMethodTemplateTypeList(array $template_type_list): void
     {
+        $this->bumpStateVersion();
         $this->magic_method_template_type_list = $template_type_list;
     }
 
     /**
-     * Infers the template types of a magic method (`(at)method T pick<T>(T $value)`) from the arguments of a call
+     * Infers the template types of a magic method (`(at)method T pick<T>(T $value)`) from the arguments of a call.
+     * (The setters that this calls increment the state version)
      */
-    public function addClosureForMagicMethodTemplateTypes(CodeBase $code_base, Context $context): void
+    public function inferMagicMethodTemplateTypesAtCalls(CodeBase $code_base, Context $context): void
     {
         if ($this->magic_method_template_type_list) {
             $this->addClosureForDependentTemplateType($code_base, $context, $this->magic_method_template_type_list);

@@ -180,6 +180,7 @@ final class StateVersionTest extends CodeBaseAwareTestBase
             'setHasNoNamedArguments' => static fn(Method $m) => $m->setHasNoNamedArguments(),
             // Method
             'setIsFromPHPDoc' => static fn(Method $m) => $m->setIsFromPHPDoc(true),
+            'setMagicMethodTemplateTypeList' => static fn(Method $m) => $m->setMagicMethodTemplateTypeList([TemplateType::instanceForId('T', false)]),
             'ensureClonesReturnType' => static fn(Method $m) => $m->ensureClonesReturnType(self::makeMethod('original')),
             'setInheritedThrowsUnionType' => static fn(Method $m) => $m->setInheritedThrowsUnionType(self::intType()),
             'setReturnTypeLinkForLazyCopy' => static fn(Method $m) => $m->setReturnTypeLinkForLazyCopy(self::makeMethod('original')),
