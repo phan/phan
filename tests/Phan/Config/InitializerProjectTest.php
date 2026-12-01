@@ -790,6 +790,25 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A require-dev package with only a classmap is found through autoload_classmap.php, also when no require-dev package has a
+     * psr-4 or psr-0 prefix.
+     */
+    public function testClassmapDevPackageWithoutPrefixedDevPackages(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['tecnickcom/tcpdf' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/Pdf.php' => "<?php\nnamespace App;\nclass Pdf { public function f(): \\TCPDF { return new \\TCPDF(); } }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'tecnickcom/tcpdf', 'install-path' => '../tecnickcom/tcpdf', 'autoload' => ['classmap' => ['tcpdf.php']]],
+            ])),
+            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'TCPDF' => \$vendorDir . '/tecnickcom/tcpdf/tcpdf.php',\n);\n",
+            'vendor/tecnickcom/tcpdf/tcpdf.php' => "<?php\nclass TCPDF {}\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertContains('vendor/tecnickcom/tcpdf/tcpdf.php', $settings['file_list'], $output);
+    }
+
+    /**
      * A require-dev package is found through a namespace alias and through grouped imports.
      */
     public function testDevPackagesUsedThroughAliasesAndGroups(): void

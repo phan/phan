@@ -1384,7 +1384,16 @@ final class ProjectScanner
                 }
             }
         }
-        if (!$has_dev_prefix) {
+        // (Classes of packages with only a classmap, such as tecnickcom/tcpdf, are found through autoload_classmap.php)
+        $classmap = $this->readClassmapPackages($installed);
+        $has_dev_class = false;
+        foreach ($classmap as $package) {
+            if (!isset($needed[$package])) {
+                $has_dev_class = true;
+                break;
+            }
+        }
+        if (!$has_dev_prefix && !$has_dev_class) {
             return [];
         }
         // The namespaces of the project itself (laravel/pint declares `App\` in its autoload)
@@ -1400,7 +1409,6 @@ final class ProjectScanner
             }
         }
         [$referenced, $declared] = $this->scanFirstPartyCode();
-        $classmap = $this->readClassmapPackages($installed);
         $used = [];
         foreach (\array_diff_key($referenced, $declared) as $name => $_) {
             $name = (string)$name;
