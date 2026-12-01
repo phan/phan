@@ -30,6 +30,7 @@ use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\ListType;
 use Phan\Language\Type\NonEmptyListType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\CallableArrayType;
@@ -722,6 +723,7 @@ final class ArgumentType
             }
         }
         $positions_used = null;
+        $possibly_supplied = null;
 
         foreach ($arg_nodes as $original_i => $argument) {
             if (!\is_int($original_i)) {
@@ -759,7 +761,7 @@ final class ArgumentType
                     continue;
                 }
                 if (!\is_array($positions_used)) {
-                    $positions_used = self::positionsUsedByArguments($code_base, $context, \array_slice($arg_nodes, 0, $original_i));
+                    [$positions_used, $possibly_supplied] = self::positionsUsedByArguments($code_base, $context, $method, \array_slice($arg_nodes, 0, $original_i));
                 }
             } else {
                 // Get the parameter associated with this argument
@@ -832,75 +834,166 @@ final class ArgumentType
             }
         }
         if (\is_array($positions_used)) {
-            self::checkAllNamedArgumentsPassed($code_base, $context, $context->getLineNumberStart(), $method, $positions_used);
+            self::checkAllNamedArgumentsPassed($code_base, $context, $context->getLineNumberStart(), $method, $positions_used, $possibly_supplied);
         }
     }
 
     /**
-     * Returns the positions that the arguments before the first named argument are known to supply, for the check of
-     * duplicate named arguments. An unpacked argument (`...$args`) only supplies the positions that it is known to have
-     * (the elements of a literal array or an array shape, or the first element of a non-empty list):
-     * `f(...$list, a: 'x')` is not reported when `$list` may be empty.
+     * For the checks of duplicate and missing named arguments, returns what the arguments before the first named argument supply:
+     *
+     * 0. The parameter positions that they definitely supply (to the argument that supplies each). An unpacked argument (`...$args`)
+     *    definitely supplies the positions of the elements that it is known to have (the elements of a literal array or the required
+     *    fields of an array shape after the positions before it, the first element of a non-empty list), and the parameters named by its
+     *    known string keys (PHP 8.1+). After an unpacking whose number of elements is not known exactly, the positions are not known.
+     * 1. What they may supply in addition: [the first position from which every position may be supplied (or null),
+     *    whether any parameter may be supplied by name, the names that may be supplied].
+     *
+     * `f(...$list, a: 'x')` is not a duplicate when `$list` may be empty, and `f(...$list, b: 'y')` does not miss `$a`.
      *
      * @param array<int,mixed> $arguments
-     * @return array<int,mixed>
+     * @return array{0:array<int,mixed>,1:array{0:?int,1:bool,2:array<string,true>}}
      */
-    private static function positionsUsedByArguments(CodeBase $code_base, Context $context, array $arguments): array
+    private static function positionsUsedByArguments(CodeBase $code_base, Context $context, FunctionInterface $method, array $arguments): array
     {
-        $result = [];
-        foreach ($arguments as $i => $argument) {
+        $definite = [];
+        $offset = 0;  // the number of positional values supplied so far, if $offset_is_exact
+        $offset_is_exact = true;
+        $possible_from = null;
+        $any_name = false;
+        $possible_names = [];
+        $definite_names = [];
+        foreach ($arguments as $argument) {
             if (!($argument instanceof Node) || $argument->kind !== ast\AST_UNPACK) {
-                $result[$i] = $argument;
+                if ($offset_is_exact) {
+                    $definite[$offset] = $argument;
+                }
+                $offset++;
                 continue;
             }
-            $count = self::knownPositionalElementCount($code_base, $context, $argument->children['expr']);
-            for ($j = 0; $j < $count; $j++) {
-                $result[$i + $j] = $argument;
+            [$positional_min, $positional_is_exact, $names, $names_are_exact] = self::describeUnpackedArgument($code_base, $context, $argument->children['expr']);
+            if ($offset_is_exact) {
+                for ($j = 0; $j < $positional_min; $j++) {
+                    $definite[$offset + $j] = $argument;
+                }
+            }
+            if (!$positional_is_exact) {
+                $possible_from ??= $offset + $positional_min;
+                $offset_is_exact = false;
+            }
+            $offset += $positional_min;
+            foreach ($names as $name => $is_definite) {
+                if ($is_definite) {
+                    $definite_names[$name] = $argument;
+                }
+                $possible_names[$name] = true;
+            }
+            if (!$names_are_exact) {
+                $any_name = true;
             }
         }
-        return $result;
+        if ($definite_names) {
+            foreach ($method->getRealParameterList() as $i => $parameter) {
+                $argument = $definite_names[$parameter->getName()] ?? null;
+                if ($argument !== null && !$parameter->isVariadic()) {
+                    $definite[$i] ??= $argument;
+                }
+            }
+        }
+        return [$definite, [$possible_from, $any_name, $possible_names]];
     }
 
     /**
-     * Returns the number of leading list elements (keys 0, 1, ...) that the unpacked expression is known to have
+     * Describes the arguments that unpacking $expr supplies:
+     * [the number of leading positional values that it definitely has, whether it has exactly that many,
+     *  the string keys that it may have (true if it definitely has them), whether it has no other string keys]
+     *
      * @param Node|string|int|float|null $expr
+     * @return array{0:int,1:bool,2:array<string,bool>,3:bool}
      */
-    private static function knownPositionalElementCount(CodeBase $code_base, Context $context, Node|string|int|float|null $expr): int
+    private static function describeUnpackedArgument(CodeBase $code_base, Context $context, Node|string|int|float|null $expr): array
     {
         if (!$expr instanceof Node) {
-            return 0;
+            return [0, false, [], false];
         }
         if ($expr->kind === ast\AST_ARRAY) {
             $count = 0;
+            $names = [];
             foreach ($expr->children as $element) {
-                if (!$element instanceof Node || $element->kind !== ast\AST_ARRAY_ELEM || $element->children['key'] !== null) {
-                    break;
+                if (!$element instanceof Node || $element->kind !== ast\AST_ARRAY_ELEM || ($element->flags & ast\flags\ARRAY_ELEM_REF)) {
+                    // e.g. `...$other` in the array: anything else may follow
+                    return [$count, false, $names, false];
                 }
-                $count++;
+                $key = $element->children['key'];
+                if ($key === null) {
+                    if ($names) {
+                        // A positional value after a named one is an error: don't guess
+                        return [$count, false, $names, false];
+                    }
+                    $count++;
+                } elseif (\is_string($key)) {
+                    $names[$key] = true;
+                } else {
+                    return [$count, false, $names, false];
+                }
             }
-            return $count;
+            return [$count, true, $names, true];
         }
         try {
             $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false);
         } catch (\Exception) {
-            return 0;
+            return [0, false, [], false];
+        }
+        $type_set = $type->getTypeSet();
+        if (!$type_set) {
+            return [0, false, [], false];
         }
         $min = null;
-        foreach ($type->getTypeSet() as $type_part) {
+        $is_exact = true;
+        $names_are_exact = true;
+        $names = null;
+        foreach ($type_set as $type_part) {
             if ($type_part instanceof ArrayShapeType) {
                 $count = 0;
                 $field_types = $type_part->getFieldTypes();
                 while (isset($field_types[$count]) && !$field_types[$count]->isPossiblyUndefined()) {
                     $count++;
                 }
-            } elseif ($type_part instanceof NonEmptyListType) {
-                $count = 1;
+                $part_names = [];
+                foreach ($field_types as $key => $field_type) {
+                    if (\is_string($key)) {
+                        $part_names[$key] = !$field_type->isPossiblyUndefined();
+                    } elseif ($key >= $count) {
+                        // An optional or non-consecutive integer key
+                        $is_exact = false;
+                    }
+                }
+                if ($names === null) {
+                    $names = $part_names;
+                } else {
+                    // Definite only if definite in every part of the union type
+                    foreach ($part_names as $key => $is_definite) {
+                        $names[$key] = isset($names[$key]) ? ($names[$key] && $is_definite) : false;
+                    }
+                    foreach ($names as $key => $_) {
+                        if (!isset($part_names[$key])) {
+                            $names[$key] = false;
+                        }
+                    }
+                }
             } else {
-                return 0;
+                $count = $type_part instanceof NonEmptyListType ? 1 : 0;
+                $is_exact = false;
+                if (!$type_part instanceof ListType) {
+                    // e.g. array<string,mixed> or array: any parameter may be supplied by name
+                    $names_are_exact = false;
+                }
+            }
+            if ($min !== null && $min !== $count) {
+                $is_exact = false;
             }
             $min = $min === null ? $count : \min($min, $count);
         }
-        return $min ?? 0;
+        return [$min ?? 0, $is_exact, $names ?? [], $names_are_exact];
     }
 
     /**
@@ -940,6 +1033,7 @@ final class ArgumentType
             }
         }
         $positions_used = null;
+        $possibly_supplied = null;
 
         foreach ($node->children as $original_i => $argument) {
             if (!\is_int($original_i)) {
@@ -990,7 +1084,7 @@ final class ArgumentType
                     continue;
                 }
                 if (!\is_array($positions_used)) {
-                    $positions_used = self::positionsUsedByArguments($code_base, $context, \array_slice($node->children, 0, $original_i));
+                    [$positions_used, $possibly_supplied] = self::positionsUsedByArguments($code_base, $context, $method, \array_slice($node->children, 0, $original_i));
                 }
             } else {
                 // Get the parameter associated with this argument
@@ -1112,7 +1206,7 @@ final class ArgumentType
             }
         }
         if (\is_array($positions_used)) {
-            self::checkAllNamedArgumentsPassed($code_base, $context, $node->lineno, $method, $positions_used);
+            self::checkAllNamedArgumentsPassed($code_base, $context, $node->lineno, $method, $positions_used, $possibly_supplied);
         }
     }
 
@@ -1216,15 +1310,22 @@ final class ArgumentType
 
     /**
      * @param array<int,mixed> $positions_used
+     * @param ?array{0:?int,1:bool,2:array<string,true>} $possibly_supplied what unpacked arguments may supply (see positionsUsedByArguments())
      */
     private static function checkAllNamedArgumentsPassed(
         CodeBase $code_base,
         Context $context,
         int $lineno,
         FunctionInterface $method,
-        array $positions_used
+        array $positions_used,
+        ?array $possibly_supplied = null
     ): void {
         if (self::$allow_missing_named_arguments) {
+            return;
+        }
+        [$possible_from, $any_name, $possible_names] = $possibly_supplied ?? [null, false, []];
+        if ($any_name) {
+            // An unpacked array with unknown string keys may supply any parameter
             return;
         }
         foreach ($method->getRealParameterList() as $i => $parameter) {
@@ -1232,6 +1333,10 @@ final class ArgumentType
                 continue;
             }
             if (isset($positions_used[$i])) {
+                continue;
+            }
+            if (($possible_from !== null && $i >= $possible_from) || isset($possible_names[$parameter->getName()])) {
+                // An unpacked argument may supply it
                 continue;
             }
             if ($method->isPHPInternal()) {

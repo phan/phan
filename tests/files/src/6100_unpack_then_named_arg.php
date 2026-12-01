@@ -27,3 +27,27 @@ function i6100(array $l, array $n, array $s): void {
     h6100(...$n, a: 'x');  // still reported
     h6100(...$s, b: 1);  // still reported
 }
+// Several unpackings: the positions add up.
+function f3_6100($a = '', $b = '', $c = ''): void {}
+f3_6100(...[], ...['x', 'y'], c: 'z');
+f3_6100(...[], ...['x'], b: 'y');
+f3_6100(...['x'], ...['y'], b: 'z');  // still reported
+// An unpacking of unknown length may supply the parameters that are not named.
+function r2_6100($a, $b): void {}
+function r1_6100($a, $b = ''): void {}
+/**
+ * @param list<string> $l
+ * @param array<string,mixed> $o
+ */
+function j6100(array $l, array $o, array $any): void {
+    r2_6100(...$l, b: 'y');
+    r1_6100(...$o, b: 'y');
+    r1_6100(...$any, b: 'y');
+    f3_6100(...$l, ...['x'], c: 'y');
+    call_user_func('f3_6100', ...['x'], ...['y'], b: 'z');  // still reported
+    call_user_func('r1_6100', ...[], b: 'y');  // still reported
+}
+// String keys are named arguments.
+r1_6100(...['a' => 'x'], b: 'y');
+r1_6100(...[], b: 'y');  // still reported: $a is missing
+r1_6100(...['b' => 'x'], b: 'y');  // still reported: duplicate
