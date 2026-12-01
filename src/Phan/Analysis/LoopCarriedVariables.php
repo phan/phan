@@ -283,7 +283,9 @@ final class LoopCarriedVariables
                         continue;
                     }
                     self::collectUnconditionalVariableNodes($stmt, $ids, $context);
-                    if ($checker->__invoke($stmt) !== BlockExitStatusChecker::STATUS_PROCEED) {
+                    if ($checker->__invoke($stmt) !== BlockExitStatusChecker::STATUS_PROCEED ||
+                        ($stmt->kind === ast\AST_DECLARE && isset($stmt->children['stmts']))) {
+                        // (The exit status of a `declare` block is not computed from its statements)
                         // The statements after this one may be skipped
                         break;
                     }
@@ -331,6 +333,12 @@ final class LoopCarriedVariables
             case ast\AST_EMPTY:
             case ast\AST_UNSET:
                 return;
+            case ast\AST_DECLARE:
+                if (isset($node->children['stmts'])) {
+                    // `declare(ticks=1) { ... }`: the statements of the block may leave the loop body
+                    return;
+                }
+                break;
             case ast\AST_IF:
                 // Only the first condition
                 $first = $node->children[0] ?? null;

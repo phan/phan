@@ -7394,38 +7394,44 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Barely any reference parameters will have real union types (and phan would already warn about passing them in if they did),
             // so warn if the phpdoc type doesn't match the property's real type.
             if (!$parameter_type->canCastToDeclaredType($code_base, $context, $property_type)) {
-                self::recordPropertyReferenceMismatch($argument);
-                Issue::maybeEmit(
-                    $code_base,
-                    $context,
-                    Issue::TypeMismatchArgumentPropertyReferenceReal,
-                    $argument->lineno,
+                self::emitPropertyReferenceMismatch($code_base, $context, $argument, Issue::TypeMismatchArgumentPropertyReferenceReal, [
                     $parameter_offset + 1,
                     $property->getRepresentationForIssue(),
                     $property_type,
                     self::toDetailsForRealTypeMismatch($property_type),
                     $method->getRepresentationForIssue(),
                     $parameter_type,
-                    self::toDetailsForRealTypeMismatch($parameter_type)
-                );
+                    self::toDetailsForRealTypeMismatch($parameter_type),
+                ]);
                 return;
             }
         }
         if ($parameter_type->canCastToDeclaredType($code_base, $context, $property_type)) {
             return;
         }
-        self::recordPropertyReferenceMismatch($argument);
-        Issue::maybeEmit(
-            $code_base,
-            $context,
-            Issue::TypeMismatchArgumentPropertyReference,
-            $argument->lineno,
+        self::emitPropertyReferenceMismatch($code_base, $context, $argument, Issue::TypeMismatchArgumentPropertyReference, [
             $parameter_offset + 1,
             $property->getRepresentationForIssue(),
             $property_type,
             $method->getRepresentationForIssue(),
-            $parameter_type
-        );
+            $parameter_type,
+        ]);
+    }
+
+    /**
+     * Emits the issue for a property passed by reference to a parameter of an incompatible type, and records the mismatch
+     * so that the assignments to the parameter in the body do not report the same problem again.
+     * Nothing is recorded if the issue is suppressed: suppressing it must not also hide the reports of those assignments.
+     *
+     * @param list<mixed> $parameters
+     */
+    private static function emitPropertyReferenceMismatch(CodeBase $code_base, Context $context, Node $argument, string $issue_type, array $parameters): void
+    {
+        if (Issue::shouldSuppressIssue($code_base, $context, $issue_type, $argument->lineno, $parameters)) {
+            return;
+        }
+        self::recordPropertyReferenceMismatch($argument);
+        Issue::maybeEmitWithParameters($code_base, $context, $issue_type, $argument->lineno, $parameters);
     }
 
     /**
