@@ -1378,7 +1378,7 @@ final class ProjectScanner
         return $result;
     }
 
-    /** @var ?array{0:array<string,true>,1:array<string,true>} [the referenced names, the declared classes] (lowercase), see scanFirstPartyCode() */
+    /** @var ?array{0:array<string,true>,1:array<string,true>,2:array<string,true>} [the referenced names, the declared classes, the imported names] (lowercase), see scanFirstPartyCode() */
     private ?array $first_party_code = null;
 
     /** @var int the number of calls of class_alias() with literal class names in the first-party code */
@@ -1394,7 +1394,7 @@ final class ProjectScanner
      *
      * This is a textual scan (comments and strings count too), which is good enough to decide which packages are needed.
      *
-     * @return array{0:array<string,true>,1:array<string,true>} [the referenced names, the declared classes]
+     * @return array{0:array<string,true>,1:array<string,true>,2:array<string,true>} [the referenced names, the declared classes, the imported names]
      */
     public function scanFirstPartyCode(): array
     {
@@ -1403,8 +1403,9 @@ final class ProjectScanner
         }
         $referenced = [];
         $declared = [];
+        $imported = [];
         $class_alias_count = 0;
-        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared, &$class_alias_count): void {
+        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared, &$imported, &$class_alias_count): void {
             $contents = self::readFile($path);
             if ($contents === null) {
                 return;
@@ -1419,19 +1420,92 @@ final class ProjectScanner
             if (\stripos($contents, 'class_alias') !== false) {
                 $class_alias_count += \preg_match_all('/\bclass_alias\s*\(\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)\s*,\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)/i', $contents);
             }
-            if (!\preg_match_all('/\buse\s+(?:function\s+|const\s+)?\\\\?([A-Za-z_]\w*(?:\\\\\w+)*)|(?<![\w\\\\$])\\\\?([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches)) {
-                return;
-            }
-            foreach ([1, 2, 3] as $group) {
-                foreach ($matches[$group] as $name) {
-                    if ($name !== '') {
-                        $referenced[\strtolower($name)] = true;
+            [$file_referenced, $file_imported] = self::extractReferencedNames($contents);
+            $referenced += $file_referenced;
+            $imported += $file_imported;
+        });
+        $this->class_alias_count = $class_alias_count;
+        return $this->first_party_code = [$referenced, $declared, $imported];
+    }
+
+    /**
+     * Extracts the names that PHP code refers to, textually (lowercase, without a leading backslash):
+     *
+     * - the names imported by `use` statements, with groups expanded (`use A\{B, C as D, function E\f}` imports `A\B`, `A\C` and `A\E\f`),
+     * - qualified names (`Tracy\Helpers`, `\Foo\Bar`), and for a relative name whose first component is an imported alias
+     *   (`use Foo\Bar as Baz; new Baz\Qux()`), also the name it resolves to (`Foo\Bar\Qux`),
+     * - fully qualified names of global classes (`\TCPDF`).
+     *
+     * @return array{0:array<string,true>,1:array<string,true>} [all referenced names, the imported names]
+     * @internal
+     */
+    public static function extractReferencedNames(string $contents): array
+    {
+        $referenced = [];
+        $imported = [];
+        $aliases = [];
+        // (Not the `use (...)` of closures. A trait `use` is read as an import too, which does no harm.)
+        if (\preg_match_all('/\buse\s+(?!\()([^;]*);/', $contents, $statements)) {
+            foreach ($statements[1] as $statement) {
+                foreach (self::parseUseStatement($statement) as [$name, $alias, $is_class]) {
+                    $referenced[$name] = true;
+                    $imported[$name] = true;
+                    if ($is_class) {
+                        $aliases[$alias] = $name;
                     }
                 }
             }
-        });
-        $this->class_alias_count = $class_alias_count;
-        return $this->first_party_code = [$referenced, $declared];
+        }
+        if (\preg_match_all('/(?<![\w\\\\$])(\\\\?)([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches, \PREG_SET_ORDER)) {
+            foreach ($matches as $match) {
+                if (($match[3] ?? '') !== '') {
+                    $referenced[\strtolower($match[3])] = true;
+                    continue;
+                }
+                $name = \strtolower($match[2]);
+                $referenced[$name] = true;
+                if ($match[1] === '') {
+                    $parts = \explode('\\', $name, 2);
+                    if (isset($aliases[$parts[0]])) {
+                        $referenced[$aliases[$parts[0]] . '\\' . $parts[1]] = true;
+                    }
+                }
+            }
+        }
+        return [$referenced, $imported];
+    }
+
+    /**
+     * Parses the text of a `use` statement (without `use` and `;`).
+     *
+     * @return list<array{0:string,1:string,2:bool}> [the imported name (lowercase), its alias (lowercase), whether it imports a class or namespace]
+     */
+    private static function parseUseStatement(string $statement): array
+    {
+        $statement = \trim($statement);
+        $kind_is_class = true;
+        if (\preg_match('/^(function|const)\s+/i', $statement, $kind_match)) {
+            $kind_is_class = false;
+            $statement = \substr($statement, \strlen($kind_match[0]));
+        }
+        $prefix = '';
+        $brace = \strpos($statement, '{');
+        if ($brace !== false) {
+            $prefix = \trim(\substr($statement, 0, $brace), " \t\r\n\\");
+            $end = \strrpos($statement, '}');
+            $statement = \substr($statement, $brace + 1, ($end !== false && $end > $brace ? $end : \strlen($statement)) - $brace - 1);
+        }
+        $result = [];
+        foreach (\explode(',', $statement) as $item) {
+            if (!\preg_match('/^\s*(?:(function|const)\s+)?\\\\?([A-Za-z_]\w*(?:\\\\\w+)*)(?:\s+as\s+([A-Za-z_]\w*))?\s*$/iD', $item, $item_match)) {
+                continue;
+            }
+            $name = $prefix !== '' ? $prefix . '\\' . $item_match[2] : $item_match[2];
+            $name = \strtolower(\ltrim($name, '\\'));
+            $alias = ($item_match[3] ?? '') !== '' ? $item_match[3] : \substr((string)\strrchr('\\' . $name, '\\'), 1);
+            $result[] = [$name, \strtolower($alias), $kind_is_class && ($item_match[1] ?? '') === ''];
+        }
+        return $result;
     }
 
     /** A package that is only required indirectly is "huge" if it has more PHP files than this: only the parts that the project uses are parsed (changed by tests) */
@@ -1472,6 +1546,14 @@ final class ProjectScanner
             $prefix = \strtolower(\trim((string)$prefix, '\\'));
             if ($prefix === '') {
                 return null;
+            }
+            foreach ($this->scanFirstPartyCode()[2] as $imported => $_) {
+                $imported = (string)$imported;
+                if ($imported === $prefix || \str_starts_with($prefix, $imported . '\\')) {
+                    // An import of the package's namespace (or of a namespace containing it) doesn't tell which parts are used:
+                    // `use Google\Service as S; new S\Gmail()` is not resolved further. Parse all of it.
+                    return null;
+                }
             }
             foreach ($this->scanFirstPartyCode()[0] as $referenced => $_) {
                 $referenced = (string)$referenced;

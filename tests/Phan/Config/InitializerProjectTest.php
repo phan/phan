@@ -714,6 +714,106 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * The parts of a huge indirect package that the code uses are read from grouped imports (also with aliases, `use function`/`use const`
+     * groups) and qualified names through a namespace alias. An import of the package's namespace itself (or of a namespace containing it)
+     * keeps the whole package, since the components that the code uses can't be determined from it.
+     *
+     * @dataProvider hugePackageImportsProvider
+     * @param list<string> $expected_dirs the directories of the huge package that are parsed
+     */
+    public function testHugePackageImports(string $code, array $expected_dirs): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['huge/client' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/Mail.php' => $code,
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'huge/client', 'install-path' => '../huge/client', 'require' => ['huge/services' => '*'], 'autoload' => ['psr-4' => ['Huge\\' => 'src/']]],
+                ['name' => 'huge/services', 'install-path' => '../huge/services', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src']]],
+            ])),
+            'vendor/huge/client/src/Client.php' => "<?php\n",
+        ];
+        foreach (['Gmail', 'Calendar', 'Drive', 'Mail', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+            $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
+            $tree["vendor/huge/services/src/$service/Model.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        $old = ProjectScanner::$huge_package_files;
+        ProjectScanner::$huge_package_files = 10;
+        try {
+            [$settings, $output] = $this->runInit($root);
+        } finally {
+            ProjectScanner::$huge_package_files = $old;
+        }
+        $huge_dirs = \array_values(\array_filter($settings['directory_list'], static fn(string $dir): bool => \str_starts_with($dir, 'vendor/huge/services/')));
+        $this->assertSame($expected_dirs, $huge_dirs, $output);
+    }
+
+    /**
+     * @return array<string,array{0:string,1:list<string>}>
+     */
+    public static function hugePackageImportsProvider(): array
+    {
+        return [
+            'grouped import' => [
+                "<?php\nnamespace App;\nuse Google\\Other;\nuse Huge\\Service\\{Gmail, Calendar as Cal};\nclass Mail { public function f(Gmail\\Message \$m, Cal \$c) {} }\n",
+                ['vendor/huge/services/src/Calendar', 'vendor/huge/services/src/Gmail'],
+            ],
+            'grouped import with leading backslash and sub-namespaces' => [
+                "<?php\nnamespace App;\nuse \\Huge\\Service\\{Drive\\Files, Gmail\\Message};\n",
+                ['vendor/huge/services/src/Drive', 'vendor/huge/services/src/Gmail'],
+            ],
+            'grouped function and const imports' => [
+                "<?php\nnamespace App;\nuse function Huge\\Service\\Gmail\\{send, receive};\nuse const Huge\\Service\\{Drive\\LIMIT};\n",
+                ['vendor/huge/services/src/Drive', 'vendor/huge/services/src/Gmail'],
+            ],
+            'mixed group' => [
+                "<?php\nnamespace App;\nuse Huge\\Service\\{Gmail, function Drive\\upload, const Calendar\\MAX};\n",
+                ['vendor/huge/services/src/Calendar', 'vendor/huge/services/src/Drive', 'vendor/huge/services/src/Gmail'],
+            ],
+            'several imports in one statement' => [
+                "<?php\nnamespace App;\nuse Huge\\Service\\Gmail, Huge\\Service\\Drive as D;\n",
+                ['vendor/huge/services/src/Drive', 'vendor/huge/services/src/Gmail'],
+            ],
+            'namespace alias: the whole package' => [
+                "<?php\nnamespace App;\nuse Huge\\Service as Services;\nclass Mail { public function f() { return new Services\\Mail(); } }\n",
+                ['vendor/huge/services/src'],
+            ],
+            'import of a parent namespace: the whole package' => [
+                "<?php\nnamespace App;\nuse Huge;\nclass Mail { public function f() { return new Huge\\Service\\Mail(); } }\n",
+                ['vendor/huge/services/src'],
+            ],
+            'not used' => [
+                "<?php\nnamespace App;\nclass Mail {}\n",
+                [],
+            ],
+        ];
+    }
+
+    /**
+     * A require-dev package is found through a namespace alias and through grouped imports.
+     */
+    public function testDevPackagesUsedThroughAliasesAndGroups(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require-dev' => ['acme/http' => '*', 'acme/helpers' => '*', 'acme/unused' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => 'src/']],
+            ]),
+            'src/A.php' => "<?php\nnamespace App;\nuse Acme\\Tools as T;\nuse function Acme\\{Helpers\\format, Helpers\\parse};\nclass A { public function f() { return new T\\Http\\Client(); } }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/http', 'install-path' => '../acme/http', 'autoload' => ['psr-4' => ['Acme\\Tools\\Http\\' => 'src/']]],
+                ['name' => 'acme/helpers', 'install-path' => '../acme/helpers', 'autoload' => ['psr-4' => ['Acme\\Helpers\\' => 'src/']]],
+                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['psr-4' => ['Acme\\Unused\\' => 'src/']]],
+            ])),
+            'vendor/acme/http/src/Client.php' => "<?php\n",
+            'vendor/acme/helpers/src/functions.php' => "<?php\n",
+            'vendor/acme/unused/src/X.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src', 'vendor/acme/helpers/src', 'vendor/acme/http/src'], $settings['directory_list'], $output);
+    }
+
+    /**
      * @return array<string,array{0:array<string,mixed>,1:array<string,mixed>}>
      */
     public static function rootCoveredProvider(): array
