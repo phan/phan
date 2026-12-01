@@ -1,4 +1,5 @@
 %s:26 PhanPossiblyUndeclaredVariable Variable $mark is possibly undeclared
+%s:73 PhanUndeclaredVariable Variable $lastRow is undeclared
 %s:144 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type 0|positive-int
 %s:144 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type 0|1.5(real=0|1.5)
 %s:144 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type 'str'=(real='str'=)

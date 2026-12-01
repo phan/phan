@@ -53,6 +53,9 @@ final class LoopCarriedVariables
     /** @var ?WeakMap<Node,array<string,array<int,array{0:Context,1:?\Phan\Suggestion}>>> the reads of loop-carried variables before they were assigned, by variable name and line */
     private static $reads_of_unassigned = null;
 
+    /** @var ?WeakMap<Node,array<int,true>> the object ids of the variable nodes that are read unconditionally in the body of each loop */
+    private static $unconditional_reads = null;
+
     /** @var ?WeakMap<Node,list<Context>> the contexts of statements that exit with a `continue` targeting the loop */
     private static $continue_contexts = null;
 
@@ -136,9 +139,13 @@ final class LoopCarriedVariables
      * (see UnionTypeVisitor::visitVar()): not in the global scope with `ignore_undeclared_variables_in_global_scope`,
      * not for `$x ?? default` (or `isset()`, etc.) in the global scope, and not for `$x ??= value`.
      *
+     * A read that is reached unconditionally from the start of the loop body (see isUnconditionalRead()) is reported now instead:
+     * it reads an undefined variable on the first iteration.
+     *
      * @param int $flags the flags of the node of the variable (PhanAnnotationAdder::FLAG_IGNORE_UNDEF, etc.)
+     * @param ?Node $var_node the node of the variable that is read, if it is a node of kind ast\AST_VAR in the loop body
      */
-    public static function recordReadOfUnassigned(CodeBase $code_base, Context $context, string $name, int $lineno, int $flags = 0): void
+    public static function recordReadOfUnassigned(CodeBase $code_base, Context $context, string $name, int $lineno, int $flags = 0, ?Node $var_node = null): void
     {
         if (Issue::$is_discarding_issues || Issue::$is_hiding_issues || ConditionVisitor::isInRecursiveConditionalAnalysis()) {
             return;
@@ -153,6 +160,21 @@ final class LoopCarriedVariables
         }
         $loop_node = $context->getLoopNodeOfLoopCarriedVariable($name);
         if (!$loop_node) {
+            return;
+        }
+        if ($var_node && !($flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) &&
+            !$context->getOuterLoopNodeOfLoopCarriedVariable($name, $loop_node) &&
+            self::isUnconditionalRead($code_base, $context, $loop_node, $var_node)) {
+            // On the first iteration, nothing can have assigned the variable before this read.
+            // (Not for `$x ?? $default`, `isset($x)`, etc., which expect that the variable may be undefined)
+            Issue::maybeEmitWithParameters(
+                $code_base,
+                $context,
+                Variable::chooseIssueForUndeclaredVariable($context, $name),
+                $lineno,
+                [$name],
+                IssueFixSuggester::suggestVariableTypoFix($code_base, $context, $name)
+            );
             return;
         }
         $reads = self::$reads_of_unassigned ??= new WeakMap();
@@ -238,6 +260,213 @@ final class LoopCarriedVariables
                 );
             }
         }
+    }
+
+    /**
+     * Whether the variable node $var_node is evaluated on every iteration of the loop $loop_node that reaches it at all,
+     * before anything else in the body could have been skipped: it is in one of the statements at the start of the body
+     * that come before the first statement that can leave the body (`continue`, `break`, `return`, `throw`, `goto`, ...),
+     * and it is not in a branch of that statement (`if`, `switch`, `match`, `try`, a loop, the right side of `&&`, `||`, `??`,
+     * the branches of `?:`, a closure, `isset()`, `empty()`).
+     */
+    private static function isUnconditionalRead(CodeBase $code_base, Context $context, Node $loop_node, Node $var_node): bool
+    {
+        $map = self::$unconditional_reads ??= new WeakMap();
+        $ids = $map[$loop_node] ?? null;
+        if ($ids === null) {
+            $ids = [];
+            $stmts_node = $loop_node->children['stmts'] ?? null;
+            if ($stmts_node instanceof Node) {
+                $checker = new BlockExitStatusChecker($code_base, $context);
+                foreach ($stmts_node->children as $stmt) {
+                    if (!$stmt instanceof Node) {
+                        continue;
+                    }
+                    self::collectUnconditionalVariableNodes($stmt, $ids, $context);
+                    if ($checker->__invoke($stmt) !== BlockExitStatusChecker::STATUS_PROCEED ||
+                        ($stmt->kind === ast\AST_DECLARE && isset($stmt->children['stmts']))) {
+                        // (The exit status of a `declare` block is not computed from its statements)
+                        // The statements after this one may be skipped
+                        break;
+                    }
+                }
+            }
+            $map[$loop_node] = $ids;
+        }
+        return isset($ids[\spl_object_id($var_node)]);
+    }
+
+    /**
+     * Collects the variable nodes in $node that are certainly evaluated whenever $node is evaluated.
+     *
+     * Certainly evaluated (when the statement is reached): the operands of most expressions, including the arguments of
+     * calls and `new`, `clone`, `throw`, `yield`, `yield from`, `include`/`require`, `exit()`, string interpolation, `@`,
+     * the left side of `&&`, `||`, `??` and `?:`, the condition of `?:`, the receiver of `?->` (`$a` in `$a?->b()`),
+     * the subject of `match` and `switch`, the first condition of an `if`, the expression of `foreach`,
+     * the initialization of `for` and the condition of `while`.
+     *
+     * Not certainly evaluated (left to the deferred check): the right side of `&&`, `||`, `??` and `??=`, the branches of `?:`,
+     * everything after a `?->` in a chain (the arguments, a dynamic member name, and the rest of the chain:
+     * `$x` and `$y` in `$a?->b($x)->c($y)`), the arms of `match`, the cases of `switch`, the branches of `if` and its
+     * `elseif` conditions, loop bodies and the conditions after the first iteration, `try`, closures and arrow functions
+     * (not evaluated when they are defined), the arguments of `assert()` (which may be disabled).
+     *
+     * Not reads at all: `isset()`, `empty()`, `unset()` (these are not collected), assignment targets and arguments passed by
+     * reference (these are collected, but no read of a loop-carried variable is recorded for them).
+     *
+     * @param array<int,true> $ids the object ids of the nodes of kind ast\AST_VAR that are evaluated whenever $node is
+     * @param Context $context used to resolve the names of called functions (`use function assert as check;`)
+     */
+    private static function collectUnconditionalVariableNodes(Node $node, array &$ids, Context $context): void
+    {
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $ids[\spl_object_id($node)] = true;
+                return;
+            case ast\AST_TRY:
+            case ast\AST_DO_WHILE:
+            case ast\AST_CLOSURE:
+            case ast\AST_ARROW_FUNC:
+            case ast\AST_FUNC_DECL:
+            case ast\AST_CLASS:
+            case ast\AST_ISSET:
+            case ast\AST_EMPTY:
+            case ast\AST_UNSET:
+                return;
+            case ast\AST_DECLARE:
+                if (isset($node->children['stmts'])) {
+                    // `declare(ticks=1) { ... }`: the statements of the block may leave the loop body
+                    return;
+                }
+                break;
+            case ast\AST_IF:
+                // Only the first condition
+                $first = $node->children[0] ?? null;
+                if ($first instanceof Node) {
+                    self::collectUnconditionalChild($first->children['cond'] ?? null, $ids, $context);
+                }
+                return;
+            case ast\AST_SWITCH:
+            case ast\AST_MATCH:
+                // Only the subject
+                self::collectUnconditionalChild($node->children['cond'], $ids, $context);
+                return;
+            case ast\AST_FOREACH:
+                self::collectUnconditionalChild($node->children['expr'], $ids, $context);
+                return;
+            case ast\AST_FOR:
+                self::collectUnconditionalChild($node->children['init'], $ids, $context);
+                return;
+            case ast\AST_WHILE:
+                self::collectUnconditionalChild($node->children['cond'], $ids, $context);
+                return;
+            case ast\AST_CONDITIONAL:
+                self::collectUnconditionalChild($node->children['cond'], $ids, $context);
+                return;
+            case ast\AST_BINARY_OP:
+                if (\in_array($node->flags, [ast\flags\BINARY_BOOL_AND, ast\flags\BINARY_BOOL_OR, ast\flags\BINARY_COALESCE], true)) {
+                    self::collectUnconditionalChild($node->children['left'], $ids, $context);
+                    return;
+                }
+                break;
+            case ast\AST_ASSIGN_OP:
+                if ($node->flags === ast\flags\BINARY_COALESCE) {
+                    return;
+                }
+                break;
+            case ast\AST_NULLSAFE_METHOD_CALL:
+            case ast\AST_NULLSAFE_PROP:
+                // Only the receiver: the rest is not evaluated when it is null
+                self::collectUnconditionalChild($node->children['expr'], $ids, $context);
+                return;
+            case ast\AST_METHOD_CALL:
+            case ast\AST_PROP:
+            case ast\AST_DIM:
+            case ast\AST_STATIC_CALL:
+            case ast\AST_STATIC_PROP:
+            case ast\AST_CLASS_CONST:
+                // (`$a?->b()::c($x)`: a static call, static property or class constant continues a nullsafe chain through its class)
+                $receiver = self::getReceiverOfNullsafeInChain($node);
+                if ($receiver !== false) {
+                    // `$a?->b($x)->c($y)`: only `$a`
+                    self::collectUnconditionalChild($receiver, $ids, $context);
+                    return;
+                }
+                break;
+            case ast\AST_CALL:
+                $name_node = $node->children['expr'];
+                if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && self::isNameOfAssert($name_node, $context)) {
+                    // The arguments of assert() are not evaluated when assertions are disabled
+                    return;
+                }
+                break;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node) {
+                self::collectUnconditionalVariableNodes($child, $ids, $context);
+            }
+        }
+    }
+
+    /**
+     * Whether the name $name_node of a called function refers to assert(), directly or through an import
+     * (`use function assert as check;`).
+     */
+    private static function isNameOfAssert(Node $name_node, Context $context): bool
+    {
+        $name = (string)$name_node->children['name'];
+        if (\strcasecmp(\ltrim($name, '\\'), 'assert') === 0) {
+            return true;
+        }
+        if ($name_node->flags !== ast\flags\NAME_NOT_FQ || !$context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $name)) {
+            return false;
+        }
+        return \strcasecmp($context->getNamespaceMapFor(ast\flags\USE_FUNCTION, $name)->__toString(), '\\assert') === 0;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     * @param array<int,true> $ids
+     */
+    private static function collectUnconditionalChild(Node|float|int|null|string $node, array &$ids, Context $context): void
+    {
+        if ($node instanceof Node) {
+            self::collectUnconditionalVariableNodes($node, $ids, $context);
+        }
+    }
+
+    /**
+     * For `$a?->b()->c()` (a chain of method calls, property accesses and offsets with a nullsafe operator in it),
+     * returns the receiver of the innermost nullsafe operator (`$a`). Returns false if the chain has no nullsafe operator.
+     *
+     * @return Node|string|int|float|null|false
+     */
+    private static function getReceiverOfNullsafeInChain(Node $node): Node|float|int|null|string|false
+    {
+        $result = false;
+        $current = $node;
+        while ($current instanceof Node) {
+            switch ($current->kind) {
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                case ast\AST_NULLSAFE_PROP:
+                    $result = $current->children['expr'];
+                    $current = $current->children['expr'];
+                    break;
+                case ast\AST_METHOD_CALL:
+                case ast\AST_PROP:
+                case ast\AST_DIM:
+                    $current = $current->children['expr'];
+                    break;
+                case ast\AST_STATIC_CALL:
+                case ast\AST_STATIC_PROP:
+                case ast\AST_CLASS_CONST:
+                    $current = $current->children['class'];
+                    break;
+                default:
+                    return $result;
+            }
+        }
+        return $result;
     }
 
     /**

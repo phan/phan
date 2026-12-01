@@ -5,6 +5,7 @@
 %s:15 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
 %s:16 PhanUnusedVariable Unused definition of variable $first
 %s:16 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
+%s:17 PhanUndeclaredVariable Variable $j is undeclared
 %s:18 PhanUnusedVariable Unused definition of variable $row (Did you mean $rows)
 %s:20 PhanUndeclaredVariable Variable $a is undeclared
 %s:21 PhanUndeclaredVariable Variable $b is undeclared
@@ -22,6 +23,7 @@
 %s:26 PhanUnusedVariable Unused definition of variable $memo
 %s:27 PhanUnusedVariable Unused definition of variable $x
 %s:27 PhanUnusedVariable Unused definition of variable $y
+%s:28 PhanUndeclaredVariable Variable $z is undeclared (Did you mean $x)
 %s:28 PhanUnusedVariable Unused definition of variable $x
 %s:29 PhanUndeclaredVariable Variable $c is undeclared
 %s:30 PhanUndeclaredVariable Variable $h is undeclared (Did you mean $http_response_header)

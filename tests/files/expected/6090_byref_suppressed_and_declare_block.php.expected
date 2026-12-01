@@ -1,0 +1,10 @@
+%s:12 PhanTypeMismatchArgumentReal Argument 1 ($v) is $s->q of type string but \change6090() takes array defined at %s:7
+%s:12 PhanTypeMismatchArgument Argument 1 ($v) is $s->p of type string but \change6090() takes array defined at %s:7
+%s:12 PhanTypeMismatchPropertyByRef [] of type array{} may end up assigned to property \S6090->p of type string by reference at %s:7
+%s:12 PhanTypeMismatchPropertyRealByRef [] of type array{} may end up assigned to property \S6090->q of type string by reference at %s:7
+%s:14 PhanTypeMismatchArgumentPropertyReferenceReal Argument 1 is property \S6090->q with type string but \change6090() takes a reference of type array
+%s:14 PhanTypeMismatchArgumentPropertyReference Argument 1 is property \S6090->p with type string but \change6090() takes a reference of type array
+%s:14 PhanTypeMismatchArgumentReal Argument 1 ($v) is $s->q of type string but \change6090() takes array defined at %s:7
+%s:14 PhanTypeMismatchArgument Argument 1 ($v) is $s->p of type string but \change6090() takes array defined at %s:7
+%s:29 PhanUnusedVariable Unused definition of variable $i
+%s:31 PhanUndeclaredVariable Variable $x is undeclared (Did you mean $i or $v or $w)
