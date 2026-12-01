@@ -1,0 +1,26 @@
+{
+    "packages": [
+        {
+            "name": "acme/debugbar",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "Debugbar": "Acme\\Debugbar\\Facades\\Debugbar"
+                    }
+                }
+            }
+        },
+        {
+            "name": "acme/ignored",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "Ignored": "Acme\\Ignored\\Facade"
+                    }
+                }
+            }
+        }
+    ],
+    "dev": true,
+    "dev-package-names": []
+}

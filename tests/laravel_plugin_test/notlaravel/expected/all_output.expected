@@ -1,0 +1,2 @@
+src/001_not_laravel.php:5 PhanUndeclaredClassMethod Call to method select from undeclared class \DB
+src/001_not_laravel.php:6 PhanUndeclaredFunction Call to undeclared function \auth()

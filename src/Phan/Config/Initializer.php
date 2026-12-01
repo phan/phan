@@ -338,6 +338,11 @@ EOT;
             $plugins[] = 'StrictComparisonPlugin';
             $plugins[] = 'LoopVariableReusePlugin';
         }
+        if (self::isLaravelApplication($composer_settings)) {
+            // (At every level: the plugin only teaches Phan about Laravel's conventions)
+            $plugins[] = 'LaravelPlugin';
+            echo "Found laravel/framework in the \"require\" section of composer.json; adding LaravelPlugin to plugins\n";
+        }
 
         $comments = [];
         [$target_php_version, $comments['target_php_version']] = self::determineTargetPHPVersion($composer_settings);
@@ -513,6 +518,28 @@ EOT;
         // bundled stubs that work for phar and global installs.
 
         return new InitializedSettings($phan_settings, $comments, $level);
+    }
+
+    /**
+     * Returns true if composer.json requires laravel/framework (in "require": a package that only requires it in "require-dev",
+     * e.g. to test its integration with Laravel, is not a Laravel application).
+     *
+     * @param array<string,mixed> $composer_settings the contents of composer.json
+     * @internal
+     */
+    public static function isLaravelApplication(array $composer_settings): bool
+    {
+        $require = $composer_settings['require'] ?? null;
+        if (!is_array($require)) {
+            return false;
+        }
+        foreach ($require as $package => $_) {
+            // (Composer package names are not case-sensitive)
+            if (\strtolower((string)$package) === 'laravel/framework') {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

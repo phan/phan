@@ -129,6 +129,51 @@ final class InitializerTest extends TestBase
         $this->assertSame(['php', 'INC'], $settings['analyzed_file_extensions']);
     }
 
+    /**
+     * A project that requires laravel/framework gets LaravelPlugin at every --init-level, and one that only requires it in require-dev does not.
+     */
+    public function testLaravelApplicationGetsLaravelPlugin(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'app/Models/User.php' => "<?php\nnamespace App\\Models;\nclass User {}\n",
+            'vendor/laravel/framework/composer.json' => "{}\n",
+        ]);
+        \chdir($root);
+        $composer_settings = [
+            'require' => ['php' => '^8.2', 'laravel/framework' => '^12.0'],
+            'autoload' => ['psr-4' => ['App\\' => 'app/']],
+        ];
+        for ($init_level = 1; $init_level <= 5; $init_level++) {
+            \ob_start();
+            try {
+                // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+                $settings = Initializer::createPhanSettingsForComposerSettings($composer_settings, "$root/vendor", ['init-level' => $init_level])->settings;
+            } finally {
+                $output = (string)\ob_get_clean();
+            }
+            $this->assertContains('LaravelPlugin', $settings['plugins'], "--init-level $init_level");
+            $this->assertStringContainsString("Found laravel/framework in the \"require\" section of composer.json; adding LaravelPlugin to plugins\n", $output);
+            $this->assertSame([], Config::getConfigErrors($settings), "--init-level $init_level");
+        }
+
+        $this->assertTrue(Initializer::isLaravelApplication(['require' => ['Laravel/Framework' => '^12.0']]));
+        $this->assertFalse(Initializer::isLaravelApplication(['require' => ['illuminate/support' => '^12.0'], 'require-dev' => ['laravel/framework' => '^12.0']]));
+        $this->assertFalse(Initializer::isLaravelApplication([]));
+        \ob_start();
+        try {
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $settings = Initializer::createPhanSettingsForComposerSettings(
+                ['require-dev' => ['laravel/framework' => '^12.0'], 'autoload' => ['psr-4' => ['App\\' => 'app/']]],
+                "$root/vendor",
+                []
+            )->settings;
+        } finally {
+            $output = (string)\ob_get_clean();
+        }
+        $this->assertNotContains('LaravelPlugin', $settings['plugins']);
+        $this->assertStringNotContainsString('LaravelPlugin', $output);
+    }
+
     public function testInitRefusesToOverwriteConfig(): void
     {
         $root = $this->createTemporaryFileTree(['.phan/config.php' => "<?php return [];\n"]);

@@ -26,10 +26,17 @@ class ClassAliasRecord
     /** @var int - the line number of the class_alias() call */
     public $lineno;
 
-    public function __construct(FullyQualifiedClassName $alias_fqsen, Context $context, int $lineno)
+    /**
+     * @var bool - true if a plugin registered the alias (CodeBase::addClassAliasFromPlugin()): it is only created when it is valid,
+     * without issues, since the classes can change after it was registered (daemon mode, language server)
+     */
+    public $is_from_plugin;
+
+    public function __construct(FullyQualifiedClassName $alias_fqsen, Context $context, int $lineno, bool $is_from_plugin = false)
     {
         $this->alias_fqsen = $alias_fqsen;
         $this->context = $context;
         $this->lineno = $lineno;
+        $this->is_from_plugin = $is_from_plugin;
     }
 }

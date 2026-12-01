@@ -645,7 +645,8 @@ class Phan implements IgnoredFilesFilterInterface
 
 
             // Tie class aliases together with the source class
-            if (Config::getValue('enable_class_alias_support')) {
+            // (also the aliases that plugins register, e.g. LaravelPlugin's facade aliases)
+            if (Config::getValue('enable_class_alias_support') || $code_base->hasPluginClassAliases()) {
                 $code_base->resolveClassAliases();
             }
 
