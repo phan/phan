@@ -83,6 +83,8 @@ A service provider that binds another class to a core key (`$this->app->singleto
 A core key is never taken as a class name (`app('auth')` is not the facade alias `\Auth`), and, as in the container, a string must match
 the name of an alias exactly (`app('debugbar')` is not the alias `Debugbar`).
 The plugin does nothing for a project without `laravel/framework` in the code base.
+In daemon mode and with the language server, the configuration is read again for each analysis, but the class aliases are only
+read when Phan starts (restart it after changing `config/app.php` or the installed packages); an alias whose class was removed is skipped.
 Set the environment variable `PHAN_DEBUG_LARAVEL_PLUGIN=1` to print what it read.
 
 It does not (yet) handle Eloquent (static calls on models, relation properties, scopes, columns),

@@ -1246,9 +1246,9 @@ class CodeBase
      *
      * Call this from BeforeAnalyzeCapability::beforeAnalyze() (after parsing, before classes are hydrated).
      * The alias is created by resolveClassAliases() whether or not `enable_class_alias_support` is set,
-     * if $original exists then and $alias is not a declared class (RedefineClassAlias is emitted at $context otherwise).
+     * if $original exists then and $alias is not a declared class; otherwise it is skipped without an issue.
      * Unlike addClassAlias(), this is not undone when a file is parsed again (daemon mode, language server),
-     * since it does not come from a parsed file.
+     * since it does not come from a parsed file: the alias is created for each analysis in which it is valid.
      */
     public function addClassAliasFromPlugin(
         FullyQualifiedClassName $original,
@@ -1259,7 +1259,7 @@ class CodeBase
         if (!$this->fqsen_alias_map->offsetExists($original)) {
             $this->fqsen_alias_map->offsetSet($original, new Set());
         }
-        $this->fqsen_alias_map->offsetGet($original)->offsetSet(new ClassAliasRecord($alias, $context, $lineno));
+        $this->fqsen_alias_map->offsetGet($original)->offsetSet(new ClassAliasRecord($alias, $context, $lineno, true));
         $this->direct_child_class_index = null;
         $this->has_plugin_class_aliases = true;
     }
@@ -1356,6 +1356,10 @@ class CodeBase
                 if (!($alias_record instanceof ClassAliasRecord)) {
                     throw new AssertionError("Expected instances of ClassAliasRecord in alias_set");
                 }
+                if ($alias_record->is_from_plugin) {
+                    // (e.g. the class was removed since the plugin registered the alias, in daemon mode or the language server)
+                    continue;
+                }
                 $suggestion = IssueFixSuggester::suggestSimilarClass($this, $alias_record->context, $original_fqsen);
 
                 Issue::maybeEmitWithParameters(
@@ -1380,6 +1384,10 @@ class CodeBase
             $alias_fqsen = $alias_record->alias_fqsen;
             // Don't do anything if there is a real class, or if an earlier class_alias created an alias.
             if ($this->hasClassWithFQSEN($alias_fqsen)) {
+                if ($alias_record->is_from_plugin) {
+                    // A class with that name exists (now): it is used instead
+                    continue;
+                }
                 // Emit a different issue type to make filtering out false positives easier.
                 $clazz = $this->getClassByFQSENWithoutHydrating($alias_fqsen);
                 Issue::maybeEmit(

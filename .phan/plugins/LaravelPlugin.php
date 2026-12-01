@@ -103,6 +103,12 @@ final class LaravelPlugin extends PluginV3 implements
     /** @var ?ProjectFacts what was read from the project, or null if it is not a Laravel project */
     private ?ProjectFacts $facts = null;
 
+    /** @var int the process that read $facts (an analysis in a forked process reads the project again) */
+    private int $facts_pid = 0;
+
+    /** @var bool true once an analysis used $facts (the next analysis in the same process reads the project again) */
+    private bool $facts_used_by_analysis = false;
+
     /** @var array<string,string> the lowercase names of the registered class aliases => their names */
     private array $registered_aliases = [];
 
@@ -118,6 +124,8 @@ final class LaravelPlugin extends PluginV3 implements
             return $this->facts;
         }
         $this->did_read_facts = true;
+        $this->facts_pid = (int)\getmypid();
+        $this->facts_used_by_analysis = false;
         try {
             $this->facts = (new ProjectReader($code_base, Config::getProjectRootDirectory()))->read();
         } catch (\Throwable $e) {
@@ -132,6 +140,25 @@ final class LaravelPlugin extends PluginV3 implements
             self::debug('laravel/framework was not found in the code base, doing nothing');
         }
         return $this->facts;
+    }
+
+    /**
+     * Returns the facts for an analysis, which starts by calling getReturnTypeOverrides().
+     *
+     * The daemon and the language server analyze several times (in forked processes, or in the same process without pcntl),
+     * and the files can change in between: the project is read again for each analysis, except for the first one in the process
+     * that read it in beforeAnalyze(). (The class aliases are only registered in beforeAnalyze(), when the daemon or the
+     * language server starts; an alias whose class no longer exists, or whose name is now a declared class, is skipped.)
+     */
+    private function getFactsForAnalysis(CodeBase $code_base): ?ProjectFacts
+    {
+        if (!$this->did_read_facts || $this->facts_used_by_analysis || $this->facts_pid !== (int)\getmypid()) {
+            $this->did_read_facts = false;
+            $this->user_type_cache = [];
+        }
+        $facts = $this->getFacts($code_base);
+        $this->facts_used_by_analysis = true;
+        return $facts;
     }
 
     private static function debug(string $message): void
@@ -190,7 +217,7 @@ final class LaravelPlugin extends PluginV3 implements
      */
     public function getReturnTypeOverrides(CodeBase $code_base): array
     {
-        $facts = $this->getFacts($code_base);
+        $facts = $this->getFactsForAnalysis($code_base);
         if (!$facts) {
             return [];
         }
