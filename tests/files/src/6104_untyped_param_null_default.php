@@ -24,3 +24,7 @@ function test6104(?string $t): void {
     i6104($t);  // still reported
     j6104($t);  // still reported
 }
+// The body is analyzed with the documented type, as before.
+/** @param array $data */
+function k6104($data = null): bool { return array_key_exists('a', $data) && isset($data['b']); }
+function l6104(?array $a): bool { return k6104($a); }

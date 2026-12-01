@@ -223,7 +223,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             // parameter definition
             foreach ($method->getParameterList() as $parameter) {
                 $context->addScopeVariable(
-                    $parameter->cloneAsNonVariadic()
+                    $parameter->cloneForFunctionScope()
                 );
             }
         }
@@ -360,7 +360,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             // parameter definition
             foreach ($function->getParameterList() as $parameter) {
                 $context->addScopeVariable(
-                    $parameter->cloneAsNonVariadic()
+                    $parameter->cloneForFunctionScope()
                 );
             }
         }
@@ -604,7 +604,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             // parameter definition
             foreach ($func->getParameterList() as $parameter) {
                 $context->addScopeVariable(
-                    $parameter->cloneAsNonVariadic()
+                    $parameter->cloneForFunctionScope()
                 );
             }
         }
@@ -699,7 +699,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             // parameter definition
             foreach ($func->getParameterList() as $parameter) {
                 $context->addScopeVariable(
-                    $parameter->cloneAsNonVariadic()
+                    $parameter->cloneForFunctionScope()
                 );
             }
         }

@@ -1060,6 +1060,7 @@ trait FunctionTrait
                     // PHP accepts null for a parameter without a native type and with the default null,
                     // whatever the (at)param annotation says (`@param string $x` for `$x = null` is `?string`).
                     $parameter->addType(NullType::instance(false));
+                    $parameter->setHasNullFromDefault();
                 }
                 // The parameter constructor or above check for wasEmpty already took care of null default case
             } else {

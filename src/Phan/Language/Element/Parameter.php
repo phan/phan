@@ -110,6 +110,35 @@ class Parameter extends Variable
     private $should_warn_if_provided = false;
 
     /**
+     * @var bool true if null was added to the (at)param type of a parameter without a native type because its default is null
+     */
+    private $has_null_from_default = false;
+
+    /**
+     * Records that null was added to the (at)param type of this parameter without a native type, because its default is null
+     */
+    public function setHasNullFromDefault(): void
+    {
+        $this->has_null_from_default = true;
+    }
+
+    /**
+     * Returns a clone of this parameter for the scope of the function body.
+     *
+     * The body keeps the (at)param type without the null that was added for the default value null
+     * (callers may pass null, but the body is analyzed with the documented type, to avoid noise).
+     */
+    public function cloneForFunctionScope(): Variable
+    {
+        $result = $this->cloneAsNonVariadic();
+        if ($this->has_null_from_default) {
+            $union_type = $result->getUnionType();
+            $result->setUnionType($union_type->nonNullableClone()->withRealTypeSet($union_type->getRealTypeSet()));
+        }
+        return $result;
+    }
+
+    /**
      * @return static
      */
     public static function create(
