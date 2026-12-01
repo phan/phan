@@ -2359,6 +2359,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                         return \get_class($type) !== MixedType::class;
                     });
                 }
+                if ($union_type->hasTypeMarkedNullable()) {
+                    // A declared nullable return type (`?object`) stays nullable (`?object|Foo` would hide that the result can be null)
+                    $expression_type = $expression_type->nullableClone();
+                }
                 $method->setUnionType($union_type->withUnionType($expression_type));
             }
         }
@@ -3915,7 +3919,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // Without a declared type, the type after the call is unknown.
         $this->context = $this->context->withStaticPropertySetToTypeByName(
             $name,
-            $declared_type !== null ? $old_override->withUnionType(self::getTypeOfAssignedValue($declared_type, $may_assign_null)) : UnionType::empty()
+            $declared_type !== null ? self::withAssignedValueOfDeclaredType($old_override, $declared_type, $may_assign_null) : UnionType::empty()
         );
         return true;
     }
@@ -4010,6 +4014,18 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * (unlike `?T`, that is only reported as a possibly null value where `T` is expected by the strict type checks),
      * or to `T` if the value is not null.
      */
+    /**
+     * The type of a property after a call that may assign it: what was inferred before the call, or a value of the declared type.
+     * For a property declared as nullable (`?Conn`), `Conn|null` is normalized to `?Conn`: the non-null member next to `null`
+     * hid that the property may be null again. (These reads were reported before only when an assignment had changed
+     * the type of the property, e.g. `[$this->prop] = [null];` made it `null`.)
+     */
+    private static function withAssignedValueOfDeclaredType(UnionType $old_override, UnionType $declared_type, bool $may_be_null): UnionType
+    {
+        $result = $old_override->withUnionType(self::getTypeOfAssignedValue($declared_type, $may_be_null));
+        return $may_be_null && $declared_type->hasTypeMarkedNullable() ? $result->asNormalizedTypes() : $result;
+    }
+
     private static function getTypeOfAssignedValue(UnionType $type, bool $may_be_null): UnionType
     {
         if (!$type->containsNullable() || $type->isNull()) {
@@ -4425,7 +4441,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if ($declared_type !== null) {
                 $this->context = $this->context->withThisPropertySetToTypeByName(
                     $name,
-                    $old_override->withUnionType(self::getTypeOfAssignedValue($declared_type, $may_assign_null))
+                    self::withAssignedValueOfDeclaredType($old_override, $declared_type, $may_assign_null)
                 );
             }
         }

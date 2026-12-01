@@ -9,7 +9,6 @@ use ast;
 use ast\Node;
 use Closure;
 use Exception;
-use Throwable;
 use Phan\AST\AnalysisVisitor;
 use Phan\AST\ASTReverter;
 use Phan\AST\ContextNode;
@@ -682,8 +681,11 @@ class AssignmentVisitor extends AnalysisVisitor
                 $this->analyzeAssignmentToGetOnlyVirtualProperty($property, $value_node);
 
                 // Set the element type on each element of
-                // the list
-                $this->analyzeSetUnionType($property, $element_type, $value_node);
+                // the list. (Not for a property with a declared type, which an assignment does not change: see addTypesToProperty().
+                // Replacing it made `[$this->prop] = [null];` change the type of the property to `null` for the code analyzed after it)
+                if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+                    $this->analyzeSetUnionType($property, $element_type, $value_node);
+                }
                 $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
             } catch (UnanalyzableException | NodeException) {
                 // Ignore it. There's nothing we can do.
@@ -983,8 +985,11 @@ class AssignmentVisitor extends AnalysisVisitor
                     $this->analyzeAssignmentToGetOnlyVirtualProperty($property, $value_node);
 
                     // Set the element type on each element of
-                    // the list
-                    $this->analyzeSetUnionType($property, $element_type, $value_node);
+                    // the list. (Not for a property with a declared type, which an assignment does not change: see addTypesToProperty().
+                    // Replacing it made `[$this->prop] = [null];` change the type of the property to `null` for the code analyzed after it)
+                    if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+                        $this->analyzeSetUnionType($property, $element_type, $value_node);
+                    }
                     $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
                 } catch (UnanalyzableException | NodeException) {
                     // Ignore it. There's nothing we can do.
@@ -1388,6 +1393,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     );
                 }
             }
+            $this->rememberNonNullAssignmentOfVariableProperty($expr_node, $property_name, $property);
             try {
                 return $this->analyzePropAssignment($class_with_property, $property, $node);
             } catch (RecursionDepthException) {
@@ -1875,6 +1881,28 @@ class AssignmentVisitor extends AnalysisVisitor
             }
         }
         $this->context = $this->context->withThisPropertySetToTypeByName($prop_name, $new_type);
+    }
+
+    /**
+     * After `$x->prop = expr;` (for a variable $x) where the property is declared nullable and expr is not null,
+     * `$x->prop` has the type of expr in the rest of the scope, as for `$this->prop`:
+     * `if (!isset($x->prop)) { $x->prop = new Foo(); } $x->prop->method();`
+     * (The declared type of the property is not changed by assignments. Other assignments only replace a type that a condition narrowed:
+     * updateNarrowedTypeOfVariableProperty())
+     */
+    private function rememberNonNullAssignmentOfVariableProperty(Node|string|int|float|null $expr_node, string $property_name, Property $property): void
+    {
+        if ($this->is_conditional_check || $this->dim_depth > 0 || !($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR) {
+            return;
+        }
+        $variable_name = $expr_node->children['name'];
+        if (!\is_string($variable_name) || $variable_name === 'this') {
+            return;
+        }
+        if ($this->right_type->isEmpty() || $this->right_type->containsNullableOrUndefined() || !$property->getUnionType()->containsNullable()) {
+            return;
+        }
+        $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $this->right_type);
     }
 
     /**
@@ -2654,8 +2682,14 @@ class AssignmentVisitor extends AnalysisVisitor
             return;
         }
 
+        if (!Config::get_track_all_inferred_types()) {
+            // See addTypesToProperty(): a declared type is not changed by assignments.
+            return;
+        }
+
         $has_literals = $original_property_types->hasLiterals();
         $new_types = $new_types->withStaticResolvedInContext($context)->withFlattenedArrayShapeTypeInstances();
+        $is_nullable = $original_property_types->hasTypeMarkedNullable();
 
         $updated_property_types = $original_property_types;
         foreach ($new_types->getTypeSet() as $new_type) {
@@ -2677,6 +2711,12 @@ class AssignmentVisitor extends AnalysisVisitor
             }
             if (!$has_literals) {
                 $new_type = $new_type->asNonLiteralType();
+            }
+            if ($is_nullable && !$new_type->isNullable()) {
+                // A property declared as nullable (`?string`, `?Foo`) stays nullable: add `?T`, not `T`.
+                // (`?string|string` would hide `PhanTypeMismatchArgumentNullable` for reads analyzed after this assignment.)
+                // A type written as `string|null` already has a non-null member, and is left as before.
+                $new_type = $new_type->withIsNullable(true);
             }
             $updated_property_types = $updated_property_types->withType($new_type);
         }
@@ -2719,35 +2759,23 @@ class AssignmentVisitor extends AnalysisVisitor
         } else {
             $new_types = $this->right_type;
         }
+        // A property with a declared type (a native type, (at)var, or (at)property for a magic property) can hold what that type says,
+        // and assignments do not add to it (unless track_all_inferred_types is enabled). The type of a read is the declared type,
+        // narrowed in the scope of the read (e.g. after an assignment in the same function, or by a condition).
+        // Before, the types of the assignments that the process had analyzed so far were added, so the type of a read and the issues
+        // about it depended on the order in which files were analyzed and on the number of processes:
+        // `?string|string` after `$user->password = $string;` hid PhanTypeMismatchArgumentNullable for `check($user->password)`,
+        // and a declared `array` or `array|null` collected the shapes of the arrays that were assigned or appended to it.
+        // (This was already done for a property declared with an interface type.)
+        if (!Config::get_track_all_inferred_types()) {
+            return;
+        }
+
         $has_literals = $original_property_types->hasLiterals();
         $new_types = $new_types->withStaticResolvedInContext($this->context)->withFlattenedArrayShapeTypeInstances();
+        $is_nullable = $original_property_types->hasTypeMarkedNullable();
 
         $updated_property_types = $original_property_types;
-
-        // For interface-typed properties, don't accumulate inferred types unless
-        // track_all_inferred_types is enabled. Keep the declared type as-is to ensure
-        // method calls and other operations are validated against the declared contract,
-        // not runtime assignments. This prevents false negatives where a property type
-        // is expanded beyond its declared interface type based on assignments, causing
-        // methods to be validated incorrectly. Interface-typed properties should only
-        // allow methods from the interface, not from potential implementations.
-        if (!Config::get_track_all_inferred_types()) {
-            $declared_type = $property->getPHPDocUnionType();
-            foreach ($declared_type->getTypeSet() as $type) {
-                try {
-                    $type_fqsen = $type->asFQSEN();
-                    if ($type_fqsen instanceof FullyQualifiedClassName && $this->code_base->hasClassWithFQSEN($type_fqsen)) {
-                        $class = $this->code_base->getClassByFQSEN($type_fqsen);
-                        if ($class->isInterface()) {
-                            // Don't modify interface-typed properties - keep the declared type as-is
-                            return;
-                        }
-                    }
-                } catch (Throwable) {
-                    // Ignore types that don't have valid FQSENs
-                }
-            }
-        }
 
         foreach ($new_types->getTypeSet() as $new_type) {
             if ($new_type instanceof MixedType) {
@@ -2768,6 +2796,12 @@ class AssignmentVisitor extends AnalysisVisitor
             }
             if (!$has_literals) {
                 $new_type = $new_type->asNonLiteralType();
+            }
+            if ($is_nullable && !$new_type->isNullable()) {
+                // A property declared as nullable (`?string`, `?Foo`) stays nullable: add `?T`, not `T`.
+                // (`?string|string` would hide `PhanTypeMismatchArgumentNullable` for reads analyzed after this assignment.)
+                // A type written as `string|null` already has a non-null member, and is left as before.
+                $new_type = $new_type->withIsNullable(true);
             }
             $updated_property_types = $updated_property_types->withType($new_type);
         }
@@ -2942,6 +2976,11 @@ class AssignmentVisitor extends AnalysisVisitor
             // What `method_exists($variable, 'name')` showed was about the value before.
             // (Not for a condition that narrows the variable, which is not an assignment)
             $this->context = $this->context->withoutVariableMethodsKnownToExist($variable_name);
+            // So were the types that conditions and assignments gave to its properties (`$x->prop`)
+            $overridden_property_names = $this->context->getVariablePropertyOverrideNames($variable_name);
+            if ($overridden_property_names) {
+                $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, $overridden_property_names);
+            }
         }
 
         $is_unassigned_loop_carried_variable = false;

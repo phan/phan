@@ -1,0 +1,13 @@
+%s:37 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->magic of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:38 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->real of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:39 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$static of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:53 PhanPossiblyNullTypeMismatchProperty Assigning $ns of type ?string to property but \NS6132\Holder->nonNull is string (null is incompatible)
+%s:59 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->magic of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:60 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->real of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:61 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->doc of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:62 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$static of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:63 PhanTypeMismatchArgumentNullable Argument 1 ($f) is $this->obj of type ?\NS6132\Foo but \NS6132\takesFoo() takes \NS6132\Foo defined at %s:9 (expected type to be non-nullable)
+%s:64 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $this->list of type ?array but \NS6132\takesArray() takes array defined at %s:10 (expected type to be non-nullable)
+%s:65 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->byRef of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:66 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->promoted of type ?string but \NS6132\takesString() takes string defined at %s:8 (expected type to be non-nullable)
+%s:71 PhanUndeclaredMethod Call to undeclared method \NS6132\Foo::onlyBar

@@ -4,4 +4,4 @@
 %s:39 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS86ReadonlyDefault\Point->x after initialization
 %s:56 PhanAccessReadOnlyPropertyMultipleTimes Cannot modify readonly property \NS86ReadonlyDefault\Coalesce->nullable after initialization
 %s:63 PhanTypeModifyImmutableObjectProperty Saw attempt to modify class \NS86ReadonlyDefault\Example's property $kind declared at %s:9 (immutability of properties is enforced at runtime)
-%s:66 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $example->tags of type array|array<int,string>|array{} (real type array) but \strlen() takes string
+%s:66 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $example->tags of type array|array{} (real type array) but \strlen() takes string

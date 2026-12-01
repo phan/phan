@@ -2463,6 +2463,44 @@ trait ConditionVisitorUtil
     }
 
     /**
+     * Narrow the type of `$this->prop` or `$obj->prop` (for a variable `$obj`) in the code that a condition guards,
+     * for `isset($obj->prop)` and `if ($obj->prop)`. (The narrowed type of `$obj->prop` is used until `$obj->prop` is assigned,
+     * as for `$obj->prop !== null`.)
+     *
+     * @param Node $node a node of kind ast\AST_PROP
+     * @param Closure(UnionType):UnionType $type_mapping_callback
+     *        Given a union type, returns the resulting union type.
+     */
+    protected function modifyPropertyOfThisOrVariableSimple(Node $node, Closure $type_mapping_callback, Context $context): Context
+    {
+        $expr = $node->children['expr'];
+        if (self::isThisVarNode($expr)) {
+            return self::modifyPropertyOfThisSimple($node, $type_mapping_callback, $context);
+        }
+        if (!($expr instanceof Node && $expr->kind === ast\AST_VAR)) {
+            return $context;
+        }
+        $variable_name = $expr->children['name'];
+        $property_name = $node->children['prop'];
+        if (!is_string($variable_name) || !is_string($property_name)) {
+            return $context;
+        }
+        // isset() reports nothing about its operand (e.g. an undeclared property)
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $old_property_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node);
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        $new_property_type = $type_mapping_callback($old_property_type);
+        if ($new_property_type->isEmpty() || $new_property_type->isIdenticalTo($old_property_type)) {
+            return $context;
+        }
+        return $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $new_property_type);
+    }
+
+    /**
      * @param Node $node a node of kind ast\AST_STATIC_PROP (e.g. the argument of is_array(self::$prop_name))
      *                   This is a no-op if the class is not self, static, or parent.
      * @param Closure(UnionType):UnionType $type_mapping_callback

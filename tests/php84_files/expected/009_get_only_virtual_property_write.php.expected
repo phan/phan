@@ -1,6 +1,6 @@
 %s:7 PhanReadOnlyPublicProperty Possibly zero write references to public property \GetOnlyWrite\Circle->radius
 %s:13 PhanWriteOnlyPublicProperty Possibly zero read references to public property \GetOnlyWrite\Circle->label
-%s:22 PhanPluginUnknownArrayPropertyType Property \GetOnlyWrite\Circle->list has an array type, but does not specify any key types or value types (Types inferred after analysis: array|array<int,int>|non-empty-array<int,int>)
+%s:22 PhanPluginUnknownArrayPropertyType Property \GetOnlyWrite\Circle->list has an array type, but does not specify any key types or value types
 %s:22 PhanWriteOnlyPublicProperty Possibly zero read references to public property \GetOnlyWrite\Circle->list
 %s:26 PhanReadOnlyPrivateProperty Possibly zero write references to private property \GetOnlyWrite\Circle->store
 %s:28 PhanWriteOnlyPublicProperty Possibly zero read references to public property \GetOnlyWrite\Circle->both

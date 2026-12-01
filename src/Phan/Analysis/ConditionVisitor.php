@@ -435,7 +435,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($is_object) {
             $variable = clone($context->getScope()->getVariableByName($var_name));
             $this->analyzeIsObjectAssertion($variable);
-            $context = $this->modifyPropertySimple($var_node, static function (UnionType $type): UnionType {
+            $context = $this->modifyPropertyOfThisOrVariableSimple($var_node, static function (UnionType $type): UnionType {
                 return $type->nonNullableClone();
             }, $context);
             if ($ancestor_node !== $var_node && self::isThisVarNode($var_node->children['expr'])) {
@@ -835,11 +835,18 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         }
         // `$x?->prop->other` is only truthy if `$x` is not null
         $this->context = $this->removeNullFromNullsafeReceivers($node, $this->context);
-        if ($expr_node->kind !== ast\AST_VAR || $expr_node->children['name'] !== 'this') {
+        if ($expr_node->kind !== ast\AST_VAR || !\is_string($node->children['prop'])) {
             return $this->context;
         }
-        if (!\is_string($node->children['prop'])) {
-            return $this->context;
+        if ($expr_node->children['name'] !== 'this') {
+            // `if ($obj->prop)`: narrow `$obj->prop` as `isset($obj->prop)` does
+            return $this->modifyPropertyOfThisOrVariableSimple(
+                $node,
+                static function (UnionType $type): UnionType {
+                    return $type->nonFalseyClone();
+                },
+                $this->context
+            );
         }
         return $this->modifyPropertyOfThisSimple(
             $node,

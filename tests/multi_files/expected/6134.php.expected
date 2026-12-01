@@ -1,0 +1,2 @@
+%s:6 PhanTypeMismatchArgumentNullable Argument 1 ($hash) is $user->magic of type ?string but \check6134() takes string defined at %s:3 (expected type to be non-nullable)
+%s:6 PhanTypeMismatchArgumentNullable Argument 1 ($hash) is $user->password of type ?string but \check6134() takes string defined at %s:3 (expected type to be non-nullable)
