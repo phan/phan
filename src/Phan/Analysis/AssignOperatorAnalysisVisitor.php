@@ -349,6 +349,12 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
      */
     private static function assignedValueExpression(Node $assign_op_node): Node
     {
+        // `++$a->b` and `$a->b--` are analyzed as `$a->b -= -1` and `$a->b -= 1`: show the original expression.
+        // @phan-suppress-next-line PhanUndeclaredProperty set by PostOrderAnalysisVisitor::analyzeIncOrDec()
+        $inc_or_dec_node = $assign_op_node->inc_or_dec_node ?? null;
+        if ($inc_or_dec_node instanceof Node) {
+            return $inc_or_dec_node;
+        }
         return new Node(ast\AST_BINARY_OP, $assign_op_node->flags, [
             'left' => $assign_op_node->children['var'],
             'right' => $assign_op_node->children['expr'],

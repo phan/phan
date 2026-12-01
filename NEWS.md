@@ -358,6 +358,7 @@ Bug fixes:
 - A `positive-int` is no longer accepted where a `negative-int` is expected, and the reverse: they have no value in common. This is reported as `PhanTypeMismatchArgument`, `PhanTypeMismatchReturn`, `PhanTypeMismatchProperty` and so on, as an `int` or a `non-zero-int` already was.
 - Initializing a `readonly` (or `@phan-read-only`) property in `__unserialize()` or `__wakeup()` is no longer `PhanAccessReadOnlyProperty`: these methods initialize an object that is created without calling the constructor (3 times in Tempest).
 - Issue messages show `__NAMESPACE__` as written, not as `__NAME__`.
+- Issue messages show an increment or decrement of a property as written (`++($this->count)`), not as `($this->count - -1)`.
 
 Maintenance:
 - Add `internal/check_signature_map_against_reflection.php` and `internal/update_signature_map_from_reflection.php`, which compare the signature map of each PHP version with Reflection and update it (run with each PHP version from 8.1 to the newest in order), and `internal/lib/SignatureReflectionCheckPlugin.php`, which compares the signatures that Phan loads from the map, the bundled stubs and Reflection

@@ -1,0 +1,2 @@
+%s:9 PhanTypeMismatchProperty Assigning --($this->count) of type int to property but \Counter6110->count is positive-int
+%s:10 PhanTypeMismatchProperty Assigning ($this->neg)++ of type int to property but \Counter6110->neg is negative-int

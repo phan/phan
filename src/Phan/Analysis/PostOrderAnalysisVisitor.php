@@ -1938,6 +1938,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             ],
             $node->lineno
         );
+        // Issue messages show the original `++$x->prop`, not `($x->prop - -1)`
+        // @phan-suppress-next-line PhanUndeclaredProperty this is read by AssignOperatorAnalysisVisitor
+        $new_node->inc_or_dec_node = $node;
         return (new AssignOperatorAnalysisVisitor($this->code_base, $this->context))->visitBinarySub($new_node);
     }
 
