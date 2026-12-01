@@ -935,11 +935,6 @@ trait ConditionVisitorUtil
                 return $context;
             }
         }
-        if (!$this->areDimContainersKnownArrays($var_node, $context)) {
-            // e.g. `if ($x['a']['b'])` where $x['a'] is mixed or may be an ArrayAccess object:
-            // don't replace the type of the container with an array shape.
-            return $context;
-        }
         try {
             // Get the type of the field we're operating on, accounting for whether the field is possibly undefined
             $old_field_type = (new UnionTypeVisitor($this->code_base, $context))->visitDim($node, true);
@@ -981,7 +976,7 @@ trait ConditionVisitorUtil
      * Returns false if the type of $node or of any container of $node in a chain of dims such as `$x['a']['b']`
      * is unknown, mixed or possibly an object (e.g. an ArrayAccess object), which a narrowed field must not turn into an array shape.
      */
-    private function areDimContainersKnownArrays(Node $node, Context $context): bool
+    final protected function areDimContainersKnownArrays(Node $node, Context $context): bool
     {
         while (true) {
             try {
