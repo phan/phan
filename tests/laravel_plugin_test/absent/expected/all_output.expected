@@ -1,0 +1,2 @@
+src/001_absent.php:9 PhanUndeclaredClassMethod Call to method help from undeclared class \Helper
+src/001_absent.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $user - it has union type ?\App\Models\User
