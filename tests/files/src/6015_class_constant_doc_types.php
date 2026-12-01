@@ -134,7 +134,7 @@ final class More {
      * @param string $mode
      * @phpstan-template T
      * @phpstan-param self::MODE $mode
-     * @phpstan-return (T is string ? string : T)
+     * @phpstan-return (T is numeric-string ? string : T)
      */
     public function discarded(int $mode) {
         return $mode;

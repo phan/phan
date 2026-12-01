@@ -1201,20 +1201,16 @@ class UnionType implements Serializable, Stringable
             return [];
         }
 
-        return \array_reduce(
-            $this->type_set,
-            /**
-             * @param array<string,UnionType> $map
-             * @return array<string,UnionType>
-             */
-            static function (array $map, Type $type) use ($code_base, $omit_missing): array {
-                return \array_merge(
-                    $type->getTemplateParameterTypeMap($code_base, $omit_missing),
-                    $map
-                );
-            },
-            []
-        );
+        /** @var array<string,UnionType> $map */
+        $map = [];
+        foreach ($this->type_set as $type) {
+            foreach ($type->getTemplateParameterTypeMap($code_base, $omit_missing) as $name => $template_union_type) {
+                // `Box<int>|Box<string>`: T is `int|string` (each type of the union may be the object)
+                $old_union_type = $map[$name] ?? null;
+                $map[$name] = $old_union_type ? $old_union_type->withUnionType($template_union_type) : $template_union_type;
+            }
+        }
+        return $map;
     }
 
 

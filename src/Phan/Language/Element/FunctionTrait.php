@@ -26,6 +26,7 @@ use Phan\Language\Element\Comment\CustomAnnotation;
 use Phan\Language\Element\Comment\Parameter as CommentParameter;
 use Phan\Language\FileRef;
 use Phan\Language\FQSEN;
+use Phan\Language\FQSEN\FullyQualifiedClassConstantName;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Template\TemplateVarianceUtil;
 use Phan\Language\Type;
@@ -242,6 +243,12 @@ trait FunctionTrait
      * @var ?Closure(CodeBase, Context, FunctionInterface, list<Node|int|string|float>):UnionType
      */
     private $return_type_callback = null;
+
+    /**
+     * @var ?Closure(CodeBase, Context, FunctionInterface, list<Node|mixed>): array<string,UnionType>
+     * infers the template types of this function from the arguments of a call (set with the closure for the return type)
+     */
+    private $template_type_map_callback = null;
 
     /**
      * @var ?ConditionalReturnType
@@ -1318,6 +1325,8 @@ trait FunctionTrait
     {
         $this->bumpStateVersion();
         $this->return_type_callback = $closure;
+        // (A closure of a plugin replaces the one for the template types)
+        $this->template_type_map_callback = null;
     }
 
     /**
@@ -1370,6 +1379,45 @@ trait FunctionTrait
      */
     public function resolveConditionalReturnType(CodeBase $code_base, Context $context, array $args, array $template_type_map = []): ?UnionType
     {
+        return $this->resolveConditionalReturnTypeInner($code_base, $context, $args, $template_type_map, true);
+    }
+
+    /**
+     * Like resolveConditionalReturnType(), but without adding the declaring class for `static`
+     * (to tell whether the chosen branch declares that class itself, as `self` does).
+     *
+     * @param list<Node|int|string|float|UnionType> $args
+     */
+    public function resolveConditionalReturnTypeWithUnmodifiedStatic(CodeBase $code_base, Context $context, array $args): ?UnionType
+    {
+        if (!$this->conditional_return_type) {
+            return null;
+        }
+        // (With the template types of the function inferred from the arguments, as for the call: `(at)return (TArg is null ? static : self)`)
+        $callback = $this->template_type_map_callback;
+        // @phan-suppress-next-line PhanTypeMismatchArgument
+        $template_type_map = $callback && $this->conditional_return_type->hasTemplateTypeRecursive() ? $callback($code_base, $context, $this, $args) : [];
+        return $this->resolveConditionalReturnTypeInner($code_base, $context, $args, $template_type_map, false);
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @return ?array<string,UnionType> the template types of this function inferred from the arguments of a call,
+     * or null if this function has none that are inferred from the arguments
+     */
+    public function getTemplateTypeMapForCall(CodeBase $code_base, Context $context, array $args): ?array
+    {
+        $callback = $this->template_type_map_callback;
+        // @phan-suppress-next-line PhanTypeMismatchArgument
+        return $callback ? $callback($code_base, $context, $this, $args) : null;
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @param array<string,UnionType> $template_type_map
+     */
+    private function resolveConditionalReturnTypeInner(CodeBase $code_base, Context $context, array $args, array $template_type_map, bool $expand_static): ?UnionType
+    {
         $conditional = $this->conditional_return_type;
         if (!$conditional) {
             return null;
@@ -1386,13 +1434,16 @@ trait FunctionTrait
             }
             return $arg_type_cache[$param_name];
         };
-        $result = $this->withoutTypesIncompatibleWithRealReturnType($code_base, $conditional->resolve($code_base, $lookup));
+        $constant_lookup = function (string $param_name) use ($code_base, $context, $args): ?FullyQualifiedClassConstantName {
+            return $this->computeArgumentEnumCaseForConditionalReturn($code_base, $context, $args, $param_name);
+        };
+        $result = $this->withoutTypesIncompatibleWithRealReturnType($code_base, $conditional->resolve($code_base, $lookup, $constant_lookup));
         if ($result->isEmpty()) {
             // Nothing in the chosen branch is compatible with the real signature, which is what a successful call returns.
             $real_return_type = $this->getRealReturnType();
             $result = $real_return_type->isEmpty() ? $this->getUnionType() : $real_return_type;
         }
-        if ($this instanceof Method) {
+        if ($expand_static && $this instanceof Method) {
             $result = $this->withStaticExpandedToDeclaringClass($result);
         }
         if (!$result->hasRealTypeSet()) {
@@ -1476,6 +1527,38 @@ trait FunctionTrait
             return $parameter->getDefaultValueLiteralType();
         }
         return null;
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @return ?FullyQualifiedClassConstantName the enum case (`Suit::Hearts`) passed for $param_name (or its default), if it is one.
+     * (Only called for a conditional return type with a condition on enum cases or class constants)
+     */
+    private function computeArgumentEnumCaseForConditionalReturn(CodeBase $code_base, Context $context, array $args, string $param_name): ?FullyQualifiedClassConstantName
+    {
+        $i = $this->getParamIndexForName($param_name);
+        if ($i === null) {
+            return null;
+        }
+        $parameter = $this->parameter_list[$i];
+        if (\array_key_exists($i, $args)) {
+            $arg = $args[$i];
+        } elseif ($parameter->hasDefaultValue() && !$parameter->isVariadic()) {
+            foreach ($args as $other_arg) {
+                if ($other_arg instanceof Node && $other_arg->kind === ast\AST_UNPACK) {
+                    return null;
+                }
+            }
+            $arg = $parameter->getDefaultValue();
+            // (The class names of a default are resolved where the function is declared)
+            $context = $this->getContext();
+        } else {
+            return null;
+        }
+        if (!($arg instanceof Node)) {
+            return null;
+        }
+        return ConditionalReturnType::enumCaseOfNode($code_base, $context, $arg);
     }
 
     /**
@@ -2335,10 +2418,11 @@ trait FunctionTrait
         }
 
         /**
-         * Resolve the template types based on the parameters passed to the function
+         * Infer the template types from the arguments passed to the function
          * @param list<Node|mixed> $args
+         * @return array<string,UnionType>
          */
-        $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map, $template_type_defaults): UnionType {
+        $compute_template_type_map = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map, $template_type_defaults): array {
             $args_types = self::computeArgumentUnionTypes($code_base, $context, $args);
             // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
             // so their default values are not their only possible types.
@@ -2393,6 +2477,14 @@ trait FunctionTrait
                     $template_type_map[$name] = $template_type_default;
                 }
             }
+            return $template_type_map;
+        };
+        /**
+         * Resolve the template types based on the parameters passed to the function
+         * @param list<Node|mixed> $args
+         */
+        $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($compute_template_type_map): UnionType {
+            $template_type_map = $compute_template_type_map($code_base, $context, $function, $args);
             // A conditional return type (`(at)return ($x is null ? T : int)`) picks the branch first (with the inferred
             // templates substituted into the condition), then templates are substituted into the result.
             // Pass the raw $args so that argument unpacking is still detected.
@@ -2400,6 +2492,7 @@ trait FunctionTrait
             return $base_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
         };
         $this->setDependentReturnTypeClosure($analyzer);
+        $this->template_type_map_callback = $compute_template_type_map;
     }
 
     /**

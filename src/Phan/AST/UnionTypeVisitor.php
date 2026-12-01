@@ -4173,6 +4173,90 @@ class UnionTypeVisitor extends AnalysisVisitor
      * or null if that is not done (and the template types are resolved as for other calls).
      * Template types that $method declares itself are kept.
      */
+    /**
+     * @return UnionType the types of $union_type (the object of a method call) that can be an instance of $class,
+     * for the template types of a method of $class: `A<int>|B<string>` is `A<int>` for a method of A.
+     * Types other than objects of a known class are kept, and so is all of $union_type if none of its types is an instance of $class.
+     */
+    private function objectTypesOfClass(UnionType $union_type, Clazz $class): UnionType
+    {
+        if ($union_type->typeCount() < 2) {
+            return $union_type;
+        }
+        $class_fqsen = $class->getFQSEN();
+        $class_type = $class_fqsen->asType();
+        $result = $union_type;
+        $has_instance = false;
+        foreach ($union_type->getTypeSet() as $type) {
+            // (An intersection type is an instance of the class if one of its parts is: `A<int>&Marker`)
+            $parts = $type instanceof IntersectionType ? $type->getTypeParts() : [$type];
+            $has_known_class = false;
+            $is_instance = false;
+            foreach ($parts as $part) {
+                if (!$part->isObjectWithKnownFQSEN()) {
+                    continue;
+                }
+                $has_known_class = true;
+                if ($part->asFQSEN() === $class_fqsen || $part->isSubclassOf($class_type, $this->code_base)) {
+                    $is_instance = true;
+                    break;
+                }
+            }
+            if ($is_instance) {
+                $has_instance = true;
+            } elseif ($has_known_class) {
+                $result = $result->withoutType($type);
+            }
+        }
+        return $has_instance ? $result : $union_type;
+    }
+
+    /**
+     * @return bool whether $union_type (the object of a call of $method, a method of the generic class $class with a conditional return type
+     * that tests a template type of the class) has a type of $class without template arguments next to other types: `Tree<'scalar'>|Tree`.
+     * resolveTemplateType() would substitute the template arguments of the other types alone, but the default of the template type
+     * (or any type) is possible for the type without them (see Method::withConditionalReturnTypeResolvedForObject()).
+     */
+    private static function hasObjectWithoutTemplateArgumentsBesideOthers(UnionType $union_type, Clazz $class, Method $method): bool
+    {
+        if ($union_type->typeCount() < 2 || !$method->getConditionalReturnType()?->hasTemplateTypeSubject() || !$class->getTemplateTypeMap()) {
+            return false;
+        }
+        $class_fqsen = $class->getFQSEN();
+        foreach ($union_type->getTypeSet() as $type) {
+            // (Also as a part of an intersection type: `Tree<'scalar'>|(Tree&Marker)`)
+            foreach ($type instanceof IntersectionType ? $type->getTypeParts() : [$type] as $part) {
+                if ($part->isObjectWithKnownFQSEN() && $part->asFQSEN() === $class_fqsen && !$part->getTemplateParameterTypeList()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @return ?UnionType the union of the types that the template types used in $declared_union_type (the return type of a call of $method)
+     * have for this call, from the arguments and from the object $object_union_type. null if one of them is not known.
+     */
+    private function getTypesOfTemplateTypesForCall(Method $method, UnionType $declared_union_type, array $args, UnionType $object_union_type, Clazz $class): ?UnionType
+    {
+        $template_type_map = $method->getTemplateTypeMapForCall($this->code_base, $this->context, $args) ?? [];
+        $template_type_map += $this->objectTypesOfClass($object_union_type, $class)->getTemplateParameterTypeMap($this->code_base, true);
+        $result = UnionType::empty();
+        foreach ($declared_union_type->getTypesRecursively() as $type) {
+            if (!($type instanceof TemplateType)) {
+                continue;
+            }
+            $template_union_type = $template_type_map[$type->getName()] ?? null;
+            if (!$template_union_type) {
+                return null;
+            }
+            $result = $result->withUnionType($template_union_type);
+        }
+        return $result;
+    }
+
     private function withParentClassTemplateTypes(Method $method): ?Method
     {
         if (!$method->hasTemplateType()) {
@@ -4428,10 +4512,14 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 // FQSEN, and so contributes nothing to the template parameter map).
                                 $object_union_type = self::expandClassStringTypes($object_union_type);
                             }
-                            $method = $method->resolveTemplateType(
-                                $this->code_base,
-                                $object_union_type
-                            );
+                            $object_union_type = $this->objectTypesOfClass($object_union_type, $class);
+                            if (!self::hasObjectWithoutTemplateArgumentsBesideOthers($object_union_type, $class, $method)) {
+                                $method = $method->resolveTemplateType(
+                                    $this->code_base,
+                                    $object_union_type
+                                );
+                            }
+                            $method = $method->withConditionalReturnTypeResolvedForObject($this->code_base, $object_union_type);
                         } catch (RecursionDepthException) {
                         }
                     }
@@ -4462,30 +4550,60 @@ class UnionTypeVisitor extends AnalysisVisitor
                             // This preserves intersection types and generic type parameters,
                             // but avoids introducing impossible cases when `$foo` was a union.
                             $class_fqsen = $class->getFQSEN();
-                            $static_type_for_this_call = $expression_type->findTypeMatchingCallback(
-                                function (Type $type) use ($class_fqsen): bool {
-                                    if (!$type->isObject()) {
-                                        return false;
-                                    }
-                                    // Check if this type is the class itself or a subclass
-                                    if ($type->asFQSEN() === $class_fqsen) {
-                                        return true;
-                                    }
-                                    return $type->isSubclassOf($class_fqsen->asType(), $this->code_base);
+                            // (Each of the types of a union, `Builder<A>|Builder<B>`, is the object for its own result)
+                            $static_types_for_this_call = [];
+                            foreach ($expression_type->getTypeSet() as $type) {
+                                if (!$type->isObject()) {
+                                    continue;
                                 }
-                            );
-                            if ($static_type_for_this_call) {
-                                // Remove the base class type if present (Method::getUnionType() may add it)
+                                // Check if this type is the class itself or a subclass
+                                if ($type->asFQSEN() === $class_fqsen || $type->isSubclassOf($class_fqsen->asType(), $this->code_base)) {
+                                    $static_types_for_this_call[] = $type;
+                                }
+                            }
+                            if ($static_types_for_this_call) {
                                 $class_type = $class_fqsen->asType();
-                                $union_type = $union_type->withoutType($class_type);
+                                $declared_union_type = $method->getUnionTypeWithUnmodifiedStatic();
+                                // Remove the base class type if present (Method::getUnionType() may add it),
+                                // unless the method declares it (`(at)return Box<static>|self`).
+                                // For a conditional return type, that is the branch chosen for this call (`($x is null ? static : self)`).
+                                $args_for_call = ArgumentType::normalizeNamedArgs($node->children['args']->children ?? [], $method);
+                                $declared_for_call = $declared_union_type;
+                                if ($method->getConditionalReturnType()) {
+                                    $declared_for_call = $method->resolveConditionalReturnTypeWithUnmodifiedStatic(
+                                        $this->code_base,
+                                        $this->context,
+                                        $args_for_call
+                                    ) ?? $declared_union_type;
+                                }
+                                // A template type of the return type may have the type that is added for `static` (`(at)return Box<static>|T` with `$c->m($c)`):
+                                // the types that the template types have for this call are kept. (null if those are not known)
+                                $template_types_for_call = $declared_for_call->hasTemplateTypeRecursive()
+                                    ? $this->getTypesOfTemplateTypesForCall($method, $declared_for_call, $args_for_call, $expression_type, $class)
+                                    : UnionType::empty();
+                                $template_type_strings = [];
+                                foreach ($template_types_for_call?->getTypeSet() ?? [] as $type) {
+                                    $template_type_strings[$type->__toString()] = true;
+                                }
+                                // Only a bare `static` adds the bare class.
+                                if ($template_types_for_call
+                                    && !isset($template_type_strings[$class_type->__toString()])
+                                    && !$declared_for_call->hasType($class_type)
+                                    && $declared_for_call->hasTypeMatchingCallback(static function (Type $type): bool {
+                                        return $type instanceof StaticType;
+                                    })) {
+                                    $union_type = $union_type->withoutType($class_type);
+                                }
                                 // The same for a type that has `static` nested in it, e.g. Closure():\A next to Closure():static,
                                 // unless the method declares that type itself (`(at)return array{v:static}|array{v:\A}`).
                                 // Types are compared as strings: callable types are not unique instances.
-                                $declared_union_type = $method->getUnionTypeWithUnmodifiedStatic();
                                 $declared_types_for_class = [];
                                 // Not for a return type that depends on the arguments (`(at)return array{v:static}|T`):
                                 // an argument may give the same type, which cannot be told apart from the added one.
-                                $is_dependent = $method->hasDependentReturnType() || $declared_union_type->hasTemplateTypeRecursive();
+                                // (A conditional return type without template types has fixed branches, like a plain return type)
+                                $conditional_return_type = $method->getConditionalReturnType();
+                                $is_dependent = ($method->hasDependentReturnType() && (!$conditional_return_type || $conditional_return_type->hasTemplateTypeRecursive()))
+                                    || $declared_union_type->hasTemplateTypeRecursive();
                                 foreach ($is_dependent ? [] : $union_type->getTypeSet() as $type) {
                                     if (!$type->hasStaticOrSelfTypesRecursive($this->code_base)) {
                                         continue;
@@ -4498,7 +4616,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                                     $has_same_string = static function (Type $other_type) use ($type_for_class_string): bool {
                                         return $other_type->__toString() === $type_for_class_string;
                                     };
-                                    if ($declared_union_type->hasTypeMatchingCallback($has_same_string)) {
+                                    if ($declared_for_call->hasTypeMatchingCallback($has_same_string)) {
                                         $declared_types_for_class[] = $type_for_class;
                                     }
                                     foreach ($union_type->getTypeSet() as $other_type) {
@@ -4507,7 +4625,13 @@ class UnionTypeVisitor extends AnalysisVisitor
                                         }
                                     }
                                 }
-                                $union_type = $union_type->withStaticResolvedTo($static_type_for_this_call);
+                                if (\count($static_types_for_this_call) === 1) {
+                                    $union_type = $union_type->withStaticResolvedTo($static_types_for_this_call[0]);
+                                } else {
+                                    $union_type = UnionType::merge(\array_map(static function (Type $static_type) use ($union_type): UnionType {
+                                        return $union_type->withStaticResolvedTo($static_type);
+                                    }, $static_types_for_this_call));
+                                }
                                 if ($declared_types_for_class) {
                                     // (Keeping the real types)
                                     $union_type = UnionType::of(\array_merge($union_type->getTypeSet(), $declared_types_for_class), $union_type->getRealTypeSet());
@@ -4526,7 +4650,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                             }
                             // Map template types to concrete types
                             $union_type = $union_type->withTemplateParameterTypeMapKeepingUnknownMembers(
-                                $expression_type->getTemplateParameterTypeMap($this->code_base)
+                                $this->objectTypesOfClass($expression_type, $class)->getTemplateParameterTypeMap($this->code_base)
                             );
                         }
                     }
