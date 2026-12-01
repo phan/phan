@@ -373,6 +373,10 @@ final class LoopCarriedVariables
             case ast\AST_METHOD_CALL:
             case ast\AST_PROP:
             case ast\AST_DIM:
+            case ast\AST_STATIC_CALL:
+            case ast\AST_STATIC_PROP:
+            case ast\AST_CLASS_CONST:
+                // (`$a?->b()::c($x)`: a static call, static property or class constant continues a nullsafe chain through its class)
                 $receiver = self::getReceiverOfNullsafeInChain($node);
                 if ($receiver !== false) {
                     // `$a?->b($x)->c($y)`: only `$a`
@@ -428,6 +432,11 @@ final class LoopCarriedVariables
                 case ast\AST_PROP:
                 case ast\AST_DIM:
                     $current = $current->children['expr'];
+                    break;
+                case ast\AST_STATIC_CALL:
+                case ast\AST_STATIC_PROP:
+                case ast\AST_CLASS_CONST:
+                    $current = $current->children['class'];
                     break;
                 default:
                     return $result;

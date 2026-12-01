@@ -79,3 +79,29 @@ function switchSubject(array $items): void {
         $state = 1;
     }
 }
+
+class StaticSink {
+    public function next(): static {
+        return $this;
+    }
+    public static function write(string $s): void {
+        echo $s;
+    }
+}
+
+function nullsafeStaticTail(array $items): void {
+    $sink = null;
+    foreach ($items as $item) {
+        // A static call continues the nullsafe chain: its arguments are not evaluated when $sink is null
+        $sink?->next()::write($previousStatic . '!');
+        $previousStatic = (string)$item;
+        $sink = new StaticSink();
+    }
+}
+
+function staticCallArgument(array $items): void {
+    foreach ($items as $item) {
+        StaticSink::write($nameStatic . '!');  // should warn: no nullsafe chain, undefined on the first iteration
+        $nameStatic = (string)$item;
+    }
+}
