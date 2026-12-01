@@ -221,6 +221,9 @@ final class ProjectScanner
         $skipped = [];
         if ($this->vendor_dir !== null && $this->vendor_dir !== '.') {
             $skipped[$this->vendor_dir] = true;
+        } elseif (isset($this->third_party['vendor/'])) {
+            // (The files of the packages don't matter for what phan --init decides)
+            $skipped['vendor'] = true;
         }
         $this->walker = new ProjectWalker($this->root, $skipped);
         $this->walker->walk();
