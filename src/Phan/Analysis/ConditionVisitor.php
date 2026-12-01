@@ -1748,7 +1748,11 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node);
         $is_strict = self::isStrictInArrayCall($args);
         if (!$is_strict && !self::isLooseInArrayNarrowingSafe($var_type, $element_type)) {
-            // e.g. an object with __toString() or a numeric string can be loosely equal to elements of a different type.
+            // e.g. an object with __toString() or a numeric string can be loosely equal to elements of a different type:
+            // keep the type of the needle (it is defined, though).
+            if (!$var_type->isEmpty() && $var_node->kind === ast\AST_VAR) {
+                $context = $this->updateVariableWithNewType($var_node, $context, $var_type->withIsPossiblyUndefined(false), true, false);
+            }
             return $context;
         }
         $new_type = self::calculateNarrowedUnionType($this->code_base, $this->context, $var_type, $element_type);
