@@ -1255,11 +1255,21 @@ class ContextNode
      */
     private function isMethodOfVariableKnownToExist(Node $node, string $method_name): bool
     {
-        $receiver = self::receiverOfMethodExists($this->code_base, $this->context, $node->children['expr'] ?? $node->children['class'] ?? null);
+        return self::isMethodOfReceiverKnownToExist($this->code_base, $this->context, $node->children['expr'] ?? $node->children['class'] ?? null, $method_name);
+    }
+
+    /**
+     * @param Node|string|int|float|null $receiver_node the object or class of a call of a method (or of an array callable `[$this, 'name']`)
+     * @return bool whether `method_exists()` (or `is_callable([$obj, 'name'])`) showed the object or class to have the method, in this context
+     * @internal
+     */
+    public static function isMethodOfReceiverKnownToExist(CodeBase $code_base, Context $context, Node|float|int|string|null $receiver_node, string $method_name): bool
+    {
+        $receiver = self::receiverOfMethodExists($code_base, $context, $receiver_node);
         if ($receiver === null) {
             return false;
         }
-        if ($this->context->isVariableMethodKnownToExist($receiver, $method_name)) {
+        if ($context->isVariableMethodKnownToExist($receiver, $method_name)) {
             return true;
         }
         if ($receiver === 'this' || $receiver === '::static') {
@@ -1267,7 +1277,7 @@ class ContextNode
             // `method_exists(self::class, 'boot')` is also about `static::boot()` and `$this->boot()`.
             // (And not the other way around: `self::boot()` is not a method of a subclass)
             foreach (['this', '::static', '::self'] as $other_receiver) {
-                if ($other_receiver !== $receiver && $this->context->isVariableMethodKnownToExist($other_receiver, $method_name)) {
+                if ($other_receiver !== $receiver && $context->isVariableMethodKnownToExist($other_receiver, $method_name)) {
                     return true;
                 }
             }

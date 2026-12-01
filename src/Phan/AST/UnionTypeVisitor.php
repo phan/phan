@@ -5584,7 +5584,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         if (\count($result_types) === 0 && $class instanceof Clazz) {
             // TODO: Include suggestion for method name
-            if ($log_error) {
+            if ($log_error && !ContextNode::isMethodOfReceiverKnownToExist($code_base, $context, $class_or_expr, $method_name)) {
                 $this->emitIssue(
                     Issue::UndeclaredMethodInCallable,
                     $context->getLineNumberStart(),

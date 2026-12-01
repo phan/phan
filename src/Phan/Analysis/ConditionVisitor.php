@@ -1519,6 +1519,24 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                     $context = $context->withVariableMethodKnownToExist($receiver, $method_name);
                 }
             }
+        } elseif ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'is_callable') === 0) {
+            // `if (is_callable([$this, 'setDayValues'])) { $this->setDayValues(); }`: like method_exists() for an array callable
+            $callable_node = $node->children['args']->children[0] ?? null;
+            if ($callable_node instanceof Node && $callable_node->kind === ast\AST_ARRAY && \count($callable_node->children) === 2) {
+                $object_element = $callable_node->children[0] ?? null;
+                $method_element = $callable_node->children[1] ?? null;
+                if ($object_element instanceof Node && $method_element instanceof Node
+                    && $object_element->children['key'] === null && $method_element->children['key'] === null
+                    && !$object_element->flags && !$method_element->flags) {
+                    $method_name = $method_element->children['value'];
+                    if (\is_string($method_name) && $method_name !== '' && !\str_contains($method_name, ':')) {
+                        $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $object_element->children['value']);
+                        if ($receiver !== null) {
+                            $context = $context->withVariableMethodKnownToExist($receiver, $method_name);
+                        }
+                    }
+                }
+            }
         }
         return $context;
     }
