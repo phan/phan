@@ -1227,9 +1227,12 @@ final class ProjectScanner
                 if (InstalledPackages::isPlatformRequirement($name)) {
                     continue;
                 }
-                $path = $this->absolute($vendor_dir) . '/' . $name;
+                // Composer installs a package in the directory of its lowercase name, however `require` spells it.
+                // (The lowercase name first: on a case-insensitive file system the name as written exists too,
+                // and the generated config should not depend on the file system.)
+                $path = $this->absolute($vendor_dir) . '/' . \strtolower($name);
                 if (!\is_dir($path)) {
-                    $path = $this->absolute($vendor_dir) . '/' . \strtolower($name);
+                    $path = $this->absolute($vendor_dir) . '/' . $name;
                     if (!\is_dir($path)) {
                         continue;
                     }
