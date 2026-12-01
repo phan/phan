@@ -6,4 +6,4 @@
 %s:19 PhanTypeMismatchArgumentReal Argument 1 ($x) is __DIR__ of type string but \expect_int338() takes int defined at %s:3
 %s:20 PhanTypeMismatchArgumentReal Argument 1 ($x) is __FUNCTION__ of type string but \expect_int338() takes int defined at %s:3
 %s:21 PhanTypeMismatchArgumentReal Argument 1 ($x) is __METHOD__ of type string but \expect_int338() takes int defined at %s:3
-%s:22 PhanTypeMismatchArgumentReal Argument 1 ($x) is __NAME__ of type string but \expect_int338() takes int defined at %s:3
+%s:22 PhanTypeMismatchArgumentReal Argument 1 ($x) is __NAMESPACE__ of type string but \expect_int338() takes int defined at %s:3

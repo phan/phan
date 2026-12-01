@@ -415,7 +415,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         ast\flags\MAGIC_LINE => '__LINE__',
         ast\flags\MAGIC_FILE => '__FILE__',
         ast\flags\MAGIC_DIR => '__DIR__',
-        ast\flags\MAGIC_NAMESPACE => '__NAME__',
+        ast\flags\MAGIC_NAMESPACE => '__NAMESPACE__',
         ast\flags\MAGIC_FUNCTION => '__FUNCTION__',
         ast\flags\MAGIC_METHOD => '__METHOD__',
         ast\flags\MAGIC_CLASS => '__CLASS__',
