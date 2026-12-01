@@ -109,12 +109,14 @@ class Method extends ClassElement implements FunctionInterface
     private $is_template_specialized = false;
 
     /**
-     * @var ?array<int,true> the offsets of the parameters (and -1 for the return type) whose phpdoc types
-     * ParameterTypesAnalyzer::inheritPHPDoc() set on this method, or that this copy of an inherited method took from the
-     * method it was cloned from (inheritPHPDocTypesFromCloneSource()). Those were set in the method phase, after the
-     * copies of this method in the descendant classes were cloned. (Clones reset it: they were created with those types.)
+     * @var ?\WeakMap<Method,array<int,true>> for the methods that have them, the offsets of the parameters
+     * (and -1 for the return type) whose phpdoc types ParameterTypesAnalyzer::inheritPHPDoc() set on the method,
+     * or that a copy of an inherited method took from the method it was cloned from (inheritPHPDocTypesFromCloneSource()).
+     * Those were set in the method phase, after the copies of the method in the descendant classes were cloned.
+     * (Not a property: few methods have them, and every method and copy would be larger. Clones have none:
+     * they were created with those types.)
      */
-    private $inherited_phpdoc_type_offsets = null;
+    private static $inherited_phpdoc_type_offsets = null;
 
     /**
      * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
@@ -220,7 +222,6 @@ class Method extends ClassElement implements FunctionInterface
         $this->overridden_methods_cache = null;
         // Only Clazz::addMethod() records the method that a clone was created from
         $this->clone_source = null;
-        $this->inherited_phpdoc_type_offsets = null;
     }
 
     /**
@@ -1029,9 +1030,12 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function recordInheritedPHPDocType(int $offset): void
     {
-        if (!isset($this->inherited_phpdoc_type_offsets[$offset])) {
+        $map = self::$inherited_phpdoc_type_offsets ??= new \WeakMap();
+        $offsets = $map[$this] ?? [];
+        if (!isset($offsets[$offset])) {
             $this->bumpStateVersion();
-            $this->inherited_phpdoc_type_offsets[$offset] = true;
+            $offsets[$offset] = true;
+            $map[$this] = $offsets;
         }
     }
 
@@ -1042,47 +1046,83 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function getInheritedPHPDocTypeOffsets(): ?array
     {
-        return $this->inherited_phpdoc_type_offsets;
+        return self::$inherited_phpdoc_type_offsets[$this] ?? null;
     }
 
     /**
-     * This is a copy of an inherited method, cloned from a method that inherited phpdoc types from the methods it overrides
+     * This is a copy of an inherited method, cloned from $source, which inherited phpdoc types from the methods it overrides
      * after this copy was created (in the method phase, see ParameterTypesAnalyzer::inheritPHPDoc()).
-     * Take those types, as if this copy had been cloned after that.
+     * Take those types, as if this copy had been cloned after that, unless they are less precise than the types it has.
      *
-     * @param Method $mapped_source the method this was cloned from, with the template types of its class mapped to the types
-     * that the class of this copy gives them (`(at)extends Base<Album>`)
+     * @param array<string,UnionType> $template_parameter_type_map the types that the class of this copy gives
+     * the template types of the class of $source (`(at)extends Base<Album>`)
      * @param array<int,true> $offsets the offsets of the parameters (and -1 for the return type) to take
      * @internal
      */
-    public function inheritPHPDocTypesFromCloneSource(Method $mapped_source, array $offsets): void
+    public function inheritPHPDocTypesFromCloneSource(CodeBase $code_base, Method $source, array $template_parameter_type_map, array $offsets): void
     {
+        $source_comment = $source->comment;
+        if ($template_parameter_type_map && $source_comment) {
+            // A template type that the method declares itself is not the template type of the class
+            foreach ($source_comment->getTemplateTypeList() as $method_template_type) {
+                unset($template_parameter_type_map[$method_template_type->getName()]);
+            }
+        }
+        $map = static function (UnionType $type) use ($template_parameter_type_map): UnionType {
+            return $template_parameter_type_map && $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($template_parameter_type_map) : $type;
+        };
         $parameter_list = $this->parameter_list;
-        $source_parameter_list = $mapped_source->parameter_list;
-        $changed = false;
+        $source_parameter_list = $source->parameter_list;
+        $taken = [];
         foreach ($offsets as $offset => $_) {
             if ($offset < 0) {
                 if ($this->defining_method_for_type_fetching !== null && $this->defining_method_for_type_fetching === $this->clone_source) {
                     // This copy already uses the return type of the method it was cloned from (ensureClonesReturnType())
                     continue;
                 }
-                $this->setUnionType($mapped_source->getUnionTypeWithStatic());
-                $this->setConditionalReturnType($mapped_source->getConditionalReturnType());
+                $current_type = parent::getUnionType();
+                $new_type = $map($source->getUnionTypeWithStatic());
+                if (!$current_type->isEmpty()) {
+                    // Never less precise than the type this copy has (e.g. `mixed` for a template type without a bound)
+                    if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
+                        continue;
+                    }
+                    if ($current_type->hasRealTypeSet()) {
+                        $new_type = $new_type->withRealTypeSet($current_type->getRealTypeSet());
+                    }
+                }
+                $this->setUnionType($new_type);
+                $conditional = $source->getConditionalReturnType();
+                if ($conditional && $template_parameter_type_map && $conditional->hasTemplateTypeRecursive()) {
+                    $conditional = $conditional->mapTypes($map);
+                }
+                $this->setConditionalReturnType($conditional);
             } else {
                 $parameter = $parameter_list[$offset] ?? null;
                 $source_parameter = $source_parameter_list[$offset] ?? null;
                 if (!$parameter || !$source_parameter || $parameter->getName() !== $source_parameter->getName()) {
                     continue;
                 }
-                $parameter->setUnionType($source_parameter->getNonVariadicUnionType());
+                $current_type = $parameter->getNonVariadicUnionType();
+                $new_type = $map($source_parameter->getNonVariadicUnionType());
+                if (!$current_type->isEmpty()) {
+                    if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
+                        continue;
+                    }
+                    if ($current_type->hasRealTypeSet()) {
+                        $new_type = $new_type->withRealTypeSet($current_type->getRealTypeSet());
+                    }
+                }
+                $parameter->setUnionType($new_type);
                 if ($source_parameter->hasNullFromDefault()) {
                     $parameter->setHasNullFromDefault();
                 }
             }
-            $this->inherited_phpdoc_type_offsets[$offset] = true;
-            $changed = true;
+            $taken[$offset] = true;
         }
-        if ($changed) {
+        if ($taken) {
+            $map = self::$inherited_phpdoc_type_offsets ??= new \WeakMap();
+            $map[$this] = ($map[$this] ?? []) + $taken;
             $this->bumpStateVersion();
             $this->checkForTemplateTypes();
         }

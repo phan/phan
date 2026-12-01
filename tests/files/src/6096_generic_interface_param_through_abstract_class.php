@@ -43,3 +43,22 @@ function test(AlbumRepository $r): void {
     $r->saveAll(new Album(), new Album());
     $r->saveAll(new Album(), new Song());  // should warn
 }
+
+// A subclass without template arguments accepts any model (the bound of the template type)
+class PlainRepository extends Repository {}
+/**
+ * @template TEntity of Model
+ * @extends Repository<TEntity>
+ */
+abstract class MiddleRepository extends Repository {}
+class PlainMiddleRepository extends MiddleRepository {}
+
+function testUnbound(PlainRepository $p, PlainMiddleRepository $m): void {
+    $p->save(new Song());
+    $p->save(new Album());
+    $p->saveUntyped(new Song());
+    $p->saveUntyped('not a model');  // should warn
+    $p->saveAll(new Song(), new Album());
+    $m->save(new Song());
+    $m->saveUntyped(new Song());
+}

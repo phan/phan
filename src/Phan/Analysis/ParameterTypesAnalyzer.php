@@ -138,7 +138,9 @@ class ParameterTypesAnalyzer
                     // The method this was cloned from inherited phpdoc types after this copy was created
                     // (from an interface, through the abstract class that this class extends)
                     $method->inheritPHPDocTypesFromCloneSource(
-                        self::mapOverriddenMethodToClass($code_base, $method->getClass($code_base), $clone_source),
+                        $code_base,
+                        $clone_source,
+                        self::getCloneSourceTemplateParameterTypeMap($code_base, $method->getClass($code_base), $clone_source),
                         $offsets
                     );
                 }
@@ -1426,6 +1428,42 @@ class ParameterTypesAnalyzer
             }
         }
         return $overridden_method;
+    }
+
+    /**
+     * The types that $class gives the template types of the class of $source, the method that the copy of an inherited
+     * method in $class was cloned from (as mapOverriddenMethodToClass() uses). A template type that $class does not give
+     * a type (`class PlainRepo extends Repo` without `(at)extends Repo<Album>`, also further up: `@extends Repo<TEntity>` in a
+     * parent without template arguments) is `mixed` there: it is the bound of the template type instead
+     * (`(at)template T of Model`), as for a call on such an object.
+     *
+     * @return array<string,UnionType>
+     */
+    private static function getCloneSourceTemplateParameterTypeMap(CodeBase $code_base, Clazz $class, Method $source): array
+    {
+        $visited = [];
+        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $source->getClassFQSEN(), [], $visited);
+        if (!$ancestor_type) {
+            return [];
+        }
+        $template_parameter_type_map = $ancestor_type->getTemplateParameterTypeMap($code_base);
+        if (!$template_parameter_type_map) {
+            return [];
+        }
+        $source_class_fqsen = $source->getClassFQSEN();
+        if ($code_base->hasClassWithFQSEN($source_class_fqsen)) {
+            $template_type_map = $code_base->getClassByFQSEN($source_class_fqsen)->getTemplateTypeMap();
+            foreach ($template_parameter_type_map as $name => $type) {
+                if ($type->typeCount() !== 1 || !$type->hasMixedOrNonEmptyMixedType()) {
+                    continue;
+                }
+                $bound = ($template_type_map[$name] ?? null)?->getBoundUnionType();
+                if ($bound && !$bound->isEmpty() && !$bound->hasTemplateTypeRecursive()) {
+                    $template_parameter_type_map[$name] = $bound;
+                }
+            }
+        }
+        return $template_parameter_type_map;
     }
 
     /**
