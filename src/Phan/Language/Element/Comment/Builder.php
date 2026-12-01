@@ -3446,6 +3446,26 @@ final class Builder
                 $comment
             ) ?? $comment;
         }
+        if (\str_contains($comment, '<') && \preg_match('/,[ \t]*>/', $comment)) {
+            // `array<string, int,>` and `list<int,>`: a comma before the `>` of the type arguments.
+            // (In a line with a tag and `<`, after the `<`. A literal string is matched first and kept: `'a,>'`)
+            $comment = \preg_replace_callback(
+                '/^([^\n<]*@[a-zA-Z][^\n<]*<)([^\n]*)/m',
+                /** @param array{0:string,1:string,2:string} $match */
+                static function (array $match): string {
+                    return $match[1] . (\preg_replace_callback(
+                        '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|[ \t]*,[ \t]*(?=>)/',
+                        /** @param array{0:string} $inner */
+                        static function (array $inner): string {
+                            $c = $inner[0][0];
+                            return $c === "'" || $c === '"' ? $inner[0] : '';
+                        },
+                        $match[2]
+                    ) ?? $match[2]);
+                },
+                $comment
+            ) ?? $comment;
+        }
         if (\str_contains($comment, '{') && \preg_match('/[ \t]\?[ \t]*:/', $comment)) {
             // `array{files ?: list<string>}`: a space between the key of an optional field of an array shape and its `?`.
             // (A string literal is matched first and kept: `'k ?: v'`. A quoted key is a key: `{'k' ?: int}`)
