@@ -370,7 +370,7 @@ final class ProjectScanner
     private function addPathPackages(InstalledPackages $installed): void
     {
         $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
-        foreach ($needed as $name => $_) {
+        foreach (self::stringKeys($needed) as $name) {
             $relative = $this->relative($installed->getInstallPath($name));
             if ($relative === null || $relative === '.' || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
                 continue;
@@ -394,6 +394,7 @@ final class ProjectScanner
     {
         $queue = [];
         foreach ($this->files as $file => $source) {
+            $file = (string)$file;
             if (\str_ends_with($source, '.files')) {
                 $queue[] = [$file, 0];
             }
@@ -413,7 +414,7 @@ final class ProjectScanner
                 continue;
             }
             [$included_files, $globs] = StaticIncludeResolver::findIncludes($node, $absolute);
-            \sort($included_files);
+            \sort($included_files, \SORT_STRING);
             foreach ($included_files as $included) {
                 $relative = $this->relative($included);
                 if ($relative === null || $relative === '.' || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
@@ -426,7 +427,7 @@ final class ProjectScanner
                     $queue[] = [$relative, $depth + 1];
                 }
             }
-            \sort($globs);
+            \sort($globs, \SORT_STRING);
             foreach ($globs as $pattern) {
                 $dir = \dirname($pattern);
                 if (\str_contains($dir, '*') || \str_contains($dir, '?') || \str_contains($dir, '[') || \str_contains($dir, '{')) {
@@ -536,6 +537,17 @@ final class ProjectScanner
     }
 
     /**
+     * Returns the keys of a map as strings: PHP turns keys such as '2025' (a directory named 2025) into ints.
+     *
+     * @param array<mixed,mixed> $map
+     * @return list<string>
+     */
+    public static function stringKeys(array $map): array
+    {
+        return \array_map('strval', \array_keys($map));
+    }
+
+    /**
      * Returns true if $path is $dir or inside it (both relative, with `/`).
      */
     public static function isInDirectory(string $path, string $dir): bool
@@ -552,6 +564,7 @@ final class ProjectScanner
             return true;
         }
         foreach ($this->directories as $dir => $_) {
+            $dir = (string)$dir;
             if (self::isInDirectory($path, $dir)) {
                 return true;
             }
@@ -740,6 +753,7 @@ final class ProjectScanner
         }
         // thirdpartylibs.xml (Moodle) lists the locations of the libraries of a component, relative to its directory
         foreach ($walker->markers as $dir => $markers) {
+            $dir = (string)$dir;
             if (($markers & ProjectWalker::MARKER_THIRDPARTYLIBS_XML) === 0) {
                 continue;
             }
@@ -836,12 +850,13 @@ final class ProjectScanner
     private function isOwnPackageName(string $package_name): bool
     {
         if ($this->own_vendors === null) {
-            $names = \array_keys($this->path_packages);
+            $names = self::stringKeys($this->path_packages);
             if (is_string($this->composer['name'] ?? null)) {
                 $names[] = $this->composer['name'];
             }
             if (is_array($this->composer['replace'] ?? null)) {
                 foreach ($this->composer['replace'] as $replaced => $_) {
+                    $replaced = (string)$replaced;
                     $names[] = (string)$replaced;
                 }
             }
@@ -900,6 +915,7 @@ final class ProjectScanner
         }
         $explicit = [];
         foreach ($this->autoload_dev_paths as $dir => $section) {
+            $dir = (string)$dir;
             if ($this->isCovered($dir) && !$this->isProtected($dir) && !$this->isInThirdParty($dir) && $this->looksLikeTests($dir)) {
                 $explicit[$dir] = $section;
             }
@@ -941,7 +957,7 @@ final class ProjectScanner
             }
         }
         \sort($names, \SORT_STRING);
-        $explicit_dirs = \array_keys($explicit);
+        $explicit_dirs = self::stringKeys($explicit);
         \sort($explicit_dirs, \SORT_STRING);
         $kept = [];
         foreach ($explicit_dirs as $dir) {
@@ -1033,8 +1049,9 @@ final class ProjectScanner
      */
     public function getProtectedDirectories(): array
     {
-        $result = \array_keys($this->autoload_directories);
+        $result = self::stringKeys($this->autoload_directories);
         foreach ($this->directories as $dir => $source) {
+            $dir = (string)$dir;
             if ($source === '--init-analyze-dir') {
                 $result[] = $dir;
             }
@@ -1050,6 +1067,7 @@ final class ProjectScanner
     {
         $result = [];
         foreach ($this->files as $file => $source) {
+            $file = (string)$file;
             if (str_starts_with($source, 'autoload') || str_starts_with($source, 'included by') || $source === '--init-analyze-file') {
                 $result[] = (string)$file;
             }
@@ -1122,6 +1140,7 @@ final class ProjectScanner
             }
             $protected = false;
             foreach ($this->autoload_directories as $dir => $_) {
+                $dir = (string)$dir;
                 if (\preg_match("@$regex@", $dir . '/')) {
                     $protected = true;
                     break;
@@ -1165,6 +1184,7 @@ final class ProjectScanner
         }
         $count = 0;
         foreach ($walker->template_files as $dir => $n) {
+            $dir = (string)$dir;
             if ($this->isCovered($dir === '' ? '.' : $dir) && !$this->isInThirdParty($dir)) {
                 $count += $n;
             }
@@ -1192,7 +1212,7 @@ final class ProjectScanner
         };
         $count = 0;
         $other = [];
-        $dirs = \array_keys($this->directories);
+        $dirs = self::stringKeys($this->directories);
         \sort($dirs, \SORT_STRING);
         $seen = [];
         foreach ($dirs as $dir) {
@@ -1344,7 +1364,7 @@ final class ProjectScanner
             // Composer 2 makes the class Composer\InstalledVersions available to every project
             $files[$vendor_dir . '/composer/InstalledVersions.php'] = true;
         }
-        [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(\array_keys($directories), \array_keys($files));
+        [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($directories), self::stringKeys($files));
     }
 
     /**
@@ -1438,6 +1458,7 @@ final class ProjectScanner
             }
             if (count($parts) === 1) {
                 foreach ($underscore_prefixes as $prefix => $packages) {
+                    $prefix = (string)$prefix;
                     if (\str_starts_with($name, $prefix . '_')) {
                         foreach ($packages as $package) {
                             $used[$package] = true;
@@ -1737,6 +1758,7 @@ final class ProjectScanner
             }
         }
         foreach ($this->files as $file => $_) {
+            $file = (string)$file;
             if (!\str_contains($file, '/') || !$this->isCoveredByDirectory($file)) {
                 $callback($this->absolute($file));
             }
@@ -1749,6 +1771,7 @@ final class ProjectScanner
     private function isCoveredByDirectory(string $path): bool
     {
         foreach ($this->directories as $dir => $_) {
+            $dir = (string)$dir;
             if (self::isInDirectory($path, $dir)) {
                 return true;
             }
@@ -1855,7 +1878,7 @@ final class ProjectScanner
      */
     public function getDirectoryList(): array
     {
-        return \Phan\Config\Initializer::filterDirectoryAndFileList(\array_keys($this->directories), \array_keys($this->files))[0];
+        return \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($this->directories), self::stringKeys($this->files))[0];
     }
 
     /**
@@ -1863,6 +1886,6 @@ final class ProjectScanner
      */
     public function getFileList(): array
     {
-        return \Phan\Config\Initializer::filterDirectoryAndFileList(\array_keys($this->directories), \array_keys($this->files))[1];
+        return \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($this->directories), self::stringKeys($this->files))[1];
     }
 }

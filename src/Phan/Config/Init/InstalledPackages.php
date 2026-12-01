@@ -139,7 +139,8 @@ final class InstalledPackages
      */
     public function getNames(): array
     {
-        return \array_keys($this->packages);
+        // (A name such as '2025' would be an int key)
+        return \array_map('strval', \array_keys($this->packages));
     }
 
     /**

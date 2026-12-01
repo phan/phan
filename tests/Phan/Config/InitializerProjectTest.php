@@ -1049,4 +1049,53 @@ final class InitializerProjectTest extends TestBase
             'classmap . and files' => [['classmap' => ['.'], 'files' => ['bootstrap.php']], []],
         ];
     }
+
+    /**
+     * Directory, file and package names that are numeric strings ('2025', '1') become int keys of PHP arrays;
+     * --init must not crash or lose them.
+     */
+    public function testNumericNames(): void
+    {
+        // Without composer.json: discovered top-level directories
+        $root = $this->createTemporaryFileTree([
+            '2025/report.php' => "<?php\nfunction report() {}\n",
+            '1/a.php' => "<?php\n",
+            '1/tests/ATest.php' => "<?php\n",
+            '007/b.php' => "<?php\n",
+            '42.php' => "<?php\n",
+        ]);
+        [$settings] = $this->runInit($root);
+        $this->assertSame(['007', '1', '2025'], $settings['directory_list']);
+        $this->assertSame(['42.php'], $settings['file_list']);
+
+        // With composer.json: autoload directories, a classmap file and a bin script with numeric names, and a package named '2025'
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require' => ['2025' => '*', '9/9' => '*'],
+                'require-dev' => ['dev/tool' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => '2025/'], 'classmap' => ['3'], 'files' => ['2025/helpers.php']],
+                'autoload-dev' => ['psr-4' => ['Tests\\' => '2025/tests/']],
+                'bin' => ['7'],
+            ]),
+            '2025/App.php' => "<?php\nnamespace App;\nuse Dev\\Tool\\X;\nclass App {}\n",
+            '2025/helpers.php' => "<?php\nrequire __DIR__ . '/1.php';\n",
+            '2025/1.php' => "<?php\n",
+            '2025/tests/AppTest.php' => "<?php\n",
+            '2025/0/tpl.tpl.php' => "<?php\n",
+            '3' => "<?php\nclass Three {}\n",
+            '7' => "#!/usr/bin/env php\n<?php\necho 7;\nexit(0);\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => '2025', 'install-path' => '../2025', 'autoload' => ['psr-4' => ['N\\' => 'src/']]],
+                ['name' => '9/9', 'install-path' => '../9/9', 'autoload' => ['psr-4' => ['Nine\\' => '1/']]],
+                ['name' => 'dev/tool', 'install-path' => '../dev/tool', 'autoload' => ['psr-4' => ['Dev\\Tool\\' => '0/']]],
+            ])),
+            'vendor/2025/src/N.php' => "<?php\n",
+            'vendor/9/9/1/Nine.php' => "<?php\n",
+            'vendor/dev/tool/0/X.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['2025', 'vendor/2025/src', 'vendor/9/9/1', 'vendor/dev/tool/0'], $settings['directory_list'], $output);
+        $this->assertSame(['3', '7'], $settings['file_list']);
+        $this->assertSame([], self::parsedAmong($settings, ['2025/tests/AppTest.php', '2025/0/tpl.tpl.php']));
+    }
 }

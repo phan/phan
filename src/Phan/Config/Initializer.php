@@ -829,8 +829,8 @@ EOT;
      */
     public static function filterDirectoryAndFileList(array $directory_list, array $file_list): array
     {
-        \sort($directory_list);
-        \sort($file_list);
+        \sort($directory_list, \SORT_STRING);
+        \sort($file_list, \SORT_STRING);
         if (count($directory_list) > 0) {
             $filter = self::createNotInDirectoryFilter($directory_list);
             $directory_list = \array_filter($directory_list, $filter);
