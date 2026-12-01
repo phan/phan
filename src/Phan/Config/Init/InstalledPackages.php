@@ -174,13 +174,30 @@ final class InstalledPackages
 
     /**
      * Removes `.` and `..` components (without resolving symbolic links) and uses `/` as the separator.
+     * The prefixes of Windows paths are kept: a drive as it is spelled (`C:/`, `c:/`), a UNC share (`//server/share/`),
+     * a long path (`//?/C:/`). A drive-relative path (`C:a`) is only converted to `/`.
      */
     public static function normalizeAbsolutePath(string $path): string
     {
         $path = \str_replace('\\', '/', $path);
         $prefix = '';
-        if (\preg_match('@^(?:[A-Za-z]:)?/+@', $path, $matches)) {
-            $prefix = \rtrim($matches[0], '/') . '/';
+        $is_unc = false;
+        if (\preg_match('@^//[?.]/@', $path, $matches)) {
+            // Windows long path or device path (`\\?\C:\...`, `\\?\UNC\server\share\...`)
+            $prefix = $matches[0];
+            $path = \substr($path, 4);
+        }
+        if (\preg_match('@^[A-Za-z]:/+@', $path, $matches)) {
+            // A drive (`C:\`, `c:/`), as it is spelled
+            $prefix .= \rtrim($matches[0], '/') . '/';
+            $path = \substr($path, \strlen($matches[0]));
+        } elseif ($prefix === '' && \preg_match('@^//+([^/]+)(?:/+([^/]+))?/*@', $path, $matches)) {
+            // A UNC path (`\\server\share\...`): `..` doesn't go above the share
+            $prefix = '//' . $matches[1] . '/' . (isset($matches[2]) ? $matches[2] . '/' : '');
+            $is_unc = true;
+            $path = \substr($path, \strlen($matches[0]));
+        } elseif ($prefix === '' && \preg_match('@^/+@', $path, $matches)) {
+            $prefix = '/';
             $path = \substr($path, \strlen($matches[0]));
         }
         $parts = [];
@@ -195,6 +212,8 @@ final class InstalledPackages
                 $parts[] = $part;
             }
         }
-        return $prefix . \implode('/', $parts);
+        $result = $prefix . \implode('/', $parts);
+        // (No trailing slash, except for a root such as `/` or `C:/`: `//server/share`)
+        return $is_unc && $result === $prefix ? \rtrim($result, '/') : $result;
     }
 }

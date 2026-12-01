@@ -814,6 +814,46 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Paths are normalized to `/` without `.` and `..`, keeping the prefixes of Windows paths (drives, UNC shares, long paths).
+     *
+     * @dataProvider normalizeAbsolutePathProvider
+     */
+    public function testNormalizeAbsolutePath(string $expected, string $path): void
+    {
+        $this->assertSame($expected, InstalledPackages::normalizeAbsolutePath($path));
+    }
+
+    /**
+     * @return array<string,array{0:string,1:string}>
+     */
+    public static function normalizeAbsolutePathProvider(): array
+    {
+        return [
+            'unix' => ['/a/c', '/a/b/../c/./'],
+            'unix root' => ['/', '/'],
+            'unix .. above the root' => ['/a', '/../a'],
+            'repeated slashes' => ['/a/b', '/a//b///'],
+            'drive with backslashes' => ['C:/a/c', 'C:\\a\\b\\..\\c'],
+            'drive with slashes' => ['C:/a/b', 'C:/a/b'],
+            'lowercase drive' => ['c:/a', 'c:\\a\\'],
+            'drive root' => ['C:/', 'C:\\'],
+            '.. above a drive root' => ['C:/a', 'C:\\..\\a'],
+            'drive-relative path (unchanged)' => ['C:a/b', 'C:a\\b'],
+            'UNC' => ['//server/share/project', '\\\\server\\share\\project'],
+            'UNC with a trailing separator' => ['//server/share/project', '\\\\server\\share\\project\\'],
+            '.. in a UNC path' => ['//server/share/b', '\\\\server\\share\\a\\..\\b'],
+            '.. above a UNC share' => ['//server/share/x', '\\\\server\\share\\..\\..\\x'],
+            'UNC with slashes' => ['//server/share/project', '//server/share/project'],
+            'UNC share' => ['//server/share', '\\\\server\\share\\'],
+            'long path drive root' => ['//?/C:/', '\\\\?\\C:\\'],
+            'long path' => ['//?/C:/a/c', '\\\\?\\C:\\a\\b\\..\\c'],
+            'long UNC path' => ['//?/UNC/server/share/a', '\\\\?\\UNC\\server\\share\\a'],
+            'relative' => ['a/c', 'a/b/../c'],
+            'relative ..' => ['../a', '../a'],
+        ];
+    }
+
+    /**
      * @return array<string,array{0:array<string,mixed>,1:array<string,mixed>}>
      */
     public static function rootCoveredProvider(): array
