@@ -62,3 +62,36 @@ function testUnbound(PlainRepository $p, PlainMiddleRepository $m): void {
     $m->save(new Song());
     $m->saveUntyped(new Song());
 }
+
+// A parameter that accepts null keeps accepting it when its (at)param type is inherited through the parent.
+class NModel6096 {}
+class NAlbum6096 extends NModel6096 {}
+class NSong6096 extends NModel6096 {}
+/** @template T of NModel6096 */
+interface NContract6096 {
+    /** @param T|null $m */
+    public function keep(?NModel6096 $m = null): void;
+    /** @param T $m */
+    public function opt(NModel6096 $m = null): void;
+}
+/**
+ * @template T of NModel6096
+ * @implements NContract6096<T>
+ */
+abstract class NRepo6096 implements NContract6096 {
+    /** @inheritDoc */
+    public function keep(?NModel6096 $m = null): void {}
+    /** @inheritDoc */
+    public function opt(NModel6096 $m = null): void {}
+}
+/** @extends NRepo6096<NAlbum6096> */
+class NAlbumRepo6096 extends NRepo6096 {}
+function nullable_6096(NAlbumRepo6096 $a): void {
+    $a->keep(null);
+    $a->keep();
+    $a->opt(null);
+    $a->opt();
+    $a->opt(new NAlbum6096());
+    $a->opt(new NSong6096());  // should warn
+    $a->keep(new NSong6096());  // should warn
+}

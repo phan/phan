@@ -1178,6 +1178,11 @@ class Method extends ClassElement implements FunctionInterface
                     if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
                         continue;
                     }
+                    if ($current_type->containsNullable() && !$new_type->containsNullableOrMixed()) {
+                        // The parameter accepts null (`?Model $m`, `Model $m = null`): `(at)param T $m` of the interface
+                        // does not take that away, as for a parameter that is not inherited.
+                        $new_type = $new_type->nullableClone();
+                    }
                     if ($current_type->hasRealTypeSet()) {
                         $new_type = $new_type->withRealTypeSet($current_type->getRealTypeSet());
                     }
