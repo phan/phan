@@ -1,0 +1,6 @@
+%s:10 PhanDebugAnnotation @phan-debug-var requested for variable $obj - it has union type \ArrayAccess(real=\ArrayAccess)
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type array{a:array{b:non-zero-int}}(real=array{a:array{b:non-zero-int}}|non-empty-array<mixed,mixed>)
+%s:21 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'a' of $s of array type array{a?:array{b?:int}}
+%s:21 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'b' of $s['a'] of array type array{b?:int}
+%s:23 PhanNonClassMethodCall Call to method set on non-class type array{b:non-zero-int}
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type array{a:array{b:non-zero-int}|non-empty-array<string,?int>}|non-empty-array<string,array<string,?int>>(real=array{a:array{b:non-zero-int}|non-empty-array<string,?int>}|non-empty-array<mixed,mixed>)
