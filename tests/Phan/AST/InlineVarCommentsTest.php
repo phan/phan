@@ -244,7 +244,9 @@ EOT;
     public function testTagParsing(): void
     {
         // A type that is not read completely is ignored, instead of using a part of it as a tag without a name
-        $this->assertSame([], InlineVarComments::parseTags('/** @var null | int-mask-of<Foo::*> $flags */'));
+        $this->assertSame([], InlineVarComments::parseTags('/** @var null | Foo[\'k\'] $flags */'));
+        // (A pseudo-type with a `-` in its name is read)
+        $this->assertSame([['flags', 'null | int-mask-of<Foo::*>']], InlineVarComments::parseTags('/** @var null | int-mask-of<Foo::*> $flags */'));
         $this->assertSame([], InlineVarComments::parseTags('/** @var int| $x */'));
         $this->assertSame([], InlineVarComments::parseTags('/** @var Foo<Bar $x */'));
         // Tags for an array element or a property are not read

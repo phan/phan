@@ -1,5 +1,4 @@
 %s:10 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @phpstan-type Truncated 'a'|'b'|': after 'a'|'b', saw '|'
-%s:26 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @phpstan-type Commented array{': after array, saw '{'
 %s:35 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type 'App\\Models\\User'|'\x28y\x29'|'\x5bx\x5d'|'\x60cmd\x60'|'\x7e'|'a\x7bb\x7d'
 %s:40 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type 'a\x40b'|'c\x28d\x29'|'e$f'
 %s:45 PhanDebugAnnotation @phan-debug-var requested for variable $shape - it has union type array{op:'\x28',close:'\x29',list:list<'\x5ba\x5d'>|list<'\x7bb\x7d'>}

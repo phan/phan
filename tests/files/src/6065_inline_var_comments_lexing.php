@@ -37,7 +37,7 @@ function static_and_global(): void {
 }
 
 function partial_types(int $flags): void {
-    /** @var null | int-mask-of<Foo::*> $flags */
+    /** @var null | Foo['k'] $flags */
     $other = 5;
     /** @var int| $p1 */
     $p1 = 'x';

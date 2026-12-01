@@ -1,0 +1,9 @@
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type 0|1|2|3|4|5|6|7
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type int
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type int
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type 0|1|2|3|null
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type 0
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type 0|1|2|3(real=int)
+%s:35 PhanTypeMismatchArgumentProbablyReal Argument 1 ($mode) is 8 of type int (value: 8) but \NS6075\Flags::open() takes int (value: 0)|int (value: 1)|int (value: 2)|int (value: 3)|int (value: 4)|int (value: 5)|int (value: 6)|int (value: 7) (real type int) defined at %s:27 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
