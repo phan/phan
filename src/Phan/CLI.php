@@ -1820,6 +1820,8 @@ class CLI
     project needs outside of development (the "require" section and what
     it requires, from installed.json). Packages that only "require-dev"
     needs are left out, unless the analyzed code uses their namespaces.
+    Of a huge package required indirectly (more than 5,000 PHP files, e.g.
+    google/apiclient-services), only the namespaces the code uses are parsed.
   - Tests are excluded with exclude_file_regex: the "autoload-dev"
     directories, "exclude-from-classmap", and directories named tests/Tests
     (or test/spec with test files) in the project's directories.
@@ -1833,6 +1835,8 @@ class CLI
   - PHP files with the extensions .inc, .module, .install, .profile,
     .theme, .engine and .phtml are detected and added to
     'analyzed_file_extensions'.
+  - 'enable_class_alias_support' is set if the code calls class_alias()
+    with literal class names.
 
   phan --init prints a summary of what it found. Look at the generated file,
   and see https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base
