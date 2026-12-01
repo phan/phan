@@ -359,6 +359,7 @@ Bug fixes:
 - Initializing a `readonly` (or `@phan-read-only`) property in `__unserialize()` or `__wakeup()` is no longer `PhanAccessReadOnlyProperty`: these methods initialize an object that is created without calling the constructor (3 times in Tempest).
 - Issue messages show `__NAMESPACE__` as written, not as `__NAME__`.
 - Issue messages show an increment or decrement of a property as written (`++($this->count)`), not as `($this->count - -1)`.
+- `PhanAccessMethodInternal`, `PhanAccessPropertyInternal` and `PhanAccessClassConstantInternal` name the `@internal` element that is accessed and its namespace: the method of the parent class or the trait that declares it (`\Doctrine\DBAL\Connection::getParams() of namespace \Doctrine\DBAL`), not the class that inherits it (`\TYPO3\CMS\Core\Database\Connection::getParams() of namespace \TYPO3\CMS\Core\Database ... from namespace \TYPO3\CMS\Core\Database`, 50 times in TYPO3).
 
 Maintenance:
 - Add `internal/check_signature_map_against_reflection.php` and `internal/update_signature_map_from_reflection.php`, which compare the signature map of each PHP version with Reflection and update it (run with each PHP version from 8.1 to the newest in order), and `internal/lib/SignatureReflectionCheckPlugin.php`, which compares the signatures that Phan loads from the map, the bundled stubs and Reflection

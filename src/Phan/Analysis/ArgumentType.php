@@ -442,13 +442,22 @@ final class ArgumentType
                 $context
             )
         ) {
+            if ($method instanceof Method) {
+                // Name the method that is (at)internal (e.g. of the parent class or the trait), not the inherited copy
+                $defining_fqsen = $method->getRealDefiningFQSEN();
+                $method_representation = $defining_fqsen . '()';
+                $method_namespace = $defining_fqsen->getFullyQualifiedClassName()->getNamespace();
+            } else {
+                $method_representation = $method->getRepresentationForIssue();
+                $method_namespace = $method->getElementNamespace();
+            }
             Issue::maybeEmit(
                 $code_base,
                 $context,
                 Issue::AccessMethodInternal,
                 $context->getLineNumberStart(),
-                $method->getRepresentationForIssue(),
-                $method->getElementNamespace() ?: '\\',
+                $method_representation,
+                $method_namespace ?: '\\',
                 $method->getFileRef()->getFile(),
                 $method->getFileRef()->getLineNumberStart(),
                 ($context->getNamespace()) ?: '\\'
