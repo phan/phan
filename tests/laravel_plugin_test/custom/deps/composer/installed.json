@@ -1,0 +1,14 @@
+{
+    "packages": [
+        {
+            "name": "acme/debugbar",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "Debugbar": "Acme\\Debugbar\\Facades\\Debugbar"
+                    }
+                }
+            }
+        }
+    ]
+}

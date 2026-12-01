@@ -1,0 +1,3 @@
+src/001_custom.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $config - it has union type (empty union type)
+src/001_custom.php:21 PhanUndeclaredClassMethod Call to method select from undeclared class \DB (Did you mean class \Illuminate\Support\Facades\DB)
+src/001_custom.php:25 PhanDebugAnnotation @phan-debug-var requested for variable $user - it has union type \Illuminate\Contracts\Auth\Authenticatable|null

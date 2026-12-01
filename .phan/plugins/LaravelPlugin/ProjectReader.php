@@ -9,6 +9,7 @@ use ast\Node;
 use Phan\CodeBase;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Library\Paths;
+use Phan\Phan;
 
 /**
  * What LaravelPlugin knows about a Laravel project, read statically (see ProjectReader).
@@ -60,6 +61,12 @@ final class ProjectReader
     /** @var ?string the root directory of the laravel/framework package, if found */
     private ?string $framework_root = null;
 
+    /**
+     * @var bool true if the framework's base configuration files are merged into the application's configuration
+     * (and used for the files it does not have), as in Laravel 11+ (false for an application that extends the container)
+     */
+    private bool $uses_base_config = false;
+
     public function __construct(
         private readonly CodeBase $code_base,
         private readonly string $project_root
@@ -78,14 +85,49 @@ final class ProjectReader
         }
         $this->framework_root = self::findFrameworkRoot($facade_file, 'Support', 'Facades') ?? self::findFrameworkRoot($application_file, 'Foundation');
 
+        $custom_container_class = $this->findCustomContainerClass();
+        if ($custom_container_class !== null) {
+            $this->note("the application extends the container ($custom_container_class): not using the framework's container keys or base configuration");
+        } else {
+            $this->uses_base_config = true;
+        }
+
         $default_aliases = $facade_file !== null ? $this->readDefaultAliases($facade_file) : null;
         $aliases = \array_merge(
             $this->readApplicationAliases($default_aliases),
             $this->readPackageAliases()
         );
-        $container_bindings = $application_file !== null ? $this->readContainerBindings($application_file) : [];
+        // An application that extends the container may bind other classes to the core keys
+        $container_bindings = $application_file !== null && $custom_container_class === null ? $this->readContainerBindings($application_file) : [];
         [$default_guard, $guard_models] = $this->readAuthGuards();
         return new ProjectFacts($aliases, $container_bindings, $default_guard, $guard_models, $this->notes);
+    }
+
+    /**
+     * Returns the name of a class of the analyzed code (not in a directory excluded from the analysis, such as vendor/)
+     * that extends Illuminate\Foundation\Application or Illuminate\Container\Container, or null.
+     * Such an application may bind its own classes to the core container keys, and may load its configuration in its own way.
+     */
+    private function findCustomContainerClass(): ?string
+    {
+        $container_classes = ['illuminate\\foundation\\application' => true, 'illuminate\\container\\container' => true];
+        foreach ($this->code_base->getUserDefinedClassMap() as $class) {
+            $current = $class;
+            for ($depth = 0; $depth < 20 && $current->hasParentType(); $depth++) {
+                $parent_fqsen = $current->getParentClassFQSEN();
+                if (isset($container_classes[\strtolower(\ltrim($parent_fqsen->__toString(), '\\'))])) {
+                    if (Phan::isExcludedAnalysisFile($class->getFileRef()->getFile())) {
+                        break;
+                    }
+                    return \ltrim($class->getFQSEN()->__toString(), '\\');
+                }
+                if (!$this->code_base->hasClassWithFQSEN($parent_fqsen)) {
+                    break;
+                }
+                $current = $this->code_base->getClassByFQSENWithoutHydrating($parent_fqsen);
+            }
+        }
+        return null;
     }
 
     private function note(string $note): void
@@ -207,6 +249,10 @@ final class ProjectReader
             $base_config = $this->readBaseConfigFile('app', $default_aliases);
             $aliases = \is_array($base_config) ? ($base_config['aliases'] ?? null) : null;
             $source = 'the base config/app.php of laravel/framework';
+            if (!$this->uses_base_config) {
+                $source = ($app_config === null ? 'config/app.php (missing)' : "config/app.php (no 'aliases')") .
+                    ' or the base configuration (not used for this application)';
+            }
         }
         if (!\is_array($aliases)) {
             $this->note("no aliases from $source");
@@ -378,7 +424,7 @@ final class ProjectReader
             }
         }
         if ($config === null) {
-            $this->note('no config/auth.php');
+            $this->note($this->uses_base_config ? 'no config/auth.php' : 'no config/auth.php, and the base configuration is not used for this application');
             return [null, []];
         }
         $defaults = $config['defaults'] ?? null;
@@ -412,7 +458,7 @@ final class ProjectReader
      */
     private function readBaseConfigFile(string $name, ?array $default_aliases = null): array|UnresolvedValue|null
     {
-        if ($this->framework_root === null) {
+        if ($this->framework_root === null || !$this->uses_base_config) {
             return null;
         }
         return $this->readConfigFile($this->framework_root . \DIRECTORY_SEPARATOR . 'config' . \DIRECTORY_SEPARATOR . $name . '.php', $default_aliases);
