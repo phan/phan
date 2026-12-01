@@ -3512,11 +3512,15 @@ final class Builder
         }
         if (\str_contains($comment, '<') && \preg_match('/,[ \t]*>/', $comment)) {
             // `array<string, int,>` and `list<int,>`: a comma before the `>` of the type arguments.
-            // (In a line with a tag and `<`, after the `<`. A literal string is matched first and kept: `'a,>'`)
+            // (In a line with a tag and `<`, after the name of the tag. A literal string is matched first and kept, also one
+            // before the first `<` outside of literal strings: `array{'a<b,>': int}`)
             $comment = \preg_replace_callback(
-                '/^([^\n<]*@[a-zA-Z][^\n<]*<)([^\n]*)/m',
+                '/^([^\n@]*@[a-zA-Z][a-zA-Z-]*)([^\n]*)/m',
                 /** @param array{0:string,1:string,2:string} $match */
                 static function (array $match): string {
+                    if (!\str_contains($match[2], '<')) {
+                        return $match[0];
+                    }
                     return $match[1] . (\preg_replace_callback(
                         '/\'(?:[^\'\\\\\n]|\\\\.)*\'|"[^"\n]*"|[ \t]*,[ \t]*(?=>)/',
                         /** @param array{0:string} $inner */

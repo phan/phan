@@ -5,3 +5,4 @@
 %s:13 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $l[0] of type int but \strlen() takes string
 %s:14 PhanTypeMismatchReturn Returning ['a'=>'b'] of type array{a:'b'} but trailing_comma_6116() is declared to return array<string,int>
 %s:19 PhanDebugAnnotation @phan-debug-var requested for variable $spaced - it has union type array<string,int>(real=array)
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $literal - it has union type 'a\x3cb\x2c\x3ec'|list<int>

@@ -19,3 +19,10 @@ function trailing_comma_6116(array $c, array $l, array $lit): array {
 function spaced_6116(array $spaced): void {
     '@phan-debug-var $spaced';
 }
+/**
+ * A literal string with `<` and `,>` before the type arguments is kept as written.
+ * @param 'a<b,>c'|list<int,> $literal
+ */
+function literal_6116($literal): void {
+    '@phan-debug-var $literal';
+}
