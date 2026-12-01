@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Phan\Language\Element\Comment;
 
+use ast;
+use ast\Node;
 use Closure;
 use Phan\Analysis\ConditionVisitor;
+use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
+use Phan\Language\Context;
 use Phan\Language\Element\ClassConstant;
 use Phan\Language\Element\EnumCase;
 use Phan\Language\FQSEN\FullyQualifiedClassConstantName;
@@ -500,17 +504,19 @@ final class ConditionalReturnType
                 // Not known: the condition can't be decided
                 return null;
             }
-            if ($constant instanceof EnumCase) {
-                if ($arg_constant && $constant->getFQSEN() === $arg_constant) {
+            $enum_case = self::enumCaseOfConstant($code_base, $constant);
+            if ($enum_case) {
+                if ($arg_constant && $enum_case === $arg_constant) {
                     return true;
                 }
                 $has_enum_case = true;
-                $condition = $condition->withType($constant_fqsen->getFullyQualifiedClassName()->asType());
+                $condition = $condition->withType($enum_case->getFullyQualifiedClassName()->asType());
                 continue;
             }
             $value_type = $constant->getUnionType();
-            if ($value_type->isEmpty() || $value_type->hasTypeMatchingCallback(static function (Type $type): bool {
-                return !($type instanceof LiteralTypeInterface || $type instanceof NullType || $type instanceof TrueType || $type instanceof FalseType);
+            // (A constant with one of several values, `PHP_INT_SIZE === 8 ? 'a' : 'b'`, is not known to have the value of an argument)
+            if ($value_type->typeCount() !== 1 || $value_type->hasTypeMatchingCallback(static function (Type $type): bool {
+                return $type->isNullable() || !($type instanceof LiteralTypeInterface || $type instanceof NullType || $type instanceof TrueType || $type instanceof FalseType);
             })) {
                 $is_exact = false;
             }
@@ -524,6 +530,53 @@ final class ConditionalReturnType
         $verdict = self::evaluateCondition($code_base, $arg_type, $condition);
         // (Being one of the enums is not being one of the cases, and a class constant that is not a literal may have another value)
         return $verdict === true && ($has_enum_case || !$is_exact) ? null : $verdict;
+    }
+
+    /**
+     * @return ?FullyQualifiedClassConstantName the enum case that $node (`Suit::Hearts`) is, if it is one.
+     * A class constant whose value is an enum case (`const DEFAULT = self::Hearts;`) is that enum case.
+     * Any other class constant, also one declared in an enum (`const LABEL = 'x';`), is not.
+     */
+    public static function enumCaseOfNode(CodeBase $code_base, Context $context, Node $node, int $depth = 0): ?FullyQualifiedClassConstantName
+    {
+        if ($node->kind !== ast\AST_CLASS_CONST) {
+            return null;
+        }
+        $constant_name = $node->children['const'];
+        $class_node = $node->children['class'];
+        if (!\is_string($constant_name) || !($class_node instanceof Node) || $class_node->kind !== ast\AST_NAME) {
+            return null;
+        }
+        $class_name = $class_node->children['name'];
+        if (!\is_string($class_name) || \in_array(\strtolower($class_name), ['static', 'parent'], true)) {
+            // (`static::` may be a subclass)
+            return null;
+        }
+        try {
+            $class_fqsen_list = \iterator_to_array(UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node)->asClassFQSENList($context), false);
+        } catch (\Exception) {
+            return null;
+        }
+        if (\count($class_fqsen_list) !== 1) {
+            return null;
+        }
+        $constant = self::findClassConstant($code_base, FullyQualifiedClassConstantName::make($class_fqsen_list[0], $constant_name));
+        return $constant ? self::enumCaseOfConstant($code_base, $constant, $depth) : null;
+    }
+
+    /**
+     * @return ?FullyQualifiedClassConstantName the enum case that $constant is, or that is its value (`const DEFAULT = self::Hearts;`)
+     */
+    private static function enumCaseOfConstant(CodeBase $code_base, ClassConstant $constant, int $depth = 0): ?FullyQualifiedClassConstantName
+    {
+        if ($constant instanceof EnumCase) {
+            return $constant->getFQSEN();
+        }
+        $value_node = $constant->getNodeForValue();
+        if (!($value_node instanceof Node) || $depth >= 3) {
+            return null;
+        }
+        return self::enumCaseOfNode($code_base, $constant->getContext(), $value_node, $depth + 1);
     }
 
     /**

@@ -73,3 +73,34 @@ function test(Schema $s, Cap $var, string $str): void {
     $o = Modes::m($str);
     '@phan-debug-var $o';
 }
+
+enum Mode { case A; case B; const LABEL = 'x'; const ALIAS = self::A; }
+final class Sized { const MODE = PHP_INT_SIZE === 8 ? 'a' : 'b'; }
+/** @return ($x is Mode::LABEL ? int : string) */
+function label(mixed $x) { return $x === Mode::LABEL ? 1 : 'x'; }
+/** @return ($x is Mode::A ? int : string) */
+function caseA(mixed $x) { return $x === Mode::A ? 1 : 'x'; }
+/** @return ($x is Mode::ALIAS ? int : string) */
+function alias(mixed $x) { return $x === Mode::ALIAS ? 1 : 'x'; }
+/** @return ($x is Sized::MODE ? int : string) */
+function sized(string $x) { return $x === Sized::MODE ? 1 : 'x'; }
+
+function testConstantsOfEnums(): void {
+    $a = label(Mode::LABEL);  // a constant of an enum is not an enum case
+    '@phan-debug-var $a';
+    $b = label(Mode::A);
+    '@phan-debug-var $b';
+    $c = caseA(Mode::ALIAS);  // a constant whose value is an enum case
+    '@phan-debug-var $c';
+    $d = caseA(Mode::B);
+    '@phan-debug-var $d';
+    $e = alias(Mode::A);
+    '@phan-debug-var $e';
+    $f = alias(Mode::B);
+    '@phan-debug-var $f';
+    $g = sized('a');  // the constant may be 'a' or 'b'
+    '@phan-debug-var $g';
+    $h = sized('c');
+    '@phan-debug-var $h';
+    echo $a, $b, $c, $d, $e, $f, $g, $h;
+}

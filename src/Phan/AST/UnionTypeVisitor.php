@@ -4433,26 +4433,28 @@ class UnionTypeVisitor extends AnalysisVisitor
                             // This preserves intersection types and generic type parameters,
                             // but avoids introducing impossible cases when `$foo` was a union.
                             $class_fqsen = $class->getFQSEN();
-                            $static_type_for_this_call = $expression_type->findTypeMatchingCallback(
-                                function (Type $type) use ($class_fqsen): bool {
-                                    if (!$type->isObject()) {
-                                        return false;
-                                    }
-                                    // Check if this type is the class itself or a subclass
-                                    if ($type->asFQSEN() === $class_fqsen) {
-                                        return true;
-                                    }
-                                    return $type->isSubclassOf($class_fqsen->asType(), $this->code_base);
+                            // (Each of the types of a union, `Builder<A>|Builder<B>`, is the object for its own result)
+                            $static_types_for_this_call = [];
+                            foreach ($expression_type->getTypeSet() as $type) {
+                                if (!$type->isObject()) {
+                                    continue;
                                 }
-                            );
-                            if ($static_type_for_this_call) {
-                                // Remove the base class type if present (Method::getUnionType() may add it)
+                                // Check if this type is the class itself or a subclass
+                                if ($type->asFQSEN() === $class_fqsen || $type->isSubclassOf($class_fqsen->asType(), $this->code_base)) {
+                                    $static_types_for_this_call[] = $type;
+                                }
+                            }
+                            if ($static_types_for_this_call) {
                                 $class_type = $class_fqsen->asType();
-                                $union_type = $union_type->withoutType($class_type);
+                                $declared_union_type = $method->getUnionTypeWithUnmodifiedStatic();
+                                // Remove the base class type if present (Method::getUnionType() may add it),
+                                // unless the method declares it (`(at)return Box<static>|self`)
+                                if (!$declared_union_type->hasType($class_type)) {
+                                    $union_type = $union_type->withoutType($class_type);
+                                }
                                 // The same for a type that has `static` nested in it, e.g. Closure():\A next to Closure():static,
                                 // unless the method declares that type itself (`(at)return array{v:static}|array{v:\A}`).
                                 // Types are compared as strings: callable types are not unique instances.
-                                $declared_union_type = $method->getUnionTypeWithUnmodifiedStatic();
                                 $declared_types_for_class = [];
                                 // Not for a return type that depends on the arguments (`(at)return array{v:static}|T`):
                                 // an argument may give the same type, which cannot be told apart from the added one.
@@ -4481,7 +4483,13 @@ class UnionTypeVisitor extends AnalysisVisitor
                                         }
                                     }
                                 }
-                                $union_type = $union_type->withStaticResolvedTo($static_type_for_this_call);
+                                if (\count($static_types_for_this_call) === 1) {
+                                    $union_type = $union_type->withStaticResolvedTo($static_types_for_this_call[0]);
+                                } else {
+                                    $union_type = UnionType::merge(\array_map(static function (Type $static_type) use ($union_type): UnionType {
+                                        return $union_type->withStaticResolvedTo($static_type);
+                                    }, $static_types_for_this_call));
+                                }
                                 if ($declared_types_for_class) {
                                     // (Keeping the real types)
                                     $union_type = UnionType::of(\array_merge($union_type->getTypeSet(), $declared_types_for_class), $union_type->getRealTypeSet());

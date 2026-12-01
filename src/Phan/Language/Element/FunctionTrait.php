@@ -1502,32 +1502,10 @@ trait FunctionTrait
         } else {
             return null;
         }
-        if (!($arg instanceof Node) || $arg->kind !== ast\AST_CLASS_CONST) {
+        if (!($arg instanceof Node)) {
             return null;
         }
-        $constant_name = $arg->children['const'];
-        $class_node = $arg->children['class'];
-        if (!\is_string($constant_name) || !($class_node instanceof Node) || $class_node->kind !== ast\AST_NAME) {
-            return null;
-        }
-        $class_name = $class_node->children['name'];
-        if (!\is_string($class_name) || \in_array(\strtolower($class_name), ['static', 'parent'], true)) {
-            // (`static::` may be a subclass, and enums have no parent)
-            return null;
-        }
-        try {
-            $class_fqsen_list = \iterator_to_array(UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node)->asClassFQSENList($context), false);
-        } catch (\Exception) {
-            return null;
-        }
-        if (\count($class_fqsen_list) !== 1) {
-            return null;
-        }
-        $class_fqsen = $class_fqsen_list[0];
-        if (!$code_base->hasClassWithFQSEN($class_fqsen) || !$code_base->getClassByFQSEN($class_fqsen)->isEnum()) {
-            return null;
-        }
-        return FullyQualifiedClassConstantName::make($class_fqsen, $constant_name);
+        return ConditionalReturnType::enumCaseOfNode($code_base, $context, $arg);
     }
 
     /**

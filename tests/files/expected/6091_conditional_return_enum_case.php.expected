@@ -27,3 +27,11 @@
 %s:71 PhanUnusedVariable Unused definition of variable $n
 %s:73 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type int|string
 %s:73 PhanUnusedVariable Unused definition of variable $o
+%s:89 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
+%s:91 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type string
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:95 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type string
+%s:97 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type int
+%s:99 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type string
+%s:101 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type int|string
+%s:103 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type string
