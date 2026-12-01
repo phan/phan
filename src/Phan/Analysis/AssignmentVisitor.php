@@ -2107,10 +2107,11 @@ class AssignmentVisitor extends AnalysisVisitor
             $is_same_or_subclass = $method_class_type->isSubtypeOf($property_class_type, $this->code_base) || $method_class_fqsen === $class_fqsen;
 
             // Both native readonly and @phan-read-only only allow setting in __construct
+            // and in __unserialize/__wakeup, which initialize an object that is created without calling the constructor
             // (and __clone for PHP 8.3+ native readonly)
             $allowed_methods = $is_native_readonly && Config::get_closest_minimum_target_php_version_id() >= 80300
-                ? [ '__construct', '__clone' ]
-                : [ '__construct' ];
+                ? [ '__construct', '__unserialize', '__wakeup', '__clone' ]
+                : [ '__construct', '__unserialize', '__wakeup' ];
 
             if ($method instanceof Method && in_array(strtolower($method->getName()), $allowed_methods, true) && $is_same_or_subclass) {
                 // For native readonly, also check for multiple assignments in the same method
