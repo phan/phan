@@ -74,6 +74,9 @@ Usage: ./phan [options] [files...]
   Generates a `.phan/config.php` in the current directory
   based on the project's composer.json.
   The logic used to generate the config file is currently very simple.
+  If the directories to analyze contain PHP files with the extensions
+  .inc, .module, .install, .profile, .theme or .engine (e.g. Drupal 7),
+  these extensions are added to 'analyzed_file_extensions'.
   Some third party classes (e.g. in vendor/)
   will need to be manually added to 'directory_list' or excluded,
   and you may end up with a large number of issues to be manually suppressed.

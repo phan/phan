@@ -158,6 +158,16 @@ class MultiFileTest extends AbstractPhanFileTestBase
                 ],
                 MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6065.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
             ],
+            // A literal class_alias() call creates an undeclared class while enable_class_alias_support is false:
+            // the issues about that class suggest the setting.
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6080_aliases.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6080_use.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6080.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6080_config.php',
+            ],
             // Manually add additional file sets and expected
             // output here.
 

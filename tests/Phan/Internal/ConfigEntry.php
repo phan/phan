@@ -154,6 +154,7 @@ class ConfigEntry
         'print_memory_usage_summary' => self::CATEGORY_HIDDEN_CLI_ONLY,
         'skip_slow_php_options_warning' => self::CATEGORY_OUTPUT,
         'skip_missing_tokenizer_warning' => self::CATEGORY_OUTPUT,
+        'skip_unknown_config_settings_warning' => self::CATEGORY_OUTPUT,
         'autoload_internal_extension_signatures' => self::CATEGORY_ANALYSIS,
         'autoload_internal_extension_signatures_template_classes' => self::CATEGORY_ANALYSIS,
         'autoload_internal_extension_signatures_template_functions' => self::CATEGORY_ANALYSIS,

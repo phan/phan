@@ -125,6 +125,14 @@ class CodeBase
     private $fqsen_alias_map;
 
     /**
+     * @var array<string,array<string,array{0:FullyQualifiedClassName,1:string}>>
+     * Maps the lowercase FQSEN of an alias in a class_alias('Original', 'Alias') call with literal arguments in the global scope,
+     * which was not read because enable_class_alias_support is false, to the files with such calls,
+     * and each of those files to the original class and the location of its first call (used for suggestions)
+     */
+    private $ignored_class_alias_locations = [];
+
+    /**
      * @var ?array<string,list<FullyQualifiedClassName>>
      * The result of getDirectChildClassIndex(), until a class or a class alias is added or removed
      */
@@ -1040,6 +1048,7 @@ class CodeBase
             clone($this->fqsen_class_map_reflection);
         $code_base->fqsen_alias_map =
             clone($this->fqsen_alias_map);
+        $code_base->ignored_class_alias_locations = $this->ignored_class_alias_locations;
 
         $code_base->fqsen_global_constant_map =
             clone($this->fqsen_global_constant_map);
@@ -1222,6 +1231,65 @@ class CodeBase
                 $inner->direct_child_class_index = null;
             });
         }
+    }
+
+    /**
+     * Records a class_alias() call with literal arguments in the global scope that was not read
+     * because `enable_class_alias_support` is false, so that issues about the undeclared alias can suggest that setting.
+     */
+    public function recordIgnoredClassAlias(FullyQualifiedClassName $original, FullyQualifiedClassName $alias, Context $context, int $lineno): void
+    {
+        $key = \strtolower($alias->__toString());
+        $file = $context->getFile();
+        if (isset($this->ignored_class_alias_locations[$key][$file])) {
+            // Keep the first call in each file.
+            return;
+        }
+        $this->ignored_class_alias_locations[$key][$file] = [$original, "$file:$lineno"];
+        if ($this->undo_tracker) {
+            // In daemon mode and the language server, forget this file's call when the file changes or is removed,
+            // and keep the calls in other files.
+            $this->undo_tracker->recordUndo(static function (CodeBase $inner) use ($key, $file): void {
+                unset($inner->ignored_class_alias_locations[$key][$file]);
+                if (\count($inner->ignored_class_alias_locations[$key] ?? []) === 0) {
+                    unset($inner->ignored_class_alias_locations[$key]);
+                }
+            });
+        }
+    }
+
+    /**
+     * Returns the location of a class_alias() call that would create $alias if `enable_class_alias_support` was true, or null.
+     *
+     * Only a call whose original class exists (directly, or as the alias of another such call) is returned:
+     * enable_class_alias_support does not create an alias of a class that doesn't exist.
+     */
+    public function getIgnoredClassAliasLocation(FullyQualifiedClassName $alias): ?string
+    {
+        if (\count($this->ignored_class_alias_locations) === 0) {
+            return null;
+        }
+        return $this->findIgnoredClassAliasLocation(\strtolower($alias->__toString()), []);
+    }
+
+    /**
+     * @param array<string,true> $visited the aliases already being resolved (to stop at cycles)
+     */
+    private function findIgnoredClassAliasLocation(string $key, array $visited): ?string
+    {
+        $calls = $this->ignored_class_alias_locations[$key] ?? null;
+        if (!$calls || isset($visited[$key]) || \count($visited) >= 10) {
+            return null;
+        }
+        $visited[$key] = true;
+        \ksort($calls, \SORT_STRING);
+        foreach ($calls as [$original, $location]) {
+            if ($this->hasClassWithFQSEN($original) ||
+                $this->findIgnoredClassAliasLocation(\strtolower($original->__toString()), $visited) !== null) {
+                return $location;
+            }
+        }
+        return null;
     }
 
     /**

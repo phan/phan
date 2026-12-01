@@ -92,6 +92,10 @@ directories/files, unanalyzable files, or files that
 can't be removed for whatever reason.
 (e.g. `'@Test\.php$@'`, or `'@vendor/.*/(tests|Tests)/@'`)
 
+This regex is also matched against the directories in [`directory_list`](#directory_list) (with a trailing `/`, e.g. `packages/core/`),
+and a directory that matches is skipped with everything in it: `'@packages/[^/]+/(?!src/)@'` excludes
+all of `packages/`, while `'@packages/[^/]+/(?!src(?:/|$))[^/]+@'` keeps `packages/*/src/`.
+
 (Default: `""`)
 
 ## file_list
@@ -1208,6 +1212,16 @@ By default, Phan will warn if the 'tokenizer' module isn't installed and enabled
 
 By default, Phan will log error messages to stdout if PHP is using options that slow the analysis.
 (e.g. PHP is compiled with `--enable-debug` or when using Xdebug)
+
+(Default: `false`)
+
+## skip_unknown_config_settings_warning
+
+By default, Phan prints a warning to stderr for each setting of `.phan/config.php`
+(or of the file passed to `--config-file`) that it does not know,
+such as a misspelled setting or a setting that was removed from Phan.
+Set this to true to hide these warnings (e.g. for settings that a third party plugin reads).
+Settings of plugins in [`plugin_config`](#plugin_config) are never reported.
 
 (Default: `false`)
 

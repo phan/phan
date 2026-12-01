@@ -20,6 +20,8 @@ use Phan\Phan;
  */
 final class CLITest extends TestBase
 {
+    use TemporaryFileTreeTrait;
+
     public function setUp(): void
     {
         parent::setUp();
@@ -30,6 +32,7 @@ final class CLITest extends TestBase
     {
         parent::tearDown();
         Config::reset();
+        $this->removeTemporaryFileTrees();
     }
 
     /**
@@ -329,6 +332,199 @@ final class CLITest extends TestBase
             }
             $this->assertLessThan(0, \version_compare($version, \str_replace('-dev', '', $versions[$i - 1])), "unexpected order of $version and {$versions[$i - 1]}");
         }
+    }
+
+    public function testWarningForDirectoryWithoutFiles(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'packages/core/src/Core.php' => "<?php\n",
+            'packages/core/composer.json' => "{}\n",
+            'packages/http/src/Http.php' => "<?php\n",
+            'legacy/includes/common.inc' => "<?php\n",
+            'legacy/node.module' => "<?php\n",
+            'legacy/README.txt' => "<?php\n",
+            'assets/app.js' => "\n",
+        ]);
+        $original_cwd = \getcwd();
+        \chdir($root);
+        try {
+            // A lookahead that does not prevent the regex from matching the directory packages/core/ itself
+            Config::setValue('exclude_file_regex', '@packages/[^/]+/(?!src/)@');
+            $this->assertSame(
+                'The directory "packages" of directory_list yielded no files to parse, although it contains 2 files with an extension of analyzed_file_extensions: ' .
+                'exclude_file_regex "@packages/[^/]+/(?!src/)@" matches "packages/core/". ' .
+                "(exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
+                CLI::getWarningForDirectoryWithoutFiles('packages')
+            );
+            $this->assertSame(
+                'The directory "legacy" of directory_list yielded no files to parse, although it contains PHP files with other extensions (1 .inc and 1 .module). ' .
+                'Add these extensions to analyzed_file_extensions to analyze them.',
+                CLI::getWarningForDirectoryWithoutFiles('legacy')
+            );
+            $this->assertNull(CLI::getWarningForDirectoryWithoutFiles('assets'));
+            $this->assertNull(CLI::getWarningForDirectoryWithoutFiles('missing'));
+
+            // The same regex written so that it doesn't match the directories
+            Config::setValue('exclude_file_regex', '@packages/[^/]+/(?!src(?:/|$))[^/]+@');
+            Config::setValue('analyzed_file_extensions', ['php', 'inc', 'module']);
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $cli = CLI::fromRawValues(['no-config-file' => false, 'directory' => ['packages', 'legacy', 'assets']], []);
+            $this->assertSame([
+                'packages/core/src/Core.php',
+                'packages/http/src/Http.php',
+                'legacy/includes/common.inc',
+                'legacy/node.module',
+            ], \array_map(static fn(string $path): string => \str_replace('\\', '/', $path), $cli->getFileList()));
+        } finally {
+            if (\is_string($original_cwd)) {
+                \chdir($original_cwd);
+            }
+        }
+    }
+
+    /**
+     * The diagnostic compares extensions case-sensitively, as the walk of directory_list does, and doesn't block on a FIFO.
+     */
+    public function testWarningForDirectoryWithoutFilesUsesSpellingOfExtensions(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'legacy/Legacy.INC' => "<?php\n",
+            'legacy/b.txt' => "<?php\n",
+        ]);
+        if (\function_exists('posix_mkfifo')) {
+            $this->assertTrue(\posix_mkfifo("$root/legacy/source.inc", 0600));
+        }
+        $original_cwd = \getcwd();
+        \chdir($root);
+        try {
+            Config::setValue('analyzed_file_extensions', ['php', 'inc']);
+            $this->assertSame(
+                'The directory "legacy" of directory_list yielded no files to parse, although it contains PHP files with other extensions (1 .INC). ' .
+                'Add these extensions to analyzed_file_extensions to analyze them.',
+                CLI::getWarningForDirectoryWithoutFiles('legacy')
+            );
+        } finally {
+            if (\is_string($original_cwd)) {
+                \chdir($original_cwd);
+            }
+        }
+    }
+
+    /**
+     * The diagnostic visits the directories that the walk of directory_list visits, including those that `phan --init` skips
+     * (tests, vendor, dot-directories) and symlinked directories, and only suggests extensions that would make Phan parse files.
+     */
+    public function testWarningForDirectoryWithoutFilesVisitsWhatTheWalkVisits(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'src/tests/a.php' => "<?php\n",
+            'lib/.hidden/b.php' => "<?php\n",
+            'real/pkg/c.php' => "<?php\n",
+            'linked/README.txt' => "\n",
+            'legacy/a.inc' => "<?php\n",
+            'mixed/excluded/a.inc' => "<?php\n",
+            'mixed/kept/b.module' => "<?php\n",
+        ]);
+        $original_cwd = \getcwd();
+        \chdir($root);
+        try {
+            Config::setValue('exclude_file_regex', '@(?:tests/|\.hidden/|pkg/|^legacy/|^mixed/excluded/)@');
+            $this->assertSame(
+                'The directory "src" of directory_list yielded no files to parse, although it contains 1 file with an extension of analyzed_file_extensions: ' .
+                'exclude_file_regex "@(?:tests/|\\\\.hidden/|pkg/|^legacy/|^mixed/excluded/)@" matches "src/tests/". ' .
+                "(exclude_file_regex is also matched against the paths of directories, with a trailing '/', and excludes everything in a directory that it matches.)",
+                CLI::getWarningForDirectoryWithoutFiles('src')
+            );
+            $this->assertStringContainsString('matches "lib/.hidden/"', (string)CLI::getWarningForDirectoryWithoutFiles('lib'));
+            // Adding 'inc' would not make Phan parse legacy/a.inc
+            $this->assertNull(CLI::getWarningForDirectoryWithoutFiles('legacy'));
+            $this->assertSame(
+                'The directory "mixed" of directory_list yielded no files to parse, although it contains PHP files with other extensions (1 .module). ' .
+                'Add these extensions to analyzed_file_extensions to analyze them.',
+                CLI::getWarningForDirectoryWithoutFiles('mixed')
+            );
+
+            $this->createSymlinkOrSkip("$root/real/pkg", "$root/linked/pkg");
+            $this->assertStringContainsString('matches "linked/pkg/"', (string)CLI::getWarningForDirectoryWithoutFiles('linked'));
+        } finally {
+            if (\is_string($original_cwd)) {
+                \chdir($original_cwd);
+            }
+        }
+    }
+
+    /**
+     * The paths that the diagnostic matches against exclude_file_regex are built like those of the walk of directory_list
+     * (RecursiveDirectoryIterator joins with the directory separator, and isPathMatchedByRegex() normalizes '\' on Windows).
+     */
+    public function testFindPathMatchedByExcludeFileRegex(): void
+    {
+        $regex = '@packages/[^/]+/(?!src/)@';
+        $parts = ['core', 'src', 'Core.php'];
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, 'packages', $parts, '/'));
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, 'packages/', $parts, '/'));
+        $this->assertSame('./packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, './packages', $parts, '/'));
+        $this->assertNull(CLI::findPathMatchedByExcludeFileRegex('@packages/[^/]+/(?!src(?:/|$))[^/]+@', 'packages', $parts, '/'));
+        // The directory of directory_list itself is never matched.
+        $this->assertNull(CLI::findPathMatchedByExcludeFileRegex('@^packages/$@', 'packages', $parts, '/'));
+        // A file is matched without a trailing '/'
+        $this->assertSame('src/Foo.php', CLI::findPathMatchedByExcludeFileRegex('@Foo\.php$@', 'src', ['Foo.php'], '/'));
+
+        // Windows: backslashes in the configured directory and the separator are normalized to '/' before matching.
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, 'packages', $parts, '\\'));
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, 'packages\\', $parts, '\\'));
+        $this->assertSame('vendor/foo/bar/tests/', CLI::findPathMatchedByExcludeFileRegex('@^vendor/.*/tests/@', 'vendor\\foo', ['bar', 'tests', 'x.php'], '\\'));
+        // On Unix, '\' is an ordinary character of a file name, in the walk as well.
+        $this->assertNull(CLI::findPathMatchedByExcludeFileRegex('@^vendor/.*/tests/@', 'vendor\\foo', ['bar', 'tests', 'x.php'], '/'));
+
+        $this->assertSame('a/b\\c', CLI::normalizePathForExcludeFileRegex('a/b\\c', '/'));
+        $this->assertSame('a/b/c', CLI::normalizePathForExcludeFileRegex('a\\b\\c', '\\'));
+        $this->assertSame(CLI::normalizePathForExcludeFileRegex('a\\b'), \DIRECTORY_SEPARATOR === '\\' ? 'a/b' : 'a\\b');
+    }
+
+    /**
+     * The warnings about unknown config settings go to stderr once per invocation, never to stdout.
+     * When Phan restarts itself without a problematic extension (uopz here), only the restarted process prints them.
+     */
+    public function testUnknownConfigSettingWarningsArePrintedOnce(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['src'], 'dead_code_detecton' => true];\n",
+            'src/a.php' => "<?php\nfunction f(): int { return 1; }\n",
+        ]);
+        [$stdout, $stderr] = self::runPhan($root, [], ['--output-mode', 'json']);
+        $this->assertSame("[]\n", $stdout);
+        $this->assertSame(1, \substr_count($stderr, "Unknown config setting 'dead_code_detecton'"), $stderr);
+        $this->assertSame(1, \substr_count($stderr, "skip_unknown_config_settings_warning"), $stderr);
+
+        $extension_dir = (string)\ini_get('extension_dir');
+        if (self::isWindows() || \extension_loaded('uopz') || !\is_file("$extension_dir/uopz.so")) {
+            $this->markTestSkipped('Forcing Phan to restart needs the uopz extension (which can be loaded, but is not)');
+        }
+        [$stdout, $stderr] = self::runPhan($root, ['-d', 'opcache.jit=disable', '-d', 'extension=uopz.so'], ['--output-mode', 'json']);
+        $this->assertStringContainsString('Phan will restart', $stderr);
+        $this->assertSame("[]\n", $stdout);
+        $this->assertSame(1, \substr_count($stderr, "Unknown config setting 'dead_code_detecton'"), $stderr);
+    }
+
+    /**
+     * @param list<string> $php_args
+     * @param list<string> $phan_args
+     * @return array{0:string,1:string} stdout and stderr
+     */
+    private static function runPhan(string $directory, array $php_args, array $phan_args): array
+    {
+        $command = \array_merge([\PHP_BINARY], $php_args, [\dirname(__DIR__, 2) . '/phan', '--no-progress-bar'], $phan_args);
+        $process = \proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $directory);
+        if (!\is_resource($process)) {
+            throw new \RuntimeException('Failed to start Phan');
+        }
+        $stdout = (string)\stream_get_contents($pipes[1]);
+        $stderr = (string)\stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        \proc_close($process);
+        return [\str_replace("\r\n", "\n", $stdout), $stderr];
     }
 
     // Should pass both on Windows and Unix
