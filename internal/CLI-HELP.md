@@ -71,28 +71,51 @@ Usage: ./phan [options] [files...]
    [--init-analyze-file=path/to/file.php]
    [--init-no-composer]
 
-  Generates a `.phan/config.php` in the current directory
-  based on the project's composer.json.
-  The logic used to generate the config file is currently very simple.
-  If the directories to analyze contain PHP files with the extensions
-  .inc, .module, .install, .profile, .theme or .engine (e.g. Drupal 7),
-  these extensions are added to 'analyzed_file_extensions'.
-  Some third party classes (e.g. in vendor/)
-  will need to be manually added to 'directory_list' or excluded,
-  and you may end up with a large number of issues to be manually suppressed.
-  See https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base
+  Generates a `.phan/config.php` in the current directory, from the project's
+  composer.json, vendor/composer/installed.json and directory tree
+  (no project code is run, and composer is not invoked):
+
+  - First-party code (analyzed): the "autoload" paths of composer.json,
+    including "files" and the files and glob() directories that those
+    require with paths known without running them; for Laravel, also
+    config/, routes/, bootstrap/ and database/; for Symfony, config/
+    and migrations/; and the PHP scripts of "bin".
+    If composer.json has no usable "autoload" (or covers less than two
+    thirds of the project's PHP files), or there is no composer.json,
+    the top-level directories with PHP files are used instead.
+  - Composer packages (parsed, not analyzed): the packages that the
+    project needs outside of development (the "require" section and what
+    it requires, from installed.json). Packages that only "require-dev"
+    needs are left out, unless the analyzed code uses their namespaces.
+  - Tests are excluded with exclude_file_regex: the "autoload-dev"
+    directories, "exclude-from-classmap", and directories named tests/Tests
+    (or test/spec with test files) in the project's directories.
+  - Copies of other projects in the project's directories (nested vendor/
+    directories, 3rdparty/, Composer packages of other vendors,
+    well-known libraries such as lib/tcpdf) are added to
+    exclude_analysis_directory_list; --init prints what it classified.
+  - minimum_target_php_version and target_php_version come from the
+    "php" requirement (the oldest allowed version, and the newest one up
+    to the PHP version running Phan).
+  - PHP files with the extensions .inc, .module, .install, .profile,
+    .theme, .engine and .phtml are detected and added to
+    'analyzed_file_extensions'.
+
+  phan --init prints a summary of what it found. Look at the generated file,
+  and see https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base
 
   [--init-level <level>] affects the generated settings in `.phan/config.php`
     (e.g. null_casts_as_array).
     `--init-level` can be set to 1 (strictest) to 5 (least strict)
   [--init-analyze-dir <dir>] can be used as a relative path alongside directories
     that Phan infers from composer.json's "autoload" settings
+    (directories are then not discovered for a project without autoload)
   [--init-analyze-file <file>] can be used as a relative path alongside files
     that Phan infers from composer.json's "bin" settings
   [--init-no-composer] can be used to tell Phan that the project
     is not a composer project.
-    Phan will not check for composer.json or vendor/,
-    and will not include those paths in the generated config.
+    Phan will not use composer.json (except for the "php" requirement)
+    or the packages of vendor/: the top-level directories are used.
   [--init-overwrite] will allow 'phan --init' to overwrite .phan/config.php.
 
  -C, --color, --no-color

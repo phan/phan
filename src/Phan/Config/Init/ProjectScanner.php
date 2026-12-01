@@ -1,0 +1,1544 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phan\Config\Init;
+
+use Phan\Library\Paths;
+use Phan\Library\StaticIncludeResolver;
+
+use function count;
+use function in_array;
+use function is_array;
+use function is_string;
+use function str_starts_with;
+
+/**
+ * Decides what `phan --init` puts into `directory_list`, `file_list`, `exclude_file_regex` and `exclude_analysis_directory_list`,
+ * by reading composer.json, `vendor/composer/installed.json` and the directory tree of the project (it never runs project code).
+ *
+ * First-party code (parsed and analyzed):
+ *
+ * - the `autoload` paths of composer.json (`psr-4`, `psr-0`, `classmap` and `files`), and the files that a file of `autoload.files`
+ *   includes with a path known without running it, or the directory of a `glob()` whose files it includes (StaticIncludeResolver),
+ * - the `autoload` paths of the packages that are installed from a Composer path repository inside the project (e.g. drupal/core in `core/`),
+ * - for a Laravel application, `config/`, `routes/`, `bootstrap/` (without `bootstrap/cache/`), `database/`, `artisan` and `public/index.php`;
+ *   for a Symfony application, `config/`, `migrations/`, `public/index.php` and `bin/console`; and the PHP scripts of composer.json's `bin`,
+ * - if composer.json has no usable `autoload` paths, or if they cover less than two thirds of the PHP files of the project
+ *   (e.g. Moodle, Joomla, Drupal) and it is not a `library`, the top-level directories that have PHP files and the PHP files at the top level
+ *   (see discoverTopLevel()).
+ *
+ * Third-party code (parsed, so that its classes and functions are known, but not analyzed):
+ *
+ * - the `autoload` paths of the installed packages that the project needs outside of development (the transitive closure of `require`
+ *   through installed.json). The packages that only `require-dev` needs (PHPUnit, PHPStan, Rector, ...) are not parsed at all.
+ *   Without installed.json, the packages that composer.json requires directly (in `require` and `require-dev`).
+ * - directories inside first-party directories that are copies of other projects (see classifyThirdParty()).
+ *
+ * Tests (not parsed): see findTestDirectories().
+ *
+ * @internal
+ * @phan-file-suppress PhanPluginDescriptionlessCommentOnPublicMethod
+ */
+final class ProjectScanner
+{
+    /** Top-level directories that hold generated files, caches or logs, which the discovery of directories doesn't add */
+    public const GENERATED_DIRECTORY_NAMES = ['cache', 'log', 'logs', 'storage', 'temp', 'tmp', 'var'];
+
+    /** Top-level directories with documentation, which the discovery of directories doesn't add */
+    public const DOCUMENTATION_DIRECTORY_NAMES = ['doc', 'docs'];
+
+    /**
+     * Names of directories whose PHP files are mostly translations, templates and other resources (`resources/lang`, `language/en-GB`, ...):
+     * they are not counted when deciding whether the autoload paths cover the project, and the discovery of directories doesn't add them.
+     */
+    public const NON_CODE_DIRECTORY_NAMES = ['i18n', 'lang', 'language', 'languages', 'locale', 'locales', 'resources', 'translations'];
+
+    /** Names of directories of tests (that have files of tests, see ProjectWalker::isTestFileName()) */
+    public const TEST_DIRECTORY_NAMES = ['Tests', 'spec', 'test', 'tests'];
+
+    /** Names of directories that hold the copies of other projects */
+    public const THIRD_PARTY_DIRECTORY_NAMES = ['3rdparty', 'third-party', 'third_party', 'thirdparty', 'ThirdParty'];
+
+    /** Names (lowercase) of well-known PHP libraries that projects copy into their source trees (lib/tcpdf, libs/Smarty, ...) */
+    public const KNOWN_LIBRARY_NAMES = [
+        'adodb', 'ckeditor', 'dompdf', 'ezyang', 'fpdf', 'geshi', 'getid3', 'htmlpurifier', 'lessphp', 'mpdf', 'pclzip', 'pear',
+        'phpexcel', 'phpmailer', 'phpqrcode', 'phpseclib', 'scssphp', 'simplepie', 'smarty', 'swiftmailer', 'tcpdf', 'tinymce', 'zend',
+    ];
+
+    /** Names of directories that hold libraries (lowercase only: `Tools` in a PSR-4 tree is a namespace), in which a directory with a license file and a README is a copy of another project */
+    public const LIBRARY_DIRECTORY_NAMES = ['contrib', 'external', 'ext', 'lib', 'libraries', 'libs', 'tools'];
+
+    /** The discovery of directories is used when the autoload paths cover less than this share of the PHP files of the project */
+    public const MINIMUM_AUTOLOAD_COVERAGE = 2 / 3;
+
+    /** ... and at least this many PHP files are not covered */
+    public const MINIMUM_UNCOVERED_FILES = 50;
+
+    /** The most files that are followed from the files of autoload.files */
+    public const MAX_FOLLOWED_FILES = 200;
+
+    /** @var string the absolute project directory, with `/` as the separator */
+    private string $root;
+
+    /** @var array<string,string> first-party directories (relative, with `/`, `.` for the project) => where they come from */
+    public array $directories = [];
+
+    /** @var array<string,string> first-party files => where they come from */
+    public array $files = [];
+
+    /** @var array<string,true> the directories that autoload (not autoload-dev) of the project or a path package maps explicitly */
+    private array $autoload_directories = [];
+
+    /** @var array<string,string> directories of autoload-dev (relative) => the autoload-dev section */
+    private array $autoload_dev_paths = [];
+
+    /** @var array<string,string> regexes (without delimiters) of exclude_file_regex => a description */
+    public array $exclude_patterns = [];
+
+    /** @var array<string,string> third-party directories inside first-party directories (relative, with a trailing `/`) => why */
+    public array $third_party = [];
+
+    /** @var list<string> directories of vendor packages (parsed, not analyzed) */
+    public array $vendor_directories = [];
+
+    /** @var list<string> files of vendor packages */
+    public array $vendor_files = [];
+
+    /** @var ?string the vendor directory (relative, without a trailing `/`), if it exists */
+    public ?string $vendor_dir = null;
+
+    /** @var int the number of installed packages whose code is parsed */
+    public int $package_count = 0;
+
+    /** @var int of these, the packages required directly by composer.json */
+    public int $direct_package_count = 0;
+
+    /** @var list<string> the packages that only require-dev needs, but that the first-party code uses (and are parsed) */
+    public array $dev_packages_used = [];
+
+    /** @var int the number of installed packages that are left out because only require-dev needs them */
+    public int $dev_package_count = 0;
+
+    /** @var bool whether the packages came from installed.json */
+    public bool $used_installed_json = false;
+
+    /** @var list<string> test directories that are excluded (relative), or patterns describing them */
+    public array $excluded_tests = [];
+
+    /** @var list<string> lines to print (what was found) */
+    public array $messages = [];
+
+    /** @var ?string how the first-party directories were found, if not from composer.json */
+    public ?string $discovery = null;
+
+    /** @var array<string,int> other PHP file extensions found in the first-party directories */
+    public array $other_extensions = [];
+
+    /** @var int the number of first-party PHP files (not counting tests and third-party code) */
+    public int $first_party_file_count = 0;
+
+    /** @var list<string> frameworks that were detected */
+    public array $frameworks = [];
+
+    /** @var array<string,string> packages installed from a path repository inside the project => their directory */
+    public array $path_packages = [];
+
+    /** @var list<mixed> the autoload sections of the path packages inside the project */
+    private array $path_package_autoloads = [];
+
+    /** @var ?array{0:string,1:string} [the name, the "php" requirement] of the first path package inside the project that requires a PHP version */
+    public ?array $path_package_php_requirement = null;
+
+    /** @var list<array{0:string,1:string}> [the relative directory of the package, a pattern of exclude-from-classmap] */
+    private array $exclude_from_classmap = [];
+
+    /** @var ?ProjectWalker the walk of the project's directories (null before scan()) */
+    private ?ProjectWalker $walker = null;
+
+    /**
+     * @param string $cwd the project directory
+     * @param array<string,mixed> $composer the contents of composer.json ([] if there is none)
+     * @param bool $use_composer false for --init-no-composer or a project without composer.json
+     * @param list<string> $extra_directories from --init-analyze-dir
+     * @param list<string> $extra_files from --init-analyze-file
+     */
+    public function __construct(
+        string $cwd,
+        private readonly array $composer,
+        private readonly bool $use_composer,
+        private readonly array $extra_directories = [],
+        private readonly array $extra_files = []
+    ) {
+        $this->root = InstalledPackages::normalizeAbsolutePath($cwd);
+    }
+
+    /**
+     * Returns the vendor directory of composer.json (`config.vendor-dir`, by default `vendor`), relative to the project if it is in it.
+     *
+     * @param array<string,mixed> $composer
+     */
+    public static function getConfiguredVendorDirectory(array $composer): string
+    {
+        $vendor_dir = $composer['config']['vendor-dir'] ?? 'vendor';
+        if (!is_string($vendor_dir) || \trim($vendor_dir, '/\\.') === '') {
+            return 'vendor';
+        }
+        return $vendor_dir;
+    }
+
+    /**
+     * Decides everything (see the class comment).
+     */
+    public function scan(): void
+    {
+        $installed = null;
+        if ($this->use_composer) {
+            $vendor_dir = self::getConfiguredVendorDirectory($this->composer);
+            $vendor_absolute = InstalledPackages::normalizeAbsolutePath(Paths::isAbsolutePath($vendor_dir) ? $vendor_dir : $this->root . '/' . $vendor_dir);
+            if (\is_dir($vendor_absolute)) {
+                $this->vendor_dir = $this->relative($vendor_absolute);
+                $installed = InstalledPackages::load($vendor_absolute);
+            }
+            $this->addAutoload($this->composer['autoload'] ?? null, $this->root, 'autoload');
+            $this->addAutoloadDev($this->composer['autoload-dev'] ?? null, $this->root);
+            if ($installed) {
+                $this->addPathPackages($installed);
+            }
+            $this->followAutoloadFiles();
+            $this->addFrameworkDirectories();
+            $this->addBinaries();
+        } elseif (!$this->use_composer && \is_dir($this->root . '/vendor')) {
+            // A vendor directory without composer.json (or with --init-no-composer): code of somebody else.
+            $this->third_party['vendor/'] = 'a vendor directory';
+        }
+        foreach ($this->extra_directories as $dir) {
+            $this->directories[self::normalizeRelative($dir)] = '--init-analyze-dir';
+        }
+        foreach ($this->extra_files as $file) {
+            $this->files[self::normalizeRelative($file)] = '--init-analyze-file';
+        }
+
+        $skipped = [];
+        if ($this->vendor_dir !== null && $this->vendor_dir !== '.') {
+            $skipped[$this->vendor_dir] = true;
+        }
+        $this->walker = new ProjectWalker($this->root, $skipped);
+        $this->walker->walk();
+        if ($this->walker->reached_limit) {
+            $this->messages[] = 'Stopped looking at the files of the project after ' . ProjectWalker::MAX_ENTRIES . ' files and directories';
+        }
+
+        $this->classifyThirdParty();
+        if (count($this->extra_directories) === 0) {
+            $this->discoverDirectoriesIfNeeded();
+        }
+        // Keep the third-party directories in first-party directories, and those at the top level (which are parsed, not analyzed)
+        foreach ($this->third_party as $dir => $_) {
+            $dir_without_slash = \rtrim($dir, '/');
+            if (\str_contains($dir_without_slash, '/') && !$this->isCovered($dir_without_slash)) {
+                unset($this->third_party[$dir]);
+            }
+        }
+        if (isset($this->third_party['vendor/'])) {
+            // (Without composer.json, or with --init-no-composer: all of vendor/ is parsed, but not its tests)
+            $this->exclude_patterns['^vendor/.*/(tests?|Tests?)/'] = 'the tests of the packages in vendor/';
+        }
+        foreach ($this->third_party as $dir => $reason) {
+            if ($reason === 'a Composer vendor directory' && \str_contains(\rtrim($dir, '/'), '/')) {
+                $this->exclude_patterns['/vendor/.*/(tests?|Tests?)/'] = 'the tests of the Composer packages in the vendor directories inside the project\'s directories';
+                break;
+            }
+        }
+        $this->addExcludeFromClassmap();
+        $this->findTestDirectories();
+        $this->excludeTemplates();
+        $this->countFirstPartyFiles();
+
+        if ($this->vendor_dir !== null) {
+            $this->addVendorPackages($installed);
+        }
+    }
+
+    /**
+     * @return ?string the path relative to the project, with `/` (`.` for the project itself), or null if it is outside the project
+     */
+    public function relative(string $absolute): ?string
+    {
+        $path = InstalledPackages::normalizeAbsolutePath($absolute);
+        if ($path === $this->root) {
+            return '.';
+        }
+        $prefix = \rtrim($this->root, '/') . '/';
+        if (str_starts_with($path, $prefix)) {
+            return \substr($path, \strlen($prefix));
+        }
+        return null;
+    }
+
+    private function absolute(string $relative): string
+    {
+        return $relative === '.' ? $this->root : $this->root . '/' . $relative;
+    }
+
+    /**
+     * Normalizes a relative path given on the command line: `/` as the separator, no leading `./` and no trailing `/`.
+     */
+    public static function normalizeRelative(string $path): string
+    {
+        $path = \str_replace('\\', '/', $path);
+        $path = (string)\preg_replace('@^(?:\./+)+@', '', $path);
+        $path = \rtrim($path, '/');
+        return $path === '' ? '.' : $path;
+    }
+
+    /**
+     * @param mixed $autoload the autoload section of a composer.json
+     * @return list<array{0:string,1:string}> [absolute path, section] for the paths of psr-4, psr-0, classmap and files (that may not exist)
+     */
+    private static function autoloadPaths(mixed $autoload, string $base): array
+    {
+        if (!is_array($autoload)) {
+            return [];
+        }
+        $result = [];
+        foreach (['psr-4', 'psr-0', 'classmap', 'files'] as $section) {
+            $entries = $autoload[$section] ?? null;
+            if (!is_array($entries)) {
+                continue;
+            }
+            foreach ($entries as $paths) {
+                foreach (is_array($paths) ? $paths : [$paths] as $path) {
+                    if (!is_string($path) || \str_contains($path, '*')) {
+                        continue;
+                    }
+                    $absolute = Paths::isAbsolutePath($path) ? $path : $base . '/' . $path;
+                    $result[] = [InstalledPackages::normalizeAbsolutePath($absolute), $section];
+                }
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Adds the paths of an autoload section of the project or of a path package inside the project.
+     */
+    private function addAutoload(mixed $autoload, string $base, string $source): void
+    {
+        foreach (self::autoloadPaths($autoload, $base) as [$absolute, $section]) {
+            $relative = $this->relative($absolute);
+            if ($relative === null || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
+                continue;
+            }
+            if (\is_dir($absolute)) {
+                $this->directories[$relative] ??= "$source.$section";
+                $this->autoload_directories[$relative] = true;
+            } elseif (\is_file($absolute)) {
+                $this->files[$relative] ??= "$source.$section";
+            }
+        }
+        if (is_array($autoload) && is_array($autoload['exclude-from-classmap'] ?? null)) {
+            $base_relative = $this->relative($base);
+            foreach ($autoload['exclude-from-classmap'] as $pattern) {
+                if (is_string($pattern) && $base_relative !== null) {
+                    $this->exclude_from_classmap[] = [$base_relative, $pattern];
+                }
+            }
+        }
+    }
+
+    private function addAutoloadDev(mixed $autoload, string $base): void
+    {
+        foreach (self::autoloadPaths($autoload, $base) as [$absolute, $section]) {
+            $relative = $this->relative($absolute);
+            if ($relative !== null && $relative !== '.' && \is_dir($absolute)) {
+                $this->autoload_dev_paths[$relative] = "autoload-dev.$section";
+            }
+        }
+    }
+
+    /**
+     * Adds the packages that are installed from a path repository inside the project but outside of the vendor directory
+     * (e.g. drupal/core in `core/`, mautic/core-lib in `app/`): they are a part of the project.
+     */
+    private function addPathPackages(InstalledPackages $installed): void
+    {
+        $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
+        foreach ($needed as $name => $_) {
+            $relative = $this->relative($installed->getInstallPath($name));
+            if ($relative === null || $relative === '.' || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
+                continue;
+            }
+            $package = $installed->getPackage($name);
+            $this->addAutoload($package['autoload'] ?? null, $this->absolute($relative), "autoload of $name");
+            $this->addAutoloadDev($package['autoload-dev'] ?? null, $this->absolute($relative));
+            $this->path_packages[$name] = $relative;
+            $this->path_package_autoloads[] = $package['autoload'] ?? null;
+            $php = $package['require']['php'] ?? null;
+            if (is_string($php) && $this->path_package_php_requirement === null) {
+                $this->path_package_php_requirement = [$name, $php];
+            }
+        }
+    }
+
+    /**
+     * Adds the files that the files of autoload.files include (as far as that is known without running them).
+     */
+    private function followAutoloadFiles(): void
+    {
+        $queue = [];
+        foreach ($this->files as $file => $source) {
+            if (\str_ends_with($source, '.files')) {
+                $queue[] = [$file, 0];
+            }
+        }
+        $visited = [];
+        $followed = 0;
+        while (count($queue) > 0 && $followed < self::MAX_FOLLOWED_FILES) {
+            [$file, $depth] = \array_shift($queue);
+            if (isset($visited[$file])) {
+                continue;
+            }
+            $visited[$file] = true;
+            $followed++;
+            $absolute = $this->absolute($file);
+            $node = StaticIncludeResolver::parseFile($absolute, true);
+            if (!$node) {
+                continue;
+            }
+            [$included_files, $globs] = StaticIncludeResolver::findIncludes($node, $absolute);
+            \sort($included_files);
+            foreach ($included_files as $included) {
+                $relative = $this->relative($included);
+                if ($relative === null || $relative === '.' || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
+                    continue;
+                }
+                if (!isset($this->files[$relative])) {
+                    $this->files[$relative] = "included by $file";
+                }
+                if ($depth < 3) {
+                    $queue[] = [$relative, $depth + 1];
+                }
+            }
+            \sort($globs);
+            foreach ($globs as $pattern) {
+                $dir = \dirname($pattern);
+                if (\str_contains($dir, '*') || \str_contains($dir, '?') || \str_contains($dir, '[') || \str_contains($dir, '{')) {
+                    continue;
+                }
+                $relative = $this->relative($dir);
+                if ($relative === null || $relative === '.' || !\is_dir($dir) || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
+                    continue;
+                }
+                $this->directories[$relative] ??= "glob() in $file";
+            }
+        }
+    }
+
+    /**
+     * Returns true if composer.json requires the package in `require`.
+     */
+    private function requires(string $package): bool
+    {
+        $require = $this->composer['require'] ?? null;
+        if (!is_array($require)) {
+            return false;
+        }
+        foreach ($require as $name => $_) {
+            if (\strcasecmp((string)$name, $package) === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Adds the directories and files that Laravel and Symfony applications have outside of the composer autoload paths.
+     */
+    private function addFrameworkDirectories(): void
+    {
+        if ($this->requires('laravel/framework')) {
+            $this->frameworks[] = 'Laravel';
+            $directories = ['bootstrap', 'config', 'database', 'routes'];
+            $files = ['artisan', 'public/index.php'];
+            if (\is_dir($this->root . '/bootstrap/cache')) {
+                $this->exclude_patterns['^bootstrap/cache/'] = "Laravel's generated files";
+            }
+            $framework = 'Laravel';
+        } elseif ($this->requires('symfony/framework-bundle')) {
+            $this->frameworks[] = 'Symfony';
+            $directories = ['config', 'migrations'];
+            $files = ['bin/console', 'public/index.php'];
+            $framework = 'Symfony';
+        } else {
+            return;
+        }
+        foreach ($directories as $dir) {
+            $absolute = $this->root . '/' . $dir;
+            if (\is_dir($absolute) && self::containsPHPFile($absolute, 3)) {
+                $this->directories[$dir] ??= $framework;
+            }
+        }
+        foreach ($files as $file) {
+            if (\is_file($this->root . '/' . $file) && \Phan\Config\Initializer::isPHPBinary($file)) {
+                $this->files[$file] ??= $framework;
+            }
+        }
+    }
+
+    /**
+     * Adds the PHP scripts of composer.json's `bin`.
+     */
+    private function addBinaries(): void
+    {
+        $bin = $this->composer['bin'] ?? [];
+        foreach (is_array($bin) ? $bin : [$bin] as $path) {
+            if (is_string($path) && \is_file($this->root . '/' . $path) && \Phan\Config\Initializer::isPHPBinary($path)) {
+                $this->files[self::normalizeRelative($path)] ??= 'bin';
+            }
+        }
+    }
+
+    /**
+     * Returns true if the directory has a `.php` file at most $depth levels below it (without following symlinks).
+     */
+    private static function containsPHPFile(string $dir, int $depth): bool
+    {
+        $entries = self::scanDirectory($dir);
+        $subdirectories = [];
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = "$dir/$entry";
+            if (\is_dir($path)) {
+                if ($entry[0] !== '.' && !\is_link($path)) {
+                    $subdirectories[] = $path;
+                }
+            } elseif (\str_ends_with(\strtolower($entry), '.php')) {
+                return true;
+            }
+        }
+        if ($depth > 0) {
+            foreach ($subdirectories as $subdirectory) {
+                if (self::containsPHPFile($subdirectory, $depth - 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if $path is $dir or inside it (both relative, with `/`).
+     */
+    public static function isInDirectory(string $path, string $dir): bool
+    {
+        return $dir === '.' || $path === $dir || str_starts_with($path, $dir . '/');
+    }
+
+    /**
+     * Returns true if the path is in one of the first-party directories or is one of the first-party files.
+     */
+    private function isCovered(string $path): bool
+    {
+        if (isset($this->files[$path])) {
+            return true;
+        }
+        foreach ($this->directories as $dir => $_) {
+            if (self::isInDirectory($path, $dir)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if the walked directory is a directory of tests (see findTestDirectories())
+     */
+    private function isTestDirectory(string $dir): bool
+    {
+        $name = \basename($dir);
+        if ($name === 'tests' || $name === 'Tests') {
+            return true;
+        }
+        return in_array($name, self::TEST_DIRECTORY_NAMES, true) && $this->walker && $this->walker->countTestFiles($dir) > 0;
+    }
+
+    /**
+     * Uses the top-level directories with PHP files if composer.json has no usable autoload paths,
+     * or if those cover less than MINIMUM_AUTOLOAD_COVERAGE of the PHP files of the project.
+     */
+    private function discoverDirectoriesIfNeeded(): void
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return;
+        }
+        $candidates = $this->discoverTopLevel();
+        if (count($this->directories) === 0 && count($this->files) === 0) {
+            if ($this->use_composer) {
+                $this->discovery = 'composer.json has no autoload paths (psr-4, psr-0, classmap or files) that exist';
+            } else {
+                $this->discovery = 'there is no composer.json';
+            }
+        } else {
+            $total = 0;
+            $covered = 0;
+            foreach ($candidates['directories'] as $dir) {
+                $this->countCoverage($dir, $total, $covered);
+            }
+            foreach ($candidates['files'] as $file) {
+                $total++;
+                if ($this->isCovered($file)) {
+                    $covered++;
+                }
+            }
+            if ($total - $covered < self::MINIMUM_UNCOVERED_FILES || $covered >= $total * self::MINIMUM_AUTOLOAD_COVERAGE ||
+                ($this->composer['type'] ?? null) === 'library') {
+                // (The autoload paths of a library are the code that it is made of)
+                return;
+            }
+            $this->discovery = \sprintf('the autoload paths of composer.json have only %s of the %s PHP files of the project', \number_format($covered), \number_format($total));
+        }
+        foreach ($candidates['directories'] as $dir) {
+            $this->directories[$dir] ??= 'discovered';
+        }
+        foreach ($candidates['files'] as $file) {
+            $this->files[$file] ??= 'discovered';
+        }
+    }
+
+    /**
+     * Counts the PHP files below $dir that are not in tests (and how many of them are covered by the first-party directories)
+     */
+    private function countCoverage(string $dir, int &$total, int &$covered): void
+    {
+        $walker = $this->walker;
+        if (!$walker || $this->isTestDirectory($dir) || $this->isInThirdParty($dir) || in_array(\basename($dir), self::NON_CODE_DIRECTORY_NAMES, true)) {
+            return;
+        }
+        if ($this->isCovered($dir)) {
+            $count = $walker->countPHPFiles($dir);
+            $total += $count;
+            $covered += $count;
+            return;
+        }
+        $total += ($walker->php_files[$dir] ?? 0) + (int)\array_sum($walker->other_files[$dir] ?? []);
+        $prefix = $dir === '.' || $dir === '' ? '' : $dir . '/';
+        foreach ($walker->subdirectories[$dir] ?? [] as $name) {
+            $this->countCoverage($prefix . $name, $total, $covered);
+        }
+    }
+
+    /**
+     * The top-level directories that have PHP files outside of tests, and the PHP files at the top level, except for:
+     * directories starting with `.`, the vendor directory, `node_modules`, `bower_components`, `vendor-bin`, `build`, directories named like tests,
+     * of generated files (GENERATED_DIRECTORY_NAMES), of documentation (DOCUMENTATION_DIRECTORY_NAMES), and of translations or resources
+     * (NON_CODE_DIRECTORY_NAMES: their PHP files are arrays of messages or templates).
+     *
+     * @return array{directories:list<string>,files:list<string>}
+     */
+    private function discoverTopLevel(): array
+    {
+        $walker = $this->walker;
+        $directories = [];
+        $files = [];
+        if (!$walker) {
+            return ['directories' => [], 'files' => []];
+        }
+        foreach ($walker->subdirectories[''] ?? [] as $name) {
+            if ($name === 'vendor-bin' || $name === 'build' || in_array($name, self::GENERATED_DIRECTORY_NAMES, true) || in_array($name, self::DOCUMENTATION_DIRECTORY_NAMES, true) ||
+                in_array($name, self::TEST_DIRECTORY_NAMES, true) || in_array($name, self::NON_CODE_DIRECTORY_NAMES, true) ||
+                $this->isTestDirectory($name) || ($this->vendor_dir !== null && self::isInDirectory($name, $this->vendor_dir))) {
+                continue;
+            }
+            $count = $walker->countPHPFiles($name) - $this->countPHPFilesInTests($name);
+            if ($count > 0) {
+                $directories[] = $name;
+            }
+        }
+        if (($walker->php_files[''] ?? 0) > 0 || isset($walker->other_files[''])) {
+            foreach (self::scanDirectory($this->root) as $entry) {
+                $lower = \strtolower($entry);
+                if ($entry[0] === '.' || !\is_file($this->root . '/' . $entry)) {
+                    continue;
+                }
+                $extension = \pathinfo($lower, \PATHINFO_EXTENSION);
+                if (($extension === 'php' && !\preg_match('/\.(?:blade|tpl)\.php$/D', $lower)) ||
+                    (in_array($extension, ProjectWalker::OTHER_EXTENSIONS, true) && \Phan\Library\PHPFileFinder::startsWithPHPOpenTag($this->root . '/' . $entry))) {
+                    if (!ProjectWalker::isTestFileName($entry)) {
+                        $files[] = $entry;
+                    }
+                }
+            }
+        }
+        return ['directories' => $directories, 'files' => $files];
+    }
+
+    /**
+     * Counts the PHP files in the directories of tests below $dir
+     */
+    private function countPHPFilesInTests(string $dir): int
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return 0;
+        }
+        if ($this->isTestDirectory($dir)) {
+            return $walker->countPHPFiles($dir);
+        }
+        $count = 0;
+        foreach ($walker->subdirectories[$dir] ?? [] as $name) {
+            $count += $this->countPHPFilesInTests("$dir/$name");
+        }
+        return $count;
+    }
+
+    /**
+     * Finds the directories of the project that hold copies of other projects (the ones in first-party directories and at the top level are kept
+     * after the first-party directories are known). They are put in exclude_analysis_directory_list.
+     *
+     * A directory is third-party code if:
+     *
+     * - it is a Composer vendor directory (named `vendor` with an `autoload.php` or a `composer` directory),
+     *   or its name is one of THIRD_PARTY_DIRECTORY_NAMES (`3rdparty`, `third_party`, ...),
+     * - a `thirdpartylibs.xml` (Moodle) lists it,
+     * - it is below a top-level directory and has a composer.json with the name of a package of another vendor than the project's
+     *   (the vendor of the project's own name, the packages it replaces and its path packages: `drupal/core-utility` is a part of Drupal),
+     * - its name is the name of a well-known library (KNOWN_LIBRARY_NAMES, e.g. `tcpdf`, `smarty`, `phpmailer`), it is not a top-level directory,
+     *   and it is in a directory of libraries (LIBRARY_DIRECTORY_NAMES, e.g. `lib/` or `tools/`) or has a license file, a README or a composer.json,
+     * - or it is in a directory of libraries and has a license file and a README.
+     *
+     * Directories in tests and fixtures are never classified (they are excluded with the tests).
+     */
+    private function classifyThirdParty(): void
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return;
+        }
+        foreach ($walker->order as $dir) {
+            if ($dir === '') {
+                continue;
+            }
+            $top = \explode('/', $dir, 2)[0];
+            if ($top === 'vendor-bin' || $top === 'build' || in_array($top, self::GENERATED_DIRECTORY_NAMES, true) || in_array($top, self::DOCUMENTATION_DIRECTORY_NAMES, true) ||
+                $this->isInThirdParty($dir)) {
+                continue;
+            }
+            $reason = $this->getThirdPartyReason($dir);
+            if ($reason !== null && $walker->countPHPFiles($dir) > 0) {
+                $this->third_party[$dir . '/'] = $reason;
+            }
+        }
+        // thirdpartylibs.xml (Moodle) lists the locations of the libraries of a component, relative to its directory
+        foreach ($walker->markers as $dir => $markers) {
+            if (($markers & ProjectWalker::MARKER_THIRDPARTYLIBS_XML) === 0) {
+                continue;
+            }
+            foreach ($this->readThirdPartyLibsXml($dir) as $location) {
+                if (!$this->isInThirdParty($location) && \is_dir($this->absolute($location)) && $walker->countPHPFiles($location) > 0) {
+                    $this->third_party[$location . '/'] = 'listed in ' . ($dir === '' ? '' : "$dir/") . 'thirdpartylibs.xml';
+                }
+            }
+        }
+        \ksort($this->third_party, \SORT_STRING);
+        // Remove the directories inside other third-party directories
+        $previous = null;
+        foreach (\array_keys($this->third_party) as $dir) {
+            if ($previous !== null && str_starts_with($dir, $previous)) {
+                unset($this->third_party[$dir]);
+                continue;
+            }
+            $previous = $dir;
+        }
+    }
+
+    private function isInThirdParty(string $dir): bool
+    {
+        foreach ($this->third_party as $third_party_dir => $_) {
+            if (str_starts_with($dir . '/', $third_party_dir)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function getThirdPartyReason(string $dir): ?string
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return null;
+        }
+        $parts = \explode('/', $dir);
+        $name = \end($parts);
+        foreach ($parts as $part) {
+            // (Copies of projects in the fixtures of tests are excluded with the tests)
+            if (in_array($part, self::TEST_DIRECTORY_NAMES, true) || $part === 'fixtures' || $part === 'Fixtures') {
+                return null;
+            }
+        }
+        $markers = $walker->markers[$dir] ?? 0;
+        if ($name === 'vendor' && (($markers & ProjectWalker::MARKER_COMPOSER_AUTOLOAD) !== 0 || in_array('composer', $walker->subdirectories[$dir] ?? [], true))) {
+            return 'a Composer vendor directory';
+        }
+        if (in_array($name, self::THIRD_PARTY_DIRECTORY_NAMES, true)) {
+            return "named $name";
+        }
+        if (count($parts) === 1) {
+            return null;
+        }
+        if (($markers & ProjectWalker::MARKER_COMPOSER_JSON) !== 0) {
+            $package_name = $this->readPackageName($dir);
+            if ($package_name !== null) {
+                // A package of the project's own vendor (e.g. a component of a monorepo such as drupal/core-utility) is first-party code
+                return $this->isOwnPackageName($package_name) ? null : "the Composer package $package_name";
+            }
+        }
+        $in_library_directory = false;
+        foreach (\array_slice($parts, 0, -1) as $part) {
+            if (in_array($part, self::LIBRARY_DIRECTORY_NAMES, true)) {
+                $in_library_directory = true;
+                break;
+            }
+        }
+        $has_project_files = ($markers & (ProjectWalker::MARKER_LICENSE | ProjectWalker::MARKER_README | ProjectWalker::MARKER_COMPOSER_JSON)) !== 0;
+        if (in_array(\strtolower($name), self::KNOWN_LIBRARY_NAMES, true) && ($in_library_directory || $has_project_files)) {
+            return 'the name of a well-known library';
+        }
+        if ($in_library_directory && ($markers & ProjectWalker::MARKER_LICENSE) !== 0 && ($markers & ProjectWalker::MARKER_README) !== 0) {
+            return 'a license file and a README in a directory of libraries';
+        }
+        return null;
+    }
+
+    /**
+     * Returns the `name` of the composer.json in the directory, if it has one.
+     */
+    private function readPackageName(string $dir): ?string
+    {
+        $data = self::readJson($this->absolute($dir) . '/composer.json');
+        $name = $data['name'] ?? null;
+        return is_string($name) && \str_contains($name, '/') ? \strtolower($name) : null;
+    }
+
+    /**
+     * Returns true if a package name has the vendor prefix of the project (its own `name`, the packages it `replace`s,
+     * and the packages installed from path repositories inside the project), e.g. `drupal/core-utility` in Drupal.
+     */
+    private function isOwnPackageName(string $package_name): bool
+    {
+        if ($this->own_vendors === null) {
+            $names = \array_keys($this->path_packages);
+            if (is_string($this->composer['name'] ?? null)) {
+                $names[] = $this->composer['name'];
+            }
+            if (is_array($this->composer['replace'] ?? null)) {
+                foreach ($this->composer['replace'] as $replaced => $_) {
+                    $names[] = (string)$replaced;
+                }
+            }
+            $vendors = [];
+            foreach ($names as $name) {
+                $vendors[\strtolower(\explode('/', $name)[0])] = true;
+            }
+            $this->own_vendors = $vendors;
+        }
+        return isset($this->own_vendors[\explode('/', $package_name)[0]]);
+    }
+
+    /** @var ?array<string,true> the vendor prefixes of the project's own package names */
+    private ?array $own_vendors = null;
+
+    /**
+     * @return list<string> the existing directories listed in `<location>` elements of `$dir/thirdpartylibs.xml` (relative to the project)
+     */
+    private function readThirdPartyLibsXml(string $dir): array
+    {
+        $path = $this->absolute($dir === '' ? '.' : $dir) . '/thirdpartylibs.xml';
+        $contents = self::readFile($path);
+        if (!is_string($contents) || !\preg_match_all('@<location>\s*([^<]+?)\s*</location>@', $contents, $matches)) {
+            return [];
+        }
+        $result = [];
+        foreach ($matches[1] as $location) {
+            $location = \trim(\str_replace('\\', '/', \html_entity_decode($location)), '/');
+            if ($location === '' || \str_contains($location, '..')) {
+                continue;
+            }
+            $relative = ($dir === '' ? '' : "$dir/") . $location;
+            if (\is_dir($this->absolute($relative))) {
+                $result[] = $relative;
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Finds the directories of tests in the first-party directories, and excludes them with exclude_file_regex:
+     *
+     * - the directories of `autoload-dev` (of the project and of path packages) that are inside first-party directories,
+     * - the directories named `tests` or `Tests`, and the directories named `test` or `spec` that have files of tests
+     *   (`*Test.php`, `*TestCase.php`, `*Spec.php`, `*Cest.php`, `*.phpt` or `*.test`) at any depth.
+     *
+     * A directory that `autoload` (not `autoload-dev`) maps, or a directory with such a directory in it, is never excluded.
+     * When all of the directories with one of these names are tests, the regex excludes the name (e.g. `(?:^|/)Tests/`),
+     * otherwise it lists the directories.
+     */
+    private function findTestDirectories(): void
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return;
+        }
+        $explicit = [];
+        foreach ($this->autoload_dev_paths as $dir => $section) {
+            if ($this->isCovered($dir) && !$this->isProtected($dir) && !$this->isInThirdParty($dir) && $this->looksLikeTests($dir)) {
+                $explicit[$dir] = $section;
+            }
+        }
+        $by_name = [];
+        $all_qualify = [];
+        foreach ($walker->order as $dir) {
+            $name = \basename($dir);
+            if ($dir === '' || !in_array($name, self::TEST_DIRECTORY_NAMES, true)) {
+                continue;
+            }
+            if (!$this->isCovered($dir) || $this->isInThirdParty($dir)) {
+                continue;
+            }
+            $all_qualify[$name] ??= true;
+            if (!$this->isTestDirectory($dir) || $this->isProtected($dir)) {
+                $all_qualify[$name] = false;
+                continue;
+            }
+            $by_name[$name][] = $dir;
+        }
+        // Don't list the directories in other excluded directories
+        $names = [];
+        foreach ($by_name as $name => $dirs) {
+            if ($all_qualify[$name] ?? false) {
+                $names[] = $name;
+            } else {
+                foreach ($dirs as $dir) {
+                    $explicit[$dir] ??= "named $name, with tests";
+                }
+            }
+        }
+        \sort($names, \SORT_STRING);
+        $explicit_dirs = \array_keys($explicit);
+        \sort($explicit_dirs, \SORT_STRING);
+        $kept = [];
+        foreach ($explicit_dirs as $dir) {
+            if (self::matchesTestName($dir, $names) || $this->isExcludedByPatterns($dir . '/')) {
+                continue;
+            }
+            foreach ($kept as $other) {
+                if (self::isInDirectory($dir, $other)) {
+                    continue 2;
+                }
+            }
+            $kept[] = $dir;
+        }
+        if (count($names) > 0) {
+            $quoted = \array_map(static fn(string $name): string => \preg_quote($name, '@'), $names);
+            $this->exclude_patterns['(?:^|/)' . (count($names) === 1 ? $quoted[0] : '(?:' . \implode('|', $quoted) . ')') . '/'] =
+                'directories of tests in the project';
+            foreach ($names as $name) {
+                $this->excluded_tests[] = count($by_name[$name]) . ' ' . (count($by_name[$name]) === 1 ? 'directory' : 'directories') . " named $name";
+            }
+        }
+        if (count($kept) > 0) {
+            $quoted = \array_map(static fn(string $dir): string => \preg_quote($dir, '@'), $kept);
+            $this->exclude_patterns['^' . (count($kept) === 1 ? $quoted[0] : '(?:' . \implode('|', $quoted) . ')') . '/'] =
+                'directories of tests in the project (autoload-dev of composer.json, or named like a directory of tests and with tests)';
+            foreach ($kept as $dir) {
+                $this->excluded_tests[] = $dir;
+            }
+        }
+    }
+
+    /**
+     * Returns true if a directory of autoload-dev is about tests: a component of its path is a name of TEST_DIRECTORY_NAMES or `Fixtures`/`fixtures`,
+     * or it has files of tests. (Other directories of autoload-dev, such as migrations or Laravel's model factories, are not excluded:
+     * the code of the project can refer to them.)
+     */
+    private function looksLikeTests(string $dir): bool
+    {
+        foreach (\explode('/', $dir) as $part) {
+            if (in_array($part, self::TEST_DIRECTORY_NAMES, true) || $part === 'Fixtures' || $part === 'fixtures') {
+                return true;
+            }
+        }
+        return $this->walker !== null && $this->walker->countTestFiles($dir) > 0;
+    }
+
+    /**
+     * Returns true if a pattern of exclude_file_regex that was added so far (e.g. from exclude-from-classmap) matches the path
+     */
+    private function isExcludedByPatterns(string $path): bool
+    {
+        foreach ($this->exclude_patterns as $pattern => $_) {
+            if (\preg_match("@$pattern@", $path) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param list<string> $names
+     */
+    private static function matchesTestName(string $dir, array $names): bool
+    {
+        foreach (\explode('/', $dir) as $part) {
+            if (in_array($part, $names, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if a directory or file that autoload (not autoload-dev) maps is $dir or in it, so that $dir must not be excluded.
+     */
+    private function isProtected(string $dir): bool
+    {
+        foreach ($this->autoload_directories as $autoload_dir => $_) {
+            if (self::isInDirectory($autoload_dir, $dir)) {
+                return true;
+            }
+        }
+        foreach ($this->files as $file => $source) {
+            if (str_starts_with($source, 'autoload') && self::isInDirectory($file, $dir)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Adds the patterns of `exclude-from-classmap` of the project (and of path packages) to exclude_file_regex,
+     * if they are about first-party code and don't exclude a directory that autoload maps.
+     */
+    private function addExcludeFromClassmap(): void
+    {
+        foreach ($this->exclude_from_classmap as [$base, $pattern]) {
+            $regex = self::convertExcludeFromClassmapPattern($base, $pattern);
+            if ($regex === null) {
+                continue;
+            }
+            $literal_prefix = (string)\preg_replace('@[*?].*$@D', '', \trim(\str_replace('\\', '/', $pattern), '/'));
+            $literal_prefix = ($base === '.' ? '' : "$base/") . $literal_prefix;
+            if ($this->vendor_dir !== null && ($literal_prefix === $this->vendor_dir || str_starts_with($literal_prefix, $this->vendor_dir . '/'))) {
+                continue;
+            }
+            $protected = false;
+            foreach ($this->autoload_directories as $dir => $_) {
+                if (\preg_match("@$regex@", $dir . '/')) {
+                    $protected = true;
+                    break;
+                }
+            }
+            if ($protected) {
+                continue;
+            }
+            $this->exclude_patterns[$regex] ??= 'exclude-from-classmap of composer.json';
+        }
+    }
+
+    /**
+     * Converts a pattern of composer.json's `exclude-from-classmap` to a regex (without delimiters) for exclude_file_regex,
+     * as Composer does: `**` matches anything, `*` anything but `/`, and the pattern matches the path of a directory or of a file
+     * relative to the package (`$base`).
+     */
+    public static function convertExcludeFromClassmapPattern(string $base, string $pattern): ?string
+    {
+        $pattern = \trim(\str_replace('\\', '/', $pattern), '/');
+        if ($pattern === '' || \str_contains($pattern, '..')) {
+            return null;
+        }
+        $pattern = (string)\preg_replace('@/+@', '/', $pattern);
+        $pattern = (string)\preg_replace('@^(?:\./)+@', '', $pattern);
+        $quoted = \preg_quote($pattern, '@');
+        $quoted = \strtr($quoted, ['\\*\\*' => '.+?', '\\*' => '[^/]+?']);
+        $prefix = $base === '.' || $base === '' ? '' : \preg_quote($base, '@') . '/';
+        return '^' . $prefix . $quoted . '(?:$|/)';
+    }
+
+    /**
+     * Excludes the PHP templates `*.tpl.php` (Drupal 7, Backdrop, ...) in the first-party directories:
+     * they are included with variables that Phan does not know.
+     */
+    private function excludeTemplates(): void
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return;
+        }
+        $count = 0;
+        foreach ($walker->template_files as $dir => $n) {
+            if ($this->isCovered($dir === '' ? '.' : $dir) && !$this->isInThirdParty($dir)) {
+                $count += $n;
+            }
+        }
+        if ($count > 0) {
+            $this->exclude_patterns['\\.tpl\\.php$'] = "PHP templates ($count " . ($count === 1 ? "file" : "files") . "), which are included with variables that Phan does not know";
+        }
+    }
+
+    /**
+     * Counts the first-party PHP files and the PHP files with other extensions (not in tests or third-party code)
+     */
+    private function countFirstPartyFiles(): void
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return;
+        }
+        $regex = count($this->exclude_patterns) > 0 ? '@' . \implode('|', \array_keys($this->exclude_patterns)) . '@' : null;
+        $skip = function (string $dir) use ($regex): bool {
+            if ($dir === '') {
+                return false;
+            }
+            return $this->isInThirdParty($dir) || ($regex !== null && \preg_match($regex, $dir . '/') > 0) || ($this->vendor_dir !== null && self::isInDirectory($dir, $this->vendor_dir));
+        };
+        $count = 0;
+        $other = [];
+        $dirs = \array_keys($this->directories);
+        \sort($dirs, \SORT_STRING);
+        $seen = [];
+        foreach ($dirs as $dir) {
+            foreach ($seen as $other_dir) {
+                if (self::isInDirectory($dir, $other_dir)) {
+                    continue 2;
+                }
+            }
+            $seen[] = $dir;
+            $walked = $dir === '.' ? '' : $dir;
+            foreach ($walker->countOtherExtensions($walked, $skip) as $extension => $n) {
+                $other[$extension] = ($other[$extension] ?? 0) + $n;
+            }
+            $count += $this->countPHPFilesSkipping($walked, $skip);
+        }
+        $this->first_party_file_count = $count + count($this->getFileList());
+        $this->other_extensions = \Phan\Library\PHPFileFinder::sortCounts($other);
+    }
+
+    /**
+     * @param \Closure(string):bool $skip
+     */
+    private function countPHPFilesSkipping(string $dir, \Closure $skip): int
+    {
+        $walker = $this->walker;
+        if (!$walker || $skip($dir)) {
+            return 0;
+        }
+        $count = ($walker->php_files[$dir] ?? 0) + (int)\array_sum($walker->other_files[$dir] ?? []);
+        $prefix = $dir === '' ? '' : "$dir/";
+        foreach ($walker->subdirectories[$dir] ?? [] as $name) {
+            $count += $this->countPHPFilesSkipping($prefix . $name, $skip);
+        }
+        return $count;
+    }
+
+    /**
+     * The regex (without delimiters) that excludes the directories of tests and fixtures of vendor packages
+     */
+    public function getVendorTestsPattern(): ?string
+    {
+        if ($this->vendor_dir === null || $this->vendor_dir === '.') {
+            return null;
+        }
+        return '^' . \preg_quote($this->vendor_dir, '@') . '/.*/(tests?|Tests?)/';
+    }
+
+    /**
+     * Adds the packages that the project needs outside of development (or, without installed.json, the packages that composer.json requires).
+     */
+    private function addVendorPackages(?InstalledPackages $installed): void
+    {
+        $vendor_dir = $this->vendor_dir;
+        if ($vendor_dir === null) {
+            return;
+        }
+        $tests_regex = '@' . $this->getVendorTestsPattern() . '@';
+        $directories = [];
+        $files = [];
+        $vendor_is_covered = $this->isCovered($vendor_dir);
+        $dev_only_dirs = [];
+        if ($installed) {
+            $this->used_installed_json = true;
+            $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
+            $used_dev_packages = $this->findDevPackagesUsedByFirstPartyCode($installed, $needed);
+            if (in_array('Laravel', $this->frameworks, true) && !isset($needed['fakerphp/faker']) && \in_array('fakerphp/faker', $installed->getNames(), true) &&
+                $this->isCovered('database/factories')) {
+                // Laravel's model factories use Faker through the framework (`fake()`, `$this->faker`), without naming it
+                $used_dev_packages[] = 'fakerphp/faker';
+                $used_dev_packages = \array_values(\array_unique($used_dev_packages));
+                \sort($used_dev_packages, \SORT_STRING);
+            }
+            if (count($used_dev_packages) > 0) {
+                $this->dev_packages_used = $used_dev_packages;
+                foreach ($installed->computeClosure(\array_fill_keys($used_dev_packages, '*')) as $name => $_) {
+                    $needed[$name] ??= false;
+                }
+            }
+            foreach ($installed->getNames() as $name) {
+                $path = $installed->getInstallPath($name);
+                $relative = $this->relative($path);
+                if (!isset($needed[$name])) {
+                    if (!$installed->isMetapackage($name) && $relative !== null && self::isInDirectory($relative, $vendor_dir) && \is_dir($path)) {
+                        $this->dev_package_count++;
+                        $dev_only_dirs[] = $relative;
+                    }
+                    continue;
+                }
+                if ($relative === null || !self::isInDirectory($relative, $vendor_dir) || $installed->isMetapackage($name) || !\is_dir($path)) {
+                    // A path package (first-party, see addPathPackages()), a metapackage, or a package that is not installed (e.g. replaced)
+                    continue;
+                }
+                $this->package_count++;
+                if ($needed[$name]) {
+                    $this->direct_package_count++;
+                }
+                $package = $installed->getPackage($name);
+                foreach (self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
+                    $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
+                }
+            }
+        } else {
+            $require = \array_merge(
+                is_array($this->composer['require'] ?? null) ? $this->composer['require'] : [],
+                is_array($this->composer['require-dev'] ?? null) ? $this->composer['require-dev'] : []
+            );
+            \ksort($require, \SORT_STRING);
+            foreach ($require as $name => $_) {
+                $name = (string)$name;
+                if (InstalledPackages::isPlatformRequirement($name)) {
+                    continue;
+                }
+                $path = $this->absolute($vendor_dir) . '/' . $name;
+                if (!\is_dir($path)) {
+                    $path = $this->absolute($vendor_dir) . '/' . \strtolower($name);
+                    if (!\is_dir($path)) {
+                        continue;
+                    }
+                }
+                $package = self::readJson($path . '/composer.json');
+                if ($package === null) {
+                    continue;
+                }
+                $this->package_count++;
+                $this->direct_package_count++;
+                foreach (self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
+                    $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
+                }
+            }
+        }
+        if ($vendor_is_covered) {
+            // The vendor directory is in a first-party directory (e.g. `libraries/vendor` with `libraries` in directory_list):
+            // everything in it is parsed, so exclude what is only needed for development instead of listing packages.
+            if (count($dev_only_dirs) > 0) {
+                \sort($dev_only_dirs, \SORT_STRING);
+                $quoted = \array_map(static fn(string $dir): string => \preg_quote(\substr($dir, \strlen($vendor_dir) + 1), '@'), $dev_only_dirs);
+                $this->exclude_patterns['^' . \preg_quote($vendor_dir, '@') . '/(?:bin/|' . \implode('/|', $quoted) . '/)'] =
+                    'the packages in the vendor directory that only require-dev needs';
+            }
+            return;
+        }
+        if ($installed && \is_file($this->absolute($vendor_dir) . '/composer/InstalledVersions.php')) {
+            // Composer 2 makes the class Composer\InstalledVersions available to every project
+            $files[$vendor_dir . '/composer/InstalledVersions.php'] = true;
+        }
+        [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(\array_keys($directories), \array_keys($files));
+    }
+
+    /**
+     * Finds the packages that only require-dev needs, whose namespaces (`psr-4` and `psr-0` prefixes) the first-party code that is analyzed
+     * uses: in a `use` statement or a fully qualified name (e.g. Behat contexts in `src/Sylius/Behat`, which composer.json autoloads).
+     * Their code is parsed too, so that their classes are known.
+     *
+     * @param array<string,bool> $needed the packages needed outside of development
+     * @return list<string> the names of the packages (sorted)
+     */
+    private function findDevPackagesUsedByFirstPartyCode(InstalledPackages $installed, array $needed): array
+    {
+        $prefixes = [];
+        $has_dev_prefix = false;
+        foreach ($installed->getNames() as $name) {
+            $autoload = $installed->getPackage($name)['autoload'] ?? null;
+            if (!is_array($autoload)) {
+                continue;
+            }
+            foreach (['psr-4', 'psr-0'] as $section) {
+                $entries = $autoload[$section] ?? null;
+                if (!is_array($entries)) {
+                    continue;
+                }
+                foreach ($entries as $prefix => $_) {
+                    $prefix = \strtolower(\trim((string)$prefix, '\\'));
+                    if ($prefix === '' || !\preg_match('/^[a-z_][a-z0-9_]*(?:\\\\[a-z_][a-z0-9_]*)*$/D', $prefix)) {
+                        continue;
+                    }
+                    // (A namespace of a package that is needed anyway is in the map, so that a shorter prefix of a dev package doesn't apply to it.
+                    // Several packages can have the same prefix, e.g. `Illuminate\Support\` of illuminate/collections and illuminate/macroable)
+                    $prefixes[$prefix] ??= [];
+                    if (!isset($needed[$name])) {
+                        $prefixes[$prefix][] = $name;
+                        $has_dev_prefix = true;
+                    }
+                }
+            }
+        }
+        if (!$has_dev_prefix) {
+            return [];
+        }
+        // The namespaces of the project itself (laravel/pint declares `App\` in its autoload)
+        foreach (\array_merge([$this->composer['autoload'] ?? null], $this->path_package_autoloads) as $autoload) {
+            foreach (['psr-4', 'psr-0'] as $section) {
+                $entries = is_array($autoload) ? ($autoload[$section] ?? null) : null;
+                foreach (is_array($entries) ? $entries : [] as $prefix => $_) {
+                    $prefix = \strtolower(\trim((string)$prefix, '\\'));
+                    if ($prefix !== '') {
+                        $prefixes[$prefix] = [];
+                    }
+                }
+            }
+        }
+        $referenced = [];
+        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced): void {
+            $contents = self::readFile($path);
+            // `use` statements (also of one name, e.g. `use Tracy;`), qualified names (`Tracy\Helpers`, `\Foo\Bar`),
+            // and fully qualified names of global classes (`\TCPDF`, only looked up in the classmap)
+            if ($contents === null || !\preg_match_all('/\buse\s+(?:function\s+|const\s+)?\\\\?([A-Za-z_]\w*(?:\\\\\w+)*)|(?<![\w\\\\$])\\\\?([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches)) {
+                return;
+            }
+            foreach ([1, 2, 3] as $group) {
+                foreach ($matches[$group] as $name) {
+                    if ($name !== '') {
+                        $referenced[\strtolower($name)] = true;
+                    }
+                }
+            }
+        });
+        $classmap = $this->readClassmapPackages($installed);
+        $used = [];
+        foreach ($referenced as $name => $_) {
+            $package = $classmap[$name] ?? null;
+            if ($package !== null) {
+                if (!isset($needed[$package])) {
+                    $used[$package] = true;
+                }
+                continue;
+            }
+            $parts = \explode('\\', $name);
+            for ($i = count($parts); $i >= 1; $i--) {
+                $prefix = \implode('\\', \array_slice($parts, 0, $i));
+                if (isset($prefixes[$prefix])) {
+                    foreach ($prefixes[$prefix] as $package) {
+                        $used[$package] = true;
+                    }
+                    break;
+                }
+            }
+        }
+        $result = \array_map('strval', \array_keys($used));
+        \sort($result, \SORT_STRING);
+        return $result;
+    }
+
+    /**
+     * Reads `<vendor-dir>/composer/autoload_classmap.php` (as text: it is not included) for the packages of classes that are autoloaded
+     * through a `classmap` (such as PHPUnit's), which have no namespace prefix in installed.json.
+     *
+     * @return array<string,string> maps lowercase class names to the names of their packages
+     */
+    private function readClassmapPackages(InstalledPackages $installed): array
+    {
+        if ($this->vendor_dir === null) {
+            return [];
+        }
+        $contents = self::readFile($this->absolute($this->vendor_dir) . '/composer/autoload_classmap.php');
+        if ($contents === null || !\preg_match_all("@^\\s*'((?:[^'\\\\]|\\\\.)+)' => \\\$vendorDir \\. '/([^/']+/[^/']+)/@m", $contents, $matches, \PREG_SET_ORDER)) {
+            return [];
+        }
+        $packages_by_directory = [];
+        foreach ($installed->getNames() as $name) {
+            $relative = $this->relative($installed->getInstallPath($name));
+            if ($relative !== null && str_starts_with($relative, $this->vendor_dir . '/')) {
+                $packages_by_directory[\substr($relative, \strlen($this->vendor_dir) + 1)] = $name;
+            }
+        }
+        $result = [];
+        foreach ($matches as [, $class, $directory]) {
+            $package = $packages_by_directory[$directory] ?? null;
+            if ($package !== null) {
+                $result[\strtolower(\str_replace('\\\\', '\\', $class))] = $package;
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Calls $callback with the absolute path of each first-party PHP file that is analyzed
+     * (in the first-party directories and files, not in tests, third-party code or what exclude_file_regex excludes).
+     *
+     * @param \Closure(string):void $callback
+     */
+    private function forEachFirstPartyFile(\Closure $callback): void
+    {
+        $walker = $this->walker;
+        if (!$walker) {
+            return;
+        }
+        $extensions = \array_merge(['php'], \array_map('strtolower', \array_keys($this->other_extensions)));
+        foreach ($walker->order as $dir) {
+            if ($dir === '') {
+                continue;
+            }
+            if (!$this->isCovered($dir) || $this->isInThirdParty($dir) || $this->isExcludedByPatterns($dir . '/') ||
+                ($this->vendor_dir !== null && self::isInDirectory($dir, $this->vendor_dir))) {
+                continue;
+            }
+            if (($walker->php_files[$dir] ?? 0) === 0 && !isset($walker->other_files[$dir])) {
+                continue;
+            }
+            $absolute = $this->absolute($dir);
+            foreach (self::scanDirectory($absolute) as $entry) {
+                if (in_array(\strtolower(\pathinfo($entry, \PATHINFO_EXTENSION)), $extensions, true) && \is_file("$absolute/$entry")) {
+                    $callback("$absolute/$entry");
+                }
+            }
+        }
+        foreach ($this->files as $file => $_) {
+            if (!\str_contains($file, '/') || !$this->isCoveredByDirectory($file)) {
+                $callback($this->absolute($file));
+            }
+        }
+    }
+
+    /**
+     * Returns true if the path is in one of the first-party directories (not counting the files of file_list)
+     */
+    private function isCoveredByDirectory(string $path): bool
+    {
+        foreach ($this->directories as $dir => $_) {
+            if (self::isInDirectory($path, $dir)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The most files that are followed from the `files` of the autoload sections of packages */
+    public const MAX_FOLLOWED_VENDOR_FILES = 3000;
+
+    /** @var int the number of files followed so far from the `files` of packages */
+    private int $followed_vendor_files = 0;
+
+    /**
+     * @param array<string,true> $directories
+     * @param array<string,true> $files
+     * @param ?string $package_path for a file of `autoload.files`, the directory of its package: the files that it includes in that directory
+     * (e.g. thecodingmachine/safe's `generated/json.php`, which requires `generated/8.1/json.php`) are added too
+     */
+    private function addVendorPath(string $absolute, string $tests_regex, array &$directories, array &$files, ?string $package_path = null): void
+    {
+        if ($package_path !== null && \is_file($absolute) && $this->followed_vendor_files < self::MAX_FOLLOWED_VENDOR_FILES) {
+            $this->followed_vendor_files++;
+            $node = StaticIncludeResolver::parseFile($absolute, true);
+            if ($node) {
+                $package_prefix = InstalledPackages::normalizeAbsolutePath($package_path) . '/';
+                foreach (StaticIncludeResolver::findIncludes($node, $absolute)[0] as $included) {
+                    $included = InstalledPackages::normalizeAbsolutePath($included);
+                    if (str_starts_with($included, $package_prefix)) {
+                        $this->addVendorPath($included, $tests_regex, $directories, $files);
+                    }
+                }
+            }
+        }
+        $relative = $this->relative($absolute);
+        if ($relative === null || $relative === '.') {
+            return;
+        }
+        if (\is_dir($absolute)) {
+            // (Skip a directory that exclude_file_regex excludes, e.g. a package that maps its tests in autoload)
+            if (!\preg_match($tests_regex, $relative . '/')) {
+                $directories[$relative] = true;
+            }
+        } elseif (\is_file($absolute)) {
+            if (!\preg_match($tests_regex, $relative)) {
+                $files[$relative] = true;
+            }
+        }
+    }
+
+    /**
+     * @return ?array<mixed,mixed>
+     */
+    private static function readJson(string $path): ?array
+    {
+        $contents = self::readFile($path);
+        if (!is_string($contents)) {
+            return null;
+        }
+        $data = \json_decode($contents, true);
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * Reads a file without emitting warnings (Phan's error handler treats a warning as a crash, also with `@`).
+     */
+    public static function readFile(string $path): ?string
+    {
+        if (!\is_file($path)) {
+            return null;
+        }
+        \set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            $contents = \file_get_contents($path);
+        } finally {
+            \restore_error_handler();
+        }
+        return is_string($contents) ? $contents : null;
+    }
+
+    /**
+     * @return list<string> the sorted entries of a directory other than `.` and `..` (none if it can't be read), without emitting warnings
+     */
+    public static function scanDirectory(string $dir): array
+    {
+        \set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            $entries = \scandir($dir);
+        } finally {
+            \restore_error_handler();
+        }
+        if (!is_array($entries)) {
+            return [];
+        }
+        return \array_values(\array_filter($entries, static fn(string $entry): bool => $entry !== '.' && $entry !== '..'));
+    }
+
+    /**
+     * @return list<string> the first-party directories for directory_list (sorted, without those inside others)
+     */
+    public function getDirectoryList(): array
+    {
+        return \Phan\Config\Initializer::filterDirectoryAndFileList(\array_keys($this->directories), \array_keys($this->files))[0];
+    }
+
+    /**
+     * @return list<string> the first-party files for file_list (sorted, without those inside first-party directories)
+     */
+    public function getFileList(): array
+    {
+        return \Phan\Config\Initializer::filterDirectoryAndFileList(\array_keys($this->directories), \array_keys($this->files))[1];
+    }
+}

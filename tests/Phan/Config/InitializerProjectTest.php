@@ -1,0 +1,624 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phan\Tests\Config;
+
+use Phan\Config;
+use Phan\Config\Init\InstalledPackages;
+use Phan\Config\Init\ProjectScanner;
+use Phan\Config\Initializer;
+use Phan\Tests\TemporaryFileTreeTrait;
+use Phan\Tests\TestBase;
+
+/**
+ * Tests of `phan --init` on small project trees: what it puts in directory_list, file_list, exclude_file_regex and
+ * exclude_analysis_directory_list for Composer projects (autoload, installed.json, tests, frameworks) and for projects without
+ * usable autoload information.
+ *
+ * The trees are created in a temporary directory (so `vendor/` directories are not git-ignored fixtures), and use `/` in paths.
+ */
+final class InitializerProjectTest extends TestBase
+{
+    use TemporaryFileTreeTrait;
+
+    /** @var string|false the working directory before the test */
+    private $original_cwd = false;
+
+    public function setUp(): void
+    {
+        parent::setUp();
+        $this->original_cwd = \getcwd();
+    }
+
+    public function tearDown(): void
+    {
+        if (\is_string($this->original_cwd)) {
+            \chdir($this->original_cwd);
+        }
+        $this->removeTemporaryFileTrees();
+        parent::tearDown();
+    }
+
+    /**
+     * Runs `phan --init` in the directory and returns [the settings of the generated config, what it printed, the generated file].
+     *
+     * @param array<string,mixed> $opts
+     * @return array{0:array<string,mixed>,1:string,2:string}
+     */
+    private function runInit(string $root, array $opts = []): array
+    {
+        \chdir($root);
+        \ob_start();
+        try {
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            Initializer::initPhanConfig($opts + ['init-overwrite' => false]);
+        } finally {
+            $output = (string)\ob_get_clean();
+        }
+        $contents = (string)\file_get_contents("$root/.phan/config.php");
+        $settings = require("$root/.phan/config.php");
+        $this->assertIsArray($settings);
+        $this->assertSame([], Config::getConfigErrors($settings));
+        $this->assertSame([], Config::getUnknownConfigSettingWarnings($settings, 'config.php'));
+        return [$settings, \str_replace("\r\n", "\n", $output), $contents];
+    }
+
+    private static function json(mixed $data): string
+    {
+        return (string)\json_encode($data, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * autoload.files is added, with the files that it requires and the directories whose files it requires through glob() (Coolify).
+     */
+    public function testAutoloadFilesAreFollowed(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require' => ['php' => '^8.2'],
+                'autoload' => [
+                    'psr-4' => ['App\\' => 'app/'],
+                    'classmap' => ['legacy/Old.php'],
+                    'files' => ['bootstrap/includeHelpers.php', 'src/functions.php'],
+                ],
+            ]),
+            'app/Models/User.php' => "<?php\nnamespace App\\Models;\nclass User {}\n",
+            'legacy/Old.php' => "<?php\nclass Old {}\n",
+            'bootstrap/includeHelpers.php' => "<?php\n\$files = glob(__DIR__ . '/helpers/*.php');\nforeach (\$files as \$file) {\n    require \$file;\n}\nrequire_once dirname(__FILE__) . DIRECTORY_SEPARATOR . 'constants.php';\nrequire __DIR__ . '/missing.php';\n",
+            'bootstrap/helpers/shared.php' => "<?php\nfunction shared_helper() {}\n",
+            'bootstrap/helpers/more.php' => "<?php\nfunction more_helper() {}\n",
+            'bootstrap/constants.php' => "<?php\nconst APP_CONSTANT = 1;\nrequire __DIR__ . '/../src/nested.php';\n",
+            'src/functions.php' => "<?php\nfunction f() {}\n",
+            'src/nested.php' => "<?php\nfunction nested() {}\n",
+            'vendor/composer/installed.json' => self::json(['packages' => [], 'dev' => true, 'dev-package-names' => []]),
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['app', 'bootstrap/helpers'], $settings['directory_list']);
+        $this->assertSame(['bootstrap/constants.php', 'bootstrap/includeHelpers.php', 'legacy/Old.php', 'src/functions.php', 'src/nested.php'], $settings['file_list']);
+        $this->assertStringNotContainsString('WARNING', $output);
+        $this->assertStringContainsString("- First-party code (analyzed): 2 directories and 5 files", $output);
+    }
+
+    /**
+     * @return array<string,mixed> an installed.json (Composer 2) with the given packages
+     * @param list<array<string,mixed>> $packages
+     */
+    private static function installedJson(array $packages): array
+    {
+        return ['packages' => $packages, 'dev' => true, 'dev-package-names' => []];
+    }
+
+    /**
+     * @return array<string,string> a tree with packages required directly and indirectly, dev-only packages, a package that replaces a required one,
+     * a metapackage, a package whose autoload maps its tests, a package whose autoload paths don't exist, and a provided virtual package.
+     */
+    private static function createPackagesTree(string $vendor_dir, bool $composer1 = false): array
+    {
+        $packages = [
+            ['name' => 'acme/direct', 'require' => ['php' => '>=8.1', 'acme/indirect' => '^1.0', 'psr/log-implementation' => '*'], 'autoload' => ['psr-4' => ['Acme\\Direct\\' => 'src/']]],
+            ['name' => 'acme/indirect', 'require' => ['ext-json' => '*'], 'autoload' => ['psr-4' => ['Acme\\Indirect\\' => ['src/', 'lib/']], 'files' => ['functions.php']]],
+            ['name' => 'acme/logger', 'provide' => ['psr/log-implementation' => '1.0'], 'autoload' => ['classmap' => ['Logger.php']]],
+            ['name' => 'acme/bundle', 'replace' => ['acme/grid' => 'self.version'], 'autoload' => ['psr-4' => ['Acme\\Bundle\\' => '']]],
+            ['name' => 'roave/security-advisories', 'type' => 'metapackage'],
+            ['name' => 'pragmarx/google2fa-laravel', 'autoload' => ['psr-4' => ['PragmaRX\\Google2FALaravel\\' => 'src/', 'PragmaRX\\Google2FALaravel\\Tests\\' => 'tests/']]],
+            ['name' => 'laravel/pint', 'autoload' => ['psr-4' => ['App\\' => 'app/', 'Database\\Seeders\\' => 'database/seeders/']]],
+            ['name' => 'phpunit/phpunit', 'require' => ['acme/indirect' => '^1.0', 'sebastian/diff' => '*'], 'autoload' => ['classmap' => ['src/']]],
+            ['name' => 'sebastian/diff', 'autoload' => ['classmap' => ['src/']]],
+        ];
+        if (!$composer1) {
+            foreach ($packages as &$package) {
+                $package['install-path'] = '../' . $package['name'];
+            }
+            unset($package);
+        }
+        $tree = [
+            'composer.json' => self::json([
+                'name' => 'me/app',
+                'require' => [
+                    'php' => '^8.2',
+                    'ext-mbstring' => '*',
+                    'Acme/Direct' => '^1.0',
+                    'acme/grid' => '^1.0',
+                    'roave/security-advisories' => 'dev-latest',
+                    'pragmarx/google2fa-laravel' => '^2.0',
+                    'laravel/pint' => '^1.0',
+                ],
+                'require-dev' => ['phpunit/phpunit' => '^10'],
+                'autoload' => ['psr-4' => ['Me\\' => 'src/']],
+                'config' => $vendor_dir === 'vendor' ? [] : ['vendor-dir' => $vendor_dir],
+            ]),
+            'src/App.php' => "<?php\nnamespace Me;\nclass App {}\n",
+            "$vendor_dir/composer/installed.json" => self::json($composer1 ? $packages : self::installedJson($packages)),
+            "$vendor_dir/acme/direct/src/Direct.php" => "<?php\n",
+            "$vendor_dir/acme/indirect/src/Indirect.php" => "<?php\n",
+            "$vendor_dir/acme/indirect/lib/Lib.php" => "<?php\n",
+            "$vendor_dir/acme/indirect/functions.php" => "<?php\n",
+            "$vendor_dir/acme/logger/Logger.php" => "<?php\n",
+            "$vendor_dir/acme/bundle/Bundle.php" => "<?php\n",
+            "$vendor_dir/pragmarx/google2fa-laravel/src/Google2FA.php" => "<?php\n",
+            "$vendor_dir/pragmarx/google2fa-laravel/tests/Google2FATest.php" => "<?php\n",
+            "$vendor_dir/laravel/pint/builds/pint" => "phar\n",
+            "$vendor_dir/phpunit/phpunit/src/TestCase.php" => "<?php\n",
+            "$vendor_dir/sebastian/diff/src/Diff.php" => "<?php\n",
+        ];
+        return $tree;
+    }
+
+    /**
+     * The packages are the transitive closure of `require` through installed.json, without the packages only require-dev needs.
+     * Replaced packages, metapackages, packages that map their tests in autoload and autoload paths that don't exist give no warnings.
+     */
+    public function testTransitivePackagesFromInstalledJson(): void
+    {
+        $root = $this->createTemporaryFileTree(self::createPackagesTree('vendor'));
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame([
+            'src',
+            'vendor/acme/bundle',
+            'vendor/acme/direct/src',
+            'vendor/acme/indirect/lib',
+            'vendor/acme/indirect/src',
+            'vendor/pragmarx/google2fa-laravel/src',
+        ], $settings['directory_list']);
+        $this->assertSame(['vendor/acme/indirect/functions.php', 'vendor/acme/logger/Logger.php'], $settings['file_list']);
+        $this->assertSame(['vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame('@^vendor/.*/(tests?|Tests?)/@', $settings['exclude_file_regex']);
+        $this->assertStringNotContainsString('WARNING', $output);
+        $this->assertStringNotContainsString('does not exist', $output);
+        $this->assertStringContainsString('- Composer packages (parsed, not analyzed): 6 (4 required directly, 2 indirectly); 2 only needed by require-dev are left out', $output);
+        $this->assertSame('8.2', $settings['minimum_target_php_version']);
+    }
+
+    /**
+     * The same with installed.json in the format of Composer 1 (a list, no install-path) in a custom vendor-dir.
+     */
+    public function testTransitivePackagesComposer1CustomVendorDir(): void
+    {
+        $root = $this->createTemporaryFileTree(self::createPackagesTree('deps', true));
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame([
+            'deps/acme/bundle',
+            'deps/acme/direct/src',
+            'deps/acme/indirect/lib',
+            'deps/acme/indirect/src',
+            'deps/pragmarx/google2fa-laravel/src',
+            'src',
+        ], $settings['directory_list']);
+        $this->assertSame(['deps/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame('@^deps/.*/(tests?|Tests?)/@', $settings['exclude_file_regex']);
+        $this->assertStringNotContainsString('WARNING', $output);
+    }
+
+    /**
+     * Without installed.json, the packages that composer.json requires directly are used (as before), without warnings for missing ones.
+     */
+    public function testDirectPackagesWithoutInstalledJson(): void
+    {
+        $tree = self::createPackagesTree('vendor');
+        unset($tree['vendor/composer/installed.json']);
+        $tree['vendor/acme/direct/composer.json'] = self::json(['autoload' => ['psr-4' => ['Acme\\Direct\\' => 'src/']]]);
+        $tree['vendor/phpunit/phpunit/composer.json'] = self::json(['autoload' => ['classmap' => ['src/']]]);
+        $tree['vendor/laravel/pint/composer.json'] = self::json(['autoload' => ['psr-4' => ['App\\' => 'app/']]]);
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src', 'vendor/acme/direct/src', 'vendor/phpunit/phpunit/src'], $settings['directory_list']);
+        $this->assertStringNotContainsString('WARNING', $output);
+        $this->assertStringContainsString('installed.json was not found', $output);
+    }
+
+    public function testComputeClosure(): void
+    {
+        $root = $this->createTemporaryFileTree(self::createPackagesTree('vendor'));
+        $installed = InstalledPackages::load("$root/vendor");
+        $this->assertNotNull($installed);
+        $this->assertSame([
+            'acme/bundle' => true,
+            'acme/direct' => true,
+            'acme/indirect' => false,
+            'acme/logger' => false,
+            'laravel/pint' => true,
+            'pragmarx/google2fa-laravel' => true,
+            'roave/security-advisories' => true,
+        ], $installed->computeClosure(['php' => '^8.2', 'acme/direct' => '*', 'acme/grid' => '*', 'roave/security-advisories' => '*', 'pragmarx/google2fa-laravel' => '*', 'laravel/pint' => '*', 'not/installed' => '*']));
+        $this->assertTrue($installed->isMetapackage('roave/security-advisories'));
+        $this->assertNull(InstalledPackages::load("$root/missing"));
+        $this->assertSame('/a/c', InstalledPackages::normalizeAbsolutePath('/a/b/../c/./'));
+        $this->assertSame('C:/a/c', InstalledPackages::normalizeAbsolutePath('C:\\a\\b\\..\\c'));
+    }
+
+    /**
+     * A package that only require-dev needs is parsed when the analyzed code uses its namespace (psr-4/psr-0 prefixes, or classes of
+     * autoload_classmap.php), but not when only tests use it, and not for a prefix that is also the project's own (laravel/pint's `App\`).
+     * The files that a package's autoload.files include in the package are parsed too, and so is Composer's InstalledVersions.
+     */
+    public function testDevPackagesUsedByTheCode(): void
+    {
+        $packages = [
+            ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['files' => ['loader.php']]],
+            ['name' => 'behat/behat', 'install-path' => '../behat/behat', 'require' => ['behat/gherkin' => '*'], 'autoload' => ['psr-4' => ['Behat\\Behat\\' => 'src/Behat/Behat/']]],
+            ['name' => 'behat/gherkin', 'install-path' => '../behat/gherkin', 'autoload' => ['psr-4' => ['Behat\\Gherkin\\' => 'src/']]],
+            ['name' => 'tecnickcom/tcpdf', 'install-path' => '../tecnickcom/tcpdf', 'autoload' => ['classmap' => ['tcpdf.php']]],
+            ['name' => 'tracy/tracy', 'install-path' => '../tracy/tracy', 'autoload' => ['classmap' => ['src']]],
+            ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['classmap' => ['src/']]],
+            ['name' => 'laravel/pint', 'install-path' => '../laravel/pint', 'autoload' => ['psr-4' => ['App\\' => 'app/']]],
+        ];
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require' => ['acme/lib' => '*'],
+                'require-dev' => ['behat/behat' => '*', 'tecnickcom/tcpdf' => '*', 'tracy/tracy' => '*', 'phpunit/phpunit' => '*', 'laravel/pint' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => 'app/']],
+            ]),
+            'app/Behat/FeatureContext.php' => "<?php\nnamespace App\\Behat;\nuse Behat\\Behat\\Context\\Context;\nuse App\\Models\\User;\nclass FeatureContext implements Context {}\n",
+            'app/Pdf/Writer.php' => "<?php\nnamespace App\\Pdf;\nuse Tracy;\nclass Writer { public function f(): \\TCPDF { Tracy\\Debugger::log(1); return new \\TCPDF(); } }\n",
+            'app/Models/User.php' => "<?php\nnamespace App\\Models;\nclass User {}\n",
+            'app/Tests/UserTest.php' => "<?php\nnamespace App\\Tests;\nclass UserTest extends \\PHPUnit\\Framework\\TestCase {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson($packages)),
+            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'PHPUnit\\\\Framework\\\\TestCase' => \$vendorDir . '/phpunit/phpunit/src/Framework/TestCase.php',\n    'TCPDF' => \$vendorDir . '/tecnickcom/tcpdf/tcpdf.php',\n    'Tracy\\\\Debugger' => \$vendorDir . '/tracy/tracy/src/Debugger.php',\n);\n",
+            'vendor/composer/InstalledVersions.php' => "<?php\nnamespace Composer;\nclass InstalledVersions {}\n",
+            'vendor/acme/lib/loader.php' => "<?php\nif (PHP_VERSION_ID >= 80400) {\n    require_once __DIR__ . '/8.4/functions.php';\n} else {\n    require_once __DIR__ . '/8.1/functions.php';\n}\nrequire_once __DIR__ . '/../../other/outside.php';\n",
+            'vendor/acme/lib/8.1/functions.php' => "<?php\nfunction acme() {}\n",
+            'vendor/acme/lib/8.4/functions.php' => "<?php\nfunction acme() {}\n",
+            'vendor/other/outside.php' => "<?php\n",
+            'vendor/behat/behat/src/Behat/Behat/Context/Context.php' => "<?php\n",
+            'vendor/behat/gherkin/src/Parser.php' => "<?php\n",
+            'vendor/tecnickcom/tcpdf/tcpdf.php' => "<?php\nclass TCPDF {}\n",
+            'vendor/tracy/tracy/src/Debugger.php' => "<?php\n",
+            'vendor/phpunit/phpunit/src/Framework/TestCase.php' => "<?php\n",
+            'vendor/laravel/pint/app/Commands.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['app', 'vendor/behat/behat/src/Behat/Behat', 'vendor/behat/gherkin/src', 'vendor/tracy/tracy/src'], $settings['directory_list']);
+        $this->assertSame([
+            'vendor/acme/lib/8.1/functions.php',
+            'vendor/acme/lib/8.4/functions.php',
+            'vendor/acme/lib/loader.php',
+            'vendor/composer/InstalledVersions.php',
+            'vendor/tecnickcom/tcpdf/tcpdf.php',
+        ], $settings['file_list']);
+        $this->assertStringContainsString('including 3 of require-dev that the code uses: behat/behat, tecnickcom/tcpdf, tracy/tracy); 2 only needed by require-dev are left out', $output);
+    }
+
+    /**
+     * Tests of the project are excluded: autoload-dev directories inside the source roots, directories named tests/Tests,
+     * and directories named test/spec with files of tests; a directory that autoload maps is never excluded.
+     */
+    public function testFirstPartyTestsAreExcluded(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'autoload' => [
+                    'psr-4' => ['Sulu\\' => 'src/Sulu/', 'Pkg\\' => 'packages/pkg/src', 'Shared\\Tests\\' => 'shared/tests/src'],
+                    'exclude-from-classmap' => ['src/Sulu/Bundle/*/Fixtures/', 'vendor/acme/lib/src/Local/'],
+                ],
+                'autoload-dev' => ['psr-4' => ['Sulu\\Migrations\\' => 'src/Sulu/Migrations', 'App\\' => 'tests/', 'Pkg\\Fixtures\\' => 'packages/pkg/src/Fixtures']],
+            ]),
+            'src/Sulu/Bundle/AdminBundle/Admin.php' => "<?php\n",
+            'src/Sulu/Bundle/AdminBundle/Tests/Unit/AdminTest.php' => "<?php\n",
+            'src/Sulu/Bundle/AdminBundle/Fixtures/data.php' => "<?php\n",
+            'src/Sulu/Component/Content/Tests/ContentTest.php' => "<?php\n",
+            'src/Sulu/Component/Content/test/README.php' => "<?php\n",
+            'src/Sulu/Component/Content/spec/ContentSpec.php' => "<?php\n",
+            'src/Sulu/Migrations/Version1.php' => "<?php\n",
+            'packages/pkg/src/Pkg.php' => "<?php\n",
+            'packages/pkg/src/Fixtures/Helper.php' => "<?php\n",
+            'shared/tests/src/Shared.php' => "<?php\n",
+            'tests/AppTest.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
+        ]);
+        [$settings, $output, $contents] = $this->runInit($root);
+        $this->assertSame(['packages/pkg/src', 'shared/tests/src', 'src/Sulu'], $settings['directory_list']);
+        $regex = $settings['exclude_file_regex'];
+        $this->assertSame(
+            '@^vendor/.*/(tests?|Tests?)/|^src/Sulu/Bundle/[^/]+?/Fixtures(?:$|/)|(?:^|/)(?:Tests|spec)/|^packages/pkg/src/Fixtures/@',
+            $regex
+        );
+        // One alternative per line in the generated file
+        $this->assertStringContainsString("    'exclude_file_regex' => '@'\n        . '^vendor/.*/(tests?|Tests?)/'\n        . '|^src/Sulu/Bundle/[^/]+?/Fixtures(?:\$|/)'\n", $contents);
+        $this->assertStringContainsString('To analyze the tests too', $contents);
+        foreach ([
+            'src/Sulu/Bundle/AdminBundle/Tests/Unit/AdminTest.php' => true,
+            'src/Sulu/Bundle/AdminBundle/Fixtures/data.php' => true,
+            'src/Sulu/Component/Content/Tests/ContentTest.php' => true,
+            'src/Sulu/Component/Content/spec/ContentSpec.php' => true,
+            'packages/pkg/src/Fixtures/Helper.php' => true,
+            // (test/ has no files of tests, and migrations are not tests)
+            'src/Sulu/Component/Content/test/README.php' => false,
+            'src/Sulu/Migrations/Version1.php' => false,
+            'src/Sulu/Bundle/AdminBundle/Admin.php' => false,
+            // (mapped by autoload)
+            'shared/tests/src/Shared.php' => false,
+        ] as $path => $excluded) {
+            // @phan-suppress-next-line PhanPluginPregRegexDollarAllowsNewline (the generated regex)
+            $this->assertSame($excluded, \preg_match($regex, $path) > 0, $path);
+        }
+        $this->assertStringContainsString('- Excluded as tests: 2 directories named Tests, 1 directory named spec, packages/pkg/src/Fixtures (see exclude_file_regex to include them)', $output);
+    }
+
+    public function testConvertExcludeFromClassmapPattern(): void
+    {
+        $this->assertSame('^.+?/dev/.+?(?:$|/)', ProjectScanner::convertExcludeFromClassmapPattern('.', '**/dev/**'));
+        $this->assertSame('^tests(?:$|/)', ProjectScanner::convertExcludeFromClassmapPattern('.', 'tests/'));
+        $this->assertSame('^core/lib/[^/]+?/Tests(?:$|/)', ProjectScanner::convertExcludeFromClassmapPattern('core', '/lib/*/Tests/'));
+        $this->assertNull(ProjectScanner::convertExcludeFromClassmapPattern('.', '../outside'));
+    }
+
+    /**
+     * A Laravel application gets config/, routes/, bootstrap/ (without bootstrap/cache), database/, artisan and public/index.php.
+     */
+    public function testLaravelDirectories(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require' => ['php' => '^8.2', 'laravel/framework' => '^12.0'],
+                'autoload' => ['psr-4' => ['App\\' => 'app/', 'Database\\Factories\\' => 'database/factories/']],
+                'autoload-dev' => ['psr-4' => ['Tests\\' => 'tests/']],
+                'require-dev' => ['fakerphp/faker' => '^1.23'],
+            ]),
+            'app/Models/User.php' => "<?php\n",
+            'bootstrap/app.php' => "<?php\nreturn 1;\n",
+            'bootstrap/cache/packages.php' => "<?php\nreturn [];\n",
+            'config/app.php' => "<?php\nreturn [];\n",
+            'routes/web.php' => "<?php\n",
+            'database/migrations/2024_01_01_000000_create_users.php' => "<?php\n",
+            'database/factories/UserFactory.php' => "<?php\n",
+            'resources/views/welcome.blade.php' => "<div></div>\n",
+            'resources/lang/en/messages.php' => "<?php\nreturn [];\n",
+            'public/index.php' => "<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n",
+            'artisan' => "#!/usr/bin/env php\n<?php\n\$status = 0;\nexit(\$status);\n",
+            'tests/Feature/ExampleTest.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'laravel/framework', 'install-path' => '../laravel/framework', 'autoload' => ['psr-4' => ['Illuminate\\' => 'src/Illuminate/']]],
+                ['name' => 'fakerphp/faker', 'install-path' => '../fakerphp/faker', 'autoload' => ['psr-4' => ['Faker\\' => 'src/Faker/']]],
+            ])),
+            'vendor/laravel/framework/src/Illuminate/Foundation/Application.php' => "<?php\n",
+            'vendor/fakerphp/faker/src/Faker/Generator.php' => "<?php\n",
+        ]);
+        [$settings, $output, $contents] = $this->runInit($root);
+        // (Faker is in require-dev, but the model factories use it through the framework)
+        $this->assertSame(['app', 'bootstrap', 'config', 'database', 'routes', 'vendor/fakerphp/faker/src/Faker', 'vendor/laravel/framework/src/Illuminate'], $settings['directory_list']);
+        $this->assertSame(['artisan', 'public/index.php'], $settings['file_list']);
+        $this->assertSame('@^vendor/.*/(tests?|Tests?)/|^bootstrap/cache/@', $settings['exclude_file_regex']);
+        $this->assertContains('LaravelPlugin', $settings['plugins']);
+        $this->assertStringContainsString('(LaravelPlugin because laravel/framework is required)', $output);
+        $this->assertStringContainsString('.phan/plugins#laravelplugin', $contents);
+        $this->assertStringNotContainsString('Using the top-level directories', $output);
+    }
+
+    /**
+     * A Symfony application gets config/ (PHP files), migrations/, public/index.php and bin/console.
+     */
+    public function testSymfonyDirectories(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require' => ['php' => '>=8.2', 'symfony/framework-bundle' => '^7.0'],
+                'autoload' => ['psr-4' => ['App\\' => 'src/']],
+            ]),
+            'src/Kernel.php' => "<?php\n",
+            'config/bundles.php' => "<?php\nreturn [];\n",
+            'config/packages/framework.yaml' => "framework: ~\n",
+            'migrations/Version1.php' => "<?php\n",
+            'public/index.php' => "<?php\n",
+            'bin/console' => "#!/usr/bin/env php\n<?php\nrequire dirname(__DIR__) . '/vendor/autoload_runtime.php';\n",
+            'templates/base.html.twig' => "\n",
+            'var/cache/dev/Container.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
+        ]);
+        [$settings] = $this->runInit($root);
+        $this->assertSame(['config', 'migrations', 'src'], $settings['directory_list']);
+        $this->assertSame(['bin/console', 'public/index.php'], $settings['file_list']);
+    }
+
+    /**
+     * composer.json without autoload (FreshRSS, QloApps): the top-level directories with PHP files are used, third-party code is detected,
+     * the target versions come from require.php, and .phtml templates are detected.
+     */
+    public function testComposerJsonWithoutAutoload(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['name' => 'freshrss/freshrss', 'require' => ['php' => '>=8.2 <8.6'], 'require-dev' => ['phpunit/phpunit' => '^10']]),
+            'index.php' => "<?php\nrequire __DIR__ . '/constants.php';\n",
+            'constants.php' => "<?php\nconst FRESHRSS_VERSION = '1';\n",
+            'app/Controllers/indexController.php' => "<?php\n",
+            'app/views/index/index.phtml' => "<?php echo 1; ?>\n",
+            'app/views/index/about.phtml' => "<?php echo 2; ?>\n",
+            'lib/Minz/Request.php' => "<?php\n",
+            'lib/simplepie/library/SimplePie.php' => "<?php\n",
+            'lib/marienfressinaud/lib_opml/composer.json' => self::json(['name' => 'marienfressinaud/lib_opml']),
+            'lib/marienfressinaud/lib_opml/src/LibOpml.php' => "<?php\n",
+            'lib/Own/composer.json' => self::json(['name' => 'freshrss/own']),
+            'lib/Own/Own.php' => "<?php\n",
+            'lib/phpgt/cssxpath/LICENSE' => "MIT\n",
+            'lib/phpgt/cssxpath/README.md' => "#\n",
+            'lib/phpgt/cssxpath/src/Translator.php' => "<?php\n",
+            'app/Models/Tools/Smarty/Integration.php' => "<?php\n",
+            'p/api/greader.php' => "<?php\n",
+            'cli/do-install.php' => "<?php\n",
+            'tests/app/Models/FeedTest.php' => "<?php\n",
+            'docs/example.php' => "<?php\n",
+            'data/cache/compiled.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(['packages' => [
+                ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['classmap' => ['src/']]],
+            ], 'dev' => true, 'dev-package-names' => ['phpunit/phpunit']]),
+            'vendor/phpunit/phpunit/src/TestCase.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['app', 'cli', 'data', 'lib', 'p'], $settings['directory_list']);
+        $this->assertSame(['constants.php', 'index.php'], $settings['file_list']);
+        $this->assertSame(['vendor/', 'lib/marienfressinaud/lib_opml/', 'lib/phpgt/cssxpath/', 'lib/simplepie/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame(['php', 'phtml'], $settings['analyzed_file_extensions']);
+        $this->assertSame('8.5', $settings['target_php_version']);
+        $this->assertSame('8.2', $settings['minimum_target_php_version']);
+        $this->assertStringContainsString('Using the top-level directories with PHP files, because composer.json has no autoload paths', $output);
+        $this->assertStringContainsString('lib/simplepie/ (the name of a well-known library)', $output);
+        $this->assertStringContainsString('lib/marienfressinaud/lib_opml/ (the Composer package marienfressinaud/lib_opml)', $output);
+        $this->assertStringContainsString('lib/phpgt/cssxpath/ (a license file and a README in a directory of libraries)', $output);
+        $this->assertStringContainsString('- Composer packages: none are needed outside of development; 1 only needed by require-dev are left out', $output);
+        $this->assertStringNotContainsString('WARNING', $output);
+    }
+
+    /**
+     * Without composer.json (Backdrop, QloApps with --init-no-composer): the top-level directories, the extensions of Drupal-style files,
+     * a bundled vendor/ and 3rdparty/ directory as third-party code, templates excluded, and a warning-free run.
+     */
+    public function testProjectWithoutComposer(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'index.php' => "<?php\nrequire 'core/includes/bootstrap.inc';\n",
+            'settings.php' => "<?php\n",
+            'core/includes/bootstrap.inc' => "<?php\nfunction bootstrap() {}\n",
+            'core/modules/node/node.module' => "<?php\nfunction node_menu() {}\n",
+            'core/modules/node/node.tpl.php' => "<div><?php print \$title; ?></div>\n",
+            'core/modules/node/tests/node.test' => "<?php\nclass NodeTest {}\n",
+            'core/modules/ckeditor/ckeditor.module' => "<?php\n",
+            '3rdparty/lib/Lib.php' => "<?php\n",
+            'vendor/autoload.php' => "<?php\n",
+            'vendor/acme/lib/src/Lib.php' => "<?php\n",
+            'tests/bootstrap.php' => "<?php\n",
+            'build/make.php' => "<?php\n",
+        ]);
+        [$settings, $output, $contents] = $this->runInit($root);
+        $this->assertSame(['3rdparty', 'core', 'vendor'], $settings['directory_list']);
+        $this->assertSame(['index.php', 'settings.php'], $settings['file_list']);
+        $this->assertSame(['3rdparty/', 'vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame('@^vendor/.*/(tests?|Tests?)/|(?:^|/)tests/|\.tpl\.php$@', $settings['exclude_file_regex']);
+        $this->assertSame(['php', 'module', 'inc'], $settings['analyzed_file_extensions']);
+        $this->assertNull($settings['target_php_version']);
+        $this->assertNull($settings['minimum_target_php_version']);
+        $this->assertStringContainsString("No composer.json found - creating a configuration for a project without Composer.\n", $output);
+        $this->assertStringContainsString('Using the top-level directories with PHP files, because there is no composer.json (core, index.php, settings.php)', $output);
+        $this->assertStringContainsString('// TODO: Set this to the oldest PHP version', $contents);
+        $this->assertStringNotContainsString('WARNING', $output);
+    }
+
+    /**
+     * --init-no-composer still reads the "php" requirement of composer.json for the target versions.
+     */
+    public function testInitNoComposerReadsPHPVersion(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require' => ['php' => '>=8.2 <8.4']]),
+            'classes/Cart.php' => "<?php\n",
+        ]);
+        [$settings] = $this->runInit($root, ['init-no-composer' => false]);
+        $this->assertSame('8.3', $settings['target_php_version']);
+        $this->assertSame('8.2', $settings['minimum_target_php_version']);
+        $this->assertSame(['classes'], $settings['directory_list']);
+        $this->assertSame(['.phan/'], $settings['exclude_analysis_directory_list']);
+    }
+
+    /**
+     * A project without any PHP files gets the current directory and a warning.
+     */
+    public function testNoPHPFilesWarns(): void
+    {
+        $root = $this->createTemporaryFileTree(['README.md' => "#\n"]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['.'], $settings['directory_list']);
+        $this->assertStringContainsString('WARNING: Found no PHP files of the project to analyze', $output);
+    }
+
+    /**
+     * When the autoload paths cover a small part of the project (Moodle, Joomla, Drupal), the top-level directories are added.
+     * A vendor directory inside a first-party directory is parsed through it, without the packages that only require-dev needs.
+     */
+    public function testPartialAutoloadAddsTopLevelDirectories(): void
+    {
+        $tree = [
+            'composer.json' => self::json([
+                'type' => 'project',
+                'autoload' => ['psr-4' => ['Joomla\\CMS\\' => 'libraries/src/']],
+                'config' => ['vendor-dir' => 'libraries/vendor'],
+                'require' => ['acme/lib' => '*'],
+                'require-dev' => ['phpunit/phpunit' => '*'],
+            ]),
+            'libraries/src/Factory.php' => "<?php\n",
+            'libraries/vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\' => 'src/']]],
+                ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['classmap' => ['src/']]],
+            ])),
+            'libraries/vendor/acme/lib/src/Lib.php' => "<?php\n",
+            'libraries/vendor/phpunit/phpunit/src/TestCase.php' => "<?php\n",
+            'language/en-GB/localise.php' => "<?php\n",
+        ];
+        for ($i = 0; $i < 60; $i++) {
+            $tree["administrator/components/com_$i/src/Controller.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['administrator', 'libraries'], $settings['directory_list']);
+        $this->assertSame(['libraries/vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame('@^libraries/vendor/.*/(tests?|Tests?)/|^libraries/vendor/(?:bin/|phpunit/phpunit/)@', $settings['exclude_file_regex']);
+        $this->assertStringContainsString('because the autoload paths of composer.json have only 1 of the 61 PHP files of the project', $output);
+    }
+
+    /**
+     * @dataProvider determinePHPVersionRangeProvider
+     */
+    public function testDeterminePHPVersionRange(?string $expected_target, ?string $expected_minimum, string $constraint, string $running): void
+    {
+        [$target, $minimum] = Initializer::determinePHPVersionRange(['require' => ['php' => $constraint]], $running);
+        $this->assertSame([$expected_target, $expected_minimum], [$target, $minimum]);
+    }
+
+    /**
+     * @return list<array{0:?string,1:?string,2:string,3:string}>
+     */
+    public static function determinePHPVersionRangeProvider(): array
+    {
+        return [
+            ['8.5', '8.2', '^8.2', '8.5'],
+            ['8.6', '8.2', '^8.2', '8.7'],
+            ['8.3', '8.2', '>=8.2 <8.4', '8.6'],
+            ['8.5', '8.2', '~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0', '8.6'],
+            ['8.4', '7.4', '^7.4 || ^8.0', '8.4'],
+            ['8.1', '7.2', '>=7.2 <8.0', '8.4'],
+            ['8.4', '8.4', '^8.4', '8.2'],
+            [null, null, 'nonsense', '8.4'],
+        ];
+    }
+
+    /**
+     * The generated config does not depend on the order of composer.json or of the directory entries, and running --init twice gives the same file.
+     */
+    public function testDeterministic(): void
+    {
+        $tree = self::createPackagesTree('vendor');
+        $root = $this->createTemporaryFileTree($tree);
+        [, , $first] = $this->runInit($root);
+        [, , $second] = $this->runInit($root, ['init-overwrite' => true]);
+        $this->assertSame($first, $second);
+
+        // The same project with the sections of composer.json and installed.json in another order
+        $composer = \json_decode($tree['composer.json'], true);
+        $composer['require'] = \array_reverse($composer['require'], true);
+        $installed = \json_decode($tree['vendor/composer/installed.json'], true);
+        $installed['packages'] = \array_reverse($installed['packages']);
+        $tree['composer.json'] = self::json($composer);
+        $tree['vendor/composer/installed.json'] = self::json($installed);
+        $other_root = $this->createTemporaryFileTree($tree);
+        [, , $third] = $this->runInit($other_root);
+        $this->assertSame($first, $third);
+    }
+}

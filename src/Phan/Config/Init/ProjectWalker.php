@@ -1,0 +1,282 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phan\Config\Init;
+
+use Phan\Library\PHPFileFinder;
+
+use function count;
+use function strrpos;
+use function substr;
+
+/**
+ * Walks the directory tree of a project once for `phan --init`, and records for each directory what `phan --init` needs to know:
+ * how many PHP files it has (by extension), whether it has files of tests, and the files that mark the copy of another project
+ * (`composer.json`, a license file, `thirdpartylibs.xml`, ...).
+ *
+ * Directories whose names start with `.`, `node_modules` and `bower_components`, symlinked directories and the directories passed as
+ * skipped are not entered. The walk stops after MAX_ENTRIES directory entries.
+ * Nothing here emits PHP warnings (Phan's error handler treats a warning as a crash).
+ *
+ * @internal
+ * @phan-file-suppress PhanPluginDescriptionlessCommentOnPublicMethod
+ */
+final class ProjectWalker
+{
+    /** The most directory entries (files and directories) that one walk reads */
+    public const MAX_ENTRIES = 400000;
+
+    /** Names of directories that are never entered */
+    public const SKIPPED_DIRECTORY_NAMES = [
+        'node_modules' => true,
+        'bower_components' => true,
+        'CVS' => true,
+    ];
+
+    /** Extensions (lowercase) other than `.php` that are counted, if the file starts with `<?php` */
+    public const OTHER_EXTENSIONS = ['inc', 'module', 'install', 'profile', 'theme', 'engine', 'phtml'];
+
+    public const MARKER_COMPOSER_JSON = 1;
+    public const MARKER_LICENSE = 2;
+    public const MARKER_README = 4;
+    public const MARKER_COMPOSER_AUTOLOAD = 8;
+    public const MARKER_THIRDPARTYLIBS_XML = 16;
+
+    /** @var array<string,int> maps directories (relative, with `/`, '' for the root) to the number of `.php` files directly in them (not templates such as `*.blade.php`) */
+    public array $php_files = [];
+
+    /** @var array<string,array<string,int>> maps directories to the numbers of PHP files with other extensions directly in them (spelled as in the file names) */
+    public array $other_files = [];
+
+    /** @var array<string,int> maps directories to the number of PHP templates (`*.tpl.php`, as in Drupal 7 and Backdrop) directly in them */
+    public array $template_files = [];
+
+    /** @var array<string,int> maps directories to the number of files of tests directly in them (`*Test.php`, `*Spec.php`, `*.phpt`, `*.test`, ...) */
+    public array $test_files = [];
+
+    /** @var array<string,int> maps directories to the MARKER_* bits of the files directly in them */
+    public array $markers = [];
+
+    /** @var array<string,list<string>> maps directories to the names of their subdirectories that were walked */
+    public array $subdirectories = [];
+
+    /** @var list<string> the directories in the order of the walk (a directory before its subdirectories) */
+    public array $order = [];
+
+    /** @var bool whether the walk stopped at MAX_ENTRIES */
+    public bool $reached_limit = false;
+
+    /** @var array<string,array{0:int,1:int}>|null subtree totals of [PHP files (all extensions), test files], computed lazily */
+    private ?array $totals = null;
+
+    /**
+     * @param string $root the absolute directory of the project
+     * @param array<string,true> $skipped relative directories (with `/`) that are not entered (e.g. the vendor directory)
+     */
+    public function __construct(private readonly string $root, private readonly array $skipped, private readonly int $max_entries = self::MAX_ENTRIES)
+    {
+    }
+
+    /**
+     * Walks the project.
+     */
+    public function walk(): void
+    {
+        $remaining = $this->max_entries;
+        /** @var list<string> $stack */
+        $stack = [''];
+        while (count($stack) > 0) {
+            $relative = \array_pop($stack);
+            $this->order[] = $relative;
+            $absolute = $relative === '' ? $this->root : $this->root . '/' . $relative;
+            $entries = self::readDirectory($absolute, $remaining, $this->reached_limit);
+            \sort($entries, \SORT_STRING);
+            $prefix = $relative === '' ? '' : $relative . '/';
+            $subdirectories = [];
+            $php = 0;
+            $tests = 0;
+            $markers = 0;
+            foreach ($entries as $entry) {
+                $path = $absolute . '/' . $entry;
+                if (\is_dir($path)) {
+                    if ($entry[0] === '.' || isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) || isset($this->skipped[$prefix . $entry]) || \is_link($path)) {
+                        continue;
+                    }
+                    $subdirectories[] = $entry;
+                    continue;
+                }
+                $markers |= self::markerForFile($entry);
+                $dot = strrpos($entry, '.');
+                if ($dot === false || $dot === 0) {
+                    continue;
+                }
+                $extension = substr($entry, $dot + 1);
+                $lower = \strtolower($extension);
+                if (self::isTestFileName($entry)) {
+                    $tests++;
+                }
+                if ($lower === 'php') {
+                    if (\preg_match('/\.tpl\.php$/iD', $entry)) {
+                        $this->template_files[$relative] = ($this->template_files[$relative] ?? 0) + 1;
+                    } elseif (!\preg_match('/\.blade\.php$/iD', $entry)) {
+                        $php++;
+                    }
+                } elseif (\in_array($lower, self::OTHER_EXTENSIONS, true) && \is_file($path) && PHPFileFinder::startsWithPHPOpenTag($path)) {
+                    $this->other_files[$relative][$extension] = ($this->other_files[$relative][$extension] ?? 0) + 1;
+                }
+            }
+            if ($php > 0) {
+                $this->php_files[$relative] = $php;
+            }
+            if ($tests > 0) {
+                $this->test_files[$relative] = $tests;
+            }
+            if ($markers > 0) {
+                $this->markers[$relative] = $markers;
+            }
+            if ($subdirectories) {
+                $this->subdirectories[$relative] = $subdirectories;
+            }
+            if ($this->reached_limit) {
+                break;
+            }
+            foreach (\array_reverse($subdirectories) as $subdirectory) {
+                $stack[] = $prefix . $subdirectory;
+            }
+        }
+    }
+
+    /**
+     * Returns true for the name of a file of tests: `FooTest.php`, `FooTestCase.php`, `FooSpec.php` (phpspec), `FooCest.php` (Codeception),
+     * `foo.phpt` and `foo.test` (Drupal 7 and Backdrop's SimpleTest).
+     */
+    public static function isTestFileName(string $name): bool
+    {
+        return \preg_match('/(?:Test|TestCase|Spec|Cest)\.php$|\.(?:phpt|test)$/D', $name) > 0;
+    }
+
+    private static function markerForFile(string $name): int
+    {
+        $lower = \strtolower($name);
+        if ($lower === 'composer.json') {
+            return self::MARKER_COMPOSER_JSON;
+        }
+        if ($lower === 'thirdpartylibs.xml') {
+            return self::MARKER_THIRDPARTYLIBS_XML;
+        }
+        if ($lower === 'autoload.php') {
+            return self::MARKER_COMPOSER_AUTOLOAD;
+        }
+        if (\preg_match('/^(?:licen[cs]e|copying|mit-license)(?:[._-].*)?$/D', $lower)) {
+            return self::MARKER_LICENSE;
+        }
+        if (\preg_match('/^readme(?:\..*)?$/D', $lower)) {
+            return self::MARKER_README;
+        }
+        return 0;
+    }
+
+    /**
+     * @return list<string> the names of the entries of the directory (other than `.` and `..`)
+     */
+    private static function readDirectory(string $directory, int &$remaining, bool &$reached_limit): array
+    {
+        \set_error_handler(static function (): bool {
+            return true;
+        });
+        try {
+            $handle = \opendir($directory);
+            if (!$handle) {
+                return [];
+            }
+            $entries = [];
+            while (($entry = \readdir($handle)) !== false) {
+                if ($entry === '.' || $entry === '..') {
+                    continue;
+                }
+                if ($remaining <= 0) {
+                    $reached_limit = true;
+                    break;
+                }
+                $remaining--;
+                $entries[] = (string)$entry;
+            }
+            \closedir($handle);
+            return $entries;
+        } finally {
+            \restore_error_handler();
+        }
+    }
+
+    /**
+     * @return array<string,array{0:int,1:int}> maps each walked directory to the totals of [PHP files of any counted extension, test files] in it and below it
+     */
+    private function getTotals(): array
+    {
+        if ($this->totals !== null) {
+            return $this->totals;
+        }
+        $totals = [];
+        foreach (\array_reverse($this->order) as $dir) {
+            $php = ($this->php_files[$dir] ?? 0) + \array_sum($this->other_files[$dir] ?? []);
+            $tests = $this->test_files[$dir] ?? 0;
+            $prefix = $dir === '' ? '' : $dir . '/';
+            foreach ($this->subdirectories[$dir] ?? [] as $name) {
+                [$sub_php, $sub_tests] = $totals[$prefix . $name] ?? [0, 0];
+                $php += $sub_php;
+                $tests += $sub_tests;
+            }
+            $totals[$dir] = [$php, $tests];
+        }
+        return $this->totals = $totals;
+    }
+
+    /**
+     * Returns the number of PHP files (`.php` and the other counted extensions) in the directory and below it.
+     */
+    public function countPHPFiles(string $dir): int
+    {
+        return $this->getTotals()[$dir][0] ?? 0;
+    }
+
+    /**
+     * Returns the number of test files in the directory and below it.
+     */
+    public function countTestFiles(string $dir): int
+    {
+        return $this->getTotals()[$dir][1] ?? 0;
+    }
+
+    /**
+     * Returns true if the directory was walked.
+     */
+    public function hasDirectory(string $dir): bool
+    {
+        return isset($this->getTotals()[$dir]);
+    }
+
+    /**
+     * @return array<string,int> the counts of PHP files with the other extensions in the directory and below it, skipping the directories for which $skip returns true
+     * @param \Closure(string):bool $skip
+     */
+    public function countOtherExtensions(string $dir, \Closure $skip): array
+    {
+        $counts = [];
+        $stack = [$dir];
+        while (count($stack) > 0) {
+            $current = \array_pop($stack);
+            if ($skip($current)) {
+                continue;
+            }
+            foreach ($this->other_files[$current] ?? [] as $extension => $count) {
+                $counts[$extension] = ($counts[$extension] ?? 0) + $count;
+            }
+            $prefix = $current === '' ? '' : $current . '/';
+            foreach ($this->subdirectories[$current] ?? [] as $name) {
+                $stack[] = $prefix . $name;
+            }
+        }
+        return $counts;
+    }
+}
