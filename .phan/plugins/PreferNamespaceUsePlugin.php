@@ -36,6 +36,7 @@ class PreferNamespaceUsePlugin extends PluginV3 implements
     /**
      * The issue types that this plugin cannot emit in quick mode (`--quick`), which does not keep the nodes of functions and methods.
      * (UnusedSuppressionPlugin does not report their suppressions as unused in quick mode)
+     * @suppress PhanUnreferencedPublicClassConstant read with constant() by ConfigPluginSet::getIssueTypesNotEmittedInQuickMode()
      */
     public const ISSUE_TYPES_NOT_EMITTED_IN_QUICK_MODE = [self::PreferNamespaceUseParamType, self::PreferNamespaceUseReturnType];
 
