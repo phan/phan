@@ -1615,7 +1615,9 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 && !self::mayCheckCallableSyntaxOnly($node->children['args'])) {
                 $object_element = $callable_node->children[0] ?? null;
                 $method_element = $callable_node->children[1] ?? null;
+                // (Not `[...$x, 'name']`: an element can be ast\AST_UNPACK)
                 if ($object_element instanceof Node && $method_element instanceof Node
+                    && $object_element->kind === ast\AST_ARRAY_ELEM && $method_element->kind === ast\AST_ARRAY_ELEM
                     && $object_element->children['key'] === null && $method_element->children['key'] === null
                     && !$object_element->flags && !$method_element->flags) {
                     $method_name = $method_element->children['value'];
