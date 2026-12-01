@@ -737,7 +737,7 @@ final class ArgumentType
                 }
                 $found = false;
                 // TODO: Could optimize for long lists by precomputing a map, probably not worth it
-                foreach ($method->getRealParameterList() as $j => $parameter) {
+                foreach (self::getParameterListForNamedArguments($method) as $j => $parameter) {
                     if ($parameter->getName() === $argument_name) {
                         if ($parameter->isVariadic()) {
                             self::emitSuspiciousNamedArgumentForVariadic($code_base, $context, $method, $argument);
@@ -892,7 +892,7 @@ final class ArgumentType
             }
         }
         if ($definite_names) {
-            foreach ($method->getRealParameterList() as $i => $parameter) {
+            foreach (self::getParameterListForNamedArguments($method) as $i => $parameter) {
                 $argument = $definite_names[$parameter->getName()] ?? null;
                 if ($argument !== null && !$parameter->isVariadic()) {
                     $definite[$i] ??= $argument;
@@ -1063,7 +1063,7 @@ final class ArgumentType
                 }
                 $found = false;
                 // TODO: Could optimize for long lists by precomputing a map, probably not worth it
-                foreach ($method->getRealParameterList() as $j => $parameter) {
+                foreach (self::getParameterListForNamedArguments($method) as $j => $parameter) {
                     if ($parameter->getName() === $argument_name) {
                         if ($parameter->isVariadic()) {
                             self::emitSuspiciousNamedArgumentForVariadic($code_base, $context, $method, $argument);
@@ -1231,6 +1231,22 @@ final class ArgumentType
         );
     }
 
+    /**
+     * Returns the parameters to match the names of named arguments against: the real parameters,
+     * or for an internal function that the running PHP does not have (so Reflection gives no parameters),
+     * the parameters of Phan's signature map (e.g. `imagewebp()` without WebP support in GD).
+     *
+     * @return list<Parameter>
+     */
+    public static function getParameterListForNamedArguments(FunctionInterface $method): array
+    {
+        $parameter_list = $method->getRealParameterList();
+        if (!$parameter_list && $method->isPHPInternal()) {
+            return $method->getParameterList();
+        }
+        return $parameter_list;
+    }
+
     private static function emitUndeclaredNamedArgument(
         CodeBase $code_base,
         Context $context,
@@ -1238,7 +1254,7 @@ final class ArgumentType
         Node $argument
     ): void {
         $parameter_suggestions = [];
-        foreach ($method->getRealParameterList() as $parameter) {
+        foreach (self::getParameterListForNamedArguments($method) as $parameter) {
             if (!$parameter->isVariadic()) {
                 $name = $parameter->getName();
                 $parameter_suggestions[$name] = $name;
