@@ -1,4 +1,4 @@
-%s:69 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is Settings6046::make() of type \Facade6046|\Settings6046 but \intdiv() takes int
+%s:69 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is Settings6046::make() of type \Settings6046 but \intdiv() takes int
 %s:70 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is Settings6046::all() of type array but \intdiv() takes int
 %s:71 PhanParamTooFew Call with 0 arg(s) to \Settings6046::get(string $name) which requires 1 arg(s) defined at %s:13
 %s:72 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $plain->withPlain() of type \Plain6046 but \intdiv() takes int

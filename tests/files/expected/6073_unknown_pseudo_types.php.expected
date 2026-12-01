@@ -22,6 +22,6 @@
 %s:51 PhanTypeMismatchReturnProbablyReal Returning '' of type string but upperName() is declared to return non-empty-string (no real type) (the inferred real return type has nothing in common with the declared phpdoc return type)
 %s:63 PhanTypeMismatchArgumentProbablyReal Argument 1 ($view) is [] of type array{} but \NS6073\Widget::render() takes string (no real type) defined at %s:39 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:63 PhanTypeMismatchArgumentProbablyReal Argument 7 ($count) is 'not an int' of type string but \NS6073\Widget::render() takes int (no real type) defined at %s:39 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
-%s:63 PhanTypeMismatchArgument Argument 16 ($stringable) is new \ArrayObject() of type \ArrayAccess|\ArrayObject|\Countable|\IteratorAggregate|\Serializable|\Traversable|iterable but \NS6073\Widget::render() takes \Stringable defined at %s:39
+%s:63 PhanTypeMismatchArgument Argument 16 ($stringable) is new \ArrayObject() of type \ArrayObject but \NS6073\Widget::render() takes \Stringable defined at %s:39
 %s:68 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @param view-string< $broken': after view-string, did not see an element name (will guess based on comment order)
 %s:68 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @param view-string< $broken': after view-string, saw '<'

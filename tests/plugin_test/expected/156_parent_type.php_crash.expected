@@ -5,5 +5,5 @@ src/156_parent_type.php_crash:27 PhanUndeclaredProperty Reference to undeclared 
 src/156_parent_type.php_crash:33 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $c->declared of type int but \strlen() takes string
 src/156_parent_type.php_crash:36 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $d->declared of type int but \strlen() takes string
 src/156_parent_type.php_crash:38 PhanTypeMismatchArgumentReal Argument 1 ($arg) is $b of type \B156 but \accepts_A156() takes \A156 defined at src/156_parent_type.php_crash:21
-src/156_parent_type.php_crash:39 PhanTypeMismatchArgumentReal Argument 1 ($arg) is $c of type \C156|\D156 but \accepts_A156() takes \A156 defined at src/156_parent_type.php_crash:21
-src/156_parent_type.php_crash:40 PhanTypeMismatchArgumentReal Argument 1 ($arg) is $d of type \C156|\D156 but \accepts_A156() takes \A156 defined at src/156_parent_type.php_crash:21
+src/156_parent_type.php_crash:39 PhanTypeMismatchArgumentReal Argument 1 ($arg) is $c of type \C156 but \accepts_A156() takes \A156 defined at src/156_parent_type.php_crash:21
+src/156_parent_type.php_crash:40 PhanTypeMismatchArgumentReal Argument 1 ($arg) is $d of type \D156 but \accepts_A156() takes \A156 defined at src/156_parent_type.php_crash:21

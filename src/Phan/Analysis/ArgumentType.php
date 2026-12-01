@@ -1717,7 +1717,7 @@ final class ArgumentType
         }
         // Check suppressions and emit the issue
         if ($argument_node !== null) {
-            self::warnInvalidArgumentType($code_base, $context, $method, $alternate_parameter, $alternate_parameter_type, $argument_node, $argument_type, $argument_type->asExpandedTypes($code_base), $argument_type_expanded_resolved, $lineno, $i);
+            self::warnInvalidArgumentType($code_base, $context, $method, $alternate_parameter, $alternate_parameter_type, $argument_node, $argument_type, $argument_type_resolved, $argument_type_expanded_resolved, $lineno, $i);
         }
     }
 
@@ -1996,7 +1996,7 @@ final class ArgumentType
         UnionType $alternate_parameter_type,
         Node|float|int|string $argument_node,
         UnionType $argument_type,
-        UnionType $argument_type_expanded,
+        UnionType $argument_type_resolved,
         UnionType $argument_type_expanded_resolved,
         int $lineno,
         int $i
@@ -2060,10 +2060,10 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
+                    self::toMismatchMessageString($argument_type, $alternate_parameter_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                     $method->getRepresentationForIssue(),
-                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                     $issue_type === Issue::TypeMismatchArgumentInternalReal ? PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type) : ''
                 );
                 return;
@@ -2076,9 +2076,9 @@ final class ArgumentType
                 ($i + 1),
                 $alternate_parameter->getName(),
                 ASTReverter::toShortString($argument_node),
-                self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
+                self::toMismatchMessageString($argument_type, $alternate_parameter_type),
                 $method->getRepresentationForIssue(),
-                self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded)
+                self::toMismatchMessageString($alternate_parameter_type, $argument_type)
             );
             return;
         }
@@ -2096,10 +2096,10 @@ final class ArgumentType
                 ($i + 1),
                 $alternate_parameter->getName(),
                 ASTReverter::toShortString($argument_node),
-                self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
+                self::toMismatchMessageString($argument_type->withUnionType($argument_type_resolved), $alternate_parameter_type),
                 PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                 $method->getRepresentationForIssue(),
-                self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                 PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type),
                 $method->getFileRef()->getFile(),
                 $method->getFileRef()->getLineNumberStart()
@@ -2124,10 +2124,10 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    self::toMismatchMessageString($argument_type_expanded, $alternate_parameter_type),
+                    self::toMismatchMessageString($argument_type, $alternate_parameter_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($argument_type),
                     $method->getRepresentationForIssue(),
-                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                     PostOrderAnalysisVisitor::toDetailsForRealTypeMismatch($alternate_parameter_type),
                     $method->getFileRef()->getFile(),
                     $method->getFileRef()->getLineNumberStart()
@@ -2151,9 +2151,9 @@ final class ArgumentType
                     ($i + 1),
                     $alternate_parameter->getName(),
                     ASTReverter::toShortString($argument_node),
-                    self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
+                    self::toMismatchMessageString($argument_type->withUnionType($argument_type_resolved), $alternate_parameter_type),
                     $method->getRepresentationForIssue(),
-                    self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+                    self::toMismatchMessageString($alternate_parameter_type, $argument_type),
                     $method->getFileRef()->getFile(),
                     $method->getFileRef()->getLineNumberStart()
                 );
@@ -2168,9 +2168,9 @@ final class ArgumentType
             ($i + 1),
             $alternate_parameter->getName(),
             ASTReverter::toShortString($argument_node),
-            self::toMismatchMessageString($argument_type_expanded->withUnionType($argument_type_expanded_resolved), $alternate_parameter_type),
+            self::toMismatchMessageString($argument_type->withUnionType($argument_type_resolved), $alternate_parameter_type),
             $method->getRepresentationForIssue(),
-            self::toMismatchMessageString($alternate_parameter_type, $argument_type_expanded),
+            self::toMismatchMessageString($alternate_parameter_type, $argument_type),
             $method->getFileRef()->getFile(),
             $method->getFileRef()->getLineNumberStart()
         );

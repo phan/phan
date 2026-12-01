@@ -1,5 +1,5 @@
 %s:20 PhanUndeclaredMethod Call to undeclared method \Countable::missingMethod
-%s:30 PhanTypeMismatchArgument Argument 1 ($param) is $x of type (\ArrayAccess&\MyClass858)|\ArrayAccess|\MyClass858 but \test() takes \Countable&\MyClass858 defined at %s:17
+%s:30 PhanTypeMismatchArgument Argument 1 ($param) is $x of type \ArrayAccess&\MyClass858 but \test() takes \Countable&\MyClass858 defined at %s:17
 %s:41 PhanUndeclaredMethod Call to undeclared method \Countable::otherMissingMethod
 %s:44 PhanTypeMismatchArgument Argument 1 ($param) is new stdClass() of type \stdClass but \test() takes \Countable&\MyClass858 defined at %s:17
 %s:45 PhanTypeMismatchArgumentSuperType Argument 1 ($param) is new MyClass858() of type \MyClass858 but \test() takes \Countable&\MyClass858 defined at %s:17 (expected type to be the same or a subtype, but saw a supertype instead)
