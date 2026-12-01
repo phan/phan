@@ -184,6 +184,8 @@ final class StateVersionTest extends CodeBaseAwareTestBase
             'setInheritedThrowsUnionType' => static fn(Method $m) => $m->setInheritedThrowsUnionType(self::intType()),
             'setReturnTypeLinkForLazyCopy' => static fn(Method $m) => $m->setReturnTypeLinkForLazyCopy(self::makeMethod('original')),
             'addReturnTypeLinkTemplateParameterTypeMap' => static fn(Method $m) => $m->addReturnTypeLinkTemplateParameterTypeMap(['T' => self::intType()]),
+            'recordInheritedPHPDocType' => static fn(Method $m) => $m->recordInheritedPHPDocType(-1),
+            'inheritPHPDocTypesFromCloneSource' => static fn(Method $m, CodeBase $code_base) => $m->inheritPHPDocTypesFromCloneSource($code_base, self::makeMethod('source', self::intType()), [], [-1 => true]),
             'recordStaticPropertyModification' => static fn(Method $m) => $m->recordStaticPropertyModification(
                 FullyQualifiedClassName::fromFullyQualifiedString('\StateVersionTest\C'),
                 'prop',

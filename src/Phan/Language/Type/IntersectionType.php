@@ -590,6 +590,16 @@ final class IntersectionType extends Type
         return $this->anyTypePartsMatchMethod(__FUNCTION__);
     }
 
+    public function getTemplateParameterTypeMapWithBounds(CodeBase $code_base): array
+    {
+        $map = [];
+        foreach ($this->type_parts as $type) {
+            // (See getTemplateParameterTypeMap())
+            $map += $type->getTemplateParameterTypeMapWithBounds($code_base);
+        }
+        return $map;
+    }
+
     public function getTemplateParameterTypeMap(CodeBase $code_base, bool $omit_missing = false): array
     {
         $map = [];
