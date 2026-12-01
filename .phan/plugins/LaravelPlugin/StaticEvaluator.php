@@ -545,6 +545,43 @@ final class StaticEvaluator
     }
 
     /**
+     * Finds the declaration of a property of a class in a file, and evaluates its default value.
+     *
+     * @param string $class_name the fully qualified name of the class, without a leading backslash
+     * @return array<mixed>|string|int|float|bool|null|UnresolvedValue the default value (null without one), or UnresolvedValue
+     * if the class or the property is not in the file
+     */
+    public static function findPropertyDefault(Node $root, string $class_name, string $property_name): array|string|int|float|bool|null|UnresolvedValue
+    {
+        $namespace = '';
+        $use_map = [];
+        $found = UnresolvedValue::instance();
+        self::walkTopLevel($root, $namespace, $use_map, /** @param array<string,string> $use_map */ static function (Node $stmt, string $namespace, array $use_map) use (&$found, $class_name, $property_name): bool {
+            $name = $stmt->children['name'] ?? null;
+            if ($stmt->kind !== ast\AST_CLASS || !\is_string($name)) {
+                return false;
+            }
+            $fqcn = self::joinNamespace($namespace, $name);
+            if (\strcasecmp($fqcn, $class_name) !== 0) {
+                return false;
+            }
+            foreach ($stmt->children['stmts']->children ?? [] as $member) {
+                if (!($member instanceof Node) || $member->kind !== ast\AST_PROP_GROUP) {
+                    continue;
+                }
+                foreach ($member->children['props']->children ?? [] as $prop) {
+                    if ($prop instanceof Node && $prop->kind === ast\AST_PROP_ELEM && $prop->children['name'] === $property_name) {
+                        $found = (new self($namespace, $use_map, $fqcn))->evaluate($prop->children['default']);
+                        return true;
+                    }
+                }
+            }
+            return true;
+        });
+        return $found;
+    }
+
+    /**
      * Calls $callback for each top-level statement (also in `namespace X { ... }`) with the namespace and `use` map in effect,
      * until it returns true.
      *

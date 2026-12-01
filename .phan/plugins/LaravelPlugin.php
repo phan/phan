@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use ast\Node;
+use LaravelPlugin\Eloquent;
 use LaravelPlugin\ProjectFacts;
 use LaravelPlugin\ProjectReader;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
 use Phan\Config;
 use Phan\Language\Context;
+use Phan\Language\Element\Clazz;
 use Phan\Language\Element\Comment\Assertion;
 use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
@@ -22,10 +24,12 @@ use Phan\Language\UnionType;
 use Phan\PluginV3;
 use Phan\PluginV3\AnalyzeFunctionCallCapability;
 use Phan\PluginV3\BeforeAnalyzeCapability;
+use Phan\PluginV3\MagicMethodCapability;
 use Phan\PluginV3\ReturnTypeOverrideCapability;
 
 require_once __DIR__ . '/LaravelPlugin/StaticEvaluator.php';
 require_once __DIR__ . '/LaravelPlugin/ProjectReader.php';
+require_once __DIR__ . '/LaravelPlugin/Eloquent.php';
 
 /**
  * Makes Phan understand a few conventions of Laravel applications that the framework's declarations do not express.
@@ -37,6 +41,9 @@ require_once __DIR__ . '/LaravelPlugin/ProjectReader.php';
  * - `app('cache')`, `resolve('cache')` and `App::make('cache')` with one of the framework's container keys are the bound class,
  *   `App::make(Foo::class)` is `Foo`, and `now()`/`today()` are `Illuminate\Support\Carbon` (ReturnTypeOverrideCapability).
  * - `abort_if()`, `abort_unless()`, `throw_if()` and `throw_unless()` narrow their condition (AnalyzeFunctionCallCapability).
+ * - Eloquent: a call that a model forwards to its query builder (`User::where(...)`, `User::find(1)`, `$user->where(...)`), a local scope
+ *   (`User::active()`, `User::query()->active()`) and a dynamic where are the method of the builder, the scope or the base query builder
+ *   that handles it, with the builder's template type TModel substituted (MagicMethodCapability). See LaravelPlugin/Eloquent.php.
  *
  * Everything is read statically: the configuration files and the framework's files are parsed, never included or run.
  * The plugin does nothing if the code base does not have the classes of laravel/framework.
@@ -46,6 +53,7 @@ require_once __DIR__ . '/LaravelPlugin/ProjectReader.php';
 final class LaravelPlugin extends PluginV3 implements
     AnalyzeFunctionCallCapability,
     BeforeAnalyzeCapability,
+    MagicMethodCapability,
     ReturnTypeOverrideCapability
 {
     private const AUTH_HELPER = 'auth helper';
@@ -115,6 +123,9 @@ final class LaravelPlugin extends PluginV3 implements
     /** @var array<string,?UnionType> the type of user() for a guard name ('' for any guard), null if unknown */
     private array $user_type_cache = [];
 
+    /** @var Eloquent|false|null what is known about Eloquent for this analysis (false if it is not supported, null before it is created) */
+    private Eloquent|false|null $eloquent = null;
+
     /**
      * Reads the facts about the project once per run (in the main process, before the analysis workers are forked).
      */
@@ -156,6 +167,8 @@ final class LaravelPlugin extends PluginV3 implements
             $this->did_read_facts = false;
             $this->user_type_cache = [];
         }
+        // (The Eloquent classes and the models are read again for each analysis)
+        $this->eloquent = null;
         $facts = $this->getFacts($code_base);
         $this->facts_used_by_analysis = true;
         return $facts;
@@ -613,6 +626,53 @@ final class LaravelPlugin extends PluginV3 implements
         return static function (CodeBase $unused_code_base, Context $unused_context, FunctionInterface $unused_function, array $unused_args) use ($carbon_type): UnionType {
             return $carbon_type;
         };
+    }
+
+    /**
+     * Returns what is known about Eloquent, or null if this is not a Laravel project or its Eloquent builder is not generic.
+     * (Created on first use in an analysis, in the process of the analysis: the caches it fills are per analysis.)
+     */
+    private function getEloquent(CodeBase $code_base): ?Eloquent
+    {
+        if ($this->eloquent === null) {
+            if (!$this->did_read_facts || !$this->facts) {
+                // Not a Laravel project, or not yet in the analysis phase
+                return null;
+            }
+            try {
+                $this->eloquent = Eloquent::create($code_base) ?? false;
+            } catch (\Throwable $e) {
+                self::debug('failed to read the Eloquent classes: ' . $e->getMessage());
+                $this->eloquent = false;
+            }
+            self::debug($this->eloquent ? 'Eloquent: the builder is generic, forwarding calls of models' : 'Eloquent: not supported (no generic Illuminate\\Database\\Eloquent\\Builder)');
+        }
+        return $this->eloquent ?: null;
+    }
+
+    /**
+     * A call that an Eloquent model forwards to its query builder, a local scope, or a dynamic where.
+     * @unused-param $context
+     */
+    public function getMagicMethod(
+        CodeBase $code_base,
+        Context $context,
+        Clazz $class,
+        UnionType $object_type,
+        string $method_name,
+        bool $is_static,
+        ?Method $method
+    ): ?Method {
+        $eloquent = $this->getEloquent($code_base);
+        if (!$eloquent) {
+            return null;
+        }
+        try {
+            return $eloquent->getMagicMethod($code_base, $class, $object_type, $method_name, $is_static, $method);
+        } catch (\Throwable $e) {
+            self::debug("failed to resolve $method_name of {$class->getFQSEN()}: " . $e->getMessage());
+            return null;
+        }
     }
 
     /**
