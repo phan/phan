@@ -2059,8 +2059,11 @@ class ContextNode
                     $this->context
                 )
             ) {
-                // Name the property that is (at)internal (e.g. of the parent class or the trait), not the inherited copy
-                $defining_class_fqsen = $property->getRealDefiningFQSEN()->getFullyQualifiedClassName();
+                // Name the property that is (at)internal (e.g. of the parent class or the trait), not the inherited copy.
+                // (If only the class that it is accessed through is (at)internal, name the property of that class.)
+                $defining_class_fqsen = $property->isNSInternalMember()
+                    ? $property->getRealDefiningFQSEN()->getFullyQualifiedClassName()
+                    : $property->getClassFQSEN();
                 $this->emitIssue(
                     Issue::AccessPropertyInternal,
                     $node->lineno,
@@ -2671,7 +2674,7 @@ class ContextNode
                 $this->emitIssue(
                     Issue::AccessClassConstantInternal,
                     $node->lineno,
-                    (string)$constant->getRealDefiningFQSEN(),
+                    (string)($constant->isNSInternalMember() ? $constant->getRealDefiningFQSEN() : $constant->getFQSEN()),
                     $constant->getFileRef()->getFile(),
                     $constant->getFileRef()->getLineNumberStart()
                 );

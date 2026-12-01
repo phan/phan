@@ -458,8 +458,9 @@ final class ArgumentType
                 $context
             )
         ) {
-            if ($method instanceof Method) {
-                // Name the method that is (at)internal (e.g. of the parent class or the trait), not the inherited copy
+            if ($method instanceof Method && $method->isNSInternalMember()) {
+                // Name the method that is (at)internal (e.g. of the parent class or the trait), not the inherited copy.
+                // (If only the class that it is accessed through is (at)internal, name the method of that class.)
                 $defining_fqsen = $method->getRealDefiningFQSEN();
                 $method_representation = $defining_fqsen . '()';
                 $method_namespace = $defining_fqsen->getFullyQualifiedClassName()->getNamespace();

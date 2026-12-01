@@ -1,0 +1,4 @@
+%s:16 PhanAccessClassConstantInternal Cannot access internal class constant \App6111\Child::C defined at %s:6
+%s:16 PhanAccessMethodInternal Cannot access internal method \App6111\Child::foo() of namespace \App6111 defined at %s:7 from namespace \Other6111
+%s:16 PhanAccessMethodInternal Cannot access internal method \Vendor6111\Base::own() of namespace \Vendor6111 defined at %s:9 from namespace \Other6111
+%s:16 PhanAccessPropertyInternal Cannot access internal property \App6111\Child->prop of namespace \App6111 defined at %s:5 from namespace \Other6111
