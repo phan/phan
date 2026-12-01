@@ -6,12 +6,14 @@
 # - custom: its own Application subclass that rebinds a core container key, no config files and no Laravel 11+ bootstrap
 # - notlaravel: the plugin is enabled for a project without laravel/framework
 # - unresolved: config/app.php and config/auth.php exist but cannot be read statically (the base configuration is not used)
+# - eloquent: Eloquent models (calls forwarded to the query builder, local scopes, relation properties)
+# - eloquent10: Eloquent of Laravel 10 and older (framework10/: not generic), which the plugin leaves alone
 if [ ! -d framework  ]; then
 	echo "Error: must run this script from tests/laravel_plugin_test folder" 1>&2
 	exit 1
 fi
 EXIT_CODE=0
-for project in absent custom literal merge notlaravel unresolved; do
+for project in absent custom eloquent eloquent10 literal merge notlaravel unresolved; do
 	echo "Running phan in '$PWD/$project' ..."
 	EXPECTED_PATH=expected/all_output.expected
 	ACTUAL_PATH=all_output.actual

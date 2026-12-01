@@ -33,8 +33,9 @@ function laravel_auth(Request $request, StoreUserRequest $form_request, string $
 
     if ($user1) {
         echo count($user1->posts());
-        // Still reported: a method that the user model does not have
-        $user1->undeclaredMethod();
+        // Still reported: a call of a method of the user model with a wrong argument
+        // (models forward unknown methods to their query builder with __call(), so an unknown method is not reported)
+        $user1->getAuthIdentifier('extra');
     }
 }
 

@@ -1,0 +1,62 @@
+src/001_static_calls.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $query - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \App\Models\User|null
+src/001_static_calls.php:24 PhanDebugAnnotation @phan-debug-var requested for variable $find - it has union type \App\Models\User|null
+src/001_static_calls.php:25 PhanDebugAnnotation @phan-debug-var requested for variable $find_many - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\User>
+src/001_static_calls.php:27 PhanDebugAnnotation @phan-debug-var requested for variable $find_unknown - it has union type (empty union type)
+src/001_static_calls.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $find_either - it has union type (empty union type)
+src/001_static_calls.php:29 PhanDebugAnnotation @phan-debug-var requested for variable $find_or_fail - it has union type \App\Models\User
+src/001_static_calls.php:30 PhanDebugAnnotation @phan-debug-var requested for variable $first2 - it has union type \App\Models\User|null
+src/001_static_calls.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $first_where - it has union type \App\Models\User|null
+src/001_static_calls.php:32 PhanDebugAnnotation @phan-debug-var requested for variable $first_or_fail - it has union type \App\Models\User
+src/001_static_calls.php:33 PhanDebugAnnotation @phan-debug-var requested for variable $create - it has union type \App\Models\User
+src/001_static_calls.php:34 PhanDebugAnnotation @phan-debug-var requested for variable $first_or_create - it has union type \App\Models\User
+src/001_static_calls.php:35 PhanDebugAnnotation @phan-debug-var requested for variable $all - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\User>
+src/001_static_calls.php:36 PhanDebugAnnotation @phan-debug-var requested for variable $with - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\User>
+src/001_static_calls.php:37 PhanDebugAnnotation @phan-debug-var requested for variable $ordered - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\User>
+src/001_static_calls.php:38 PhanDebugAnnotation @phan-debug-var requested for variable $where_in - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:39 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type 0|positive-int
+src/001_static_calls.php:40 PhanDebugAnnotation @phan-debug-var requested for variable $exists - it has union type bool
+src/001_static_calls.php:41 PhanDebugAnnotation @phan-debug-var requested for variable $sql - it has union type string
+src/001_static_calls.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $pluck - it has union type \Illuminate\Support\Collection<int|string,mixed>
+src/001_static_calls.php:44 PhanDebugAnnotation @phan-debug-var requested for variable $where_email - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:46 PhanDebugAnnotation @phan-debug-var requested for variable $columns - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:48 PhanDebugAnnotation @phan-debug-var requested for variable $instance - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:50 PhanDebugAnnotation @phan-debug-var requested for variable $team - it has union type string(real=string)
+src/001_static_calls.php:52 PhanDebugAnnotation @phan-debug-var requested for variable $nonsense - it has union type (empty union type)
+src/001_static_calls.php:54 PhanDebugAnnotation @phan-debug-var requested for variable $abstract - it has union type (empty union type)
+src/001_static_calls.php:55 PhanDebugAnnotation @phan-debug-var requested for variable $partial - it has union type (empty union type)
+src/001_static_calls.php:56 PhanDebugAnnotation @phan-debug-var requested for variable $dynamic - it has union type (empty union type)
+src/001_static_calls.php:58 PhanDebugAnnotation @phan-debug-var requested for variable $union - it has union type \App\Builders\VideoBuilder|\Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/001_static_calls.php:61 PhanDebugAnnotation @phan-debug-var requested for variable $post_builder - it has union type \App\Builders\PostBuilder
+src/001_static_calls.php:62 PhanDebugAnnotation @phan-debug-var requested for variable $published - it has union type \App\Builders\PostBuilder(real=\App\Builders\PostBuilder)
+src/001_static_calls.php:63 PhanDebugAnnotation @phan-debug-var requested for variable $post - it has union type \App\Models\Post|null
+src/001_static_calls.php:64 PhanDebugAnnotation @phan-debug-var requested for variable $comment_builder - it has union type \App\Builders\CommentBuilder<\App\Models\Comment>
+src/001_static_calls.php:65 PhanDebugAnnotation @phan-debug-var requested for variable $comment - it has union type \App\Models\Comment|null
+src/001_static_calls.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $video_builder - it has union type \App\Builders\VideoBuilder
+src/001_static_calls.php:69 PhanDebugAnnotation @phan-debug-var requested for variable $servers - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Server>
+src/001_static_calls.php:71 PhanStaticCallToNonStatic Static call to non-static method \App\Models\Server::merge() defined at ../framework/src/Illuminate/Support/Collection.php:18. This would throw an Error.
+src/001_static_calls.php:74 PhanParamTooFew Call with 0 arg(s) to \Illuminate\Database\Eloquent\Builder::find($id, $columns = ['*']) which requires 1 arg(s) defined at ../framework/src/Illuminate/Database/Eloquent/Builder.php:94
+src/001_static_calls.php:75 PhanTypeMismatchArgumentReal Argument 1 ($value) is 'ten' of type string but \Illuminate\Database\Query\Builder::limit() takes int defined at ../framework/src/Illuminate/Database/Query/Builder.php:54
+src/001_static_calls.php:76 PhanParamTooMany Call with 1 arg(s) to \App\Models\User::save() which only takes 0 arg(s) defined at ../framework/src/Illuminate/Database/Eloquent/Model.php:27
+src/002_scopes.php:10 PhanDebugAnnotation @phan-debug-var requested for variable $active - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/002_scopes.php:11 PhanDebugAnnotation @phan-debug-var requested for variable $active_get - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\User>
+src/002_scopes.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $of_role - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/002_scopes.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $chained - it has union type \App\Models\User|null
+src/002_scopes.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $verified - it has union type \App\Models\User|null
+src/002_scopes.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $verified2 - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/002_scopes.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $where_email - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
+src/002_scopes.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $weird - it has union type (empty union type)
+src/002_scopes.php:23 PhanParamTooFew Call with 0 arg(s) to \App\Models\User::scopeOfRole(string $role) which requires 1 arg(s) defined at app/Models/User.php:86
+src/002_scopes.php:24 PhanTypeMismatchArgumentReal Argument 1 ($role) is ['not a string'] of type array{0:'not a string'} but \App\Models\User::scopeOfRole() takes string defined at app/Models/User.php:86
+src/003_relations.php:11 PhanDebugAnnotation @phan-debug-var requested for variable $posts - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Post>
+src/003_relations.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $profile - it has union type ?\App\Models\Profile
+src/003_relations.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $team - it has union type ?\App\Models\Team
+src/003_relations.php:14 PhanDebugAnnotation @phan-debug-var requested for variable $roles - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Role>
+src/003_relations.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $imageable - it has union type ?\Illuminate\Database\Eloquent\Model
+src/003_relations.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $nullsafe - it has union type ?\App\Models\Profile
+src/003_relations.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $latest_thing - it has union type mixed
+src/003_relations.php:19 PhanDebugAnnotation @phan-debug-var requested for variable $avatar - it has union type mixed
+src/003_relations.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string
+src/003_relations.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $nothing - it has union type mixed
+src/003_relations.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $server_team - it has union type \Illuminate\Support\Collection|mixed
