@@ -1447,28 +1447,8 @@ class ParameterTypesAnalyzer
     private static function getCloneSourceTemplateParameterTypeMap(CodeBase $code_base, Clazz $class, Method $source): array
     {
         $visited = [];
-        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $source->getClassFQSEN(), [], $visited);
-        if (!$ancestor_type) {
-            return [];
-        }
-        $template_parameter_type_map = $ancestor_type->getTemplateParameterTypeMap($code_base);
-        if (!$template_parameter_type_map) {
-            return [];
-        }
-        $source_class_fqsen = $source->getClassFQSEN();
-        if ($code_base->hasClassWithFQSEN($source_class_fqsen)) {
-            $template_type_map = $code_base->getClassByFQSEN($source_class_fqsen)->getTemplateTypeMap();
-            foreach ($template_parameter_type_map as $name => $type) {
-                if ($type->typeCount() !== 1 || !$type->hasMixedOrNonEmptyMixedType()) {
-                    continue;
-                }
-                $bound = ($template_type_map[$name] ?? null)?->getBoundUnionType();
-                if ($bound && !$bound->isEmpty() && !$bound->hasTemplateTypeRecursive()) {
-                    $template_parameter_type_map[$name] = $bound;
-                }
-            }
-        }
-        return $template_parameter_type_map;
+        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $source->getClassFQSEN(), [], $visited, false, true);
+        return $ancestor_type ? $ancestor_type->getTemplateParameterTypeMapWithBounds($code_base) : [];
     }
 
     /**

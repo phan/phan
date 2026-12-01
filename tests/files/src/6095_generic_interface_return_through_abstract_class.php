@@ -206,3 +206,47 @@ function untypedParent(
     $x6 = $u->find(1);
     '@phan-debug-var $x6';
 }
+
+// A class without template arguments under an intermediate class with a narrower bound gets that bound,
+// for a method without a return type of its own and for one with a return type
+class Song2 extends Model {}
+class AlbumWithTitle extends Model { public function title(): string { return ''; } }
+/**
+ * @template U of AlbumWithTitle
+ * @extends UntypedRepository<U>
+ */
+abstract class NarrowUntypedRepository extends UntypedRepository {}
+class PlainNarrowUntypedRepository extends NarrowUntypedRepository {}
+/**
+ * @template U of AlbumWithTitle
+ * @extends Repository<U>
+ */
+abstract class NarrowRepository extends Repository {}
+class PlainNarrowRepository extends NarrowRepository {}
+/**
+ * @template A of AlbumWithTitle
+ * @extends NarrowRepository<A>
+ */
+abstract class NarrowerRepository extends NarrowRepository {}
+class PlainNarrowerRepository extends NarrowerRepository {}
+/** @extends UntypedRepository<AlbumWithTitle> */
+abstract class ConcreteUntypedRepository extends UntypedRepository {}
+class PlainConcreteUntypedRepository extends ConcreteUntypedRepository {}
+
+function narrowerIntermediate(
+    PlainNarrowUntypedRepository $u,
+    PlainNarrowRepository $t,
+    PlainNarrowerRepository $three,
+    PlainConcreteUntypedRepository $c
+): void {
+    $x1 = $u->find(1);
+    '@phan-debug-var $x1';
+    echo $x1?->title();
+    $x2 = $t->viaNoDoc([]);
+    '@phan-debug-var $x2';
+    echo $x2?->title();
+    $x3 = $three->viaInheritDoc([]);
+    '@phan-debug-var $x3';
+    $x4 = $c->find(1);
+    '@phan-debug-var $x4';
+}

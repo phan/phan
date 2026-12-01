@@ -2434,7 +2434,8 @@ class Clazz extends AddressableElement
         FullyQualifiedClassName $ancestor_fqsen,
         array $template_parameter_type_map,
         ?array &$visited = null,
-        bool $only_through_user_defined_classes = false
+        bool $only_through_user_defined_classes = false,
+        bool $missing_as_bound = false
     ): ?Type {
         $visited ??= [];
         if (\count($visited) > 1000) {
@@ -2483,9 +2484,10 @@ class Clazz extends AddressableElement
             $ancestor_type = $ancestor_class->getInstantiatedAncestorType(
                 $code_base,
                 $ancestor_fqsen,
-                $type->getTemplateParameterTypeMap($code_base),
+                $missing_as_bound ? $type->getTemplateParameterTypeMapWithBounds($code_base) : $type->getTemplateParameterTypeMap($code_base),
                 $visited,
-                $only_through_user_defined_classes
+                $only_through_user_defined_classes,
+                $missing_as_bound
             );
             if ($ancestor_type) {
                 return $ancestor_type;
