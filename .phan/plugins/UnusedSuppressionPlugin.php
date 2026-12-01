@@ -105,6 +105,9 @@ class UnusedSuppressionPlugin extends PluginV3 implements
             if (in_array($issue_type, self::getUnusedSuppressionIgnoreList(), true)) {
                 continue;
             }
+            if (self::isIssueTypeNotEmittedInThisMode($issue_type)) {
+                continue;
+            }
             self::emitIssue(
                 $code_base,
                 $element->getContext(),
@@ -240,8 +243,26 @@ class UnusedSuppressionPlugin extends PluginV3 implements
         return Config::getValue('plugin_config')['unused_suppression_whitelisted_only'] ?? false;
     }
 
+    /**
+     * Returns true for an issue type that a plugin cannot emit with the current settings,
+     * e.g. an issue type that needs the nodes of functions, which `--quick` does not keep.
+     * (Its suppressions may be used in other modes)
+     */
+    private static function isIssueTypeNotEmittedInThisMode(string $issue_type): bool
+    {
+        if (!Config::get_quick_mode()) {
+            return false;
+        }
+        static $issue_types = null;
+        $issue_types ??= ConfigPluginSet::instance()->getIssueTypesNotEmittedInQuickMode();
+        return isset($issue_types[$issue_type]);
+    }
+
     private static function shouldReportUnusedSuppression(string $issue_type): bool
     {
+        if (self::isIssueTypeNotEmittedInThisMode($issue_type)) {
+            return false;
+        }
         $ignore_list = self::getUnusedSuppressionIgnoreList();
         $only_whitelisted = self::getReportOnlyWhitelisted();
         $issue_whitelist = Config::getValue('whitelist_issue_types') ?? [];

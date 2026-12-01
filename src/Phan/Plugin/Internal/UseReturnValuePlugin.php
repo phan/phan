@@ -61,6 +61,12 @@ class UseReturnValuePlugin extends PluginV3 implements PostAnalyzeNodeCapability
     public const UseReturnValueCallableConvert = 'PhanUseReturnValueCallableConvert';
     // phpcs:enable Generic.NamingConventions.UpperCaseConstantName.ClassConstantNotUpperCase
 
+    /**
+     * The issue types that this plugin cannot emit in quick mode (`--quick`), which does not keep the nodes of functions and methods.
+     * (UnusedSuppressionPlugin does not report their suppressions as unused in quick mode)
+     */
+    public const ISSUE_TYPES_NOT_EMITTED_IN_QUICK_MODE = [self::UseReturnValueNoopVoid];
+
     public const DEFAULT_THRESHOLD_PERCENTAGE = 98;
 
     /**
