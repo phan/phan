@@ -6,8 +6,8 @@
 %s:54 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6095\Album|null(real=?\NS6095\Model)
 %s:56 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6095\Album|null(real=?\NS6095\Model)
 %s:58 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6095\Album|null(real=?\NS6095\Model)
-%s:64 PhanTypeMismatchArgument Argument 1 ($s) is $a of type \NS6095\Album|\NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
-%s:67 PhanTypeMismatchArgument Argument 1 ($s) is $r->getOne(1) of type \NS6095\Album|\NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
+%s:64 PhanTypeMismatchArgument Argument 1 ($s) is $a of type \NS6095\Album but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
+%s:67 PhanTypeMismatchArgument Argument 1 ($s) is $r->getOne(1) of type \NS6095\Album but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
 %s:72 PhanGenericMissingParameters Class \NS6095\PlainRepository must substitute all 1 template parameters when inheriting \NS6095\Repository (found 0) defined at %s:24 (use @extends or @inherit)
 %s:78 PhanGenericMissingParameters Class \NS6095\PlainMiddleRepository must substitute all 1 template parameters when inheriting \NS6095\MiddleRepository (found 0) defined at %s:77 (use @extends or @inherit)
 %s:110 PhanGenericMissingParameters Class \NS6095\HalfPair must substitute all 2 template parameters when inheriting \NS6095\PairBase (found 1) defined at %s:105 (use @extends or @inherit)

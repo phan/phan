@@ -1,6 +1,6 @@
 %s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\NS6099\Album(real=?\NS6099\Model)
-%s:30 PhanTypeMismatchArgument Argument 1 ($s) is $x of type \NS6099\Album|\NS6099\Model but \NS6099\takeSong() takes \NS6099\Song defined at %s:24
-%s:33 PhanTypeMismatchArgumentProbablyReal Argument 1 ($entity) is new Song() of type \NS6099\Model|\NS6099\Song but \NS6099\AlbumRepository::save() takes \NS6099\Album (real type \NS6099\Model) defined at %s:19 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+%s:30 PhanTypeMismatchArgument Argument 1 ($s) is $x of type \NS6099\Album but \NS6099\takeSong() takes \NS6099\Song defined at %s:24
+%s:33 PhanTypeMismatchArgumentProbablyReal Argument 1 ($entity) is new Song() of type \NS6099\Song but \NS6099\AlbumRepository::save() takes \NS6099\Album (real type \NS6099\Model) defined at %s:19 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:48 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6099\Album6099
 %s:48 PhanUnusedVariable Unused definition of variable $a
 %s:50 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6099\Album6099|\NS6099\Song6099
