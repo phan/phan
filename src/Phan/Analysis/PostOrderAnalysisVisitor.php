@@ -4756,7 +4756,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $calling_class_type = $this->context->getScope()->getVariableByName('this')->getUnionType()->asExpandedTypes($this->code_base);
         }
         // Allow calling its own methods and class's methods.
-        return $calling_class_type->hasType($method->getClassFQSEN()->asType());
+        if ($calling_class_type->hasType($method->getClassFQSEN()->asType())) {
+            return true;
+        }
+        // PHP also allows `Sub::method()` when `$this` is an instance of Sub, which it can be in an instance method of an
+        // ancestor of Sub (it throws an Error otherwise). Phan can't prove that `$this` isn't a Sub there.
+        return $calling_class_fqsen !== null
+            && $method->getClassFQSEN()->asType()->asExpandedTypes($this->code_base)->hasType($calling_class_fqsen->asType());
     }
 
     /**

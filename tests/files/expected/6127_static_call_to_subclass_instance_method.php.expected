@@ -1,0 +1,2 @@
+%s:12 PhanStaticCallToNonStatic Static call to non-static method \Order6127::onlyInSub() defined at %s:16. This would throw an Error.
+%s:20 PhanStaticCallToNonStatic Static call to non-static method \Order6127::onlyInSub() defined at %s:16. This would throw an Error.
