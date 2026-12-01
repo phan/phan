@@ -30,6 +30,7 @@ use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\NonEmptyListType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\CallableArrayType;
 use Phan\Language\Type\CallableObjectType;
@@ -218,7 +219,9 @@ final class ArgumentType
         }
 
         // Make sure we don't have too many arguments
-        $argcount_for_check = ($is_unpack ? $argcount + 1 : $argcount);
+        // (An unpacking of unknown length may supply more arguments, except when named arguments follow it:
+        // `f(...$list, name: $x)` is checked with the number of elements that $list is known to have.)
+        $argcount_for_check = ($is_unpack && !self::hasNamedArgument($arglist_children) ? $argcount + 1 : $argcount);
         if (!$suppress_param_validation && $argcount_for_check > $method->getNumberOfParameters() && !self::isVarargs($code_base, $method)) {
             $alternate_found = false;
             foreach ($method->alternateGenerator($code_base) as $alternate_method) {
@@ -366,6 +369,19 @@ final class ArgumentType
         }
         $method = $class->getMethodByName($code_base, $method_name);
         return $method->isAbstract() && $method->isStatic();
+    }
+
+    /**
+     * @param array<mixed,mixed> $arguments
+     */
+    private static function hasNamedArgument(array $arguments): bool
+    {
+        foreach ($arguments as $argument) {
+            if ($argument instanceof Node && $argument->kind === ast\AST_NAMED_ARG) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function emitParamTooMany(
@@ -742,7 +758,7 @@ final class ArgumentType
                     continue;
                 }
                 if (!\is_array($positions_used)) {
-                    $positions_used = \array_slice($arg_nodes, 0, $original_i);
+                    $positions_used = self::positionsUsedByArguments($code_base, $context, \array_slice($arg_nodes, 0, $original_i));
                 }
             } else {
                 // Get the parameter associated with this argument
@@ -817,6 +833,73 @@ final class ArgumentType
         if (\is_array($positions_used)) {
             self::checkAllNamedArgumentsPassed($code_base, $context, $context->getLineNumberStart(), $method, $positions_used);
         }
+    }
+
+    /**
+     * Returns the positions that the arguments before the first named argument are known to supply, for the check of
+     * duplicate named arguments. An unpacked argument (`...$args`) only supplies the positions that it is known to have
+     * (the elements of a literal array or an array shape, or the first element of a non-empty list):
+     * `f(...$list, a: 'x')` is not reported when `$list` may be empty.
+     *
+     * @param array<int,mixed> $arguments
+     * @return array<int,mixed>
+     */
+    private static function positionsUsedByArguments(CodeBase $code_base, Context $context, array $arguments): array
+    {
+        $result = [];
+        foreach ($arguments as $i => $argument) {
+            if (!($argument instanceof Node) || $argument->kind !== ast\AST_UNPACK) {
+                $result[$i] = $argument;
+                continue;
+            }
+            $count = self::knownPositionalElementCount($code_base, $context, $argument->children['expr']);
+            for ($j = 0; $j < $count; $j++) {
+                $result[$i + $j] = $argument;
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Returns the number of leading list elements (keys 0, 1, ...) that the unpacked expression is known to have
+     * @param Node|string|int|float|null $expr
+     */
+    private static function knownPositionalElementCount(CodeBase $code_base, Context $context, Node|string|int|float|null $expr): int
+    {
+        if (!$expr instanceof Node) {
+            return 0;
+        }
+        if ($expr->kind === ast\AST_ARRAY) {
+            $count = 0;
+            foreach ($expr->children as $element) {
+                if (!$element instanceof Node || $element->kind !== ast\AST_ARRAY_ELEM || $element->children['key'] !== null) {
+                    break;
+                }
+                $count++;
+            }
+            return $count;
+        }
+        try {
+            $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false);
+        } catch (\Exception) {
+            return 0;
+        }
+        $min = null;
+        foreach ($type->getTypeSet() as $type_part) {
+            if ($type_part instanceof ArrayShapeType) {
+                $count = 0;
+                $field_types = $type_part->getFieldTypes();
+                while (isset($field_types[$count]) && !$field_types[$count]->isPossiblyUndefined()) {
+                    $count++;
+                }
+            } elseif ($type_part instanceof NonEmptyListType) {
+                $count = 1;
+            } else {
+                return 0;
+            }
+            $min = $min === null ? $count : \min($min, $count);
+        }
+        return $min ?? 0;
     }
 
     /**
@@ -906,7 +989,7 @@ final class ArgumentType
                     continue;
                 }
                 if (!\is_array($positions_used)) {
-                    $positions_used = \array_slice($node->children, 0, $original_i);
+                    $positions_used = self::positionsUsedByArguments($code_base, $context, \array_slice($node->children, 0, $original_i));
                 }
             } else {
                 // Get the parameter associated with this argument

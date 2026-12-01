@@ -1,2 +1,6 @@
 %s:12 PhanArgumentUnpackingUsedWithNamedArgument Cannot use argument unpacking after a named argument in (slot: 'z', ...($list))
 %s:12 PhanPositionalArgumentAfterNamedArgument Saw positional argument (...($list)) after a named argument slot: 'z'
+%s:16 PhanDuplicateNamedArgument Saw a call with arguments (a: 'y') and (...(['x'])) passed to the same parameter of \h6100(string $a = '', int $b = 0) defined at %s:14
+%s:27 PhanDuplicateNamedArgument Saw a call with arguments (a: 'x') and (...($n)) passed to the same parameter of \h6100(string $a = '', int $b = 0) defined at %s:14
+%s:28 PhanDuplicateNamedArgument Saw a call with arguments (b: 1) and (...($s)) passed to the same parameter of \h6100(string $a = '', int $b = 0) defined at %s:14
+%s:28 PhanParamTooMany Call with 3 arg(s) to \h6100(string $a = '', int $b = 0) which only takes 2 arg(s) defined at %s:14

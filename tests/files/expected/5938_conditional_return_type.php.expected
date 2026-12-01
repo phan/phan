@@ -11,7 +11,6 @@
 %s:54 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type \NS5938\VerificationDirector
 %s:56 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type Closure(null|string=,?mixed=):(\NS5938\HigherOrderMessage|\NS5938\VerificationDirector)(real=Closure(null|string=,?mixed=):(\NS5938\HigherOrderMessage|\NS5938\VerificationDirector))
 %s:59 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type \NS5938\VerificationDirector
-%s:59 PhanDuplicateNamedArgument Saw a call with arguments (method: 'x') and (...($list)) passed to the same parameter of \NS5938\MockI::shouldHaveReceived(?string $method = null, ?mixed $args = null) defined at %s:15
 %s:62 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS5938\HigherOrderMessage|\NS5938\VerificationDirector
 %s:93 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
 %s:95 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type string
