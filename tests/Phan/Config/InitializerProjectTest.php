@@ -468,7 +468,8 @@ final class InitializerProjectTest extends TestBase
         $this->assertSame(['constants.php', 'index.php'], $settings['file_list']);
         $this->assertSame(['vendor/', 'lib/marienfressinaud/lib_opml/', 'lib/phpgt/cssxpath/', 'lib/simplepie/', '.phan/'], $settings['exclude_analysis_directory_list']);
         $this->assertSame(['php', 'phtml'], $settings['analyzed_file_extensions']);
-        $this->assertSame('8.5', $settings['target_php_version']);
+        // (The newest allowed version, up to the version of PHP running the test)
+        $this->assertSame(self::expectedTarget('8.2', '8.5'), $settings['target_php_version']);
         $this->assertSame('8.2', $settings['minimum_target_php_version']);
         $this->assertStringContainsString('Using the top-level directories with PHP files, because composer.json has no autoload paths', $output);
         $this->assertStringContainsString('lib/simplepie/ (the name of a well-known library)', $output);
@@ -522,10 +523,22 @@ final class InitializerProjectTest extends TestBase
             'classes/Cart.php' => "<?php\n",
         ]);
         [$settings] = $this->runInit($root, ['init-no-composer' => false]);
-        $this->assertSame('8.3', $settings['target_php_version']);
+        $this->assertSame(self::expectedTarget('8.2', '8.3'), $settings['target_php_version']);
         $this->assertSame('8.2', $settings['minimum_target_php_version']);
         $this->assertSame(['classes'], $settings['directory_list']);
         $this->assertSame(['.phan/'], $settings['exclude_analysis_directory_list']);
+    }
+
+    /**
+     * Returns the target_php_version that --init generates for a requirement allowing $oldest to $newest, on the PHP version running the test
+     */
+    private static function expectedTarget(string $oldest, string $newest): string
+    {
+        $running = \PHP_MAJOR_VERSION . '.' . \PHP_MINOR_VERSION;
+        if (\version_compare($running, $newest, '>=')) {
+            return $newest;
+        }
+        return \version_compare($running, $oldest, '<') ? $oldest : $running;
     }
 
     /**
