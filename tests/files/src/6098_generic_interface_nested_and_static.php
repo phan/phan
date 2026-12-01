@@ -1,0 +1,60 @@
+<?php
+namespace NS6098;
+
+class Model {}
+final class Album extends Model {}
+final class Song extends Model {}
+
+/** @template T of Model */
+interface Contract {
+    /** @return list<T> */
+    public function all(): array;
+    /** @return \ArrayObject<int, T> */
+    public function collection(): \ArrayObject;
+    /** @return class-string<T> */
+    public function modelClass(): string;
+    /** @param \Closure(T):void $callback */
+    public function each(\Closure $callback): void;
+    /** @return T */
+    public static function make(): Model;
+    /** @return T */
+    public function first(): Model;
+}
+
+/**
+ * @template T of Model
+ * @implements Contract<T>
+ */
+abstract class Repository implements Contract {
+    public function all(): array { return []; }
+    public function collection(): \ArrayObject { return new \ArrayObject(); }
+    public function modelClass(): string { return Model::class; }
+    /** @inheritDoc */
+    public function each(\Closure $callback): void {}
+    public static function make(): Model { throw new \RuntimeException(); }
+    public function first(): Model { throw new \RuntimeException(); }
+}
+
+/** @extends Repository<Album> */
+final class AlbumRepository extends Repository {}
+
+/** @extends Repository<Album> */
+final class OverridingRepository extends Repository {
+    /** @return Song */
+    public function first(): Model { return new Song(); }
+}
+
+function test(AlbumRepository $r, OverridingRepository $o): void {
+    $all = $r->all();
+    '@phan-debug-var $all';
+    $collection = $r->collection();
+    '@phan-debug-var $collection';
+    $class = $r->modelClass();
+    '@phan-debug-var $class';
+    $r->each(function (Album $a): void {});
+    $r->each(function (Song $s): void {});  // should warn
+    $made = AlbumRepository::make();
+    '@phan-debug-var $made';
+    $first = $o->first();
+    '@phan-debug-var $first';
+}

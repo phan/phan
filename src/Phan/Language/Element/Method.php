@@ -109,6 +109,14 @@ class Method extends ClassElement implements FunctionInterface
     private $is_template_specialized = false;
 
     /**
+     * @var ?array<int,true> the offsets of the parameters (and -1 for the return type) whose phpdoc types
+     * ParameterTypesAnalyzer::inheritPHPDoc() set on this method, or that this copy of an inherited method took from the
+     * method it was cloned from (inheritPHPDocTypesFromCloneSource()). Those were set in the method phase, after the
+     * copies of this method in the descendant classes were cloned. (Clones reset it: they were created with those types.)
+     */
+    private $inherited_phpdoc_type_offsets = null;
+
+    /**
      * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
      * that was added as an instance method returning `static` (the reading of phpDocumentor).
      * A class with a static `__callStatic` changes its copy into a static method with an unknown return type
@@ -212,6 +220,7 @@ class Method extends ClassElement implements FunctionInterface
         $this->overridden_methods_cache = null;
         // Only Clazz::addMethod() records the method that a clone was created from
         $this->clone_source = null;
+        $this->inherited_phpdoc_type_offsets = null;
     }
 
     /**
@@ -1011,6 +1020,72 @@ class Method extends ClassElement implements FunctionInterface
     public function getCloneSource(): ?Method
     {
         return $this->clone_source;
+    }
+
+    /**
+     * Records that ParameterTypesAnalyzer::inheritPHPDoc() set the phpdoc type of the parameter at $offset
+     * (or of the return type, for -1) of this method.
+     * @internal
+     */
+    public function recordInheritedPHPDocType(int $offset): void
+    {
+        if (!isset($this->inherited_phpdoc_type_offsets[$offset])) {
+            $this->bumpStateVersion();
+            $this->inherited_phpdoc_type_offsets[$offset] = true;
+        }
+    }
+
+    /**
+     * @return ?array<int,true> the offsets of the parameters (and -1 for the return type) whose phpdoc types were inherited
+     * after this method was created (see recordInheritedPHPDocType())
+     * @internal
+     */
+    public function getInheritedPHPDocTypeOffsets(): ?array
+    {
+        return $this->inherited_phpdoc_type_offsets;
+    }
+
+    /**
+     * This is a copy of an inherited method, cloned from a method that inherited phpdoc types from the methods it overrides
+     * after this copy was created (in the method phase, see ParameterTypesAnalyzer::inheritPHPDoc()).
+     * Take those types, as if this copy had been cloned after that.
+     *
+     * @param Method $mapped_source the method this was cloned from, with the template types of its class mapped to the types
+     * that the class of this copy gives them (`(at)extends Base<Album>`)
+     * @param array<int,true> $offsets the offsets of the parameters (and -1 for the return type) to take
+     * @internal
+     */
+    public function inheritPHPDocTypesFromCloneSource(Method $mapped_source, array $offsets): void
+    {
+        $parameter_list = $this->parameter_list;
+        $source_parameter_list = $mapped_source->parameter_list;
+        $changed = false;
+        foreach ($offsets as $offset => $_) {
+            if ($offset < 0) {
+                if ($this->defining_method_for_type_fetching !== null && $this->defining_method_for_type_fetching === $this->clone_source) {
+                    // This copy already uses the return type of the method it was cloned from (ensureClonesReturnType())
+                    continue;
+                }
+                $this->setUnionType($mapped_source->getUnionTypeWithStatic());
+                $this->setConditionalReturnType($mapped_source->getConditionalReturnType());
+            } else {
+                $parameter = $parameter_list[$offset] ?? null;
+                $source_parameter = $source_parameter_list[$offset] ?? null;
+                if (!$parameter || !$source_parameter || $parameter->getName() !== $source_parameter->getName()) {
+                    continue;
+                }
+                $parameter->setUnionType($source_parameter->getNonVariadicUnionType());
+                if ($source_parameter->hasNullFromDefault()) {
+                    $parameter->setHasNullFromDefault();
+                }
+            }
+            $this->inherited_phpdoc_type_offsets[$offset] = true;
+            $changed = true;
+        }
+        if ($changed) {
+            $this->bumpStateVersion();
+            $this->checkForTemplateTypes();
+        }
     }
 
     /**

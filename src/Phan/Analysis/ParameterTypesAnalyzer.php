@@ -129,6 +129,20 @@ class ParameterTypesAnalyzer
         int $emit_only_checks
     ): void {
         if ($method instanceof Method) {
+            $clone_source = $method->getCloneSource();
+            // (A copy that overrides methods of its own class's ancestors inherits from those in analyzeOverrideSignature(),
+            // which include the methods its source inherited from, and may narrow them: `CoreOrderInterface::getItems()`.)
+            if ($clone_source !== null && !$method->isOverride()) {
+                $offsets = $clone_source->getInheritedPHPDocTypeOffsets();
+                if ($offsets !== null) {
+                    // The method this was cloned from inherited phpdoc types after this copy was created
+                    // (from an interface, through the abstract class that this class extends)
+                    $method->inheritPHPDocTypesFromCloneSource(
+                        self::mapOverriddenMethodToClass($code_base, $method->getClass($code_base), $clone_source),
+                        $offsets
+                    );
+                }
+            }
             $generic_class = null;
             if ($method->getName() === '__construct') {
                 $class = $method->getClass($code_base);
@@ -1511,6 +1525,7 @@ class ParameterTypesAnalyzer
                     if ($parameter->getFlags() & Parameter::PARAM_MODIFIER_FLAGS) {
                         self::inheritPromotedPropertyType($code_base, $method, $parameter, $parent_parameter_type, $child_class_index);
                     }
+                    $method->recordInheritedPHPDocType($i);
                     $inherited = true;
                     continue;
                 }
@@ -1523,6 +1538,7 @@ class ParameterTypesAnalyzer
             if ($phpdoc_return_type->isEmpty()) {
                 $method->setUnionType($parent_phpdoc_return_type);
                 self::maybeInheritConditionalReturnType($method, $overridden_method);
+                $method->recordInheritedPHPDocType(-1);
                 $inherited = true;
             } else {
                 self::maybeInheritCommentReturnType($code_base, $method, $overridden_method, $parent_phpdoc_return_type);
@@ -1654,6 +1670,7 @@ class ParameterTypesAnalyzer
             }
             $method->setUnionType($inherited_union_type);
             self::maybeInheritConditionalReturnType($method, $overridden_method);
+            $method->recordInheritedPHPDocType(-1);
         }
     }
 

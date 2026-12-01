@@ -1,0 +1,13 @@
+%s:44 PhanParamSignatureMismatch Declaration of function first() : \NS6098\Song should be compatible with function first() : T defined in %s:21
+%s:44 PhanParamSignatureMismatch Declaration of function first() : \NS6098\Song should be compatible with function first() : T defined in %s:35
+%s:48 PhanDebugAnnotation @phan-debug-var requested for variable $all - it has union type array<int,\NS6098\Album>
+%s:48 PhanUnusedVariable Unused definition of variable $all
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $collection - it has union type \ArrayObject<int,\NS6098\Album>
+%s:50 PhanUnusedVariable Unused definition of variable $collection
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $class - it has union type class-string<\NS6098\Album>
+%s:52 PhanUnusedVariable Unused definition of variable $class
+%s:55 PhanTypeMismatchArgumentSuperType Argument 1 ($callback) is (function) of type Closure(\NS6098\Song):void but \NS6098\AlbumRepository::each() takes Closure(\NS6098\Album):void defined at %s:33 (expected type to be the same or a subtype, but saw a supertype instead)
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $made - it has union type \NS6098\Album
+%s:56 PhanUnusedVariable Unused definition of variable $made
+%s:58 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \NS6098\Song(real=\NS6098\Model)
+%s:58 PhanUnusedVariable Unused definition of variable $first

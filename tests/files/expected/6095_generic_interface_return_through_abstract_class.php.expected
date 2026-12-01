@@ -1,0 +1,10 @@
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T|null
+%s:33 PhanUnusedVariable Unused definition of variable $x
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6095\Album|null
+%s:41 PhanUnusedVariable Unused definition of variable $x
+%s:46 PhanTypeMismatchReturn Returning $this->getOne(1) of type \NS6095\Album but wrong() is declared to return \NS6095\Song
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6095\Album|null
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6095\Album|null
+%s:58 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6095\Album|null
+%s:64 PhanTypeMismatchArgument Argument 1 ($s) is $a of type \NS6095\Album|\NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
+%s:67 PhanTypeMismatchArgument Argument 1 ($s) is $r->getOne(1) of type \NS6095\Album|\NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
