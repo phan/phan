@@ -70,6 +70,11 @@ trait FunctionTrait
     protected $comment;
 
     /**
+     * @var list<TemplateType> the template types of a magic method (`(at)method T pick<T>(T $value)`), which has no comment of its own
+     */
+    protected $magic_method_template_type_list = [];
+
+    /**
      * Did we initialize the inner scope of this method?
      * Deferred because hydrating parameter defaults requires having all class constants be known
      * @var bool This is set to true immediately after scope initialization is finished.
@@ -2218,6 +2223,9 @@ trait FunctionTrait
      */
     public function declaresTemplateTypeInComment(TemplateType $template_type): bool
     {
+        if ($this->magic_method_template_type_list && \in_array($template_type->withIsNullable(false), $this->magic_method_template_type_list, true)) {
+            return true;
+        }
         if ($this->comment) {
             // Template types are identical if they have the same name. See TemplateType::instanceForId.
             return \in_array($template_type->withIsNullable(false), $this->comment->getTemplateTypeList(), true);

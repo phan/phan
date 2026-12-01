@@ -254,6 +254,13 @@ class Clazz extends AddressableElement
     private $magic_methods_with_static_keyword_without_return_type = [];
 
     /**
+     * @var array<string,true> the names of the magic methods that this class declares
+     * with template types (`(at)method T pick<T>(T $value)`).
+     * (The return types of calls are inferred once the class is hydrated, see addTemplateTypeClosuresOfMagicMethods())
+     */
+    private $magic_methods_with_template_types = [];
+
+    /**
      * @param Context $context
      * The context in which the structural element lives
      *
@@ -1314,9 +1321,36 @@ class Clazz extends AddressableElement
                 $this->magic_methods_with_static_keyword_without_return_type[\strtolower($method_name)] = $method_name;
             }
 
+            $template_type_list = $comment_method->getTemplateTypeList();
+            if ($template_type_list) {
+                $method->setMagicMethodTemplateTypeList($template_type_list);
+                $this->magic_methods_with_template_types[$method_name] = true;
+            }
+
             $this->addMethod($code_base, $method, None::instance());
         }
         return true;
+    }
+
+    /**
+     * Infers the template types of the magic methods of this class (`(at)method T pick<T>(T $value)`)
+     * from the arguments of a call, as for a method with `(at)template T`.
+     * (This is done when the class is hydrated: the types of the parameters may refer to classes that are parsed later)
+     */
+    private function addTemplateTypeClosuresOfMagicMethods(CodeBase $code_base): void
+    {
+        foreach ($this->magic_methods_with_template_types as $method_name => $_) {
+            $method_fqsen = FullyQualifiedMethodName::make($this->fqsen, (string)$method_name);
+            if (!$code_base->hasMethodWithFQSEN($method_fqsen)) {
+                continue;
+            }
+            $method = $code_base->getMethodByFQSEN($method_fqsen);
+            if (!$method->isFromPHPDoc() || $method->getDefiningFQSEN() !== $method_fqsen) {
+                // A real method of the class takes precedence
+                continue;
+            }
+            $method->addClosureForMagicMethodTemplateTypes($code_base, $method->getContext());
+        }
     }
 
     /**
@@ -5157,6 +5191,7 @@ class Clazz extends AddressableElement
 
         $this->importAncestorClasses($code_base);
         $this->resolveMagicMethodsWithStaticKeywordWithoutReturnType($code_base);
+        $this->addTemplateTypeClosuresOfMagicMethods($code_base);
 
         self::analyzePropertyOverrides($code_base, $original_declared_properties);
 

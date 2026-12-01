@@ -2912,7 +2912,8 @@ final class Builder
     private function magicParamFromMagicMethodParamString(
         string $param_string,
         int $param_index,
-        int $comment_line_offset
+        int $comment_line_offset,
+        Context $type_context
     ): ?Parameter {
         $param_string = \trim($param_string);
         // Don't support trailing commas, or omitted params. Provide at least one of [type] or [parameter]
@@ -2929,7 +2930,7 @@ final class Builder
             $union_type_string = $param_match[1];
             $union_type = UnionType::fromStringInContext(
                 $union_type_string,
-                $this->context,
+                $type_context,
                 Type::FROM_PHPDOC,
                 $this->code_base
             );
@@ -2955,6 +2956,26 @@ final class Builder
     }
 
     /**
+     * Parses the template types of a magic method (`T, U of Foo` in `(at)method T pick<T, U of Foo>(T $value, U $other)`)
+     *
+     * @return ?array<string,TemplateType> null if they could not be parsed
+     */
+    private function magicMethodTemplateTypesFromString(string $template_string): ?array
+    {
+        $template_type_list = [];
+        foreach (\explode(',', $template_string) as $part) {
+            if (!\preg_match('/^\s*' . self::WORD_REGEX . '(?:\s+of\s+(\S.*?))?\s*$/D', $part, $template_match)) {
+                return null;
+            }
+            $name = $template_match[1];
+            $bound_string = $template_match[2] ?? '';
+            $bound = $bound_string !== '' ? UnionType::fromStringInContext($bound_string, $this->context, Type::FROM_PHPDOC, $this->code_base) : null;
+            $template_type_list[$name] = TemplateType::instanceForId($name, false, $bound);
+        }
+        return $template_type_list;
+    }
+
+    /**
      * @param string $line
      * An individual line of a comment
      *
@@ -2975,7 +2996,8 @@ final class Builder
         //    As an exception, allows one level of matching brackets
         //    to support old style arrays such as $x = array(), $x = array(2) (Default values are ignored)
         $match = [];
-        $method_regex_prefix = '/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '\s*\(';
+        // (The name can be followed by the template types of the method: `(at)method T pick<T, U of Foo>(T $value)`)
+        $method_regex_prefix = '/@(?:phan-)?method(?:\s+(static))?(?:(?:\s+(' . UnionType::union_type_regex_or_this . '))?)\s+(&)?' . self::WORD_REGEX . '(?:\s*<([^<>()]*)>)?\s*\(';
         // The parameter list ends at the first ")" that is not in a quoted string (e.g. a default value `$s = ')'`),
         // or else (e.g. for an unterminated quote) at the first ")".
         if (Type::pregMatch($method_regex_prefix . '((?:[^()\'"]++|\'(?:[^\'\\\\]++|\\\\.)*+\'|"(?:[^"\\\\]++|\\\\.)*+"|\([()]*\))*+)\)\s*(.*)/', $line, $match) ||
@@ -2983,12 +3005,26 @@ final class Builder
             $is_static = $match[1] === 'static';
             $has_static_keyword_without_return_type = false;
             $is_returns_ref = ($match[22] ?? '') === '&';
+            $template_type_list = [];
+            $type_context = $this->context;
+            if (\trim($match[24]) !== '') {
+                $template_type_list = $this->magicMethodTemplateTypesFromString($match[24]);
+                if ($template_type_list === null) {
+                    $this->emitIssue(
+                        Issue::UnextractableAnnotation,
+                        $this->guessActualLineLocation($comment_line_offset),
+                        \trim($line)
+                    );
+                    return null;
+                }
+                $type_context = $this->context->withScope(new TemplateScope($this->context->getScope(), $template_type_list));
+            }
             $return_union_type_string = $match[2];
             if ($return_union_type_string !== '') {
                 $return_union_type =
                     UnionType::fromStringInContext(
                         $return_union_type_string,
-                        $this->context,
+                        $type_context,
                         Type::FROM_PHPDOC,
                         $this->code_base
                     );
@@ -3007,13 +3043,13 @@ final class Builder
             }
             $method_name = $match[23];
 
-            $arg_list = \trim($match[24]);
+            $arg_list = \trim($match[25]);
             $comment_params = [];
             // Special check if param list has 0 params.
             if ($arg_list !== '') {
                 $params_strings = self::extractMethodParts($arg_list);
                 foreach ($params_strings as $i => $param_string) {
-                    $param = $this->magicParamFromMagicMethodParamString($param_string, $i, $comment_line_offset);
+                    $param = $this->magicParamFromMagicMethodParamString($param_string, $i, $comment_line_offset, $type_context);
                     if ($param === null) {
                         $this->emitIssue(
                             Issue::UnextractableAnnotationPart,
@@ -3027,7 +3063,7 @@ final class Builder
                 }
             }
 
-            return new Method(
+            $method = new Method(
                 $method_name,
                 $return_union_type,
                 $comment_params,
@@ -3036,6 +3072,10 @@ final class Builder
                 $this->guessActualLineLocation($comment_line_offset),
                 $has_static_keyword_without_return_type
             );
+            if ($template_type_list) {
+                $method->setTemplateTypeList(\array_values($template_type_list));
+            }
+            return $method;
         } else {
             $this->emitIssue(
                 Issue::UnextractableAnnotation,

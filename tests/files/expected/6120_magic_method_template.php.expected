@@ -1,0 +1,8 @@
+%s:17 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $x of type int (value: 42) but \strlen() takes string
+%s:19 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $y of type string but \intdiv() takes int
+%s:21 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $z of type float (value: 1.5)|float (value: 2.5) but \strlen() takes string
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \ArrayObject
+%s:22 PhanUnusedVariable Unused definition of variable $c
+%s:24 PhanTemplateTypeConstraintViolation Template type T of \Hooks6120::only() must be compatible with \Countable, but 'not countable' was provided in call to \Hooks6120::only()
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type array{0:'k',1:2}
+%s:25 PhanUnusedVariable Unused definition of variable $p

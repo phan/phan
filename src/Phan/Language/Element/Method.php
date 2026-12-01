@@ -22,6 +22,7 @@ use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Scope\ClassScope;
 use Phan\Language\Scope\FunctionLikeScope;
 use Phan\Language\Scope\GlobalScope;
+use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 use Phan\Library\Set;
 use Phan\Memoize;
@@ -212,6 +213,25 @@ class Method extends ClassElement implements FunctionInterface
         $this->overridden_methods_cache = null;
         // Only Clazz::addMethod() records the method that a clone was created from
         $this->clone_source = null;
+    }
+
+    /**
+     * Sets the template types of a magic method (`(at)method T pick<T>(T $value)`)
+     * @param list<TemplateType> $template_type_list
+     */
+    public function setMagicMethodTemplateTypeList(array $template_type_list): void
+    {
+        $this->magic_method_template_type_list = $template_type_list;
+    }
+
+    /**
+     * Infers the template types of a magic method (`(at)method T pick<T>(T $value)`) from the arguments of a call
+     */
+    public function addClosureForMagicMethodTemplateTypes(CodeBase $code_base, Context $context): void
+    {
+        if ($this->magic_method_template_type_list) {
+            $this->addClosureForDependentTemplateType($code_base, $context, $this->magic_method_template_type_list);
+        }
     }
 
     /**
