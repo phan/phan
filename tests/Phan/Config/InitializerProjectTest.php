@@ -183,7 +183,7 @@ final class InitializerProjectTest extends TestBase
         ], $settings['directory_list']);
         $this->assertSame(['vendor/acme/indirect/functions.php', 'vendor/acme/logger/Logger.php'], $settings['file_list']);
         $this->assertSame(['vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
-        $this->assertSame('@^vendor/.*/(tests?|Tests?)/@', $settings['exclude_file_regex']);
+        $this->assertSame('@^vendor/.*/(tests?|Tests)/@', $settings['exclude_file_regex']);
         $this->assertStringNotContainsString('WARNING', $output);
         $this->assertStringNotContainsString('does not exist', $output);
         $this->assertStringContainsString('- Composer packages (parsed, not analyzed): 6 (4 required directly, 2 indirectly); 2 only needed by require-dev are left out', $output);
@@ -206,7 +206,7 @@ final class InitializerProjectTest extends TestBase
             'src',
         ], $settings['directory_list']);
         $this->assertSame(['deps/', '.phan/'], $settings['exclude_analysis_directory_list']);
-        $this->assertSame('@^deps/.*/(tests?|Tests?)/@', $settings['exclude_file_regex']);
+        $this->assertSame('@^deps/.*/(tests?|Tests)/@', $settings['exclude_file_regex']);
         $this->assertStringNotContainsString('WARNING', $output);
     }
 
@@ -334,11 +334,11 @@ final class InitializerProjectTest extends TestBase
         $this->assertSame(['packages/pkg/src', 'shared/tests/src', 'src/Sulu'], $settings['directory_list']);
         $regex = $settings['exclude_file_regex'];
         $this->assertSame(
-            '@^vendor/.*/(tests?|Tests?)/|^src/Sulu/Bundle/[^/]+?/Fixtures(?:$|/)|(?:^|/)(?:Tests|spec)/|^packages/pkg/src/Fixtures/@',
+            '@^vendor/.*/(tests?|Tests)/|^src/Sulu/Bundle/[^/]+?/Fixtures(?:$|/)|(?:^|/)(?:Tests|spec)/|^packages/pkg/src/Fixtures/@',
             $regex
         );
         // One alternative per line in the generated file
-        $this->assertStringContainsString("    'exclude_file_regex' => '@'\n        . '^vendor/.*/(tests?|Tests?)/'\n        . '|^src/Sulu/Bundle/[^/]+?/Fixtures(?:\$|/)'\n", $contents);
+        $this->assertStringContainsString("    'exclude_file_regex' => '@'\n        . '^vendor/.*/(tests?|Tests)/'\n        . '|^src/Sulu/Bundle/[^/]+?/Fixtures(?:\$|/)'\n", $contents);
         $this->assertStringContainsString('To analyze the tests too', $contents);
         foreach ([
             'src/Sulu/Bundle/AdminBundle/Tests/Unit/AdminTest.php' => true,
@@ -402,7 +402,7 @@ final class InitializerProjectTest extends TestBase
         // (Faker is in require-dev, but the model factories use it through the framework)
         $this->assertSame(['app', 'bootstrap', 'config', 'database', 'routes', 'vendor/fakerphp/faker/src/Faker', 'vendor/laravel/framework/src/Illuminate'], $settings['directory_list']);
         $this->assertSame(['artisan', 'public/index.php'], $settings['file_list']);
-        $this->assertSame('@^vendor/.*/(tests?|Tests?)/|^bootstrap/cache/@', $settings['exclude_file_regex']);
+        $this->assertSame('@^vendor/.*/(tests?|Tests)/|^bootstrap/cache/@', $settings['exclude_file_regex']);
         $this->assertContains('LaravelPlugin', $settings['plugins']);
         $this->assertStringContainsString('(LaravelPlugin because laravel/framework is required)', $output);
         $this->assertStringContainsString('.phan/plugins#laravelplugin', $contents);
@@ -507,7 +507,7 @@ final class InitializerProjectTest extends TestBase
         $this->assertSame(['3rdparty', 'core', 'vendor'], $settings['directory_list']);
         $this->assertSame(['index.php', 'settings.php'], $settings['file_list']);
         $this->assertSame(['3rdparty/', 'vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
-        $this->assertSame('@^vendor/.*/(tests?|Tests?)/|(?:^|/)tests/|\.tpl\.php$@', $settings['exclude_file_regex']);
+        $this->assertSame('@^vendor/.*/(tests?|Tests)/|(?:^|/)tests/|\.tpl\.php$@', $settings['exclude_file_regex']);
         $this->assertSame(['php', 'module', 'inc'], $settings['analyzed_file_extensions']);
         $this->assertNull($settings['target_php_version']);
         $this->assertNull($settings['minimum_target_php_version']);
@@ -586,7 +586,7 @@ final class InitializerProjectTest extends TestBase
         [$settings, $output] = $this->runInit($root);
         $this->assertSame(['administrator', 'libraries'], $settings['directory_list']);
         $this->assertSame(['libraries/vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
-        $this->assertSame('@^libraries/vendor/.*/(tests?|Tests?)/|^libraries/vendor/(?:bin/|phpunit/phpunit/)@', $settings['exclude_file_regex']);
+        $this->assertSame('@^libraries/vendor/.*/(tests?|Tests)/|^libraries/vendor/(?:bin/|phpunit/phpunit/)@', $settings['exclude_file_regex']);
         $this->assertStringContainsString('because the autoload paths of composer.json have only 1 of the 61 PHP files of the project', $output);
     }
 

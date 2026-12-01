@@ -430,7 +430,7 @@ EOT;
             $exclude_patterns[] = $vendor_tests_pattern;
             $exclude_comments[] = "- `$vendor_tests_pattern`: the tests of the Composer packages";
         } elseif ($vendor_path !== null) {
-            $exclude_patterns[] = '^vendor/.*/(tests?|Tests?)/';
+            $exclude_patterns[] = '^vendor/.*/(tests?|Tests)/';
         }
         foreach ($scanner->exclude_patterns as $pattern => $description) {
             $exclude_patterns[] = $pattern;

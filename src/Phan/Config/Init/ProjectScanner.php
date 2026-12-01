@@ -241,11 +241,11 @@ final class ProjectScanner
         }
         if (isset($this->third_party['vendor/'])) {
             // (Without composer.json, or with --init-no-composer: all of vendor/ is parsed, but not its tests)
-            $this->exclude_patterns['^vendor/.*/(tests?|Tests?)/'] = 'the tests of the packages in vendor/';
+            $this->exclude_patterns['^vendor/.*/(tests?|Tests)/'] = 'the tests of the packages in vendor/';
         }
         foreach ($this->third_party as $dir => $reason) {
             if ($reason === 'a Composer vendor directory' && \str_contains(\rtrim($dir, '/'), '/')) {
-                $this->exclude_patterns['/vendor/.*/(tests?|Tests?)/'] = 'the tests of the Composer packages in the vendor directories inside the project\'s directories';
+                $this->exclude_patterns['/vendor/.*/(tests?|Tests)/'] = 'the tests of the Composer packages in the vendor directories inside the project\'s directories';
                 break;
             }
         }
@@ -1143,14 +1143,16 @@ final class ProjectScanner
     }
 
     /**
-     * The regex (without delimiters) that excludes the directories of tests and fixtures of vendor packages
+     * The regex (without delimiters) that excludes the directories of tests of vendor packages
+     * (`tests`, `test` and `Tests`, but not `Test`, which is often a namespace of helpers used by other code,
+     * e.g. `SebastianBergmann\CodeCoverage\Test` or `Symfony\Bundle\FrameworkBundle\Test`)
      */
     public function getVendorTestsPattern(): ?string
     {
         if ($this->vendor_dir === null || $this->vendor_dir === '.') {
             return null;
         }
-        return '^' . \preg_quote($this->vendor_dir, '@') . '/.*/(tests?|Tests?)/';
+        return '^' . \preg_quote($this->vendor_dir, '@') . '/.*/(tests?|Tests)/';
     }
 
     /**
@@ -1171,8 +1173,8 @@ final class ProjectScanner
             $this->used_installed_json = true;
             $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
             $used_dev_packages = $this->findDevPackagesUsedByFirstPartyCode($installed, $needed);
-            if (in_array('Laravel', $this->frameworks, true) && !isset($needed['fakerphp/faker']) && \in_array('fakerphp/faker', $installed->getNames(), true) &&
-                $this->isCovered('database/factories')) {
+            if (!isset($needed['fakerphp/faker']) && \in_array('fakerphp/faker', $installed->getNames(), true) && $this->isCovered('database/factories') &&
+                \is_dir($this->absolute('database/factories'))) {
                 // Laravel's model factories use Faker through the framework (`fake()`, `$this->faker`), without naming it
                 $used_dev_packages[] = 'fakerphp/faker';
                 $used_dev_packages = \array_values(\array_unique($used_dev_packages));
