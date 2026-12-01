@@ -814,6 +814,150 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Returns the files that the generated config parses (directory_list without what exclude_file_regex excludes, and file_list)
+     * among the given paths. exclude_file_regex is matched against the files and their directories, as Phan does.
+     *
+     * @param array<string,mixed> $settings
+     * @param list<string> $paths
+     * @return list<string>
+     */
+    private static function parsedAmong(array $settings, array $paths): array
+    {
+        $regex = $settings['exclude_file_regex'] ?? null;
+        $result = [];
+        foreach ($paths as $path) {
+            if (\in_array($path, $settings['file_list'], true)) {
+                $result[] = $path;
+                continue;
+            }
+            foreach ($settings['directory_list'] as $dir) {
+                if ($dir !== '.' && !\str_starts_with($path, "$dir/")) {
+                    continue;
+                }
+                // The directories below the directory_list entry, then the file
+                $relative = $dir === '.' ? $path : \substr($path, \strlen($dir) + 1);
+                $parts = \explode('/', $relative);
+                $candidate = $dir === '.' ? '' : $dir;
+                $excluded = false;
+                foreach ($parts as $i => $part) {
+                    $candidate = ($candidate === '' ? '' : "$candidate/") . $part;
+                    if (\is_string($regex) && \preg_match($regex, $i === \count($parts) - 1 ? $candidate : "$candidate/")) {
+                        $excluded = true;
+                        break;
+                    }
+                }
+                if (!$excluded) {
+                    $result[] = $path;
+                    break;
+                }
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * A directory named like tests that non-dev autoload maps (or that contains such a path) makes the name-based regex unusable:
+     * the actual test directories are listed instead.
+     */
+    public function testNameBasedTestRegexDoesNotExcludeAutoloadedDirectories(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['autoload' => ['psr-4' => ['App\\' => 'src/', 'Shared\\' => 'shared/Tests/src/']]]),
+            'src/App.php' => "<?php\n",
+            'src/Tests/AppTest.php' => "<?php\n",
+            'src/Module/Tests/ModuleTest.php' => "<?php\n",
+            'shared/Tests/src/Helper.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
+        ]);
+        [$settings] = $this->runInit($root);
+        $this->assertSame(
+            ['src/App.php', 'shared/Tests/src/Helper.php'],
+            self::parsedAmong($settings, ['src/App.php', 'shared/Tests/src/Helper.php', 'src/Tests/AppTest.php', 'src/Module/Tests/ModuleTest.php'])
+        );
+    }
+
+    /**
+     * exclude-from-classmap does not exclude a file that autoload.files loads (nor what that file includes): Composer still loads it.
+     */
+    public function testExcludeFromClassmapKeepsAutoloadedFiles(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['autoload' => [
+                'psr-4' => ['App\\' => 'src/'],
+                'files' => ['src/generated/functions.php'],
+                'exclude-from-classmap' => ['src/generated/'],
+            ]]),
+            'src/App.php' => "<?php\n",
+            'src/generated/functions.php' => "<?php\nrequire_once __DIR__ . '/more.php';\nfunction generated() {}\n",
+            'src/generated/more.php' => "<?php\nfunction more() {}\n",
+            'src/generated/Unused.php' => "<?php\nclass Unused {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
+        ]);
+        [$settings] = $this->runInit($root);
+        $this->assertSame(
+            ['src/App.php', 'src/generated/functions.php', 'src/generated/more.php'],
+            self::parsedAmong($settings, ['src/App.php', 'src/generated/functions.php', 'src/generated/more.php', 'src/generated/Unused.php'])
+        );
+    }
+
+    /**
+     * No pattern that --init generates excludes a directory or file that non-dev autoload maps (or a file that autoload.files includes):
+     * test-directory names, path lists, exclude-from-classmap, templates, bootstrap/cache and the tests of nested vendor directories.
+     */
+    public function testExcludeFileRegexNeverExcludesAutoloadedPaths(): void
+    {
+        $tree = [
+            'composer.json' => self::json([
+                'require' => ['laravel/framework' => '*'],
+                'autoload' => [
+                    'psr-4' => [
+                        'App\\' => 'app/',
+                        'Support\\' => 'tests/Support/',
+                        'Spec\\' => 'lib/spec/src/',
+                        'Cache\\' => 'bootstrap/cache/classes/',
+                        'Bundled\\' => 'modules/m/vendor/acme/lib/tests/',
+                    ],
+                    'classmap' => ['templates/', 'lib/Fixtures/Legacy.php'],
+                    'files' => ['app/Tests/helpers.php', 'views/page.tpl.php'],
+                    'exclude-from-classmap' => ['**/Tests/', 'templates/', 'lib/Fixtures/'],
+                ],
+                'autoload-dev' => ['psr-4' => ['App\\Tests\\' => 'app/Tests/', 'Unit\\' => 'tests/Unit/']],
+            ]),
+            'app/Probe.php' => "<?php\n",
+            'app/Tests/helpers.php' => "<?php\n",
+            'app/Tests/AppTest.php' => "<?php\n",
+            'tests/Support/Probe.php' => "<?php\n",
+            'tests/Unit/UnitTest.php' => "<?php\n",
+            'lib/spec/src/Probe.php' => "<?php\n",
+            'lib/spec/LibSpec.php' => "<?php\n",
+            'lib/Fixtures/Legacy.php' => "<?php\n",
+            'bootstrap/app.php' => "<?php\n",
+            'bootstrap/cache/packages.php' => "<?php\nreturn [];\n",
+            'bootstrap/cache/classes/Probe.php' => "<?php\n",
+            'templates/Probe.php' => "<?php\n",
+            'views/page.tpl.php' => "<?php\n",
+            'views/other.tpl.php' => "<?php\n",
+            'modules/m/m.php' => "<?php\n",
+            'modules/m/vendor/autoload.php' => "<?php\n",
+            'modules/m/vendor/composer/installed.json' => "{}\n",
+            'modules/m/vendor/acme/lib/tests/Probe.php' => "<?php\n",
+            'modules/m/vendor/acme/other/tests/OtherTest.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
+        ];
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $protected = [
+            'app/Probe.php', 'app/Tests/helpers.php', 'tests/Support/Probe.php', 'lib/spec/src/Probe.php', 'lib/Fixtures/Legacy.php',
+            'bootstrap/cache/classes/Probe.php', 'templates/Probe.php', 'views/page.tpl.php', 'modules/m/vendor/acme/lib/tests/Probe.php',
+        ];
+        $this->assertSame($protected, self::parsedAmong($settings, $protected), $output);
+        // ... while the tests are still excluded. (A pattern that can't be narrowed is dropped: bootstrap/cache/ is mapped here.)
+        $this->assertSame([], self::parsedAmong($settings, ['app/Tests/AppTest.php', 'tests/Unit/UnitTest.php', 'lib/spec/LibSpec.php']), $output);
+        $this->assertStringContainsString("Not excluding Laravel's generated files (^bootstrap/cache/): it would exclude a directory that composer.json's autoload maps", $output);
+        $this->assertSame(['app/Tests/helpers.php', 'lib/Fixtures/Legacy.php', 'views/page.tpl.php'], $settings['file_list']);
+    }
+
+    /**
      * Paths are normalized to `/` without `.` and `..`, keeping the prefixes of Windows paths (drives, UNC shares, long paths).
      *
      * @dataProvider normalizeAbsolutePathProvider

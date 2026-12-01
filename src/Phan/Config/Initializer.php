@@ -426,6 +426,9 @@ EOT;
         $exclude_patterns = [];
         $exclude_comments = [];
         $vendor_tests_pattern = $scanner->getVendorTestsPattern();
+        if ($vendor_tests_pattern !== null && !$scanner->isSafeExcludePattern($vendor_tests_pattern)) {
+            $vendor_tests_pattern = null;
+        }
         if ($vendor_tests_pattern !== null) {
             $exclude_patterns[] = $vendor_tests_pattern;
             $exclude_comments[] = "- `$vendor_tests_pattern`: the tests of the Composer packages";
@@ -554,6 +557,13 @@ EOT;
             \array_merge($first_party_directories, $third_party_directories, $scanner->vendor_directories),
             \array_merge($first_party_files, $scanner->vendor_files)
         );
+        // Files that autoload loads although exclude_file_regex matches them (e.g. autoload.files in an exclude-from-classmap directory):
+        // Phan doesn't apply exclude_file_regex to file_list
+        foreach ($scanner->forced_files as $file => $_) {
+            $file_list[] = (string)$file;
+        }
+        $file_list = \array_values(\array_unique($file_list));
+        \sort($file_list, \SORT_STRING);
         $phan_settings['directory_list'] = $directory_list;
         $phan_settings['file_list'] = $file_list;
         $directory_comments = [];

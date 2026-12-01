@@ -256,6 +256,7 @@ final class ProjectScanner
         $this->addExcludeFromClassmap();
         $this->findTestDirectories();
         $this->excludeTemplates();
+        $this->enforceProtectedPaths();
         $this->countFirstPartyFiles();
         // (Also counts the class_alias() calls)
         $this->scanFirstPartyCode();
@@ -905,6 +906,14 @@ final class ProjectScanner
         }
         $by_name = [];
         $all_qualify = [];
+        // A name that is a component of a directory that autoload maps (`shared/Tests/src`) can't be excluded by name
+        foreach ($this->getProtectedDirectories() as $protected_dir) {
+            foreach (\explode('/', $protected_dir) as $part) {
+                if (in_array($part, self::TEST_DIRECTORY_NAMES, true)) {
+                    $all_qualify[$part] = false;
+                }
+            }
+        }
         foreach ($walker->order as $dir) {
             $name = \basename($dir);
             if ($dir === '' || !in_array($name, self::TEST_DIRECTORY_NAMES, true)) {
@@ -1010,18 +1019,90 @@ final class ProjectScanner
      */
     private function isProtected(string $dir): bool
     {
-        foreach ($this->autoload_directories as $autoload_dir => $_) {
-            if (self::isInDirectory($autoload_dir, $dir)) {
-                return true;
-            }
-        }
-        foreach ($this->files as $file => $source) {
-            if (str_starts_with($source, 'autoload') && self::isInDirectory($file, $dir)) {
+        foreach ($this->getProtectedDirectories() as $protected_dir) {
+            if (self::isInDirectory($protected_dir, $dir)) {
                 return true;
             }
         }
         return false;
     }
+
+    /**
+     * @return list<string> the directories that exclude_file_regex must never exclude (or contain): the ones that autoload
+     * (not autoload-dev) of the project or of a path package maps, and those of --init-analyze-dir
+     */
+    public function getProtectedDirectories(): array
+    {
+        $result = \array_keys($this->autoload_directories);
+        foreach ($this->directories as $dir => $source) {
+            if ($source === '--init-analyze-dir') {
+                $result[] = $dir;
+            }
+        }
+        return \array_values(\array_unique(\array_map('strval', $result)));
+    }
+
+    /**
+     * @return list<string> the files that must be parsed even if exclude_file_regex matches them (Phan doesn't apply it to file_list):
+     * the files of autoload (`files` and `classmap`), the files that those include, and those of --init-analyze-file
+     */
+    public function getProtectedFiles(): array
+    {
+        $result = [];
+        foreach ($this->files as $file => $source) {
+            if (str_starts_with($source, 'autoload') || str_starts_with($source, 'included by') || $source === '--init-analyze-file') {
+                $result[] = (string)$file;
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Returns true if the regex (without delimiters) of exclude_file_regex doesn't exclude a protected directory or what is in it
+     * (checked with the path of the directory and of a file directly in it, which also covers the directories above it).
+     */
+    public function isSafeExcludePattern(string $pattern): bool
+    {
+        foreach ($this->getProtectedDirectories() as $dir) {
+            $prefix = $dir === '.' ? '' : "$dir/";
+            if (($prefix !== '' && \preg_match("@$pattern@", $prefix)) || \preg_match("@$pattern@", $prefix . 'Probe.php')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Drops the patterns of exclude_file_regex that would exclude a protected directory (getProtectedDirectories()),
+     * and lists the protected files that a pattern excludes in forced_files, so that they stay in file_list.
+     */
+    private function enforceProtectedPaths(): void
+    {
+        foreach ($this->exclude_patterns as $pattern => $description) {
+            if (!$this->isSafeExcludePattern((string)$pattern)) {
+                unset($this->exclude_patterns[$pattern]);
+                $this->messages[] = "Not excluding $description (" . $pattern . '): it would exclude a directory that composer.json\'s autoload maps';
+            }
+        }
+        if (count($this->exclude_patterns) === 0) {
+            return;
+        }
+        $regex = '@' . \implode('|', \array_keys($this->exclude_patterns)) . '@';
+        foreach ($this->getProtectedFiles() as $file) {
+            $parts = \explode('/', $file);
+            $path = '';
+            foreach ($parts as $i => $part) {
+                $path .= ($i > 0 ? '/' : '') . $part;
+                if (\preg_match($regex, $i === count($parts) - 1 ? $path : "$path/")) {
+                    $this->forced_files[$file] = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    /** @var array<string,true> protected files that exclude_file_regex matches: they are kept in file_list even inside first-party directories */
+    public array $forced_files = [];
 
     /**
      * Adds the patterns of `exclude-from-classmap` of the project (and of path packages) to exclude_file_regex,
