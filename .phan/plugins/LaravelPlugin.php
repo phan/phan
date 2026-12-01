@@ -1,0 +1,492 @@
+<?php
+
+declare(strict_types=1);
+
+use ast\Node;
+use LaravelPlugin\ProjectFacts;
+use LaravelPlugin\ProjectReader;
+use Phan\AST\UnionTypeVisitor;
+use Phan\CodeBase;
+use Phan\Config;
+use Phan\Language\Context;
+use Phan\Language\Element\Comment\Assertion;
+use Phan\Language\Element\Func;
+use Phan\Language\Element\FunctionInterface;
+use Phan\Language\Element\Method;
+use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\FQSEN\FullyQualifiedFunctionName;
+use Phan\Language\Type\ClassStringType;
+use Phan\Language\UnionType;
+use Phan\PluginV3;
+use Phan\PluginV3\AnalyzeFunctionCallCapability;
+use Phan\PluginV3\BeforeAnalyzeCapability;
+use Phan\PluginV3\ReturnTypeOverrideCapability;
+
+require_once __DIR__ . '/LaravelPlugin/StaticEvaluator.php';
+require_once __DIR__ . '/LaravelPlugin/ProjectReader.php';
+
+/**
+ * Makes Phan understand a few conventions of Laravel applications that the framework's declarations do not express.
+ *
+ * - The global facade aliases (`\DB`, `\Log`, `\Auth`, ... and those of `config/app.php` and of installed packages)
+ *   are registered as class aliases before the analysis (BeforeAnalyzeCapability).
+ * - `auth()` is `Illuminate\Auth\AuthManager`, and `user()` of the authentication guards, of the `Auth` facade and of a request
+ *   is the user model configured in `config/auth.php` (ReturnTypeOverrideCapability).
+ * - `app('cache')`, `resolve('cache')` and `App::make('cache')` with one of the framework's container keys are the bound class,
+ *   `App::make(Foo::class)` is `Foo`, and `now()`/`today()` are `Illuminate\Support\Carbon` (ReturnTypeOverrideCapability).
+ * - `abort_if()`, `abort_unless()`, `throw_if()` and `throw_unless()` narrow their condition (AnalyzeFunctionCallCapability).
+ *
+ * Everything is read statically: the configuration files and the framework's files are parsed, never included or run.
+ * The plugin does nothing if the code base does not have the classes of laravel/framework.
+ *
+ * Set the environment variable PHAN_DEBUG_LARAVEL_PLUGIN=1 to print what was read.
+ */
+final class LaravelPlugin extends PluginV3 implements
+    AnalyzeFunctionCallCapability,
+    BeforeAnalyzeCapability,
+    ReturnTypeOverrideCapability
+{
+    private const AUTH_HELPER = 'auth helper';
+    private const DEFAULT_GUARD_USER = 'default guard user';
+    private const REQUEST_USER = 'request user';
+    private const ANY_GUARD_USER = 'any guard user';
+    private const CONTAINER = 'container';
+    private const CARBON = 'carbon';
+
+    /**
+     * The functions and methods whose return types this plugin overrides => what they return.
+     * (A method or function that is not in the code base is skipped.)
+     */
+    private const RETURN_TYPE_OVERRIDES = [
+        // auth() and auth(null): AuthManager instead of the Factory contract (AuthManager has (at)mixin Guard and StatefulGuard)
+        '\auth' => self::AUTH_HELPER,
+        // The user model of the default guard
+        '\Illuminate\Support\Facades\Auth::user' => self::DEFAULT_GUARD_USER,
+        '\Illuminate\Auth\AuthManager::user' => self::DEFAULT_GUARD_USER,
+        // The user model of the guard named by the argument (the default guard without an argument)
+        '\Illuminate\Http\Request::user' => self::REQUEST_USER,
+        // A guard that may be any guard: the user models of all guards
+        '\Illuminate\Contracts\Auth\Guard::user' => self::ANY_GUARD_USER,
+        '\Illuminate\Contracts\Auth\StatefulGuard::user' => self::ANY_GUARD_USER,
+        '\Illuminate\Auth\SessionGuard::user' => self::ANY_GUARD_USER,
+        '\Illuminate\Auth\TokenGuard::user' => self::ANY_GUARD_USER,
+        '\Illuminate\Auth\RequestGuard::user' => self::ANY_GUARD_USER,
+        // A container key ('cache', 'config', ...) or a class name
+        '\app' => self::CONTAINER,
+        '\resolve' => self::CONTAINER,
+        '\Illuminate\Support\Facades\App::make' => self::CONTAINER,
+        '\Illuminate\Support\Facades\App::makeWith' => self::CONTAINER,
+        // Illuminate\Support\Carbon (declared as Carbon\CarbonInterface)
+        '\now' => self::CARBON,
+        '\today' => self::CARBON,
+    ];
+
+    /**
+     * The functions that throw unless their first argument is truthy (Assertion::IS_TRUE) or falsey (Assertion::IS_FALSE).
+     */
+    private const ASSERTION_FUNCTIONS = [
+        '\abort_if' => Assertion::IS_FALSE,
+        '\abort_unless' => Assertion::IS_TRUE,
+        '\throw_if' => Assertion::IS_FALSE,
+        '\throw_unless' => Assertion::IS_TRUE,
+    ];
+
+    private const AUTH_MANAGER_CLASS = '\Illuminate\Auth\AuthManager';
+    private const AUTHENTICATABLE_CLASS = '\Illuminate\Contracts\Auth\Authenticatable';
+    private const CARBON_CLASS = '\Illuminate\Support\Carbon';
+
+    /** @var bool true once the project was read (it is read once per run) */
+    private bool $did_read_facts = false;
+
+    /** @var ?ProjectFacts what was read from the project, or null if it is not a Laravel project */
+    private ?ProjectFacts $facts = null;
+
+    /** @var array<string,?UnionType> the type of user() for a guard name ('' for any guard), null if unknown */
+    private array $user_type_cache = [];
+
+    /**
+     * Reads the facts about the project once per run (in the main process, before the analysis workers are forked).
+     */
+    private function getFacts(CodeBase $code_base): ?ProjectFacts
+    {
+        if ($this->did_read_facts) {
+            return $this->facts;
+        }
+        $this->did_read_facts = true;
+        try {
+            $this->facts = (new ProjectReader($code_base, Config::getProjectRootDirectory()))->read();
+        } catch (\Throwable $e) {
+            self::debug('failed to read the project: ' . $e->getMessage());
+            $this->facts = null;
+        }
+        if ($this->facts) {
+            foreach ($this->facts->notes as $note) {
+                self::debug($note);
+            }
+        } else {
+            self::debug('laravel/framework was not found in the code base, doing nothing');
+        }
+        return $this->facts;
+    }
+
+    private static function debug(string $message): void
+    {
+        if (\getenv('PHAN_DEBUG_LARAVEL_PLUGIN')) {
+            // @phan-suppress-next-line PhanPluginRemoveDebugCall
+            \fwrite(\STDERR, "LaravelPlugin: $message\n");
+        }
+    }
+
+    /**
+     * Registers the facade aliases as class aliases. This runs after parsing and before the classes are hydrated
+     * and before the analysis workers are forked, so the aliases exist in all of them.
+     */
+    public function beforeAnalyze(CodeBase $code_base): void
+    {
+        $facts = $this->getFacts($code_base);
+        if (!$facts || !$facts->aliases) {
+            return;
+        }
+        $context = (new Context())->withFile('config' . \DIRECTORY_SEPARATOR . 'app.php');
+        $registered = 0;
+        $seen = [];
+        foreach ($facts->aliases as $alias => $target) {
+            try {
+                $alias_fqsen = FullyQualifiedClassName::fromFullyQualifiedString($alias);
+                $target_fqsen = FullyQualifiedClassName::fromFullyQualifiedString($target);
+                $key = \strtolower($alias_fqsen->__toString());
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                if ($code_base->hasClassWithFQSEN($alias_fqsen)) {
+                    // A class (or interface, trait, enum) with that name is declared: it is used instead of the alias,
+                    // as the autoloader of the aliases would never be asked for it.
+                    self::debug("not registering the alias $alias: a class with that name exists");
+                    continue;
+                }
+                if (!$code_base->hasClassWithFQSEN($target_fqsen)) {
+                    self::debug("not registering the alias $alias: its class $target is not in the code base");
+                    continue;
+                }
+                $code_base->addClassAliasFromPlugin($target_fqsen, $alias_fqsen, $context, 0);
+                $registered++;
+            } catch (\Throwable) {
+                // An invalid class name
+                continue;
+            }
+        }
+        self::debug("registered $registered class aliases");
+    }
+
+    /**
+     * @return array<string,Closure(CodeBase,Context,FunctionInterface,list<Node|string|int|float>):UnionType>
+     */
+    public function getReturnTypeOverrides(CodeBase $code_base): array
+    {
+        $facts = $this->getFacts($code_base);
+        if (!$facts) {
+            return [];
+        }
+        $result = [];
+        foreach (self::RETURN_TYPE_OVERRIDES as $fqsen => $kind) {
+            $closure = match ($kind) {
+                self::AUTH_HELPER => self::makeAuthHelperOverride($code_base),
+                self::DEFAULT_GUARD_USER => $this->makeUserOverride(false),
+                self::ANY_GUARD_USER => $this->makeUserOverride(true),
+                self::REQUEST_USER => $this->makeRequestUserOverride(),
+                self::CONTAINER => self::makeContainerOverride($facts->container_bindings),
+                self::CARBON => self::makeCarbonOverride($code_base),
+            };
+            if ($closure) {
+                $result[$fqsen] = self::neverThrow($closure);
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * @param Closure(CodeBase,Context,FunctionInterface,list<Node|string|int|float>):UnionType $closure
+     * @return Closure(CodeBase,Context,FunctionInterface,list<Node|string|int|float>):UnionType
+     * a closure returning the declared type if $closure throws (e.g. for an invalid class name)
+     */
+    private static function neverThrow(Closure $closure): Closure
+    {
+        /**
+         * @param list<Node|string|int|float> $args
+         */
+        return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($closure): UnionType {
+            try {
+                return $closure($code_base, $context, $function, $args);
+            } catch (\Throwable) {
+                return self::getDeclaredReturnType($code_base, $context, $function, $args);
+            }
+        };
+    }
+
+    /**
+     * Returns the type that Phan infers for the call without this plugin: the declared type, with the conditional return type
+     * and the template types resolved for the arguments.
+     *
+     * @param list<Node|string|int|float> $args
+     */
+    private static function getDeclaredReturnType(CodeBase $code_base, Context $context, FunctionInterface $function, array $args): UnionType
+    {
+        $template_type_map = [];
+        $template_type_list = $function->getComment()?->getTemplateTypeList() ?? [];
+        if ($template_type_list && ($function instanceof Func || $function instanceof Method)) {
+            $args_types = null;
+            foreach ($template_type_list as $template_type) {
+                $extractor = $function->getTemplateTypeExtractorClosure($code_base, $template_type);
+                if (!$extractor) {
+                    continue;
+                }
+                $args_types ??= \array_map(static function (Node|string|int|float $arg) use ($code_base, $context): UnionType {
+                    return UnionTypeVisitor::unionTypeFromNode($code_base, $context, $arg);
+                }, $args);
+                $template_type_map[$template_type->getName()] = $extractor($args_types, $context);
+            }
+        }
+        $type = $function->resolveConditionalReturnType($code_base, $context, $args, $template_type_map) ?? $function->getUnionType();
+        return $template_type_map ? $type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map) : $type;
+    }
+
+    /**
+     * @param Node|string|int|float|null $arg
+     */
+    private static function isNullLiteral(Node|string|int|float|null $arg): bool
+    {
+        return $arg instanceof Node && $arg->kind === ast\AST_CONST &&
+            \strcasecmp(\ltrim((string)($arg->children['name']->children['name'] ?? ''), '\\'), 'null') === 0;
+    }
+
+    /**
+     * @return ?UnionType the type of the class $fqsen_string if it is in the code base (an object type, not an interface type
+     * unless $allow_interface)
+     */
+    private static function getClassType(CodeBase $code_base, string $fqsen_string, bool $allow_interface = false): ?UnionType
+    {
+        try {
+            $fqsen = FullyQualifiedClassName::fromFullyQualifiedString($fqsen_string);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (!$code_base->hasClassWithFQSEN($fqsen)) {
+            return null;
+        }
+        if (!$allow_interface) {
+            $class = $code_base->getClassByFQSENWithoutHydrating($fqsen);
+            if ($class->isInterface() || $class->isTrait()) {
+                return null;
+            }
+        }
+        return $fqsen->asType()->asPHPDocUnionType();
+    }
+
+    private static function makeAuthHelperOverride(CodeBase $code_base): ?Closure
+    {
+        $auth_manager_type = self::getClassType($code_base, self::AUTH_MANAGER_CLASS);
+        if (!$auth_manager_type) {
+            return null;
+        }
+        /**
+         * @param list<Node|string|int|float> $args
+         */
+        return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($auth_manager_type): UnionType {
+            $guard = $args[0] ?? null;
+            if ($guard === null || self::isNullLiteral($guard)) {
+                return $auth_manager_type;
+            }
+            return self::getDeclaredReturnType($code_base, $context, $function, $args);
+        };
+    }
+
+    /**
+     * Returns `?Model` for the user model of the guard $guard_name (null for the default guard, '' for any guard),
+     * or null if that is not known: the guard or its provider is not in config/auth.php, its model is not a literal
+     * (or `env()` with a literal default), the model is not in the code base, or does not implement Authenticatable.
+     */
+    private function getUserType(CodeBase $code_base, ?string $guard_name): ?UnionType
+    {
+        $facts = $this->facts;
+        if (!$facts) {
+            return null;
+        }
+        if ($guard_name === null) {
+            $guard_name = $facts->default_guard;
+            if ($guard_name === null) {
+                return null;
+            }
+            $cache_key = 'guard:' . $guard_name;
+        } else {
+            $cache_key = $guard_name === '' ? '*' : 'guard:' . $guard_name;
+        }
+        if (\array_key_exists($cache_key, $this->user_type_cache)) {
+            return $this->user_type_cache[$cache_key];
+        }
+        $result = null;
+        if ($guard_name === '') {
+            // Any guard: the union of the models of all guards, if all of them are known
+            $models = [];
+            foreach ($facts->guard_models as $model) {
+                if ($model === null) {
+                    $models = [];
+                    break;
+                }
+                $models[\strtolower($model)] = $model;
+            }
+            if ($models) {
+                $result = UnionType::empty();
+                foreach ($models as $model) {
+                    $type = self::getUserModelType($code_base, $model);
+                    if (!$type) {
+                        $result = null;
+                        break;
+                    }
+                    $result = $result->withUnionType($type);
+                }
+            }
+        } else {
+            $model = $facts->guard_models[$guard_name] ?? null;
+            if ($model !== null) {
+                $result = self::getUserModelType($code_base, $model);
+            }
+        }
+        return $this->user_type_cache[$cache_key] = $result?->nullableClone();
+    }
+
+    private static function getUserModelType(CodeBase $code_base, string $model): ?UnionType
+    {
+        $type = self::getClassType($code_base, $model);
+        if (!$type) {
+            return null;
+        }
+        $authenticatable = self::getClassType($code_base, self::AUTHENTICATABLE_CLASS, true);
+        if (!$authenticatable) {
+            return null;
+        }
+        if (!$type->asExpandedTypes($code_base)->hasType($authenticatable->getTypeSet()[0])) {
+            return null;
+        }
+        return $type;
+    }
+
+    /**
+     * @param bool $any_guard true for a guard that may be any guard, false for the default guard
+     */
+    private function makeUserOverride(bool $any_guard): Closure
+    {
+        $guard_name = $any_guard ? '' : null;
+        /**
+         * @param list<Node|string|int|float> $args
+         */
+        return function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($guard_name): UnionType {
+            return $this->getUserType($code_base, $guard_name) ?? self::getDeclaredReturnType($code_base, $context, $function, $args);
+        };
+    }
+
+    private function makeRequestUserOverride(): Closure
+    {
+        /**
+         * @param list<Node|string|int|float> $args
+         */
+        return function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args): UnionType {
+            $guard = $args[0] ?? null;
+            if ($guard === null || self::isNullLiteral($guard)) {
+                $type = $this->getUserType($code_base, null);
+            } elseif (\is_string($guard)) {
+                $type = $this->getUserType($code_base, $guard);
+            } else {
+                $type = $this->getUserType($code_base, '');
+            }
+            return $type ?? self::getDeclaredReturnType($code_base, $context, $function, $args);
+        };
+    }
+
+    /**
+     * @param array<string,string> $bindings the well-known container keys => the class bound to them
+     */
+    private static function makeContainerOverride(array $bindings): Closure
+    {
+        /**
+         * @param list<Node|string|int|float> $args
+         */
+        return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($bindings): UnionType {
+            $abstract = $args[0] ?? null;
+            if ($abstract !== null && !self::isNullLiteral($abstract)) {
+                $abstract_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $abstract);
+                $strings = $abstract_type->asStringScalarValues();
+                if (\count($strings) === 1) {
+                    $string = \ltrim((string)\reset($strings), '\\');
+                    $binding = $bindings[$string] ?? null;
+                    $type = self::getClassType($code_base, $binding ?? $string, $binding === null);
+                    if ($type) {
+                        return $type;
+                    }
+                } elseif (!$strings && $function instanceof Method) {
+                    // The facade's (at)method has no template: `App::make($class)` with a class-string<T>
+                    $result = UnionType::empty();
+                    foreach ($abstract_type->getTypeSet() as $type) {
+                        if (!($type instanceof ClassStringType)) {
+                            $result = UnionType::empty();
+                            break;
+                        }
+                        $result = $result->withUnionType($type->getClassUnionType());
+                    }
+                    if (!$result->isEmpty()) {
+                        return $result;
+                    }
+                }
+            }
+            return self::getDeclaredReturnType($code_base, $context, $function, $args);
+        };
+    }
+
+    private static function makeCarbonOverride(CodeBase $code_base): ?Closure
+    {
+        $carbon_type = self::getClassType($code_base, self::CARBON_CLASS);
+        if (!$carbon_type) {
+            return null;
+        }
+        /**
+         * @param list<Node|string|int|float> $unused_args
+         */
+        return static function (CodeBase $unused_code_base, Context $unused_context, FunctionInterface $unused_function, array $unused_args) use ($carbon_type): UnionType {
+            return $carbon_type;
+        };
+    }
+
+    /**
+     * @return array<string,Closure(CodeBase,Context,FunctionInterface,list<Node|string|int|float>,?Node):void>
+     */
+    public function getAnalyzeFunctionCallClosures(CodeBase $code_base): array
+    {
+        if (!$this->getFacts($code_base)) {
+            return [];
+        }
+        $result = [];
+        foreach (self::ASSERTION_FUNCTIONS as $fqsen_string => $assertion_type) {
+            try {
+                $fqsen = FullyQualifiedFunctionName::fromFullyQualifiedString($fqsen_string);
+                if (!$code_base->hasFunctionWithFQSEN($fqsen)) {
+                    continue;
+                }
+                $function = $code_base->getFunctionByFQSEN($fqsen);
+                if ($function->isPHPInternal()) {
+                    continue;
+                }
+                $closure = $function->createClosureForAssertion($code_base, new Assertion(UnionType::empty(), 'condition', $assertion_type), 0);
+                if ($closure) {
+                    $result[$fqsen_string] = $closure;
+                }
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+        return $result;
+    }
+}
+
+// Every plugin needs to return an instance of itself at the
+// end of the file in which it's defined.
+return new LaravelPlugin();
