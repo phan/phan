@@ -563,6 +563,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
 
         $variable = $context->getScope()->getVariableByName($var_name);
         $var_node_union_type = $variable->getUnionType();
+        if ($var_node_union_type->isPossiblyUndefined()) {
+            // `isset($x['a'][$i])` shows that $x is defined, even when nothing is known about its type
+            // (removeTypesNotSupportingAccessFromVariable() leaves a variable of unknown type unchanged).
+            $var_node_union_type = $var_node_union_type->withIsPossiblyUndefined(false);
+            $variable = clone($variable);
+            $variable->setUnionType($var_node_union_type);
+            $context = $context->withScopeVariable($variable);
+        }
 
         if ($var_node_union_type->hasTopLevelArrayShapeTypeInstances()) {
             $new_union_type = $this->withSetArrayShapeTypes($var_node_union_type, $parent_node->children['dim'], $context, true);
@@ -872,6 +880,42 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         );
     }
 
+    /**
+     * For the container of a dim in a condition that is truthy (e.g. `$x['a']` of `if ($x['a']['b'])`),
+     * returns a context where the variable at the root (`$x`) is defined and not null.
+     */
+    private static function withRootVariableOfDimDefinedAndNonNull(Node $node, Context $context): Context
+    {
+        while ($node->kind === ast\AST_DIM) {
+            $node = $node->children['expr'];
+            if (!$node instanceof Node) {
+                return $context;
+            }
+        }
+        if ($node->kind !== ast\AST_VAR) {
+            return $context;
+        }
+        $var_name = $node->children['name'];
+        if (!\is_string($var_name) || $var_name === 'this') {
+            return $context;
+        }
+        $variable = $context->getScope()->getVariableByNameOrNull($var_name);
+        if (!$variable) {
+            return $context;
+        }
+        $type = $variable->getUnionType();
+        $new_type = $type->withIsPossiblyUndefined(false);
+        if ($new_type->containsNullable() && !$new_type->hasMixedOrNonEmptyMixedType()) {
+            $new_type = $new_type->nonNullableClone();
+        }
+        if ($new_type->isIdenticalTo($type)) {
+            return $context;
+        }
+        $variable = clone($variable);
+        $variable->setUnionType($new_type);
+        return $context->withScopeVariable($variable);
+    }
+
     public function visitDim(Node $node): Context
     {
         $this->checkVariablesDefined($node);
@@ -884,7 +928,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($container_node instanceof Node && !$this->areDimContainerTypesKnown($container_node, $this->context)) {
             // e.g. `if ($x['a']['b'])` where $x['a'] is mixed (it may be an ArrayAccess object):
             // don't replace the type of the container with an array shape.
-            return $this->context;
+            // The variable $x is still defined and not null.
+            return self::withRootVariableOfDimDefinedAndNonNull($container_node, $this->context);
         }
         return $this->updateDimExpressionWithConditionalFilter(
             $node,

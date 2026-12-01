@@ -39,3 +39,25 @@ function truthy_nested_dim_known_6124(array $app, $row): void {
         '@phan-debug-var $row';  // still narrowed: not null or false
     }
 }
+
+// (The type of what this returns is unknown: it has no return type)
+function truthy_nested_dim_unknown_6124($x) { return $x; }
+
+/**
+ * isset() of a field shows that the variable is defined, also when its type is unknown,
+ * and a truthy field shows that the variable is defined and not null.
+ */
+function truthy_nested_dim_possibly_undefined_6124(bool $b, array $ids, $p): void {
+    if ($b) {
+        $a = truthy_nested_dim_unknown_6124($p);
+    }
+    foreach ($ids as $id) {
+        if (isset($a['r'][$id])) {
+            echo $a['r'][$id];
+        }
+    }
+    if ($a['x']['y']) {  // still reported: $a is possibly undeclared
+        echo $a['x']['z'];
+    }
+    echo $a['z'];  // still reported
+}
