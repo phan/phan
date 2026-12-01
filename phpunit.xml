@@ -85,6 +85,7 @@
       <file>tests/Phan/CLIBuilderTest.php</file>
       <file>tests/Phan/CLITest.php</file>
       <file>tests/Phan/ConfigTest.php</file>
+      <file>tests/Phan/ErrorHandlerTest.php</file>
       <directory>tests/Phan/Config</directory>
       <file>tests/Phan/GlobalConstantDeclarationUndoTest.php</file>
       <file>tests/Phan/IgnoredClassAliasTest.php</file>
