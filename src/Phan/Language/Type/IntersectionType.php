@@ -303,16 +303,21 @@ final class IntersectionType extends Type
      */
     public function checkImpossibleCombination(CodeBase $code_base, Context $context): bool
     {
+        $strict_context = (clone $context)->withStrictTypes(1);
         foreach ($this->type_parts as $i => $type) {
-            if ($type instanceof TemplateType) {
-                // A template type can be resolved to any subtype of its bound, including one implementing the other parts.
+            $type_candidates = self::candidateTypesForImpossibleCheck($type);
+            if ($type_candidates === null) {
                 continue;
             }
             foreach ($this->type_parts as $j => $other) {
-                if ($j === $i || $other instanceof TemplateType) {
+                if ($j === $i) {
                     continue;
                 }
-                if (!$type->asPHPDocUnionType()->canCastToDeclaredType($code_base, (clone $context)->withStrictTypes(1), $other->asPHPDocUnionType())) {
+                $other_candidates = self::candidateTypesForImpossibleCheck($other);
+                if ($other_candidates === null) {
+                    continue;
+                }
+                if (!self::anyCandidateCanCast($code_base, $strict_context, $type_candidates, $other_candidates)) {
                     Issue::maybeEmit(
                         $code_base,
                         $context,
@@ -329,6 +334,40 @@ final class IntersectionType extends Type
         foreach ($this->type_parts as $part) {
             if ($part->checkImpossibleCombination($code_base, $context)) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the types that a part of an intersection type can be, for the check of impossible combinations,
+     * or null if it can be any type.
+     * A template type can be any subtype of its bound (`T of Dim` in `T&Workflow` can be a class implementing both).
+     * @return ?list<Type>
+     */
+    private static function candidateTypesForImpossibleCheck(Type $type): ?array
+    {
+        if (!$type instanceof TemplateType) {
+            return [$type];
+        }
+        $bound = $type->getBoundUnionType();
+        if ($bound === null || $bound->isEmpty() || $bound->hasTemplateTypeRecursive() || $bound->hasMixedOrNonEmptyMixedType()) {
+            return null;
+        }
+        return $bound->getTypeSet();
+    }
+
+    /**
+     * @param list<Type> $type_candidates
+     * @param list<Type> $other_candidates
+     */
+    private static function anyCandidateCanCast(CodeBase $code_base, Context $strict_context, array $type_candidates, array $other_candidates): bool
+    {
+        foreach ($type_candidates as $type) {
+            foreach ($other_candidates as $other) {
+                if ($type->asPHPDocUnionType()->canCastToDeclaredType($code_base, $strict_context, $other->asPHPDocUnionType())) {
+                    return true;
+                }
             }
         }
         return false;

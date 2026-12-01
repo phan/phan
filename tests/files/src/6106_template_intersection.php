@@ -24,3 +24,24 @@ final class W {
      */
     public function impossible($object): void { echo \spl_object_id($object); }  // still reported
 }
+final class Fin {}
+/**
+ * @template T of int
+ * @param T&string $value
+ */
+function impossibleBound($value): void { echo \gettype($value); }  // still reported: int and string are disjoint
+/**
+ * @template T of Fin
+ * @param T&Workflow $value
+ */
+function impossibleFinal($value): void { echo \gettype($value); }  // still reported: Fin is final and does not implement Workflow
+/**
+ * @template T
+ * @param T&Workflow $value
+ */
+function unbounded($value): void { echo \gettype($value); }
+/**
+ * @template T of int|string
+ * @param T&string $value
+ */
+function unionBound($value): void { echo \gettype($value); }
