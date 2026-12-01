@@ -7,13 +7,19 @@ namespace Phan\Language\Element\Comment;
 use Closure;
 use Phan\Analysis\ConditionVisitor;
 use Phan\CodeBase;
+use Phan\Language\Element\ClassConstant;
+use Phan\Language\Element\EnumCase;
+use Phan\Language\FQSEN\FullyQualifiedClassConstantName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\CallableArrayType;
 use Phan\Language\Type\CallableObjectType;
 use Phan\Language\Type\CallableStringType;
 use Phan\Language\Type\CallableType;
+use Phan\Language\Type\FalseType;
+use Phan\Language\Type\LiteralTypeInterface;
 use Phan\Language\Type\NullType;
+use Phan\Language\Type\TrueType;
 use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
 
@@ -22,6 +28,8 @@ use Phan\Language\UnionType;
  *
  *     (at)return ($param is null ? Foo : Bar)
  *     (at)return ($param is not string ? Foo : ($other is int ? Baz : Qux))
+ *     (at)return (T is 'array' ? ArrayNode : Node)     (T is a template type of the class or of the method)
+ *     (at)return ($case is Suit::Hearts ? Red : Black)  (an enum case or a class constant)
  *
  * Either branch may itself be a nested ConditionalReturnType.
  *
@@ -29,8 +37,20 @@ use Phan\Language\UnionType;
  */
 final class ConditionalReturnType
 {
-    /** @var string the parameter name being tested, without the leading '$' */
+    /** @var string the parameter name being tested, without the leading '$' (or the name of the template type being tested) */
     private $param_name;
+
+    /**
+     * @var ?UnionType for a condition on a template type (`T is 'array'`), that template type.
+     * It is substituted like the other types (see mapTypes()), and the condition is decided once it is no longer a template type.
+     */
+    private $subject_template_type;
+
+    /**
+     * @var ?list<FullyQualifiedClassConstantName> for a condition that consists only of enum cases and class constants
+     * (`$x is Suit::Hearts|Suit::Diamonds`), those. The condition type is then `mixed` (see Builder), and the cases are compared instead.
+     */
+    private $condition_constants;
 
     /** @var UnionType the type the parameter is compared against */
     private $condition;
@@ -53,6 +73,9 @@ final class ConditionalReturnType
      */
     private $is_condition_approximated;
 
+    /**
+     * @param ?list<FullyQualifiedClassConstantName> $condition_constants
+     */
     public function __construct(
         string $param_name,
         UnionType $condition,
@@ -60,9 +83,13 @@ final class ConditionalReturnType
         UnionType|ConditionalReturnType $if_true,
         UnionType|ConditionalReturnType $if_false,
         int $lineno = 0,
-        bool $is_condition_approximated = false
+        bool $is_condition_approximated = false,
+        ?UnionType $subject_template_type = null,
+        ?array $condition_constants = null
     ) {
         $this->is_condition_approximated = $is_condition_approximated;
+        $this->subject_template_type = $subject_template_type;
+        $this->condition_constants = $condition_constants;
         $this->param_name = $param_name;
         $this->condition = $condition;
         $this->negated = $negated;
@@ -88,7 +115,7 @@ final class ConditionalReturnType
      */
     public function usesParameter(string $param_name): bool
     {
-        if ($this->param_name === $param_name) {
+        if ($this->param_name === $param_name && !$this->subject_template_type) {
             return true;
         }
         foreach ([$this->if_true, $this->if_false] as $branch) {
@@ -105,7 +132,7 @@ final class ConditionalReturnType
      */
     public function asApproximated(): self
     {
-        return new self($this->param_name, $this->condition, $this->negated, $this->if_true, $this->if_false, $this->lineno, true);
+        return new self($this->param_name, $this->condition, $this->negated, $this->if_true, $this->if_false, $this->lineno, true, $this->subject_template_type, $this->condition_constants);
     }
 
     /**
@@ -131,6 +158,9 @@ final class ConditionalReturnType
     public function isSameAs(self $other): bool
     {
         if ($this->param_name !== $other->param_name || $this->negated !== $other->negated || !$this->condition->isEqualTo($other->condition)) {
+            return false;
+        }
+        if (($this->subject_template_type === null) !== ($other->subject_template_type === null) || $this->condition_constants !== $other->condition_constants) {
             return false;
         }
         foreach ([[$this->if_true, $other->if_true], [$this->if_false, $other->if_false]] as [$branch, $other_branch]) {
@@ -192,12 +222,13 @@ final class ConditionalReturnType
     public function mapTypes(Closure $mapper): self
     {
         $new_condition = $mapper($this->condition);
+        $new_subject_template_type = $this->subject_template_type ? $mapper($this->subject_template_type) : null;
         $new_if_true = $this->if_true instanceof self ? $this->if_true->mapTypes($mapper) : $mapper($this->if_true);
         $new_if_false = $this->if_false instanceof self ? $this->if_false->mapTypes($mapper) : $mapper($this->if_false);
-        if ($new_condition === $this->condition && $new_if_true === $this->if_true && $new_if_false === $this->if_false) {
+        if ($new_condition === $this->condition && $new_if_true === $this->if_true && $new_if_false === $this->if_false && $new_subject_template_type === $this->subject_template_type) {
             return $this;
         }
-        return new self($this->param_name, $new_condition, $this->negated, $new_if_true, $new_if_false, $this->lineno, $this->is_condition_approximated);
+        return new self($this->param_name, $new_condition, $this->negated, $new_if_true, $new_if_false, $this->lineno, $this->is_condition_approximated, $new_subject_template_type, $this->condition_constants);
     }
 
     /**
@@ -241,7 +272,7 @@ final class ConditionalReturnType
     {
         $new_if_true = $this->if_true instanceof self ? $this->if_true->mapLeafTypes($mapper) : $mapper($this->if_true);
         $new_if_false = $this->if_false instanceof self ? $this->if_false->mapLeafTypes($mapper) : $mapper($this->if_false);
-        return new self($this->param_name, $this->condition, $this->negated, $new_if_true, $new_if_false, $this->lineno, $this->is_condition_approximated);
+        return new self($this->param_name, $this->condition, $this->negated, $new_if_true, $new_if_false, $this->lineno, $this->is_condition_approximated, $this->subject_template_type, $this->condition_constants);
     }
 
     /**
@@ -252,13 +283,13 @@ final class ConditionalReturnType
      */
     public function withRenamedParams(array $name_map): self
     {
-        $new_name = $name_map[$this->param_name] ?? $this->param_name;
+        $new_name = $this->subject_template_type ? $this->param_name : ($name_map[$this->param_name] ?? $this->param_name);
         $new_if_true = $this->if_true instanceof self ? $this->if_true->withRenamedParams($name_map) : $this->if_true;
         $new_if_false = $this->if_false instanceof self ? $this->if_false->withRenamedParams($name_map) : $this->if_false;
         if ($new_name === $this->param_name && $new_if_true === $this->if_true && $new_if_false === $this->if_false) {
             return $this;
         }
-        return new self($new_name, $this->condition, $this->negated, $new_if_true, $new_if_false, $this->lineno, $this->is_condition_approximated);
+        return new self($new_name, $this->condition, $this->negated, $new_if_true, $new_if_false, $this->lineno, $this->is_condition_approximated, $this->subject_template_type, $this->condition_constants);
     }
 
     /**
@@ -266,7 +297,7 @@ final class ConditionalReturnType
      */
     public function getParamNames(): array
     {
-        $names = [$this->param_name => true];
+        $names = $this->subject_template_type ? [] : [$this->param_name => true];
         foreach ([$this->if_true, $this->if_false] as $branch) {
             if ($branch instanceof self) {
                 foreach ($branch->getParamNames() as $name) {
@@ -278,11 +309,27 @@ final class ConditionalReturnType
     }
 
     /**
+     * True if this or a nested conditional tests a template type (`T is 'array'`) that has not been substituted.
+     */
+    public function hasTemplateTypeSubject(): bool
+    {
+        if ($this->subject_template_type?->hasTemplateTypeRecursive()) {
+            return true;
+        }
+        foreach ([$this->if_true, $this->if_false] as $branch) {
+            if ($branch instanceof self && $branch->hasTemplateTypeSubject()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * True if the condition or any branch mentions a template type.
      */
     public function hasTemplateTypeRecursive(): bool
     {
-        if ($this->condition->hasTemplateTypeRecursive()) {
+        if ($this->condition->hasTemplateTypeRecursive() || $this->subject_template_type?->hasTemplateTypeRecursive()) {
             return true;
         }
         foreach ([$this->if_true, $this->if_false] as $branch) {
@@ -298,7 +345,7 @@ final class ConditionalReturnType
      */
     public function usesTemplateType(TemplateType $template_type): bool
     {
-        if ($this->condition->usesTemplateType($template_type)) {
+        if ($this->condition->usesTemplateType($template_type) || $this->subject_template_type?->usesTemplateType($template_type)) {
             return true;
         }
         foreach ([$this->if_true, $this->if_false] as $branch) {
@@ -315,32 +362,47 @@ final class ConditionalReturnType
      * @param Closure(string):(?UnionType) $arg_type_lookup
      *        Given a parameter name (without '$'), returns the union type of the corresponding argument,
      *        or null if it can't be determined (e.g. argument unpacking, unknown parameter).
+     * @param ?Closure(string):(?FullyQualifiedClassConstantName) $arg_constant_lookup
+     *        Given a parameter name (without '$'), returns the enum case that is the argument (`Suit::Hearts`), if it is one.
+     *        Only used for conditions on enum cases.
      */
-    public function resolve(CodeBase $code_base, Closure $arg_type_lookup): UnionType
+    public function resolve(CodeBase $code_base, Closure $arg_type_lookup, ?Closure $arg_constant_lookup = null): UnionType
     {
-        $arg_type = $arg_type_lookup($this->param_name);
+        if ($this->subject_template_type) {
+            // (A template type that was not substituted is not known for this call)
+            $arg_type = $this->subject_template_type->hasTemplateTypeRecursive() ? null : $this->subject_template_type;
+        } else {
+            $arg_type = $arg_type_lookup($this->param_name);
+        }
         $if_true = $this->if_true;
         $if_false = $this->if_false;
         if ($this->negated) {
             [$if_true, $if_false] = [$if_false, $if_true];
         }
-        $verdict = $arg_type !== null ? self::evaluateCondition($code_base, $arg_type, $this->condition) : null;
+        if ($arg_type === null) {
+            $verdict = null;
+        } elseif ($this->condition_constants !== null) {
+            $verdict = $this->evaluateConstantCondition($code_base, $arg_type, $this->subject_template_type || !$arg_constant_lookup ? null : $arg_constant_lookup($this->param_name));
+        } else {
+            $verdict = self::evaluateCondition($code_base, $arg_type, $this->condition);
+        }
         if ($verdict === true) {
-            return self::resolveBranch($code_base, $if_true, $arg_type_lookup);
+            return self::resolveBranch($code_base, $if_true, $arg_type_lookup, $arg_constant_lookup);
         }
         if ($verdict === false) {
-            return self::resolveBranch($code_base, $if_false, $arg_type_lookup);
+            return self::resolveBranch($code_base, $if_false, $arg_type_lookup, $arg_constant_lookup);
         }
         // Ambiguous: a nested condition on the same parameter only sees the part of the argument type
         // that reaches its branch, e.g. `($x is int ? A : ($x is string ? B : C))` with `int|string` gives `A|B`.
         $matching_lookup = $arg_type_lookup;
         $remaining_lookup = $arg_type_lookup;
-        if ($arg_type !== null) {
+        // (Not for a template type, which is not an argument, or for enum cases and class constants, which the condition type does not describe)
+        if ($arg_type !== null && !$this->subject_template_type && $this->condition_constants === null) {
             $matching_lookup = $this->lookupWithNarrowedSubject($arg_type_lookup, self::narrowToCondition($code_base, $arg_type, $this->condition));
             $remaining_lookup = $this->lookupWithNarrowedSubject($arg_type_lookup, self::excludeCondition($code_base, $arg_type, $this->condition));
         }
-        return self::resolveBranch($code_base, $if_true, $matching_lookup)->withUnionType(
-            self::resolveBranch($code_base, $if_false, $remaining_lookup)
+        return self::resolveBranch($code_base, $if_true, $matching_lookup, $arg_constant_lookup)->withUnionType(
+            self::resolveBranch($code_base, $if_false, $remaining_lookup, $arg_constant_lookup)
         );
     }
 
@@ -409,10 +471,76 @@ final class ConditionalReturnType
 
     /**
      * @param Closure(string):(?UnionType) $arg_type_lookup
+     * @param ?Closure(string):(?FullyQualifiedClassConstantName) $arg_constant_lookup
      */
-    private static function resolveBranch(CodeBase $code_base, UnionType|ConditionalReturnType $branch, Closure $arg_type_lookup): UnionType
+    private static function resolveBranch(CodeBase $code_base, UnionType|ConditionalReturnType $branch, Closure $arg_type_lookup, ?Closure $arg_constant_lookup): UnionType
     {
-        return $branch instanceof self ? $branch->resolve($code_base, $arg_type_lookup) : $branch;
+        return $branch instanceof self ? $branch->resolve($code_base, $arg_type_lookup, $arg_constant_lookup) : $branch;
+    }
+
+    /**
+     * Decides a condition that consists of enum cases and class constants (`$x is Suit::Hearts|Suit::Diamonds`).
+     *
+     * An enum case argument (`Suit::Spades`) is compared with the enum cases of the condition.
+     * Any other argument is compared with the values of the class constants, and with the enums of the enum cases:
+     * an argument that has nothing in common with them does not satisfy the condition,
+     * but one of those enums may be any of its cases, so that is not decided.
+     *
+     * @param ?FullyQualifiedClassConstantName $arg_constant the enum case that is the argument, if it is one
+     * @return ?bool see evaluateCondition()
+     */
+    private function evaluateConstantCondition(CodeBase $code_base, UnionType $arg_type, ?FullyQualifiedClassConstantName $arg_constant): ?bool
+    {
+        $condition = UnionType::empty();
+        $is_exact = true;
+        $has_enum_case = false;
+        foreach ($this->condition_constants ?? [] as $constant_fqsen) {
+            $constant = self::findClassConstant($code_base, $constant_fqsen);
+            if (!$constant) {
+                // Not known: the condition can't be decided
+                return null;
+            }
+            if ($constant instanceof EnumCase) {
+                if ($arg_constant && $constant->getFQSEN() === $arg_constant) {
+                    return true;
+                }
+                $has_enum_case = true;
+                $condition = $condition->withType($constant_fqsen->getFullyQualifiedClassName()->asType());
+                continue;
+            }
+            $value_type = $constant->getUnionType();
+            if ($value_type->isEmpty() || $value_type->hasTypeMatchingCallback(static function (Type $type): bool {
+                return !($type instanceof LiteralTypeInterface || $type instanceof NullType || $type instanceof TrueType || $type instanceof FalseType);
+            })) {
+                $is_exact = false;
+            }
+            $condition = $condition->withUnionType($value_type);
+        }
+        if ($arg_constant && $is_exact) {
+            // The argument is an enum case that is not one of the enum cases of the condition, and not the value of one of its class constants
+            // (those are literal scalars)
+            return false;
+        }
+        $verdict = self::evaluateCondition($code_base, $arg_type, $condition);
+        // (Being one of the enums is not being one of the cases, and a class constant that is not a literal may have another value)
+        return $verdict === true && ($has_enum_case || !$is_exact) ? null : $verdict;
+    }
+
+    /**
+     * @return ?ClassConstant the enum case or class constant, if it exists
+     */
+    private static function findClassConstant(CodeBase $code_base, FullyQualifiedClassConstantName $constant_fqsen): ?ClassConstant
+    {
+        $class_fqsen = $constant_fqsen->getFullyQualifiedClassName();
+        if (!$code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        $class = $code_base->getClassByFQSEN($class_fqsen);
+        $name = $constant_fqsen->getName();
+        if (!$class->hasConstantWithName($code_base, $name)) {
+            return null;
+        }
+        return $code_base->getClassConstantByFQSEN($constant_fqsen);
     }
 
     /**
@@ -515,7 +643,8 @@ final class ConditionalReturnType
     /** The PHPStan syntax for this conditional, e.g. `($x is null ? int : string)` */
     public function __toString(): string
     {
-        return '($' . $this->param_name . ' is ' . ($this->negated ? 'not ' : '') . $this->condition
+        $condition = $this->condition_constants !== null ? \implode('|', $this->condition_constants) : (string)$this->condition;
+        return '(' . ($this->subject_template_type ? '' : '$') . $this->param_name . ' is ' . ($this->negated ? 'not ' : '') . $condition
             . ' ? ' . $this->if_true . ' : ' . $this->if_false . ')';
     }
 }

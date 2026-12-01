@@ -26,6 +26,7 @@ use Phan\Language\Element\Comment\CustomAnnotation;
 use Phan\Language\Element\Comment\Parameter as CommentParameter;
 use Phan\Language\FileRef;
 use Phan\Language\FQSEN;
+use Phan\Language\FQSEN\FullyQualifiedClassConstantName;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Template\TemplateVarianceUtil;
 use Phan\Language\Type;
@@ -1380,7 +1381,10 @@ trait FunctionTrait
             }
             return $arg_type_cache[$param_name];
         };
-        $result = $this->withoutTypesIncompatibleWithRealReturnType($code_base, $conditional->resolve($code_base, $lookup));
+        $constant_lookup = function (string $param_name) use ($code_base, $context, $args): ?FullyQualifiedClassConstantName {
+            return $this->computeArgumentEnumCaseForConditionalReturn($code_base, $context, $args, $param_name);
+        };
+        $result = $this->withoutTypesIncompatibleWithRealReturnType($code_base, $conditional->resolve($code_base, $lookup, $constant_lookup));
         if ($result->isEmpty()) {
             // Nothing in the chosen branch is compatible with the real signature, which is what a successful call returns.
             $real_return_type = $this->getRealReturnType();
@@ -1470,6 +1474,60 @@ trait FunctionTrait
             return $parameter->getDefaultValueLiteralType();
         }
         return null;
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @return ?FullyQualifiedClassConstantName the enum case (`Suit::Hearts`) passed for $param_name (or its default), if it is one.
+     * (Only called for a conditional return type with a condition on enum cases or class constants)
+     */
+    private function computeArgumentEnumCaseForConditionalReturn(CodeBase $code_base, Context $context, array $args, string $param_name): ?FullyQualifiedClassConstantName
+    {
+        $i = $this->getParamIndexForName($param_name);
+        if ($i === null) {
+            return null;
+        }
+        $parameter = $this->parameter_list[$i];
+        if (\array_key_exists($i, $args)) {
+            $arg = $args[$i];
+        } elseif ($parameter->hasDefaultValue() && !$parameter->isVariadic()) {
+            foreach ($args as $other_arg) {
+                if ($other_arg instanceof Node && $other_arg->kind === ast\AST_UNPACK) {
+                    return null;
+                }
+            }
+            $arg = $parameter->getDefaultValue();
+            // (The class names of a default are resolved where the function is declared)
+            $context = $this->getContext();
+        } else {
+            return null;
+        }
+        if (!($arg instanceof Node) || $arg->kind !== ast\AST_CLASS_CONST) {
+            return null;
+        }
+        $constant_name = $arg->children['const'];
+        $class_node = $arg->children['class'];
+        if (!\is_string($constant_name) || !($class_node instanceof Node) || $class_node->kind !== ast\AST_NAME) {
+            return null;
+        }
+        $class_name = $class_node->children['name'];
+        if (!\is_string($class_name) || \in_array(\strtolower($class_name), ['static', 'parent'], true)) {
+            // (`static::` may be a subclass, and enums have no parent)
+            return null;
+        }
+        try {
+            $class_fqsen_list = \iterator_to_array(UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node)->asClassFQSENList($context), false);
+        } catch (\Exception) {
+            return null;
+        }
+        if (\count($class_fqsen_list) !== 1) {
+            return null;
+        }
+        $class_fqsen = $class_fqsen_list[0];
+        if (!$code_base->hasClassWithFQSEN($class_fqsen) || !$code_base->getClassByFQSEN($class_fqsen)->isEnum()) {
+            return null;
+        }
+        return FullyQualifiedClassConstantName::make($class_fqsen, $constant_name);
     }
 
     /**

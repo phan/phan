@@ -15,6 +15,7 @@ use Phan\Language\Element\AddressableElementInterface;
 use Phan\Language\Element\Comment;
 use Phan\Language\Element\Flags;
 use Phan\Language\FQSEN;
+use Phan\Language\FQSEN\FullyQualifiedClassConstantName;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Scope;
 use Phan\Language\Scope\TemplateScope;
@@ -396,24 +397,29 @@ final class Builder
     }
 
     /**
-     * Matches the start of a conditional return type annotation, e.g. `(at)return ($x is null ? A : B)`.
+     * Matches the start of a conditional return type annotation, e.g. `(at)return ($x is null ? A : B)`
+     * or `(at)return (T is 'array' ? A : B)` for a template type T.
      * Anchored to the tag at the start of the comment line, and deliberately cheap:
      * ordinary (at)return annotations fail at the lookahead.
      * @internal
      */
-    public const CONDITIONAL_RETURN_START_REGEX = '/^[\s\/*]*@(?i:phan-|psalm-|phpstan-)?(?i:return)\s+(?=\(\s*\$)/';
+    public const CONDITIONAL_RETURN_START_REGEX = '/^[\s\/*]*@(?i:phan-|psalm-|phpstan-)?(?i:return)\s+(?=\(\s*(?:\$|[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*\s+is\s))/';
 
-    private const CONDITIONAL_HEAD_REGEX = '/\G\(\s*\$' . self::WORD_REGEX . '\s+is\s+(not\s+)?(' . UnionType::union_type_regex_or_this . ')\s*\?\s*/';
+    /** The subject is `$param` (group 1) or a template type name (group 2) */
+    private const CONDITIONAL_HEAD_REGEX = '/\G\(\s*(?:\$' . self::WORD_REGEX . '|([a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*))\s+is\s+(not\s+)?(' . UnionType::union_type_regex_or_this . ')\s*\?\s*/';
     private const CONDITIONAL_LEAF_REGEX = '/\G(' . UnionType::union_type_regex_or_this . ')/';
-    private const CONDITIONAL_NESTED_LOOKAHEAD_REGEX = '/\G\(\s*\$/';
+    private const CONDITIONAL_NESTED_LOOKAHEAD_REGEX = '/\G\(\s*(?:\$|[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*\s+is\s)/';
+
+    /** A condition that consists only of enum cases and class constants: `Suit::Hearts|Suit::Diamonds` */
+    private const CONDITION_CONSTANTS_REGEX = '/^\s*\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?:\s*\|\s*\\\\?[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*)*\s*$/D';
     private const CONDITIONAL_SEPARATOR_REGEX = '/\G\s*:\s*/';
     private const CONDITIONAL_END_REGEX = '/\G\s*\)/';
 
     /**
      * Parses a PHPStan/Psalm-style conditional return type such as `(at)return ($x is null ? A : B)`.
      *
-     * Only `$param is [not] Type` conditions are supported (not conditions on template type names),
-     * and either branch may be another conditional.
+     * `$param is [not] Type` and `T is [not] Type` (for a template type T of the function or of the class of the method)
+     * conditions are supported, and either branch may be another conditional.
      *
      * @return ?ConditionalReturnType null if $line is not a conditional return type, or could not be parsed as one.
      * Callers should then fall back to the regular (at)return parsing, which emits the usual issues.
@@ -487,16 +493,29 @@ final class Builder
         if (!Type::pregMatch(self::CONDITIONAL_HEAD_REGEX, $line, $match, $offset)) {
             return null;
         }
-        $param_name = $match[1];
-        $negated = ($match[2] ?? '') !== '';
-        if (str_contains($match[3], '...') && \preg_match(self::OPEN_SHAPE_REGEX, $match[3])) {
+        $subject_template_type = null;
+        if (($match[2] ?? '') !== '') {
+            // `T is 'array'`: T has to be a template type
+            $param_name = $match[2];
+            $subject_template_type = $this->unionTypeFromConditionalPart($param_name);
+            if ($subject_template_type->typeCount() !== 1 || !($subject_template_type->getTypeSet()[0] instanceof TemplateType)) {
+                return null;
+            }
+        } else {
+            $param_name = $match[1];
+        }
+        $negated = ($match[3] ?? '') !== '';
+        $condition_string = $match[4];
+        if (str_contains($condition_string, '...') && \preg_match(self::OPEN_SHAPE_REGEX, $condition_string)) {
             // `$args is array{fields: 'ids', ...}`: an array shape that can have other keys is read as the array shape or any array,
             // which every array is. The condition is not one that Phan can check.
             return null;
         }
-        $condition = $this->unionTypeFromConditionalPart($match[3]);
+        $condition = $this->unionTypeFromConditionalPart($condition_string);
         // (`numeric-string` and `lowercase-string` are read as `string`, `int<1, max>` as `int`, `Foo::BAR` as `mixed`)
-        $is_condition_approximated = \preg_match(self::APPROXIMATED_TYPE_REGEX, self::withoutQuotedLiterals($match[3])) > 0 || $this->usesTypeAlias($match[3]);
+        $is_condition_approximated = \preg_match(self::APPROXIMATED_TYPE_REGEX, self::withoutQuotedLiterals($condition_string)) > 0 || $this->usesTypeAlias($condition_string);
+        // `Suit::Hearts` is read as `mixed`: the enum cases and class constants are kept to be compared (see ConditionalReturnType::resolve())
+        $condition_constants = $is_condition_approximated && str_contains($condition_string, '::') ? $this->conditionConstantsOf($condition_string) : null;
         $offset += \strlen($match[0]);
 
         $if_true = $this->parseConditionalBranchAt($line, $offset, $lineno);
@@ -517,7 +536,39 @@ final class Builder
             return null;
         }
         $offset += \strlen($match[0]);
-        return new ConditionalReturnType($param_name, $condition, $negated, $if_true, $if_false, $lineno, $is_condition_approximated);
+        return new ConditionalReturnType($param_name, $condition, $negated, $if_true, $if_false, $lineno, $is_condition_approximated, $subject_template_type, $condition_constants);
+    }
+
+    /**
+     * @return ?list<FullyQualifiedClassConstantName> the enum cases and class constants of a condition that consists only of those
+     * (`Suit::Hearts|self::MODE_A`), or null if it has anything else, or a name that can't be resolved here (`static::A`, `parent::A`)
+     */
+    private function conditionConstantsOf(string $condition_string): ?array
+    {
+        if (!\preg_match(self::CONDITION_CONSTANTS_REGEX, $condition_string)) {
+            return null;
+        }
+        $result = [];
+        foreach (\explode('|', $condition_string) as $part) {
+            [$class_name, $constant_name] = \explode('::', \trim($part), 2);
+            $lower_class_name = \strtolower($class_name);
+            try {
+                if ($lower_class_name === 'self') {
+                    if (!$this->context->isInClassScope()) {
+                        return null;
+                    }
+                    $class_fqsen = $this->context->getClassFQSEN();
+                } elseif ($lower_class_name === 'static' || $lower_class_name === 'parent') {
+                    return null;
+                } else {
+                    $class_fqsen = FullyQualifiedClassName::fromStringInContext($class_name, $this->context);
+                }
+                $result[] = FullyQualifiedClassConstantName::make($class_fqsen, $constant_name);
+            } catch (FQSENException) {
+                return null;
+            }
+        }
+        return $result;
     }
 
     /**

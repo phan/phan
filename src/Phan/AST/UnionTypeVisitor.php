@@ -4402,7 +4402,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                             $method = $method->resolveTemplateType(
                                 $this->code_base,
                                 $object_union_type
-                            );
+                            )->withConditionalReturnTypeResolvedForObject($this->code_base, $object_union_type);
                         } catch (RecursionDepthException) {
                         }
                     }
@@ -4456,7 +4456,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 $declared_types_for_class = [];
                                 // Not for a return type that depends on the arguments (`(at)return array{v:static}|T`):
                                 // an argument may give the same type, which cannot be told apart from the added one.
-                                $is_dependent = $method->hasDependentReturnType() || $declared_union_type->hasTemplateTypeRecursive();
+                                // (A conditional return type without template types has fixed branches, like a plain return type)
+                                $conditional_return_type = $method->getConditionalReturnType();
+                                $is_dependent = ($method->hasDependentReturnType() && (!$conditional_return_type || $conditional_return_type->hasTemplateTypeRecursive()))
+                                    || $declared_union_type->hasTemplateTypeRecursive();
                                 foreach ($is_dependent ? [] : $union_type->getTypeSet() as $type) {
                                     if (!$type->hasStaticOrSelfTypesRecursive($this->code_base)) {
                                         continue;

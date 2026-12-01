@@ -1,0 +1,8 @@
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6093\Builder<\NS6093\Def>(real=\NS6093\Builder)
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS6093\Def<\NS6093\Builder<\NS6093\Def>>(real=\NS6093\Def)
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $back - it has union type \NS6093\Builder<\NS6093\Def>
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $up - it has union type \NS6093\Def
+%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \NS6093\Builder<\NS6093\Def>
+%s:39 PhanUnusedVariable Unused definition of variable $s
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $top - it has union type null(real=?\NS6093\ParentI)
+%s:43 PhanNonClassMethodCall Call to method end on non-class type null
