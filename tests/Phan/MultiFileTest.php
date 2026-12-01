@@ -184,6 +184,28 @@ class MultiFileTest extends AbstractPhanFileTestBase
                 ],
                 MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6134.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
             ],
+            // PhanGenericConstructorTypes for a generic class without a constructor is reported at each instantiation,
+            // whichever is analyzed first (for a class in the analyzed code and for one in exclude_analysis_directory_list).
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_vendor' . DIRECTORY_SEPARATOR . 'Queue6135.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_generic.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_a.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_b.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6135.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_config.php',
+            ],
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_b.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_a.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_generic.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_vendor' . DIRECTORY_SEPARATOR . 'Queue6135.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6135.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_config.php',
+            ],
             // A declared nullable return type stays nullable when types are added to it from return statements.
             [
                 [

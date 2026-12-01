@@ -508,6 +508,34 @@ final class CLITest extends TestBase
     }
 
     /**
+     * The output is the same with one and with two analysis processes (src/a.php and src/b.php are analyzed by different workers):
+     * PhanGenericConstructorTypes is reported at each instantiation of a generic class without a constructor (not once per process),
+     * and an assignment in src/a.php does not hide the nullable read of the property in src/b.php.
+     */
+    public function testSameIssuesWithOneOrTwoProcesses(): void
+    {
+        if (!\function_exists('pcntl_fork')) {
+            $this->markTestSkipped('--processes 2 needs pcntl');
+        }
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['v', 'src'], 'exclude_analysis_directory_list' => ['v/']];\n",
+            'v/q.php' => "<?php\n/** @template T */\nclass Q { public function insert(mixed \$v): void {} }\nclass U { public ?string \$p = null; }\n",
+            'src/a.php' => "<?php\nfunction check(string \$s): bool { return \$s !== ''; }\nfunction a(U \$u, string \$s): Q { \$u->p = \$s; return new Q(); }\n",
+            'src/b.php' => "<?php\nfunction b(U \$u): Q { check(\$u->p); return new Q(); }\n",
+        ]);
+        $expected = <<<EOT
+src/a.php:3 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \\Q defined at v/q.php:3
+src/b.php:2 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \\Q defined at v/q.php:3
+src/b.php:2 PhanTypeMismatchArgumentNullable Argument 1 (\$s) is \$u->p of type ?string but \\check() takes string defined at src/a.php:2 (expected type to be non-nullable)
+
+EOT;
+        foreach (['1', '2'] as $processes) {
+            [$stdout, $stderr] = self::runPhan($root, [], ['--processes', $processes, '--disable-cache']);
+            $this->assertSame($expected, $stdout, "--processes $processes: $stderr");
+        }
+    }
+
+    /**
      * @param list<string> $php_args
      * @param list<string> $phan_args
      * @return array{0:string,1:string} stdout and stderr
