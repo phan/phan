@@ -1118,7 +1118,8 @@ class Method extends ClassElement implements FunctionInterface
                     continue;
                 }
                 $current_type = $parameter->getNonVariadicUnionType();
-                $new_type = $map($source_parameter->getNonVariadicUnionType());
+                $source_type = $source_parameter->getNonVariadicUnionType();
+                $new_type = $map($source_type);
                 if (!$current_type->isEmpty()) {
                     if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
                         continue;
@@ -1130,6 +1131,11 @@ class Method extends ClassElement implements FunctionInterface
                 $parameter->setUnionType($new_type);
                 if ($source_parameter->hasNullFromDefault()) {
                     $parameter->setHasNullFromDefault();
+                }
+                if ($source->is_template_specialized || !$new_type->isEqualTo($source_type)) {
+                    // The parameters of this copy are no longer those of the method that declares it
+                    // (e.g. `callable` for `T`: see CodeBase::isInheritedCopyWithSameSignature())
+                    $this->is_template_specialized = true;
                 }
             }
             $taken[$offset] = true;

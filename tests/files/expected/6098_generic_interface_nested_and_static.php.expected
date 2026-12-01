@@ -11,3 +11,5 @@
 %s:56 PhanUnusedVariable Unused definition of variable $made
 %s:58 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \NS6098\Song(real=\NS6098\Model)
 %s:58 PhanUnusedVariable Unused definition of variable $first
+%s:83 PhanUndeclaredFunctionInCallable Call to undeclared function no_such_function_6098 in callable
+%s:85 PhanUndeclaredFunctionInCallable Call to undeclared function no_such_function_6098 in callable

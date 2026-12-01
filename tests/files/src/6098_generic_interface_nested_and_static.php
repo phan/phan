@@ -58,3 +58,30 @@ function test(AlbumRepository $r, OverridingRepository $o): void {
     $first = $o->first();
     '@phan-debug-var $first';
 }
+
+// A parameter that the copy gets as `callable` is checked as a callable
+/** @template T */
+interface Runner {
+    /** @param T $callback */
+    public function run($callback): void;
+}
+/**
+ * @template T
+ * @implements Runner<T>
+ */
+abstract class BaseRunner implements Runner {
+    /** @inheritDoc */
+    public function run($callback): void {}
+}
+/** @extends BaseRunner<callable> */
+class CallableRunner extends BaseRunner {}
+class SubCallableRunner extends CallableRunner {}
+/** @extends BaseRunner<string> */
+class StringRunner extends BaseRunner {}
+
+function testRunner(CallableRunner $r, SubCallableRunner $s, StringRunner $t): void {
+    $r->run('no_such_function_6098');  // should warn
+    $r->run('strlen');
+    $s->run('no_such_function_6098');  // should warn
+    $t->run('no_such_function_6098');  // a string, not a callable
+}
