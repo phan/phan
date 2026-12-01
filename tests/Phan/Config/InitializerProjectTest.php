@@ -809,6 +809,25 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A require-dev package with a PEAR-style psr-0 prefix (`Less` for `Less_Parser`) is found from the global class names the code uses.
+     */
+    public function testPearStylePsr0DevPackage(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['wikimedia/less.php' => '*', 'other/lesson' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/Css.php' => "<?php\nnamespace App;\nclass Css { public function f(): \\Less_Parser { return new \\Less_Parser(); } }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'wikimedia/less.php', 'install-path' => '../wikimedia/less.php', 'autoload' => ['psr-0' => ['Less' => 'lib/']]],
+                ['name' => 'other/lesson', 'install-path' => '../other/lesson', 'autoload' => ['psr-0' => ['Les_' => 'lib/']]],
+            ])),
+            'vendor/wikimedia/less.php/lib/Less/Parser.php' => "<?php\n",
+            'vendor/other/lesson/lib/Les/X.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src', 'vendor/wikimedia/less.php/lib'], $settings['directory_list'], $output);
+    }
+
+    /**
      * A require-dev package is found through a namespace alias and through grouped imports.
      */
     public function testDevPackagesUsedThroughAliasesAndGroups(): void

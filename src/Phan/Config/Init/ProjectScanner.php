@@ -1358,6 +1358,8 @@ final class ProjectScanner
     private function findDevPackagesUsedByFirstPartyCode(InstalledPackages $installed, array $needed): array
     {
         $prefixes = [];
+        /** @var array<string,list<string>> $underscore_prefixes */
+        $underscore_prefixes = [];
         $has_dev_prefix = false;
         foreach ($installed->getNames() as $name) {
             $autoload = $installed->getPackage($name)['autoload'] ?? null;
@@ -1370,7 +1372,12 @@ final class ProjectScanner
                     continue;
                 }
                 foreach ($entries as $prefix => $_) {
-                    $prefix = \strtolower(\trim((string)$prefix, '\\'));
+                    $prefix = (string)$prefix;
+                    if ($section === 'psr-0' && $prefix !== '' && !\str_contains($prefix, '\\') && !isset($needed[$name])) {
+                        // A PEAR-style psr-0 prefix (`Less`, `Zend_`): the classes are `Less_Parser`, `Zend_Db`, ...
+                        $underscore_prefixes[\strtolower(\rtrim($prefix, '_'))][] = $name;
+                    }
+                    $prefix = \strtolower(\trim($prefix, '\\'));
                     if ($prefix === '' || !\preg_match('/^[a-z_][a-z0-9_]*(?:\\\\[a-z_][a-z0-9_]*)*$/D', $prefix)) {
                         continue;
                     }
@@ -1393,7 +1400,7 @@ final class ProjectScanner
                 break;
             }
         }
-        if (!$has_dev_prefix && !$has_dev_class) {
+        if (!$has_dev_prefix && !$has_dev_class && count($underscore_prefixes) === 0) {
             return [];
         }
         // The namespaces of the project itself (laravel/pint declares `App\` in its autoload)
@@ -1427,6 +1434,15 @@ final class ProjectScanner
                         $used[$package] = true;
                     }
                     break;
+                }
+            }
+            if (count($parts) === 1) {
+                foreach ($underscore_prefixes as $prefix => $packages) {
+                    if (\str_starts_with($name, $prefix . '_')) {
+                        foreach ($packages as $package) {
+                            $used[$package] = true;
+                        }
+                    }
                 }
             }
         }
