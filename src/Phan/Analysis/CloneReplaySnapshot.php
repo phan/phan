@@ -20,7 +20,7 @@ final class CloneReplaySnapshot
     /** @var ?int the offset of the last parameter marked (at)phan-mandatory-param */
     public $last_mandatory_phpdoc_param_offset;
 
-    /** @var list<array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType}> the result of Parameter::getCloneReplayState() for each parameter */
+    /** @var list<array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType,5:bool}> the result of Parameter::getCloneReplayState() for each parameter */
     public $parameter_states;
 
     /** @var bool whether ensureScopeInitialized() added the variable `$this` of a generic class to the scope */
@@ -34,7 +34,7 @@ final class CloneReplaySnapshot
 
     /**
      * @param array<string,UnionType> $phpdoc_parameter_type_map
-     * @param list<array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType}> $parameter_states
+     * @param list<array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType,5:bool}> $parameter_states
      */
     public function __construct(
         array $phpdoc_parameter_type_map,

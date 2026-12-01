@@ -424,9 +424,9 @@ final class CloneReplay
                 return false;
             }
         }
-        foreach ($expected->parameter_states as $i => [$type, $phan_flags, $default_type, $default_literal_type, $default_future_type]) {
-            [$actual_type, $actual_phan_flags, $actual_default_type, $actual_default_literal_type, $actual_default_future_type] = $actual->parameter_states[$i];
-            if ($phan_flags !== $actual_phan_flags || $default_future_type !== $actual_default_future_type || !self::isSameUnionType($type, $actual_type)) {
+        foreach ($expected->parameter_states as $i => [$type, $phan_flags, $default_type, $default_literal_type, $default_future_type, $has_null_from_default]) {
+            [$actual_type, $actual_phan_flags, $actual_default_type, $actual_default_literal_type, $actual_default_future_type, $actual_has_null_from_default] = $actual->parameter_states[$i];
+            if ($phan_flags !== $actual_phan_flags || $default_future_type !== $actual_default_future_type || $has_null_from_default !== $actual_has_null_from_default || !self::isSameUnionType($type, $actual_type)) {
                 return false;
             }
             if (!self::isSameOptionalUnionType($default_type, $actual_default_type) || !self::isSameOptionalUnionType($default_literal_type, $actual_default_literal_type)) {
@@ -461,8 +461,8 @@ final class CloneReplay
             return $type . ' (real ' . $type->getRealUnionType() . ')';
         };
         $parts = [];
-        foreach ($snapshot->parameter_states as $i => [$type, $phan_flags, $default_type, $default_literal_type, $default_future_type]) {
-            $parts[] = "#$i " . $describe_type($type) . " phan_flags=$phan_flags default=" . $describe_type($default_type) . ' literal=' . $describe_type($default_literal_type) . ' future=' . ($default_future_type ? 'yes' : 'no');
+        foreach ($snapshot->parameter_states as $i => [$type, $phan_flags, $default_type, $default_literal_type, $default_future_type, $has_null_from_default]) {
+            $parts[] = "#$i " . $describe_type($type) . " phan_flags=$phan_flags default=" . $describe_type($default_type) . ' literal=' . $describe_type($default_literal_type) . ' future=' . ($default_future_type ? 'yes' : 'no') . ' null_from_default=' . ($has_null_from_default ? 'yes' : 'no');
         }
         foreach ($snapshot->phpdoc_parameter_type_map as $name => $type) {
             $parts[] = "phpdoc \$$name " . $describe_type($type);
@@ -480,7 +480,7 @@ final class CloneReplay
     private static function describeFingerprintDifference(array $fingerprint, array $source_fingerprint): string
     {
         static $method_parts = ['comment', 'context', 'name', 'flags', 'phan_flags', 'mandatory_offset', 'conditional_return_type', 'real_parameters'];
-        static $parameter_parts = ['class', 'name', 'flags', 'type', 'phan_flags', 'default', 'default_type', 'default_literal_type', 'default_future_type'];
+        static $parameter_parts = ['class', 'name', 'flags', 'type', 'phan_flags', 'default', 'default_type', 'default_literal_type', 'default_future_type', 'has_null_from_default'];
         if (\count($fingerprint) !== \count($source_fingerprint)) {
             return 'parameter_count';
         }

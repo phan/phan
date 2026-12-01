@@ -124,6 +124,14 @@ class Parameter extends Variable
     }
 
     /**
+     * Returns true if null was added to the (at)param type of this parameter without a native type, because its default is null
+     */
+    public function hasNullFromDefault(): bool
+    {
+        return $this->has_null_from_default;
+    }
+
+    /**
      * Returns a clone of this parameter for the scope of the function body (see removeNullFromDefault()).
      */
     public function cloneForFunctionScope(): static
@@ -1089,6 +1097,7 @@ class Parameter extends Variable
             $this->default_value_type,
             $this->default_value_literal_type,
             $this->default_value_future_type,
+            $this->has_null_from_default,
         ];
     }
 
@@ -1100,7 +1109,7 @@ class Parameter extends Variable
      */
     public function matchesCloneReplayFingerprint(array $fingerprint): bool
     {
-        return \count($fingerprint) === 9 &&
+        return \count($fingerprint) === 10 &&
             $fingerprint[3] === $this->type &&
             $fingerprint[4] === $this->getPhanFlags() &&
             $fingerprint[0] === static::class &&
@@ -1109,13 +1118,14 @@ class Parameter extends Variable
             $fingerprint[5] === $this->default_value &&
             $fingerprint[6] === $this->default_value_type &&
             $fingerprint[7] === $this->default_value_literal_type &&
-            $fingerprint[8] === $this->default_value_future_type;
+            $fingerprint[8] === $this->default_value_future_type &&
+            $fingerprint[9] === $this->has_null_from_default;
     }
 
     /**
      * Returns the state of this parameter that the declaration analysis of its method writes (see Method::getCloneReplaySnapshot())
      *
-     * @return array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType}
+     * @return array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType,5:bool}
      * @internal
      */
     public function getCloneReplayState(): array
@@ -1126,19 +1136,20 @@ class Parameter extends Variable
             $this->default_value_type,
             $this->default_value_literal_type,
             $this->default_value_future_type,
+            $this->has_null_from_default,
         ];
     }
 
     /**
      * Restores a state returned by getCloneReplayState()
      *
-     * @param array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType} $state
+     * @param array{0:UnionType,1:int,2:?UnionType,3:?UnionType,4:?FutureUnionType,5:bool} $state
      * @internal
      */
     public function setCloneReplayState(array $state): void
     {
         $this->bumpStateVersion();
-        [$this->type, $phan_flags, $this->default_value_type, $this->default_value_literal_type, $this->default_value_future_type] = $state;
+        [$this->type, $phan_flags, $this->default_value_type, $this->default_value_literal_type, $this->default_value_future_type, $this->has_null_from_default] = $state;
         $this->setPhanFlags($phan_flags);
     }
 }

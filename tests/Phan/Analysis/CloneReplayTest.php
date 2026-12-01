@@ -48,6 +48,13 @@ abstract class Base {
     }
 
     /**
+     * @param string $name
+     */
+    public function nullDefault($name = null) {
+        return $name;
+    }
+
+    /**
      * @param int[] $values
      * @param string|false $flag
      * @param array<string,int> $options
@@ -254,6 +261,23 @@ EOT;
         $parameter->setCloneReplayState($state);
         $this->assertSame($state, $parameter->getCloneReplayState());
         $this->assertTrue($method->matchesCloneReplayFingerprint($fingerprint));
+    }
+
+    /**
+     * A replayed clone gets the (at)param type with the null of the default value null, and the flag that the body
+     * of the method is analyzed without that null.
+     * @suppress PhanThrowTypeAbsentForCall
+     */
+    public function testReplayRestoresNullFromDefault(): void
+    {
+        $this->analyze(false);
+        foreach (['\\CloneReplayTest\\Base::nullDefault', '\\CloneReplayTest\\Child::nullDefault', '\\CloneReplayTest\\FinalChild::nullDefault'] as $fqsen) {
+            $method = $this->code_base->getMethodByFQSEN(FullyQualifiedMethodName::fromFullyQualifiedString($fqsen));
+            $parameter = $method->getParameterList()[0];
+            $this->assertSame('null|string', (string)$parameter->getUnionType(), $fqsen);
+            $this->assertTrue($parameter->hasNullFromDefault(), $fqsen);
+            $this->assertSame('string', (string)$parameter->cloneForFunctionScope()->getUnionType(), $fqsen);
+        }
     }
 
     /**

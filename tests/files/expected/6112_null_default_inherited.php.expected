@@ -1,0 +1,1 @@
+%s:30 PhanTypeMismatchArgument Argument 1 ($s) is 1 of type int (value: 1) but \ImplB6112::i() takes null|string defined at %s:20
