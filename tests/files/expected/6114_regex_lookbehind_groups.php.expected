@@ -1,0 +1,7 @@
+%s:4 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m['search'] of type array<int,string> but \intdiv() takes int
+%s:5 PhanTypeInvalidDimOffset Invalid offset 2 of $m of array type array{0:array<int,string>,search:array<int,string>,1:array<int,string>}
+%s:5 PhanTypeSuspiciousEcho Suspicious argument $m[2] of type null for an echo/print statement
+%s:13 PhanTypeInvalidDimOffset Invalid offset 3 of $m of array type array{0:string,word:string,1:string,2:string}
+%s:13 PhanTypeSuspiciousEcho Suspicious argument $m[3] of type null for an echo/print statement
+%s:14 PhanTypeInvalidDimOffset Invalid offset "x" of $m of array type array{0:string,word:string,1:string,2:string}
+%s:14 PhanTypeSuspiciousEcho Suspicious argument $m['x'] of type null for an echo/print statement
