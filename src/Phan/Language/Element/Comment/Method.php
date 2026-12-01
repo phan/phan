@@ -105,7 +105,8 @@ class Method
     }
 
     /**
-     * @param list<TemplateType> $template_type_list the template types of the method (`(at)method T pick<T>(T $value)`)
+     * Sets the template types of the method (`(at)method T pick<T>(T $value)`)
+     * @param list<TemplateType> $template_type_list
      */
     public function setTemplateTypeList(array $template_type_list): void
     {

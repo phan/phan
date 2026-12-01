@@ -341,6 +341,6 @@ class RegexKeyExtractor
             // Unescape '/x\/y/' as 'x/y'
             $inner = \str_replace('\\' . $start_chr, $start_chr, $inner);
         }
-        return [$inner, (string)\substr($pattern, $end_pos + 1)];
+        return [$inner, \substr($pattern, $end_pos + 1)];
     }
 }
