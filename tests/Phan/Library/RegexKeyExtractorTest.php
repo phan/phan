@@ -77,6 +77,21 @@ final class RegexKeyExtractorTest extends TestBase
             ["/(a) # comment (x)\n (b)/x", 'ab'],
             ['/#(a)/', '#a'],
             ['{(a)\}}', 'a}'],
+            ["/(?-x:#(?<hash>a)\n)(?<tail>b)/x", "#a\nb"],
+            ['/(?x)(?-x)#(a)/', '#a'],
+            ["/(?:(?x)# (b)\n)#(a)/", '#a'],
+            ['/(?xx)[ ]#](a)/', ']a'],
+            ['/(?^x:(?^)#(a))/', '#a'],
+            ['/(?n)(a)(?<n>b)(?-n:(c))/', 'abc'],
+            ["/[\\Q]#\\E](a)\n(b)/x", ']ab'],
+            ['/[^\Q\E]](a)/', 'xa'],
+            ['/[[:<:]](a)/', 'a'],
+            ['/[[:alpha:]#](a)/x', '#a'],
+            ['/(a)#(b)/x', 'a'],
+            ['/(?J)(?<n>a)|(?<n>b)/', 'b'],
+            ["/\\c((a)/", 'ha'],
+            ['/(a)\Q(b)/', 'a(b)'],
+            ['(\((a)\))', '(a)'],
         ];
     }
 
@@ -93,6 +108,18 @@ final class RegexKeyExtractorTest extends TestBase
             ['/(a)/',       [0, 1]],
             ['((a(b?)))',   [0, 1, 2]],
         ];
+    }
+
+    /**
+     * Compares the keys extracted from a few hundred generated patterns with the keys that preg_match() produces.
+     * (RegexPatternGenerator generates the same patterns for the same seed. Run it with more seeds and patterns to look for more mismatches.)
+     */
+    public function testGeneratedPatternsMatchPHP(): void
+    {
+        $result = RegexPatternGenerator::compare(RegexPatternGenerator::generate(1, 400));
+        // (Some of the patterns are not valid, or not valid for the PCRE2 version of this PHP version)
+        $this->assertGreaterThan(80, $result['valid']);
+        $this->assertSame([], $result['mismatches']);
     }
 
     /**

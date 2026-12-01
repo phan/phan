@@ -5,3 +5,7 @@
 %s:13 PhanTypeSuspiciousEcho Suspicious argument $m[3] of type null for an echo/print statement
 %s:14 PhanTypeInvalidDimOffset Invalid offset "x" of $m of array type array{0:string,word:string,1:string,2:string}
 %s:14 PhanTypeSuspiciousEcho Suspicious argument $m['x'] of type null for an echo/print statement
+%s:21 PhanTypeInvalidDimOffset Invalid offset 3 of $m of array type array{0:string,hash:string,1:string,tail:string,2:string}
+%s:21 PhanTypeSuspiciousEcho Suspicious argument $m[3] of type null for an echo/print statement
+%s:25 PhanTypeInvalidDimOffset Invalid offset 3 of $m of array type array{0:string,1:string,2:string}
+%s:25 PhanTypeSuspiciousEcho Suspicious argument $m[3] of type null for an echo/print statement

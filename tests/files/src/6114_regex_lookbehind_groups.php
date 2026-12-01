@@ -16,3 +16,17 @@ function regex_negative_lookbehind_6114(string $s): string {
     }
     return '';
 }
+function regex_inline_extended_6114(string $s): string {
+    if (preg_match("/(?-x:#(?<hash>a)\n)(?<tail>b)/x", $s, $m)) {
+        echo $m[3];  // should warn
+        return $m['hash'] . $m[2];
+    }
+    if (preg_match("/[\\Q]#\\E](a)\n(b)/x", $s, $m)) {
+        echo $m[3];  // should warn
+        return $m[2];
+    }
+    if (preg_match("/(a)(*MARK:m)/", $s, $m)) {
+        return $m['MARK'];  // a pattern that sets a mark is not inferred
+    }
+    return '';
+}
