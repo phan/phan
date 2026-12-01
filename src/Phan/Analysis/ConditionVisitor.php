@@ -1399,8 +1399,18 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             // Change the type to match the is_countable relationship
             // If we already have possible countable types, then keep those
             // (E.g. ?ArrayObject|false becomes ArrayObject)
+            $old_type = $variable->getUnionType();
+            if ($old_type->isEmpty() || $old_type->hasTypeMatchingCallback(static fn(Type $type): bool => $type instanceof MixedType || ($type->isObject() && !$type->hasObjectWithKnownFQSEN()))) {
+                // count() accepts Countable|array, but a value of unknown type that count() accepts is not just a Countable
+                // (it is an object with other methods, e.g. a collection). Don't replace the unknown type with Countable.
+                // (is_countable() is a type check and narrows)
+                if (!$old_type->isEmpty()) {
+                    $variable->setUnionType($old_type->nonFalseyClone());
+                }
+                return;
+            }
             $variable->setUnionType(
-                $variable->getUnionType()
+                $old_type
                 ->withStaticResolvedInContext($context)
                 ->countableTypesStrictCast($code_base, $context)
                 ->nonFalseyClone()
