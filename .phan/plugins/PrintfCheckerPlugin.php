@@ -375,6 +375,24 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
         ];
     }
 
+    /**
+     * What to use instead of a printf-like function that has a format string and no arguments:
+     * `sprintf()` and `vsprintf()` return the string, `fprintf()` and `vfprintf()` write it to a stream, the others print it.
+     */
+    private static function getReplacementForNoArguments(string $function_name): string
+    {
+        switch (\strtolower($function_name)) {
+            case 'sprintf':
+            case 'vsprintf':
+                return 'the string';
+            case 'fprintf':
+            case 'vfprintf':
+                return 'fwrite';
+            default:
+                return 'echo';
+        }
+    }
+
     protected static function encodeString(string $str): string
     {
         $result = \json_encode($str, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
@@ -439,7 +457,7 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                 self::ERR_UNTRANSLATED_UNKNOWN_FORMAT_STRING
             );
             if (\is_array($arg_nodes) && count($arg_nodes) === 0) {
-                $replacement_function_name = \in_array($function->getName(), ['vprintf', 'fprintf', 'vfprintf'], true) ? 'fwrite' : 'echo';
+                $replacement_function_name = self::getReplacementForNoArguments($function->getName());
                 $emit_issue(
                     "PhanPluginPrintfNoArguments",
                     "No format string arguments are given for {STRING_LITERAL}, consider using {FUNCTION} instead",
@@ -477,7 +495,7 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                     self::ERR_UNTRANSLATED_NONEXISTENT
                 );
             }
-            $replacement_function_name = \in_array($function->getName(), ['vprintf', 'fprintf', 'vfprintf'], true) ? 'fwrite' : 'echo';
+            $replacement_function_name = self::getReplacementForNoArguments($function->getName());
             $emit_issue(
                 "PhanPluginPrintfNoArguments",
                 "No format string arguments are given for {STRING_LITERAL}, consider using {FUNCTION} instead",
