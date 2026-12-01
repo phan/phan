@@ -1522,6 +1522,17 @@ final class ProjectScanner
         $extensions = \array_merge(['php'], \array_map('strtolower', \array_keys($this->other_extensions)));
         foreach ($walker->order as $dir) {
             if ($dir === '') {
+                // The files at the top level: only if a first-party directory covers the project root (classmap ".", psr-4 "",
+                // --init-analyze-dir .). The files of file_list are scanned below, once.
+                if (!isset($this->directories['.'])) {
+                    continue;
+                }
+                foreach (self::scanDirectory($this->root) as $entry) {
+                    if (!isset($this->files[$entry]) && in_array(\strtolower(\pathinfo($entry, \PATHINFO_EXTENSION)), $extensions, true) &&
+                        !$this->isExcludedByPatterns($entry) && \is_file($this->root . '/' . $entry)) {
+                        $callback($this->root . '/' . $entry);
+                    }
+                }
                 continue;
             }
             if (!$this->isCovered($dir) || $this->isInThirdParty($dir) || $this->isExcludedByPatterns($dir . '/') ||

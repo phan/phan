@@ -677,4 +677,54 @@ final class InitializerProjectTest extends TestBase
         [, , $third] = $this->runInit($other_root);
         $this->assertSame($first, $third);
     }
+
+    /**
+     * When a first-party directory covers the project root (`classmap: ["."]`, psr-4 to `""`, --init-analyze-dir .),
+     * the PHP files at the top level are scanned for the packages and the class_alias() calls they use.
+     *
+     * @dataProvider rootCoveredProvider
+     * @param array<string,mixed> $autoload
+     * @param array<string,mixed> $opts
+     */
+    public function testRootLevelFilesAreScannedWhenTheRootIsCovered(array $autoload, array $opts): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['behat/behat' => '*', 'phpunit/phpunit' => '*'], 'autoload' => $autoload]),
+            'bootstrap.php' => <<<'PHP'
+                <?php
+                use Behat\Behat\Context\Context;
+                class_alias('Old', 'New');
+                class FeatureContext implements Context {}
+                PHP,
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'behat/behat', 'install-path' => '../behat/behat', 'autoload' => ['psr-4' => ['Behat\\Behat\\' => 'src/']]],
+                ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['psr-4' => ['PHPUnit\\' => 'src/']]],
+            ])),
+            'vendor/behat/behat/src/Context/Context.php' => "<?php\n",
+            'vendor/phpunit/phpunit/src/TestCase.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root, $opts);
+        $this->assertTrue($settings['enable_class_alias_support'], $output);
+        $this->assertStringContainsString('including 1 of require-dev that the code uses: behat/behat', $output);
+        // (behat/behat is not excluded with the packages that only require-dev needs; phpunit/phpunit is)
+        $this->assertDoesNotMatchRegularExpression($settings['exclude_file_regex'] ?? '@^$@', 'vendor/behat/behat/src/Context/Context.php');
+        $this->assertMatchesRegularExpression((string)$settings['exclude_file_regex'], 'vendor/phpunit/phpunit/src/TestCase.php');
+        // The file is scanned once: the class_alias() call is counted once
+        $this->assertStringContainsString("Found 1 class_alias() call with literal class names", $output);
+    }
+
+    /**
+     * @return array<string,array{0:array<string,mixed>,1:array<string,mixed>}>
+     */
+    public static function rootCoveredProvider(): array
+    {
+        return [
+            'classmap .' => [['classmap' => ['.']], []],
+            'psr-4 ""' => [['psr-4' => ['App\\' => '']], []],
+            'psr-4 "."' => [['psr-4' => ['App\\' => '.']], []],
+            '--init-analyze-dir .' => [[], ['init-analyze-dir' => '.']],
+            // (The root file is also listed in autoload.files: scanned once)
+            'classmap . and files' => [['classmap' => ['.'], 'files' => ['bootstrap.php']], []],
+        ];
+    }
 }
