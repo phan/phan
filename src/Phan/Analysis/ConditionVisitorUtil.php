@@ -1938,6 +1938,10 @@ trait ConditionVisitorUtil
             // Handle hardcoded variables: superglobals work in any scope, $argv/$argc only in global scope.
             $is_in_global_scope = $context->isInGlobalScope();
             $new_type = Variable::getUnionTypeOfHardcodedVariableInScopeWithName($variable_name, $is_in_global_scope);
+            if (!$new_type && $variable_name !== 'this') {
+                // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+                $new_type = $context->getUnknownVariablesType();
+            }
             if ($new_type) {
                 $variable = new Variable(
                     $context->withLineNumberStart($var_node->lineno),

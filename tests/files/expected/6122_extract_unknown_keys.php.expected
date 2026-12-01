@@ -1,0 +1,10 @@
+%s:5 PhanTypeSuspiciousEcho Suspicious argument $before of type null= for an echo/print statement
+%s:5 PhanUndeclaredVariable Variable $before is undeclared
+%s:17 PhanTypeMismatchArgument Argument 1 ($values) is $dateFrom of type int but \ExtractUnknownKeys6122::takesArray() takes array<int,string> defined at %s:52
+%s:28 PhanUndeclaredVariable Variable $dateFrom is undeclared
+%s:34 PhanTypeInvalidRightOperandOfAdd Invalid operator: right operand of + is null= (expected array or number)
+%s:34 PhanUndeclaredVariable Variable $dateFrom is undeclared
+%s:42 PhanUndeclaredVariable Variable $dateFrom is undeclared
+%s:44 PhanTypeSuspiciousStringExpression Suspicious type null= of a variable or expression $g() used to build a string. (Expected type to be able to cast to a string)
+%s:48 PhanUndeclaredVariable Variable $dateFrom is undeclared
+%s:57 PhanTypeMismatchArgumentNullableInternal Argument 1 ($array) is $params of type ?array but \extract() takes array (expected type to be non-nullable)

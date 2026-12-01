@@ -1624,6 +1624,11 @@ class ContextNode
                     0
                 );
             }
+            $unknown_variables_type = $variable_name !== 'this' ? $this->context->getUnknownVariablesType() : null;
+            if ($unknown_variables_type) {
+                // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+                return new Variable($this->context, $variable_name, $unknown_variables_type, 0);
+            }
 
             throw new IssueException(
                 Issue::fromType(Variable::chooseIssueForUndeclaredVariable($this->context, $variable_name))(
@@ -1681,6 +1686,11 @@ class ContextNode
                         Variable::getUnionTypeOfHardcodedGlobalVariableWithName($variable_name),
                         0
                     );
+                }
+                $unknown_variables_type = $variable_name !== 'this' ? $this->context->getUnknownVariablesType() : null;
+                if ($unknown_variables_type) {
+                    // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+                    return new Variable($this->context, $variable_name, $unknown_variables_type, 0);
                 }
 
                 throw new IssueException(

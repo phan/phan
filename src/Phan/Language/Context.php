@@ -1208,6 +1208,37 @@ class Context extends FileRef
     public const VAR_NAME_STATIC_PROPERTIES = "phan\0static_prop";
 
     /**
+     * The name of the pseudo-variable recording that a call such as `extract($array)` with keys Phan does not know
+     * may have defined variables of any name in this scope.
+     * Its type is the type such variables may have.
+     */
+    public const VAR_NAME_UNKNOWN_VARIABLES = "phan\0unknown variables";
+
+    /**
+     * Record that variables Phan does not know the names of may have been defined in this scope from here on,
+     * with the given type (e.g. after `extract($array)`).
+     */
+    public function addUnknownVariablesOfType(UnionType $type): void
+    {
+        $existing = $this->scope->getVariableByNameOrNull(self::VAR_NAME_UNKNOWN_VARIABLES);
+        if ($existing) {
+            $type = $type->withUnionType($existing->getUnionType()->withIsPossiblyUndefined(false));
+        }
+        $this->scope->addVariable(new Variable($this, self::VAR_NAME_UNKNOWN_VARIABLES, $type, 0));
+    }
+
+    /**
+     * Returns the type of variables with names Phan does not know that may have been defined in this scope
+     * (e.g. by `extract($array)`), or null if there are none.
+     * Phan cannot prove that a read of an unknown variable is undeclared when this is non-null.
+     */
+    public function getUnknownVariablesType(): ?UnionType
+    {
+        $variable = $this->scope->getVariableByNameOrNull(self::VAR_NAME_UNKNOWN_VARIABLES);
+        return $variable ? $variable->getUnionType()->withIsPossiblyUndefined(false) : null;
+    }
+
+    /**
      * Analyzes the side effects of setting the type of $this->property to $type
      * @suppress PhanUnreferencedPublicMethod this might be used in the future
      */

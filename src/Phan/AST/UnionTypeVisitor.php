@@ -3348,6 +3348,11 @@ class UnionTypeVisitor extends AnalysisVisitor
                     }
                     return $union_type->convertUndefinedToNullable();
                 }
+                $unknown_variables_type = $this->context->getUnknownVariablesType();
+                if ($unknown_variables_type) {
+                    // e.g. extract($array) may have defined this variable on the branches where it wasn't assigned.
+                    return $union_type->withIsPossiblyUndefined(false)->eraseRealTypeSet()->withUnionType($unknown_variables_type);
+                }
                 if ($this->context->isInGlobalScope()) {
                     $union_type = $union_type->eraseRealTypeSet();
                     if ($this->should_catch_issue_exception) {
@@ -3375,6 +3380,13 @@ class UnionTypeVisitor extends AnalysisVisitor
         if (Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope())) {
             // @phan-suppress-next-line PhanTypeMismatchReturnNullable variable existence was checked
             return Variable::getUnionTypeOfHardcodedGlobalVariableWithName($variable_name);
+        }
+        if ($variable_name !== 'this') {
+            $unknown_variables_type = $this->context->getUnknownVariablesType();
+            if ($unknown_variables_type) {
+                // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+                return ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) ? $unknown_variables_type->nullableClone() : $unknown_variables_type;
+            }
         }
         if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
             if (!$this->context->isInGlobalScope()) {

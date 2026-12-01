@@ -36,6 +36,7 @@ use Phan\Language\Type\ListType;
 use Phan\Language\Type\MixedType;
 use Phan\Language\Type\NonEmptyAssociativeArrayType;
 use Phan\Language\Type\NonEmptyListType;
+use Phan\Language\Type\NullType;
 use Phan\Language\Type\ScalarType;
 use Phan\Language\Type\StringType;
 use Phan\Language\UnionType;
@@ -945,15 +946,21 @@ final class MiscParamPlugin extends PluginV3 implements
             }
             $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $args[0]);
             $array_shape_types = [];
+            // The types of the values of variables with names Phan can't infer (e.g. from extracting an array<string,int>)
+            $unknown_variable_types = [];
+            $has_unknown_keys = $union_type->isEmpty();
             foreach ($union_type->getTypeSet() as $type) {
                 if ($type instanceof ArrayShapeType) {
                     $array_shape_types[] = $type;
+                } elseif (!($type instanceof NullType || $type instanceof FalseType)) {
+                    $has_unknown_keys = true;
+                    if ($type instanceof GenericArrayInterface) {
+                        $unknown_variable_types[] = $type->genericArrayElementUnionType();
+                    } else {
+                        $unknown_variable_types[] = MixedType::instance(false)->asPHPDocUnionType();
+                    }
                 }
             }
-            if (count($array_shape_types) === 0) {
-                return;
-            }
-            // TODO: Could be more nuanced and account for possibly undefined types in the combination.
 
             // TODO: Handle unexpected types of flags and prefix and warn, low priority
             if (isset($args[1])) {
@@ -965,6 +972,19 @@ final class MiscParamPlugin extends PluginV3 implements
             } else {
                 $flags = null;
             }
+            if ($has_unknown_keys && (($flags ?? 0) & ~\EXTR_REFS) !== \EXTR_IF_EXISTS && !$context->isInGlobalScope()) {
+                // Variables with names Phan doesn't know may be defined from here on in this scope:
+                // Phan can't prove that reads of variables it doesn't know of are undeclared.
+                $unknown_variable_type = UnionType::merge($unknown_variable_types)->eraseRealTypeSet();
+                if ($unknown_variable_type->isEmpty() || $unknown_variable_type->hasMixedOrNonEmptyMixedType()) {
+                    $unknown_variable_type = MixedType::instance(false)->asPHPDocUnionType();
+                }
+                $context->addUnknownVariablesOfType($unknown_variable_type);
+            }
+            if (count($array_shape_types) === 0) {
+                return;
+            }
+            // TODO: Could be more nuanced and account for possibly undefined types in the combination.
 
             $prefix = isset($args[2]) ? (new ContextNode($code_base, $context, $args[2]))->getEquivalentPHPScalarValue() : null;
 

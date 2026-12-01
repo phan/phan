@@ -965,7 +965,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         if ($was_undeclared || (!$this->context->getScope()->hasVariableWithName($variable_name)
-            && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope()))
+            && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope())
+            && ($variable_name === 'this' || !$this->context->getUnknownVariablesType()))
         ) {
             $this->emitIssueWithSuggestion(
                 Variable::chooseIssueForUndeclaredVariable($this->context, $variable_name),
