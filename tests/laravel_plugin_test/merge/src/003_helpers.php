@@ -42,3 +42,9 @@ function laravel_assertions(?User $a, ?User $b, ?User $c, ?User $d): void
     throw_unless($d, \RuntimeException::class);
     '@phan-debug-var $d';
 }
+
+function laravel_container_interface(): void
+{
+    // A key bound to an interface
+    $guard = app('auth.driver');                     '@phan-debug-var $guard';
+}

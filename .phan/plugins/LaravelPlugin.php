@@ -419,7 +419,7 @@ final class LaravelPlugin extends PluginV3 implements
                 if (\count($strings) === 1) {
                     $string = \ltrim((string)\reset($strings), '\\');
                     $binding = $bindings[$string] ?? null;
-                    $type = self::getClassType($code_base, $binding ?? $string, $binding === null);
+                    $type = self::getClassType($code_base, $binding ?? $string, true);
                     if ($type) {
                         return $type;
                     }
