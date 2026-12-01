@@ -65,3 +65,21 @@ function laravel_container_unknown_alternative(bool $flag): void
     // One possible value is a key that is not known (an application binding): the type of the call is not known
     $unknown = app($flag ? 'cache' : 'unknown');     '@phan-debug-var $unknown';
 }
+
+/**
+ * An unpacked argument may supply nothing, and a class-string without a class may be any class:
+ * the declared types are kept.
+ * @param class-string<\Illuminate\Cache\CacheManager>|class-string $class
+ */
+function unpacked_and_unknown_class(bool $flag, string $class, \Illuminate\Http\Request $request): void
+{
+    $args = $flag ? ['cache'] : [];
+    $unpacked = app(...$args);
+    '@phan-debug-var $unpacked';
+    $unpacked_auth = auth(...($flag ? ['admin'] : []));
+    '@phan-debug-var $unpacked_auth';
+    $unpacked_user = $request->user(...($flag ? ['admin'] : []));
+    '@phan-debug-var $unpacked_user';
+    $any_class = \App::make($class);
+    '@phan-debug-var $any_class';
+}

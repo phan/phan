@@ -304,6 +304,10 @@ final class LaravelPlugin extends PluginV3 implements
         if (!($arg instanceof Node)) {
             return null;
         }
+        if ($arg->kind === ast\AST_UNPACK) {
+            // `app(...$args)`: the type of the node is the type of the elements, and there may be no element at all
+            return null;
+        }
         $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $arg);
         if ($type->isEmpty()) {
             return null;
@@ -537,7 +541,13 @@ final class LaravelPlugin extends PluginV3 implements
                         $result = UnionType::empty();
                         break;
                     }
-                    $result = $result->withUnionType($type->getClassUnionType());
+                    $class_union_type = $type->getClassUnionType();
+                    if ($class_union_type->isEmpty()) {
+                        // `class-string` without a class: the result is not only the classes of the other types
+                        $result = UnionType::empty();
+                        break;
+                    }
+                    $result = $result->withUnionType($class_union_type);
                 }
                 if (!$result->isEmpty()) {
                     return $result;

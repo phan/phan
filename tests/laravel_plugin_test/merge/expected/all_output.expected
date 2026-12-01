@@ -45,3 +45,7 @@ src/003_helpers.php:57 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/003_helpers.php:59 PhanDebugAnnotation @phan-debug-var requested for variable $key_or_any - it has union type mixed
 src/003_helpers.php:60 PhanDebugAnnotation @phan-debug-var requested for variable $made - it has union type mixed|object
 src/003_helpers.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)
+src/003_helpers.php:77 PhanDebugAnnotation @phan-debug-var requested for variable $unpacked - it has union type (empty union type)
+src/003_helpers.php:79 PhanDebugAnnotation @phan-debug-var requested for variable $unpacked_auth - it has union type \Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/003_helpers.php:81 PhanDebugAnnotation @phan-debug-var requested for variable $unpacked_user - it has union type ?\App\Models\Admin|?\App\Models\User
+src/003_helpers.php:83 PhanDebugAnnotation @phan-debug-var requested for variable $any_class - it has union type mixed|object
