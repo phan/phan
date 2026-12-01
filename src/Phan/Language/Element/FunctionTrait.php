@@ -1365,6 +1365,26 @@ trait FunctionTrait
      */
     public function resolveConditionalReturnType(CodeBase $code_base, Context $context, array $args, array $template_type_map = []): ?UnionType
     {
+        return $this->resolveConditionalReturnTypeInner($code_base, $context, $args, $template_type_map, true);
+    }
+
+    /**
+     * Like resolveConditionalReturnType(), but without adding the declaring class for `static`
+     * (to tell whether the chosen branch declares that class itself, as `self` does).
+     *
+     * @param list<Node|int|string|float|UnionType> $args
+     */
+    public function resolveConditionalReturnTypeWithUnmodifiedStatic(CodeBase $code_base, Context $context, array $args): ?UnionType
+    {
+        return $this->resolveConditionalReturnTypeInner($code_base, $context, $args, [], false);
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @param array<string,UnionType> $template_type_map
+     */
+    private function resolveConditionalReturnTypeInner(CodeBase $code_base, Context $context, array $args, array $template_type_map, bool $expand_static): ?UnionType
+    {
         $conditional = $this->conditional_return_type;
         if (!$conditional) {
             return null;
@@ -1390,7 +1410,7 @@ trait FunctionTrait
             $real_return_type = $this->getRealReturnType();
             $result = $real_return_type->isEmpty() ? $this->getUnionType() : $real_return_type;
         }
-        if ($this instanceof Method) {
+        if ($expand_static && $this instanceof Method) {
             $result = $this->withStaticExpandedToDeclaringClass($result);
         }
         if (!$result->hasRealTypeSet()) {

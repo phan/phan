@@ -405,9 +405,35 @@ final class ConditionalReturnType
             $matching_lookup = $this->lookupWithNarrowedSubject($arg_type_lookup, self::narrowToCondition($code_base, $arg_type, $this->condition));
             $remaining_lookup = $this->lookupWithNarrowedSubject($arg_type_lookup, self::excludeCondition($code_base, $arg_type, $this->condition));
         }
+        if ($arg_type !== null && $this->subject_template_type && $this->condition_constants === null) {
+            // The same for a nested condition on the same template type: `(T is 'a' ? A : (T is 'b' ? B : C))` with `'a'|'b'` gives `A|B`.
+            $if_true = $this->withSubjectInNestedConditionals($if_true, self::narrowToCondition($code_base, $arg_type, $this->condition));
+            $if_false = $this->withSubjectInNestedConditionals($if_false, self::excludeCondition($code_base, $arg_type, $this->condition));
+        }
         return self::resolveBranch($code_base, $if_true, $matching_lookup, $arg_constant_lookup)->withUnionType(
             self::resolveBranch($code_base, $if_false, $remaining_lookup, $arg_constant_lookup)
         );
+    }
+
+    /**
+     * @return UnionType|ConditionalReturnType $branch with $narrowed_type as the type of the template type that this conditional tests,
+     * in the conditionals of $branch that test the same template type (it was substituted with the same type in all of them)
+     */
+    private function withSubjectInNestedConditionals(UnionType|ConditionalReturnType $branch, ?UnionType $narrowed_type): UnionType|ConditionalReturnType
+    {
+        if ($narrowed_type === null || !($branch instanceof self)) {
+            return $branch;
+        }
+        $subject_template_type = $branch->subject_template_type;
+        if ($branch->param_name === $this->param_name && $subject_template_type && $this->subject_template_type && $subject_template_type->isEqualTo($this->subject_template_type)) {
+            $subject_template_type = $narrowed_type;
+        }
+        $if_true = $this->withSubjectInNestedConditionals($branch->if_true, $narrowed_type);
+        $if_false = $this->withSubjectInNestedConditionals($branch->if_false, $narrowed_type);
+        if ($subject_template_type === $branch->subject_template_type && $if_true === $branch->if_true && $if_false === $branch->if_false) {
+            return $branch;
+        }
+        return new self($branch->param_name, $branch->condition, $branch->negated, $if_true, $if_false, $branch->lineno, $branch->is_condition_approximated, $subject_template_type, $branch->condition_constants);
     }
 
     /**

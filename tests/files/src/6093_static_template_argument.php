@@ -73,3 +73,37 @@ function testUnionReceivers(WithSelf $w, Builder $union, Gen $gen): void {
     $p->end();  // still reported: A and B have no end()
     var_dump($r, $g);
 }
+
+/** @template T */
+class Generic {
+    /** @return ($x is null ? static : self) */
+    public function m(?int $x): self { return $this; }
+}
+/** @template T */
+class GetsT {
+    /** @return T */
+    public function get() { throw new \RuntimeException(); }
+}
+/** @template T */
+class GetsBool {
+    public function get(): bool { return true; }
+}
+
+/**
+ * @param Generic<int> $g
+ * @param GetsT<int>|GetsBool<string> $u
+ * @param GetsT<int>|GetsT<string> $same
+ */
+function testConditionalStaticAndUnrelatedReceivers(Generic $g, $u, GetsT $same, ?int $maybe): void {
+    $r = $g->m(null);  // static
+    '@phan-debug-var $r';
+    $s = $g->m(1);  // self
+    '@phan-debug-var $s';
+    $t = $g->m($maybe);  // either
+    '@phan-debug-var $t';
+    $v = $u->get();  // the T of GetsBool is not the T of GetsT
+    '@phan-debug-var $v';
+    $w = $same->get();
+    '@phan-debug-var $w';
+    var_dump($r, $s, $t, $v, $w);
+}

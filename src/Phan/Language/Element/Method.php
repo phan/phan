@@ -1632,6 +1632,10 @@ class Method extends ClassElement implements FunctionInterface
             return $this;
         }
         $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base);
+        // (A template type of the method with the name of one of the class (PhanTemplateTypeShadowsClass) is inferred from the arguments)
+        foreach ($this->comment?->getTemplateTypeList() ?? [] as $method_template_type) {
+            unset($template_type_map[$method_template_type->getName()]);
+        }
         if (!$template_type_map) {
             return $this;
         }

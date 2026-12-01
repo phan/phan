@@ -28,3 +28,8 @@
 %s:88 PhanUnusedVariable Unused definition of variable $a
 %s:90 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6092\ArrayNode(real=\NS6092\Node)
 %s:90 PhanUnusedVariable Unused definition of variable $b
+%s:109 PhanTemplateTypeShadowsClass Template type T is already declared in the containing class
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6092\ArrayNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:119 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6092\ErrorNode|\NS6092\ScalarNode(real=\NS6092\Node)
+%s:121 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type string
+%s:123 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type int

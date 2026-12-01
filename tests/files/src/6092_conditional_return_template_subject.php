@@ -90,3 +90,37 @@ function testInherited(ScalarTree $scalar, GenericTree $generic): void {
     $b = $generic->root();
     '@phan-debug-var $b';
 }
+
+class ErrorNode extends Node {}
+
+/** @template T of 'array'|'scalar'|'other' */
+class ThreeWay {
+    /** @return (T is 'array' ? ArrayNode : (T is 'scalar' ? ScalarNode : ErrorNode)) */
+    public function root(): Node { return new ArrayNode(); }
+}
+
+/** @template T = int */
+class Shadowing {
+    /**
+     * @template T
+     * @param T $x
+     * @return (T is string ? string : int)
+     */
+    public function f($x) { return \is_string($x) ? $x : 1; }
+}
+
+/**
+ * @param ThreeWay<'array'|'scalar'> $two
+ * @param ThreeWay<'scalar'|'other'> $other
+ */
+function testNarrowingAndShadowing(ThreeWay $two, ThreeWay $other, Shadowing $s): void {
+    $a = $two->root();  // not ErrorNode
+    '@phan-debug-var $a';
+    $b = $other->root();  // not ArrayNode
+    '@phan-debug-var $b';
+    $c = $s->f('x');  // the T of the method, not the default of the T of the class
+    '@phan-debug-var $c';
+    $d = $s->f(1);
+    '@phan-debug-var $d';
+    var_dump($a, $b, $c, $d);
+}

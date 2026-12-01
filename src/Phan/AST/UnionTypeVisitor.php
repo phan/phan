@@ -4144,6 +4144,32 @@ class UnionTypeVisitor extends AnalysisVisitor
      * or null if that is not done (and the template types are resolved as for other calls).
      * Template types that $method declares itself are kept.
      */
+    /**
+     * @return UnionType the types of $union_type (the object of a method call) that can be an instance of $class,
+     * for the template types of a method of $class: `A<int>|B<string>` is `A<int>` for a method of A.
+     * Types other than objects of a known class are kept, and so is all of $union_type if none of its types is an instance of $class.
+     */
+    private function objectTypesOfClass(UnionType $union_type, Clazz $class): UnionType
+    {
+        if ($union_type->typeCount() < 2) {
+            return $union_type;
+        }
+        $class_fqsen = $class->getFQSEN();
+        $result = $union_type;
+        $has_instance = false;
+        foreach ($union_type->getTypeSet() as $type) {
+            if (!$type->isObjectWithKnownFQSEN()) {
+                continue;
+            }
+            if ($type->asFQSEN() === $class_fqsen || $type->isSubclassOf($class_fqsen->asType(), $this->code_base)) {
+                $has_instance = true;
+            } else {
+                $result = $result->withoutType($type);
+            }
+        }
+        return $has_instance ? $result : $union_type;
+    }
+
     private function withParentClassTemplateTypes(Method $method): ?Method
     {
         if (!$method->hasTemplateType()) {
@@ -4399,6 +4425,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 // FQSEN, and so contributes nothing to the template parameter map).
                                 $object_union_type = self::expandClassStringTypes($object_union_type);
                             }
+                            $object_union_type = $this->objectTypesOfClass($object_union_type, $class);
                             $method = $method->resolveTemplateType(
                                 $this->code_base,
                                 $object_union_type
@@ -4448,8 +4475,17 @@ class UnionTypeVisitor extends AnalysisVisitor
                                 $class_type = $class_fqsen->asType();
                                 $declared_union_type = $method->getUnionTypeWithUnmodifiedStatic();
                                 // Remove the base class type if present (Method::getUnionType() may add it),
-                                // unless the method declares it (`(at)return Box<static>|self`)
-                                if (!$declared_union_type->hasType($class_type)) {
+                                // unless the method declares it (`(at)return Box<static>|self`).
+                                // For a conditional return type, that is the branch chosen for this call (`($x is null ? static : self)`).
+                                $declared_for_call = $declared_union_type;
+                                if ($method->getConditionalReturnType()) {
+                                    $declared_for_call = $method->resolveConditionalReturnTypeWithUnmodifiedStatic(
+                                        $this->code_base,
+                                        $this->context,
+                                        ArgumentType::normalizeNamedArgs($node->children['args']->children ?? [], $method)
+                                    ) ?? $declared_union_type;
+                                }
+                                if (!$declared_for_call->hasType($class_type)) {
                                     $union_type = $union_type->withoutType($class_type);
                                 }
                                 // The same for a type that has `static` nested in it, e.g. Closure():\A next to Closure():static,
@@ -4474,7 +4510,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                                     $has_same_string = static function (Type $other_type) use ($type_for_class_string): bool {
                                         return $other_type->__toString() === $type_for_class_string;
                                     };
-                                    if ($declared_union_type->hasTypeMatchingCallback($has_same_string)) {
+                                    if ($declared_for_call->hasTypeMatchingCallback($has_same_string)) {
                                         $declared_types_for_class[] = $type_for_class;
                                     }
                                     foreach ($union_type->getTypeSet() as $other_type) {
@@ -4508,7 +4544,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                             }
                             // Map template types to concrete types
                             $union_type = $union_type->withTemplateParameterTypeMapKeepingUnknownMembers(
-                                $expression_type->getTemplateParameterTypeMap($this->code_base)
+                                $this->objectTypesOfClass($expression_type, $class)->getTemplateParameterTypeMap($this->code_base)
                             );
                         }
                     }
