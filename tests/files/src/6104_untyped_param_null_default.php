@@ -28,3 +28,19 @@ function test6104(?string $t): void {
 /** @param array $data */
 function k6104($data = null): bool { return array_key_exists('a', $data) && isset($data['b']); }
 function l6104(?array $a): bool { return k6104($a); }
+// An overriding method that inherits the documented type inherits the null for its own default null the same way.
+class Base6104 {
+    /** @param string $x */
+    public function m($x = null): int { '@phan-debug-var $x'; return strlen($x); }
+}
+class WithInheritDoc6104 extends Base6104 {
+    /** @inheritDoc */
+    public function m($x = null): int { '@phan-debug-var $x'; return strlen($x) + 1; }
+}
+class WithoutDoc6104 extends Base6104 {
+    public function m($x = null): int { '@phan-debug-var $x'; return strlen($x) + 2; }
+}
+function m6104(WithInheritDoc6104 $a, WithoutDoc6104 $b, ?string $t): void {
+    $a->m(null);
+    $b->m($t);
+}

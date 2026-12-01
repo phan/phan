@@ -64,3 +64,10 @@ function k6100($shape_or_list, $list_or_shape, $shapes): void {
     r1_6100(...$list_or_shape, a: 'x', b: 'y');
     r1_6100(...$shapes, a: 'x');  // still reported: duplicate
 }
+/**
+ * A negative integer key is a positional value too.
+ * @param array{-1:string} $negative
+ */
+function l6100($negative): void {
+    r2_6100(...$negative, b: 'y');
+}

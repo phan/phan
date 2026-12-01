@@ -963,8 +963,8 @@ final class ArgumentType
                 foreach ($field_types as $key => $field_type) {
                     if (\is_string($key)) {
                         $part_names[$key] = !$field_type->isPossiblyUndefined();
-                    } elseif ($key >= $count) {
-                        // An optional or non-consecutive integer key
+                    } elseif ($key < 0 || $key >= $count) {
+                        // An optional, negative or non-consecutive integer key
                         $is_exact = false;
                     }
                 }
