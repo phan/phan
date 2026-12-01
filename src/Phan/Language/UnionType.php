@@ -4929,6 +4929,7 @@ class UnionType implements Serializable, Stringable
      * A serialized UnionType
      *
      * @see \Serializable
+     * @suppress PhanAccessReadOnlyProperty this unserializes
      */
     public function unserialize($serialized): void
     {
