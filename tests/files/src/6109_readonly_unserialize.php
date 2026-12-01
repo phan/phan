@@ -14,7 +14,7 @@ final class Reflector6109 {
         $this->name = $data['name'];
     }
     public function __wakeup(): void {
-        $this->name = 'x';
+        $this->name = 'x';  // still reported: the properties are restored before __wakeup() is called
     }
     public function rename(string $name): void {
         $this->name = $name;  // still reported
