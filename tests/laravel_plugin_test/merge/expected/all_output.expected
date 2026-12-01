@@ -44,3 +44,4 @@ src/003_helpers.php:56 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/003_helpers.php:57 PhanDebugAnnotation @phan-debug-var requested for variable $two_keys - it has union type \Illuminate\Cache\CacheManager|\Illuminate\Config\Repository
 src/003_helpers.php:59 PhanDebugAnnotation @phan-debug-var requested for variable $key_or_any - it has union type mixed
 src/003_helpers.php:60 PhanDebugAnnotation @phan-debug-var requested for variable $made - it has union type mixed|object
+src/003_helpers.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)

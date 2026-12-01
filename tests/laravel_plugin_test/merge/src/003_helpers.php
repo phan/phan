@@ -59,3 +59,9 @@ function laravel_container_alternatives(bool $flag, string $any): void
     $key_or_any = app($flag ? 'cache' : $any);       '@phan-debug-var $key_or_any';
     $made = App::make($flag ? 'cache' : $any);       '@phan-debug-var $made';
 }
+
+function laravel_container_unknown_alternative(bool $flag): void
+{
+    // One possible value is a key that is not known (an application binding): the type of the call is not known
+    $unknown = app($flag ? 'cache' : 'unknown');     '@phan-debug-var $unknown';
+}

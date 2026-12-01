@@ -103,6 +103,9 @@ final class LaravelPlugin extends PluginV3 implements
     /** @var ?ProjectFacts what was read from the project, or null if it is not a Laravel project */
     private ?ProjectFacts $facts = null;
 
+    /** @var array<string,string> the lowercase names of the registered class aliases => their names */
+    private array $registered_aliases = [];
+
     /** @var array<string,?UnionType> the type of user() for a guard name ('' for any guard), null if unknown */
     private array $user_type_cache = [];
 
@@ -172,6 +175,7 @@ final class LaravelPlugin extends PluginV3 implements
                     continue;
                 }
                 $code_base->addClassAliasFromPlugin($target_fqsen, $alias_fqsen, $context, 0);
+                $this->registered_aliases[\ltrim($key, '\\')] = \ltrim($alias_fqsen->__toString(), '\\');
                 $registered++;
             } catch (\Throwable) {
                 // An invalid class name
@@ -346,11 +350,17 @@ final class LaravelPlugin extends PluginV3 implements
             $result = UnionType::empty();
             foreach ($alternatives as $guard) {
                 if ($guard === null) {
-                    $result = $result->withUnionType($auth_manager_type);
+                    $type = $auth_manager_type;
                 } else {
-                    $args[0] = $guard;
-                    $result = $result->withUnionType(self::getDeclaredReturnType($code_base, $context, $function, $args));
+                    $alternative_args = $args;
+                    $alternative_args[0] = $guard;
+                    $type = self::getDeclaredReturnType($code_base, $context, $function, $alternative_args);
                 }
+                if ($type->isEmpty()) {
+                    // One of the values gives an unknown type: so does the call
+                    return self::getDeclaredReturnType($code_base, $context, $function, $args);
+                }
+                $result = $result->withUnionType($type);
             }
             return $result;
         };
@@ -467,7 +477,7 @@ final class LaravelPlugin extends PluginV3 implements
     }
 
     /**
-     * @param array<string,string> $bindings the well-known container keys => the class bound to them
+     * @param array<string,string> $bindings the well-known container keys => the class bound to them (empty if not known)
      */
     private static function makeContainerOverride(array $bindings): Closure
     {
@@ -478,46 +488,64 @@ final class LaravelPlugin extends PluginV3 implements
             $abstract = $args[0] ?? null;
             $alternatives = self::getLiteralAlternatives($code_base, $context, $abstract);
             if ($alternatives !== null) {
-                // For each possible value: the bound class of a container key, the class of a class name,
-                // or the declared type (for null or another string)
                 $result = UnionType::empty();
                 foreach ($alternatives as $string) {
-                    $alternative_args = $args;
-                    if ($string === null) {
-                        unset($alternative_args[0]);
-                    } else {
-                        $name = \ltrim($string, '\\');
-                        $binding = $bindings[$name] ?? null;
-                        $type = self::getClassType($code_base, $binding ?? $name, true);
-                        if ($type) {
-                            $result = $result->withUnionType($type);
-                            continue;
-                        }
-                        $alternative_args[0] = $string;
+                    $type = self::getContainerAlternativeType($code_base, $context, $function, $args, $string, $bindings);
+                    if ($type->isEmpty()) {
+                        // One of the values gives an unknown type (e.g. a key that the application binds): so does the call
+                        return self::getDeclaredReturnType($code_base, $context, $function, $args);
                     }
-                    $result = $result->withUnionType(self::getDeclaredReturnType($code_base, $context, $function, $alternative_args));
+                    $result = $result->withUnionType($type);
                 }
                 return $result;
             }
-            if ($abstract instanceof Node) {
+            if ($abstract instanceof Node && $function instanceof Method) {
+                // The facade's (at)method has no template: `App::make($class)` with a class-string<T>
                 $abstract_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $abstract);
-                if ($function instanceof Method) {
-                    // The facade's (at)method has no template: `App::make($class)` with a class-string<T>
-                    $result = UnionType::empty();
-                    foreach ($abstract_type->getTypeSet() as $type) {
-                        if (!($type instanceof ClassStringType)) {
-                            $result = UnionType::empty();
-                            break;
-                        }
-                        $result = $result->withUnionType($type->getClassUnionType());
+                $result = UnionType::empty();
+                foreach ($abstract_type->getTypeSet() as $type) {
+                    if (!($type instanceof ClassStringType)) {
+                        $result = UnionType::empty();
+                        break;
                     }
-                    if (!$result->isEmpty()) {
-                        return $result;
-                    }
+                    $result = $result->withUnionType($type->getClassUnionType());
+                }
+                if (!$result->isEmpty()) {
+                    return $result;
                 }
             }
             return self::getDeclaredReturnType($code_base, $context, $function, $args);
         };
+    }
+
+    /**
+     * Returns the type of `app($string)` (or `resolve()`, `App::make()`) for one possible value of the argument ($string, or null).
+     *
+     * It is the class bound to a known key, the class of a class name, or the declared type.
+     *
+     * @param array<int,Node|string|int|float> $args
+     * @param array<string,string> $bindings
+     */
+    private static function getContainerAlternativeType(
+        CodeBase $code_base,
+        Context $context,
+        FunctionInterface $function,
+        array $args,
+        ?string $string,
+        array $bindings
+    ): UnionType {
+        if ($string === null) {
+            unset($args[0]);
+            return self::getDeclaredReturnType($code_base, $context, $function, $args);
+        }
+        $name = \ltrim($string, '\\');
+        $binding = $bindings[$name] ?? null;
+        $type = self::getClassType($code_base, $binding ?? $name, true);
+        if ($type) {
+            return $type;
+        }
+        $args[0] = $string;
+        return self::getDeclaredReturnType($code_base, $context, $function, $args);
     }
 
     private static function makeCarbonOverride(CodeBase $code_base): ?Closure
