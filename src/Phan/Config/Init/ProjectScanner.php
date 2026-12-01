@@ -38,7 +38,6 @@ use function str_starts_with;
  * Tests (not parsed): see findTestDirectories().
  *
  * @internal
- * @phan-file-suppress PhanPluginDescriptionlessCommentOnPublicMethod
  */
 final class ProjectScanner
 {

@@ -6,7 +6,6 @@ namespace LaravelPlugin;
 
 use ast;
 use ast\Node;
-use Phan\Library\Paths;
 use Phan\Library\StaticIncludeResolver;
 
 /**
@@ -414,9 +413,7 @@ final class StaticEvaluator
     }
 
     /**
-     * Returns the path of the file in `require __DIR__ . '/other.php'` (also include, require_once, include_once,
-     * and the other path expressions that StaticIncludeResolver knows, such as `dirname(__DIR__) . '/other.php'`),
-     * or null if $expr is not that or the path is not absolute.
+     * Returns the path of the file in `require __DIR__ . '/other.php'` (also include, require_once, include_once), or null if $expr is not that.
      *
      * @param Node|string|int|float|bool|null $expr
      */
@@ -425,8 +422,17 @@ final class StaticEvaluator
         if (!($expr instanceof Node) || $expr->kind !== ast\AST_INCLUDE_OR_EVAL || $expr->flags === ast\flags\EXEC_EVAL) {
             return null;
         }
-        $included = StaticIncludeResolver::resolvePathExpression($expr->children['expr'], $path);
-        return $included !== null && Paths::isAbsolutePath($included) ? $included : null;
+        $concat = $expr->children['expr'];
+        if (!($concat instanceof Node) || $concat->kind !== ast\AST_BINARY_OP || $concat->flags !== ast\flags\BINARY_CONCAT) {
+            return null;
+        }
+        $dir = $concat->children['left'];
+        $relative = $concat->children['right'];
+        if (!($dir instanceof Node) || $dir->kind !== ast\AST_MAGIC_CONST || $dir->flags !== ast\flags\MAGIC_DIR ||
+            !\is_string($relative) || $relative === '' || ($relative[0] !== '/' && $relative[0] !== '\\')) {
+            return null;
+        }
+        return \dirname($path) . $relative;
     }
 
     /**

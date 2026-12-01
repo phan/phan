@@ -17,7 +17,6 @@ use function is_string;
  * or by the packages that `replace` or `provide` it. The other installed packages are only reachable from `require-dev`.
  *
  * @internal
- * @phan-file-suppress PhanPluginDescriptionlessCommentOnPublicMethod
  */
 final class InstalledPackages
 {

@@ -20,7 +20,6 @@ use function substr;
  * Nothing here emits PHP warnings (Phan's error handler treats a warning as a crash).
  *
  * @internal
- * @phan-file-suppress PhanPluginDescriptionlessCommentOnPublicMethod
  */
 final class ProjectWalker
 {
