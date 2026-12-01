@@ -1740,8 +1740,8 @@ class CLI
         try {
             foreach ($relative_parts as $i => $part) {
                 $path .= $separator . $part;
-                $candidate = self::normalizePathForExcludeFileRegex($i === $last ? $path : $path . '/', $separator);
-                if (\preg_match($exclude_file_regex, $candidate) > 0) {
+                $candidate = self::findMatchedPathForExcludeFileRegex($exclude_file_regex, $i === $last ? $path : $path . '/', $separator);
+                if ($candidate !== null) {
                     return $candidate;
                 }
             }
@@ -2714,11 +2714,40 @@ EOB
         string $exclude_file_regex,
         string $path_name
     ): bool {
-        return \preg_match($exclude_file_regex, self::normalizePathForExcludeFileRegex($path_name)) > 0;
+        return self::findMatchedPathForExcludeFileRegex($exclude_file_regex, $path_name) !== null;
     }
 
     /**
-     * Makes exclude_file_regex behave the same way on Linux/Unix and on Windows: on Windows, '\' is replaced with '/'.
+     * Returns the normalized form of $path_name that $exclude_file_regex matches, or null if it matches none of them.
+     *
+     * The path is first matched without its leading `./` (see normalizePathForExcludeFileRegex()).
+     * For compatibility with configs written for older Phan versions, a path that starts with `./`
+     * (from a directory_list entry such as `.` or `./src`) is then also matched as it is (e.g. by `@^\./skip/@`).
+     *
+     * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
+     * @internal
+     */
+    public static function findMatchedPathForExcludeFileRegex(string $exclude_file_regex, string $path_name, string $separator = DIRECTORY_SEPARATOR): ?string
+    {
+        $normalized = self::normalizePathForExcludeFileRegex($path_name, $separator);
+        if (\preg_match($exclude_file_regex, $normalized) > 0) {
+            return $normalized;
+        }
+        if ($separator === '\\') {
+            $path_name = \str_replace('\\', '/', $path_name);
+        }
+        if ($path_name !== $normalized && \preg_match($exclude_file_regex, $path_name) > 0) {
+            return $path_name;
+        }
+        return null;
+    }
+
+    /**
+     * Makes exclude_file_regex behave the same way on Linux/Unix and on Windows, and for every spelling of directory_list:
+     *
+     * - on Windows, '\' is replaced with '/';
+     * - leading `./` is removed, so that the files found through the directory_list entry `.` (`./src/a.php`) or `./src`
+     *   are matched as `src/a.php`, the same relative path as for the entry `src` (and as printed by --dump-parsed-file-list).
      *
      * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
      * @internal
@@ -2726,9 +2755,9 @@ EOB
     public static function normalizePathForExcludeFileRegex(string $path_name, string $separator = DIRECTORY_SEPARATOR): string
     {
         if ($separator === '\\') {
-            return \str_replace('\\', '/', $path_name);
+            $path_name = \str_replace('\\', '/', $path_name);
         }
-        return $path_name;
+        return \preg_replace('@^(?:\./+)+(?=[^/])@', '', $path_name);
     }
 
     // Bound the percentage to [0, 1]
