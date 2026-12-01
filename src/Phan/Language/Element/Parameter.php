@@ -123,19 +123,27 @@ class Parameter extends Variable
     }
 
     /**
-     * Returns a clone of this parameter for the scope of the function body.
-     *
-     * The body keeps the (at)param type without the null that was added for the default value null
-     * (callers may pass null, but the body is analyzed with the documented type, to avoid noise).
+     * Returns a clone of this parameter for the scope of the function body (see removeNullFromDefault()).
+     * @return static
      */
-    public function cloneForFunctionScope(): Variable
+    public function cloneForFunctionScope(): static
     {
         $result = $this->cloneAsNonVariadic();
-        if ($this->has_null_from_default) {
-            $union_type = $result->getUnionType();
-            $result->setUnionType($union_type->nonNullableClone()->withRealTypeSet($union_type->getRealTypeSet()));
-        }
+        $result->removeNullFromDefault();
         return $result;
+    }
+
+    /**
+     * Removes the null that was added to the (at)param type of this parameter (a clone for the scope of the function body)
+     * for the default value null: callers may pass null, but the body is analyzed with the documented type, as before, to avoid noise.
+     * (If a call omits the argument, null is added back for the analysis of the body with the types of the arguments.)
+     */
+    public function removeNullFromDefault(): void
+    {
+        if ($this->has_null_from_default) {
+            $union_type = $this->getUnionType();
+            $this->setUnionType($union_type->nonNullableClone()->withRealTypeSet($union_type->getRealTypeSet()));
+        }
     }
 
     /**

@@ -6857,7 +6857,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Even though we don't modify the parameter list, we still need to know the types
             // -- as an optimization, we don't run quick mode again if the types didn't change?
             $parameter_list = \array_map(static function (Parameter $parameter): Parameter {
-                return clone $parameter;
+                $parameter_clone = clone $parameter;
+                $parameter_clone->removeNullFromDefault();
+                return $parameter_clone;
             }, $method->getParameterList());
 
             foreach ($parameter_list as $i => $parameter_clone) {
@@ -6942,7 +6944,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Even though we don't modify the parameter list, we still need to know the types
             // -- as an optimization, we don't run quick mode again if the types didn't change?
             $parameter_list = \array_map(static function (Parameter $parameter): Parameter {
-                return $parameter->cloneAsNonVariadic();
+                return $parameter->cloneForFunctionScope();
             }, $method->getParameterList());
 
             // always resolve all arguments outside of quick mode to detect undefined variables, other problems in call arguments.
