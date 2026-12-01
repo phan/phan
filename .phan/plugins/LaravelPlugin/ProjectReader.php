@@ -62,8 +62,8 @@ final class ProjectReader
     private ?string $framework_root = null;
 
     /**
-     * @var bool true if the framework's base configuration files are merged into the application's configuration
-     * (and used for the files it does not have), as in Laravel 11+ (false for an application that extends the container)
+     * @var bool true if the application is bootstrapped as a standard Laravel 11+ application, so that the framework's base
+     * configuration files are merged into its configuration (and used for the files it does not have)
      */
     private bool $uses_base_config = false;
 
@@ -88,8 +88,10 @@ final class ProjectReader
         $custom_container_class = $this->findCustomContainerClass();
         if ($custom_container_class !== null) {
             $this->note("the application extends the container ($custom_container_class): not using the framework's container keys or base configuration");
-        } else {
+        } elseif ($this->usesStandardBootstrap()) {
             $this->uses_base_config = true;
+        } else {
+            $this->note("bootstrap/app.php does not call Application::configure(): not using the framework's base configuration");
         }
 
         $default_aliases = $facade_file !== null ? $this->readDefaultAliases($facade_file) : null;
@@ -128,6 +130,15 @@ final class ProjectReader
             }
         }
         return null;
+    }
+
+    /**
+     * Returns true if bootstrap/app.php calls Application::configure() (the bootstrap of the Laravel 11+ application skeleton).
+     */
+    private function usesStandardBootstrap(): bool
+    {
+        $root = StaticEvaluator::parseFile($this->project_root . \DIRECTORY_SEPARATOR . 'bootstrap' . \DIRECTORY_SEPARATOR . 'app.php');
+        return $root !== null && StaticEvaluator::containsStaticCall($root, self::APPLICATION_CLASS, 'configure');
     }
 
     private function note(string $note): void

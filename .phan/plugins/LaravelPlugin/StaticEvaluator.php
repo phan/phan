@@ -349,6 +349,41 @@ final class StaticEvaluator
     }
 
     /**
+     * Returns true if the file calls the static method $method_name of the class $class_name anywhere
+     * (e.g. `Application::configure(...)` in `bootstrap/app.php`), resolving the class name with the file's `use` statements.
+     *
+     * @param string $class_name the fully qualified class name, without a leading backslash
+     */
+    public static function containsStaticCall(Node $root, string $class_name, string $method_name): bool
+    {
+        $namespace = '';
+        $use_map = [];
+        // Collect the namespace and the `use` statements (of the last namespace of the file)
+        self::walkTopLevel($root, $namespace, $use_map, /** @param array<string,string> $unused_use_map */ static function (Node $unused_stmt, string $unused_namespace, array $unused_use_map): bool {
+            return false;
+        });
+        return self::containsStaticCallInner($root, new self($namespace, $use_map), $class_name, $method_name);
+    }
+
+    private static function containsStaticCallInner(Node $node, self $evaluator, string $class_name, string $method_name): bool
+    {
+        if ($node->kind === ast\AST_STATIC_CALL) {
+            $class = $node->children['class'];
+            $method = $node->children['method'];
+            if ($class instanceof Node && $class->kind === ast\AST_NAME && \is_string($method) && \strcasecmp($method, $method_name) === 0 &&
+                \strcasecmp($evaluator->resolveClassName($class) ?? '', $class_name) === 0) {
+                return true;
+            }
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && self::containsStaticCallInner($child, $evaluator, $class_name, $method_name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The most files that evaluateFile() follows through `return require __DIR__ . '/other.php';`
      */
     public const MAX_INCLUDE_DEPTH = 5;

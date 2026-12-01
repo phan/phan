@@ -265,4 +265,23 @@ EOT;
         // (With the outer directory as the allowed root, the file outside the project is read)
         $this->assertSame(['outside' => true], StaticEvaluator::evaluateFile("$config/require_outside.php", $root));
     }
+
+    /**
+     * The standard Laravel 11+ bootstrap is recognized by a call of Illuminate\Foundation\Application::configure(), not by text.
+     */
+    public function testContainsStaticCall(): void
+    {
+        $cases = [
+            "<?php\nuse Illuminate\\Foundation\\Application;\nreturn Application::configure(basePath: dirname(__DIR__))->create();\n" => true,
+            "<?php\n\$app = \\Illuminate\\Foundation\\Application::configure(dirname(__DIR__))->withRouting()->create();\nreturn \$app;\n" => true,
+            "<?php\n// return Application::configure(basePath: dirname(__DIR__))\nreturn new \\App\\Application(__DIR__);\n" => false,
+            "<?php\nuse App\\Application;\nreturn Application::configure(__DIR__)->create();\n" => false,
+            "<?php\n\$app = new Illuminate\\Foundation\\Application(dirname(__DIR__));\nreturn \$app;\n" => false,
+        ];
+        foreach ($cases as $code => $expected) {
+            $root = StaticEvaluator::parseCode($code);
+            $this->assertInstanceOf(Node::class, $root);
+            $this->assertSame($expected, StaticEvaluator::containsStaticCall($root, 'Illuminate\Foundation\Application', 'configure'), $code);
+        }
+    }
 }

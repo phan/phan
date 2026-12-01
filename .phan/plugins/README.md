@@ -73,6 +73,12 @@ A value that is anything else, such as `env('AUTH_MODEL')` without a default or 
 `return require __DIR__ . '/other.php';` in a configuration file is followed (the other file is parsed in the same way).
 When `config/app.php` or `config/auth.php` exists but what it returns cannot be read, nothing is taken from it or from the framework's
 base configuration: no aliases from the configuration or the defaults (package aliases are still added), and `user()` keeps its declared type.
+The framework's base configuration (Laravel 11+) is only used for an application with the standard bootstrap
+(`bootstrap/app.php` calls `Illuminate\Foundation\Application::configure()`): otherwise a missing `config/app.php` gives no default aliases,
+and a missing `config/auth.php` gives no user model.
+If the analyzed code has a class that extends `Illuminate\Foundation\Application` or `Illuminate\Container\Container`, the application
+may bind its own classes to the core container keys, so `app('config')` and the other keys keep their declared types, and the base configuration is not used.
+A service provider that binds another class to a core key (`$this->app->singleton('config', ...)`) is not detected.
 The plugin does nothing for a project without `laravel/framework` in the code base.
 Set the environment variable `PHAN_DEBUG_LARAVEL_PLUGIN=1` to print what it read.
 
