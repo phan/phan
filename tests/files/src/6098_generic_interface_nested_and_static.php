@@ -129,3 +129,32 @@ function testMethodTemplates(IdChild $c, IdNoTemplatesChild $n): void {
     $r3 = $n->id('text');
     '@phan-debug-var $r3';
 }
+
+// A conditional return type inherited through an untyped method keeps working when an intermediate class renames the template type.
+class CondAlbum6098 {}
+/** @template T */
+interface CondFinder6098 {
+    /** @return ($flag is true ? T : null) */
+    public function find(bool $flag);
+}
+/**
+ * @template T
+ * @implements CondFinder6098<T>
+ */
+abstract class CondBase6098 implements CondFinder6098 {
+    public function find(bool $flag) { return null; }
+}
+/**
+ * @template U
+ * @extends CondBase6098<U>
+ */
+abstract class CondMiddle6098 extends CondBase6098 {}
+/** @extends CondMiddle6098<CondAlbum6098> */
+class CondChild6098 extends CondMiddle6098 {}
+function cond_renamed_6098(CondChild6098 $c): int {
+    $x = $c->find(true);
+    '@phan-debug-var $x';
+    $n = $c->find(false);
+    '@phan-debug-var $n';
+    return $c->find(true);  // should warn
+}

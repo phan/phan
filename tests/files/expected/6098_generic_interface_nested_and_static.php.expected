@@ -19,3 +19,8 @@
 %s:127 PhanUnusedVariable Unused definition of variable $r2
 %s:129 PhanDebugAnnotation @phan-debug-var requested for variable $r3 - it has union type mixed(real=mixed)
 %s:129 PhanUnusedVariable Unused definition of variable $r3
+%s:155 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6098\CondAlbum6098
+%s:155 PhanUnusedVariable Unused definition of variable $x
+%s:157 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type null
+%s:157 PhanUnusedVariable Unused definition of variable $n
+%s:159 PhanTypeMismatchReturn Returning $c->find(true) of type \NS6098\CondAlbum6098 but cond_renamed_6098() is declared to return int
