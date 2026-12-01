@@ -1338,6 +1338,7 @@ final class ProjectScanner
         $classmap = $this->readClassmapPackages($installed);
         $used = [];
         foreach (\array_diff_key($referenced, $declared) as $name => $_) {
+            $name = (string)$name;
             $package = $classmap[$name] ?? null;
             if ($package !== null) {
                 if (!isset($needed[$package])) {
