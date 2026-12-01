@@ -201,7 +201,7 @@ final class LaravelPlugin extends PluginV3 implements
                 self::DEFAULT_GUARD_USER => $this->makeUserOverride(false),
                 self::ANY_GUARD_USER => $this->makeUserOverride(true),
                 self::REQUEST_USER => $this->makeRequestUserOverride(),
-                self::CONTAINER => self::makeContainerOverride($facts->container_bindings),
+                self::CONTAINER => self::makeContainerOverride($facts->container_bindings, $facts->core_container_keys, $this->registered_aliases),
                 self::CARBON => self::makeCarbonOverride($code_base),
             };
             if ($closure) {
@@ -323,13 +323,12 @@ final class LaravelPlugin extends PluginV3 implements
         if (!$code_base->hasClassWithFQSEN($fqsen)) {
             return null;
         }
-        if (!$allow_interface) {
-            $class = $code_base->getClassByFQSENWithoutHydrating($fqsen);
-            if ($class->isInterface() || $class->isTrait()) {
-                return null;
-            }
+        $class = $code_base->getClassByFQSENWithoutHydrating($fqsen);
+        if (!$allow_interface && ($class->isInterface() || $class->isTrait())) {
+            return null;
         }
-        return $fqsen->asType()->asPHPDocUnionType();
+        // (The name of the declaration: $fqsen_string may differ in case, or be a class alias)
+        return $class->getFQSEN()->asType()->asPHPDocUnionType();
     }
 
     private static function makeAuthHelperOverride(CodeBase $code_base): ?Closure
@@ -478,19 +477,22 @@ final class LaravelPlugin extends PluginV3 implements
 
     /**
      * @param array<string,string> $bindings the well-known container keys => the class bound to them (empty if not known)
+     * @param array<string,true> $core_keys the core container keys of the framework (never class names, even if their classes are not known)
+     * @param array<string,string> $registered_aliases the lowercase names of the class aliases registered by this plugin => their names
      */
-    private static function makeContainerOverride(array $bindings): Closure
+    private static function makeContainerOverride(array $bindings, array $core_keys, array $registered_aliases): Closure
     {
+        $mixed_type = UnionType::fromFullyQualifiedPHPDocString('mixed');
         /**
          * @param list<Node|string|int|float> $args
          */
-        return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($bindings): UnionType {
+        return static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($bindings, $core_keys, $registered_aliases, $mixed_type): UnionType {
             $abstract = $args[0] ?? null;
             $alternatives = self::getLiteralAlternatives($code_base, $context, $abstract);
             if ($alternatives !== null) {
                 $result = UnionType::empty();
                 foreach ($alternatives as $string) {
-                    $type = self::getContainerAlternativeType($code_base, $context, $function, $args, $string, $bindings);
+                    $type = self::getContainerAlternativeType($code_base, $context, $function, $args, $string, $bindings, $core_keys, $registered_aliases, $mixed_type);
                     if ($type->isEmpty()) {
                         // One of the values gives an unknown type (e.g. a key that the application binds): so does the call
                         return self::getDeclaredReturnType($code_base, $context, $function, $args);
@@ -521,10 +523,13 @@ final class LaravelPlugin extends PluginV3 implements
     /**
      * Returns the type of `app($string)` (or `resolve()`, `App::make()`) for one possible value of the argument ($string, or null).
      *
-     * It is the class bound to a known key, the class of a class name, or the declared type.
+     * The container looks up the string exactly: a core key is the class bound to it (or `mixed` if that is not known, never a class
+     * with that name), and a string that only matches a class alias of this plugin with a different case is not that class.
      *
      * @param array<int,Node|string|int|float> $args
      * @param array<string,string> $bindings
+     * @param array<string,true> $core_keys
+     * @param array<string,string> $registered_aliases
      */
     private static function getContainerAlternativeType(
         CodeBase $code_base,
@@ -532,15 +537,26 @@ final class LaravelPlugin extends PluginV3 implements
         FunctionInterface $function,
         array $args,
         ?string $string,
-        array $bindings
+        array $bindings,
+        array $core_keys,
+        array $registered_aliases,
+        UnionType $mixed_type
     ): UnionType {
         if ($string === null) {
             unset($args[0]);
             return self::getDeclaredReturnType($code_base, $context, $function, $args);
         }
+        if (isset($core_keys[$string])) {
+            $binding = $bindings[$string] ?? null;
+            return ($binding !== null ? self::getClassType($code_base, $binding, true) : null) ?? $mixed_type;
+        }
         $name = \ltrim($string, '\\');
-        $binding = $bindings[$name] ?? null;
-        $type = self::getClassType($code_base, $binding ?? $name, true);
+        $alias = $registered_aliases[\strtolower($name)] ?? null;
+        if ($alias !== null && $alias !== $name) {
+            // e.g. 'debugbar' for the alias 'Debugbar': the alias loader does not create it
+            return $mixed_type;
+        }
+        $type = self::getClassType($code_base, $name, true);
         if ($type) {
             return $type;
         }

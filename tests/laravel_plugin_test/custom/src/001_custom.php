@@ -24,3 +24,13 @@ function custom_application(): void
     // No config/auth.php, and not the Laravel 11+ bootstrap: as declared
     $user = auth()->user();                    '@phan-debug-var $user';
 }
+
+function custom_container_keys(): void
+{
+    // 'auth' is a core key, which this application may bind to anything: not the facade alias \Auth
+    $auth = app('auth');                       '@phan-debug-var $auth';
+    // The container looks up the exact string: 'Auth' is the alias, 'debugbar' is not 'Debugbar'
+    $facade = app('Auth');                     '@phan-debug-var $facade';
+    $lowercase = app('debugbar');              '@phan-debug-var $lowercase';
+    $debugbar = app('Debugbar');               '@phan-debug-var $debugbar';
+}

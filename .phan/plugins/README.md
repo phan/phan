@@ -80,6 +80,8 @@ and a missing `config/auth.php` gives no user model.
 If the analyzed code has a class that extends `Illuminate\Foundation\Application` or `Illuminate\Container\Container`, the application
 may bind its own classes to the core container keys, so `app('config')` and the other keys keep their declared types, and the base configuration is not used.
 A service provider that binds another class to a core key (`$this->app->singleton('config', ...)`) is not detected.
+A core key is never taken as a class name (`app('auth')` is not the facade alias `\Auth`), and, as in the container, a string must match
+the name of an alias exactly (`app('debugbar')` is not the alias `Debugbar`).
 The plugin does nothing for a project without `laravel/framework` in the code base.
 Set the environment variable `PHAN_DEBUG_LARAVEL_PLUGIN=1` to print what it read.
 

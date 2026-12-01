@@ -9,6 +9,16 @@
                     }
                 }
             }
+        },
+        {
+            "name": "acme/auth-alias",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "Auth": "Illuminate\\Support\\Facades\\Auth"
+                    }
+                }
+            }
         }
     ]
 }

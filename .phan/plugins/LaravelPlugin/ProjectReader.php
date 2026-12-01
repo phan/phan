@@ -19,6 +19,9 @@ final class ProjectFacts
     /**
      * @param array<string,string> $aliases the global class aliases of the application: alias => class (fully qualified, without a leading backslash)
      * @param array<string,string> $container_bindings well-known keys of the service container => the class bound to that key
+     *        (empty if the application may bind other classes to them)
+     * @param array<string,true> $core_container_keys the core keys of the service container (even if their classes are not known),
+     *        which are never class names
      * @param ?string $default_guard the name of the default authentication guard, if known
      * @param array<string,?string> $guard_models the name of each authentication guard => the class of its user model, or null if that is not known
      * @param list<string> $notes what was read and what was skipped (printed with PHAN_DEBUG_LARAVEL_PLUGIN=1)
@@ -26,6 +29,7 @@ final class ProjectFacts
     public function __construct(
         public readonly array $aliases,
         public readonly array $container_bindings,
+        public readonly array $core_container_keys,
         public readonly ?string $default_guard,
         public readonly array $guard_models,
         public readonly array $notes
@@ -100,9 +104,11 @@ final class ProjectReader
             $this->readPackageAliases()
         );
         // An application that extends the container may bind other classes to the core keys
-        $container_bindings = $application_file !== null && $custom_container_class === null ? $this->readContainerBindings($application_file) : [];
+        $core_bindings = $application_file !== null ? $this->readContainerBindings($application_file) : [];
+        $core_container_keys = \array_fill_keys(\array_keys($core_bindings), true);
+        $container_bindings = $custom_container_class === null ? $core_bindings : [];
         [$default_guard, $guard_models] = $this->readAuthGuards();
-        return new ProjectFacts($aliases, $container_bindings, $default_guard, $guard_models, $this->notes);
+        return new ProjectFacts($aliases, $container_bindings, $core_container_keys, $default_guard, $guard_models, $this->notes);
     }
 
     /**

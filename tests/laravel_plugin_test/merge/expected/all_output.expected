@@ -30,7 +30,7 @@ src/003_helpers.php:16 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/003_helpers.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $cache5 - it has union type \Illuminate\Cache\CacheManager
 src/003_helpers.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $app - it has union type \Illuminate\Foundation\Application
 src/003_helpers.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)
-src/003_helpers.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $missing - it has union type (empty union type)
+src/003_helpers.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $missing - it has union type mixed
 src/003_helpers.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $dynamic - it has union type mixed|object
 src/003_helpers.php:24 PhanUndeclaredMethod Call to undeclared method \Illuminate\Cache\CacheManager::undeclaredMethod
 src/003_helpers.php:29 PhanDebugAnnotation @phan-debug-var requested for variable $now - it has union type \Illuminate\Support\Carbon(real=\Carbon\CarbonInterface)
