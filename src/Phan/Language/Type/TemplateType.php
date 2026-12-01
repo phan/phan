@@ -396,6 +396,15 @@ final class TemplateType extends Type
                 continue;
             }
 
+            if ($type instanceof IntersectionType) {
+                // `T&Workflow` is a subtype of each of its parts: it satisfies the bound if one of them does.
+                foreach ($type->getTypeParts() as $part) {
+                    if (self::unionTypeSatisfiesBound($code_base, $part->asPHPDocUnionType(), $bound, $seen_template_names, $template_type_map)) {
+                        continue 2;
+                    }
+                }
+            }
+
             if ($type instanceof ClassStringType) {
                 $class_union_type = $type->getClassUnionType();
                 if (!$class_union_type->isEmpty()) {

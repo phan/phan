@@ -304,8 +304,12 @@ final class IntersectionType extends Type
     public function checkImpossibleCombination(CodeBase $code_base, Context $context): bool
     {
         foreach ($this->type_parts as $i => $type) {
+            if ($type instanceof TemplateType) {
+                // A template type can be resolved to any subtype of its bound, including one implementing the other parts.
+                continue;
+            }
             foreach ($this->type_parts as $j => $other) {
-                if ($j === $i) {
+                if ($j === $i || $other instanceof TemplateType) {
                     continue;
                 }
                 if (!$type->asPHPDocUnionType()->canCastToDeclaredType($code_base, (clone $context)->withStrictTypes(1), $other->asPHPDocUnionType())) {

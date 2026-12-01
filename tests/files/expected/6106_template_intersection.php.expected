@@ -1,0 +1,5 @@
+%s:11 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method outer()
+%s:16 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method inner()
+%s:21 PhanTemplateTypeConstraintViolation Template type T of \NS6106\W::inner() must be compatible with \NS6106\Dim, but U&\NS6106\Workflow was provided in call to \NS6106\W::inner()
+%s:21 PhanTemplateTypeNotUsedInFunctionReturn Template type U not used in return value of function/method bad()
+%s:25 PhanImpossibleIntersectionType Intersection type \NS6106\Workflow&non-zero-int contains part \NS6106\Workflow which cannot cast to the declared type non-zero-int
