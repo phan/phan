@@ -1,0 +1,7 @@
+%s:12 PhanTypeMismatchArgument Argument 1 ($n) is $p of type positive-int but \neg6108() takes negative-int defined at %s:3
+%s:13 PhanTypeMismatchArgument Argument 1 ($n) is $q of type negative-int but \pos6108() takes positive-int defined at %s:5
+%s:16 PhanTypeMismatchArgument Argument 1 ($n) is $z of type non-zero-int but \neg6108() takes negative-int defined at %s:3
+%s:17 PhanTypeMismatchArgument Argument 1 ($n) is $z of type non-zero-int but \pos6108() takes positive-int defined at %s:5
+%s:18 PhanTypeMismatchArgument Argument 1 ($n) is $i of type int but \neg6108() takes negative-int defined at %s:3
+%s:19 PhanTypeMismatchArgument Argument 1 ($n) is $i of type int but \pos6108() takes positive-int defined at %s:5
+%s:25 PhanTypeMismatchReturn Returning $p of type positive-int but r6108() is declared to return negative-int

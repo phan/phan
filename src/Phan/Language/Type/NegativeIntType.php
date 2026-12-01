@@ -49,6 +49,10 @@ final class NegativeIntType extends IntType
             // Phan infers this type from conditions (`$x < 0`), and does not infer a range.
             return $type->overlaps(null, -1);
         }
+        if ($type instanceof PositiveIntType) {
+            // positive-int and negative-int have no value in common
+            return false;
+        }
         if ($type instanceof NonZeroIntType || $type instanceof IntType || $type instanceof FloatType) {
             return true;
         }
@@ -65,6 +69,10 @@ final class NegativeIntType extends IntType
             // As for `int`, a range is rejected only if it has none of these values (`negative-int` for `int<0, 255>`):
             // Phan infers this type from conditions (`$x < 0`), and does not infer a range.
             return $type->overlaps(null, -1);
+        }
+        if ($type instanceof PositiveIntType) {
+            // positive-int and negative-int have no value in common
+            return false;
         }
         if ($type instanceof NonZeroIntType || $type instanceof IntType || $type instanceof FloatType) {
             return true;
