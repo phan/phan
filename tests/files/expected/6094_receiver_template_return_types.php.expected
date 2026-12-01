@@ -105,3 +105,9 @@
 %s:269 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \NS6094\Generic2(real=\NS6094\Generic2)
 %s:277 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS6094\NA|\NS6094\NB(real=object)
 %s:287 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6094\Box<\NS6094\C2>|\NS6094\C2
+%s:290 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS6094\NA|\NS6094\NB(real=object)
+%s:292 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type \NS6094\NA|\NS6094\NB(real=object)
+%s:302 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type (empty union type)
+%s:303 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type ?int|null
+%s:304 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:305 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type null

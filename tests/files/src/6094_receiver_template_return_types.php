@@ -285,3 +285,22 @@ class C2 {
     public function m($x) { return $x; }
 }
 function argumentGivesTheClass(C2 $c): void { $r = $c->m($c); '@phan-debug-var $r'; }
+
+/** @param Tree2<'scalar'>|(Tree2&Marker) $t */
+function bareMemberInIntersection($t): void { $n = $t->root(); '@phan-debug-var $n'; }
+/** @param (Tree2&Marker)|Tree2<'scalar'> $t */
+function bareMemberInIntersectionFirst($t): void { $n = $t->root(); '@phan-debug-var $n'; }
+
+/**
+ * @template T
+ * @param T $x
+ * @return (T is null ? null : T)
+ */
+function identityOrNull($x) { return $x; }
+function unknownSubject($unknown, ?int $maybe, int $i): void {
+    // Nothing is known about the argument: the result is unknown, not null
+    $a = identityOrNull($unknown); '@phan-debug-var $a';
+    $b = identityOrNull($maybe); '@phan-debug-var $b';
+    $c = identityOrNull($i); '@phan-debug-var $c';
+    $d = identityOrNull(null); '@phan-debug-var $d';
+}

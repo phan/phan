@@ -4195,8 +4195,11 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         $class_fqsen = $class->getFQSEN();
         foreach ($union_type->getTypeSet() as $type) {
-            if ($type->isObjectWithKnownFQSEN() && $type->asFQSEN() === $class_fqsen && !$type->getTemplateParameterTypeList()) {
-                return true;
+            // (Also as a part of an intersection type: `Tree<'scalar'>|(Tree&Marker)`)
+            foreach ($type instanceof IntersectionType ? $type->getTypeParts() : [$type] as $part) {
+                if ($part->isObjectWithKnownFQSEN() && $part->asFQSEN() === $class_fqsen && !$part->getTemplateParameterTypeList()) {
+                    return true;
+                }
             }
         }
         return false;

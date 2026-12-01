@@ -410,9 +410,14 @@ final class ConditionalReturnType
             $if_true = $this->withSubjectInNestedConditionals($if_true, self::narrowToCondition($code_base, $arg_type, $this->condition));
             $if_false = $this->withSubjectInNestedConditionals($if_false, self::excludeCondition($code_base, $arg_type, $this->condition));
         }
-        return self::resolveBranch($code_base, $if_true, $matching_lookup, $arg_constant_lookup)->withUnionType(
-            self::resolveBranch($code_base, $if_false, $remaining_lookup, $arg_constant_lookup)
-        );
+        $true_type = self::resolveBranch($code_base, $if_true, $matching_lookup, $arg_constant_lookup);
+        $false_type = self::resolveBranch($code_base, $if_false, $remaining_lookup, $arg_constant_lookup);
+        if (($arg_type === null || $arg_type->isEmpty()) && ($true_type->isEmpty() || $false_type->isEmpty())) {
+            // Nothing is known about the subject, and the type of a branch is not known either
+            // (`(T is null ? null : T)` with an argument of an unknown type): the other branch alone is not the type of the call
+            return UnionType::empty();
+        }
+        return $true_type->withUnionType($false_type);
     }
 
     /**
