@@ -195,7 +195,7 @@ final class LazyInheritedMethodsEligibility
             return 'linked_return';
         }
         if ($code_base->getClassByFQSENWithoutHydrating($link_target_class_fqsen)->getTemplateTypeMap() !== [] ||
-            $link_target->getComment()?->getTemplateTypeList()) {
+            $link_target->getOwnTemplateTypeList()) {
             return 'linked_template';
         }
         if ($root->hasYield()) {

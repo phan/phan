@@ -254,7 +254,7 @@ class Clazz extends AddressableElement
     private $magic_methods_with_static_keyword_without_return_type = [];
 
     /**
-     * @var array<string,true> the names of the magic methods that this class declares
+     * @var array<string,true> the names of the magic methods that this class declares, or gets from a trait,
      * with template types (`(at)method T pick<T>(T $value)`).
      * (The return types of calls are inferred once the class is hydrated, see addTemplateTypeClosuresOfMagicMethods())
      */
@@ -1345,7 +1345,7 @@ class Clazz extends AddressableElement
                 continue;
             }
             $method = $code_base->getMethodByFQSEN($method_fqsen);
-            if (!$method->isFromPHPDoc() || $method->getDefiningFQSEN() !== $method_fqsen) {
+            if (!$method->isFromPHPDoc()) {
                 // A real method of the class takes precedence
                 continue;
             }
@@ -3570,7 +3570,7 @@ class Clazz extends AddressableElement
                 if ($template_parameter_type_map) {
                     $method_template_parameter_type_map = $template_parameter_type_map;
                     // A template type that the method declares itself (`@template T` on a method of `Builder<T>`) is not the class's
-                    foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+                    foreach ($method->getOwnTemplateTypeList() as $method_template_type) {
                         unset($method_template_parameter_type_map[$method_template_type->getName()]);
                     }
                     if ($method_template_parameter_type_map) {
@@ -4528,6 +4528,10 @@ class Clazz extends AddressableElement
                     );
                 }
                 $method = $this->adaptInheritedMethodFromTrait($method);
+                if ($method->isFromPHPDoc() && $method->getOwnTemplateTypeList()) {
+                    // A magic method of the trait with template types (`(at)method T pick<T>(T $value)`)
+                    $this->magic_methods_with_template_types[$method->getName()] = true;
+                }
             }
             $this->addMethod(
                 $code_base,

@@ -14,3 +14,12 @@
 %s:38 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type \ArrayObject
 %s:38 PhanUnusedVariable Unused definition of variable $l
 %s:40 PhanTemplateTypeConstraintViolation Template type V of \Bounds6120::later() must be compatible with W, but 'x' was provided in call to \Bounds6120::later()
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type 42
+%s:64 PhanUnusedVariable Unused definition of variable $a
+%s:66 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $c->get() of type string but \intdiv() takes int
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type 42
+%s:67 PhanUnusedVariable Unused definition of variable $b
+%s:69 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $u->getT() of type string but \intdiv() takes int
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type 42
+%s:70 PhanUnusedVariable Unused definition of variable $d
+%s:72 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $m->get() of type string but \intdiv() takes int

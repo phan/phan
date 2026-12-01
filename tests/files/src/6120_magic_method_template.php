@@ -39,3 +39,35 @@ function test_bounds_6120(Bounds6120 $b, ArrayObject $ao): void {
     '@phan-debug-var $l';
     $b->later('x', $ao);  // should warn
 }
+/**
+ * @template T
+ * @method T pick<T>(T $value)
+ * @method T get()
+ */
+class Base6120 { public function __call(string $n, array $a): mixed { return $a[0] ?? null; } }
+/** @extends Base6120<string> */
+class Child6120 extends Base6120 {}
+/**
+ * @template T
+ * @method T pickT<T>(T $value)
+ * @method T getT()
+ */
+trait Picks6120 {}
+class UsesTrait6120 {
+    /** @use Picks6120<string> */
+    use Picks6120;
+    public function __call(string $n, array $a): mixed { return $a[0] ?? null; }
+}
+/** @mixin Base6120<string> */
+class Mixin6120 { public function __call(string $n, array $a): mixed { return $a[0] ?? null; } }
+function test_shadow_6120(Child6120 $c, UsesTrait6120 $u, Mixin6120 $m): void {
+    $a = $c->pick(42);
+    '@phan-debug-var $a';
+    echo intdiv($c->get(), 2);  // should warn: the class's T is string
+    $b = $u->pickT(42);
+    '@phan-debug-var $b';
+    echo intdiv($u->getT(), 2);  // should warn
+    $d = $m->pick(42);
+    '@phan-debug-var $d';
+    echo intdiv($m->get(), 2);  // should warn
+}

@@ -4304,7 +4304,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         $template_map = $parent_type_option->get()->getTemplateParameterTypeMap($this->code_base, true);
         $method_template_names = [];
-        foreach ($method->getComment()?->getTemplateTypeList() ?? [] as $method_template_type) {
+        foreach ($method->getOwnTemplateTypeList() as $method_template_type) {
             $method_template_names[$method_template_type->getName()] = true;
             unset($template_map[$method_template_type->getName()]);
         }

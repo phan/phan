@@ -650,6 +650,8 @@ class Method extends ClassElement implements FunctionInterface
         // Copy the comment so that features such as templates will work
         $method->comment = $this->comment;
         $method->conditional_return_type = $this->conditional_return_type;
+        // (The class using the trait infers them at calls, see Clazz::addTemplateTypeClosuresOfMagicMethods())
+        $method->magic_method_template_type_list = $this->magic_method_template_type_list;
 
         return $method;
     }
@@ -1655,7 +1657,7 @@ class Method extends ClassElement implements FunctionInterface
         }
         $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base);
         // (A template type of the method with the name of one of the class (PhanTemplateTypeShadowsClass) is inferred from the arguments)
-        foreach ($this->comment?->getTemplateTypeList() ?? [] as $method_template_type) {
+        foreach ($this->getOwnTemplateTypeList() as $method_template_type) {
             unset($template_type_map[$method_template_type->getName()]);
         }
         if (!$template_type_map) {
@@ -1687,7 +1689,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     private function hasTemplateBoundReferringToTemplateType(): bool
     {
-        foreach ($this->comment?->getTemplateTypeList() ?? [] as $template_type) {
+        foreach ($this->getOwnTemplateTypeList() as $template_type) {
             if ($template_type->getBoundUnionType()?->hasTemplateTypeRecursive()) {
                 return true;
             }
@@ -1734,8 +1736,8 @@ class Method extends ClassElement implements FunctionInterface
 
         // A template type that the method declares itself (with the name of one of the class: PhanTemplateTypeShadowsClass)
         // is inferred from the arguments, and is not the template type of the class.
-        if ($template_type_map && $this->comment) {
-            foreach ($this->comment->getTemplateTypeList() as $method_template_type) {
+        if ($template_type_map) {
+            foreach ($this->getOwnTemplateTypeList() as $method_template_type) {
                 unset($template_type_map[$method_template_type->getName()]);
             }
         }

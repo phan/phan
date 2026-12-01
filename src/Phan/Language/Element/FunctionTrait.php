@@ -2223,14 +2223,17 @@ trait FunctionTrait
      */
     public function declaresTemplateTypeInComment(TemplateType $template_type): bool
     {
-        if ($this->magic_method_template_type_list && \in_array($template_type->withIsNullable(false), $this->magic_method_template_type_list, true)) {
-            return true;
-        }
-        if ($this->comment) {
-            // Template types are identical if they have the same name. See TemplateType::instanceForId.
-            return \in_array($template_type->withIsNullable(false), $this->comment->getTemplateTypeList(), true);
-        }
-        return false;
+        // Template types are identical if they have the same name. See TemplateType::instanceForId.
+        return \in_array($template_type->withIsNullable(false), $this->getOwnTemplateTypeList(), true);
+    }
+
+    /**
+     * @return list<TemplateType> the template types that this function-like declares itself:
+     * with `(at)template` in its doc comment, or in the `(at)method` annotation of a magic method (`(at)method T pick<T>(T $value)`)
+     */
+    public function getOwnTemplateTypeList(): array
+    {
+        return $this->comment?->getTemplateTypeList() ?: $this->magic_method_template_type_list;
     }
 
     private function isTemplateTypeUsed(TemplateType $type): bool
@@ -2598,10 +2601,8 @@ trait FunctionTrait
                 }
             }
         }
-        if ($this->comment) {
-            foreach ($this->comment->getTemplateTypeList() as $template_type) {
-                $template_map[$template_type->getName()] = $template_type;
-            }
+        foreach ($this->getOwnTemplateTypeList() as $template_type) {
+            $template_map[$template_type->getName()] = $template_type;
         }
         if (!$template_map) {
             return;
@@ -2761,7 +2762,7 @@ trait FunctionTrait
     public function getTemplateTypeExtractorClosure(CodeBase $code_base, TemplateType $template_type, ?int $skip_index = null): ?Closure
     {
         $closure = $this->getTemplateTypeExtractorClosureFromParameters($code_base, $template_type, $skip_index);
-        if (!$closure && $this->comment) {
+        if (!$closure && $this->getOwnTemplateTypeList()) {
             $closure = $this->getTemplateTypeExtractorClosureFromBounds($code_base, $template_type, $skip_index);
         }
         return $closure;
@@ -2837,12 +2838,9 @@ trait FunctionTrait
      */
     private function getTemplateTypeExtractorClosureFromBounds(CodeBase $code_base, TemplateType $template_type, ?int $skip_index, array $seen = []): ?Closure
     {
-        if (!$this->comment) {
-            return null;
-        }
         $seen[$template_type->getName()] = true;
         $closure = null;
-        foreach ($this->comment->getTemplateTypeList() as $other_template_type) {
+        foreach ($this->getOwnTemplateTypeList() as $other_template_type) {
             if (isset($seen[$other_template_type->getName()])) {
                 continue;
             }
@@ -2887,7 +2885,7 @@ trait FunctionTrait
             return false;
         }
         // (A magic method has no comment of its own)
-        foreach ($this->comment?->getTemplateTypeList() ?? $this->magic_method_template_type_list as $other_template_type) {
+        foreach ($this->getOwnTemplateTypeList() as $other_template_type) {
             if ($other_template_type !== $template_type->withIsNullable(false) && $bound->usesTemplateType($other_template_type) && $this->isTemplateTypeUsed($other_template_type)) {
                 return true;
             }
