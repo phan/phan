@@ -1320,7 +1320,7 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
             if (!$union_type->hasTopLevelArrayShapeTypeInstances()) {
                 return $context;
             }
-            $new_union_type = ArrayType::combineArrayShapeTypesWithField($union_type, $dim_value, MixedType::instance(false)->asPHPDocUnionType());
+            $new_union_type = ArrayType::combineArrayShapeTypesWithNewField($union_type, $dim_value, MixedType::instance(false)->asPHPDocUnionType());
             $variable = clone($variable);
             $variable->setUnionType($new_union_type);
             return $context->withScopeVariable(
