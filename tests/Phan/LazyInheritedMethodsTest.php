@@ -9,6 +9,7 @@ use Phan\Analysis\CloneReplay;
 use Phan\Analysis\EmitOnlyChecks;
 use Phan\Analysis\LazyInheritedMethods;
 use Phan\Analysis\MethodDeclarationAnalyzer;
+use Phan\CLI;
 use Phan\CodeBase;
 use Phan\CodeBase\ClassMap;
 use Phan\CodeBase\InheritedMethodLink;
@@ -86,9 +87,16 @@ PHP;
     /** @var array<string,string|false> environment variables to restore */
     private $saved_env = [];
 
+    /** @var string what the code under test printed with CLI::printToStderr() (the messages of the verify mode) */
+    private $stderr = '';
+
     public function setUp(): void
     {
         parent::setUp();
+        $this->stderr = '';
+        CLI::$stderr_printer = function (string $message): void {
+            $this->stderr .= $message;
+        };
         foreach (['PHAN_LAZY_INHERITED_METHODS', 'PHAN_DISABLE_LAZY_INHERIT', 'PHAN_LAZY_INHERIT_VERIFY', 'PHAN_DISABLE_CLONE_REPLAY', 'PHAN_DUMP_METHOD_STATE_DIGEST', 'PHAN_DUMP_METHOD_STATE_DIGEST_EXTENDED'] as $name) {
             $this->saved_env[$name] = \getenv($name);
             \putenv($name);
@@ -103,6 +111,7 @@ PHP;
         }
         PhaseTimer::resetForTests();
         Config::reset();
+        CLI::$stderr_printer = null;
         parent::tearDown();
     }
 
@@ -343,11 +352,17 @@ PHP;
         $registry->endSideEffectCheck($copy, $state, 'test pipeline');
         $this->assertSame(0, $registry->getViolationCount());
 
+        $this->assertSame('', $this->stderr);
+
         // (This prints the violation)
         $state = $registry->beginSideEffectCheck();
         self::getClass($code_base, '\SSuppress6002')->incrementSuppressIssueCount('PhanUndeclaredMethod');
         $registry->endSideEffectCheck($copy, $state, 'test pipeline');
         $this->assertSame(1, $registry->getViolationCount());
+        $this->assertSame(
+            "PHAN_LAZY_INHERIT_VERIFY: test pipeline for \\SChild6002::a (declared in vendor/6002.php) changed a suppression count of \\SSuppress6002, declared in the analyzed file src/6002.php\n",
+            $this->stderr
+        );
         $this->assertNull(TypedElement::$suppression_count_recorder);
     }
 

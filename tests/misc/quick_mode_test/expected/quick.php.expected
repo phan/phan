@@ -1,0 +1,2 @@
+src/quick.php:39: [W999] UnusedSuppression: Element \quick_mode_unused_suppression suppresses issue PhanTypeMismatchReturn but does not use it
+src/quick.php:47: [C10156] PhanSuspiciousTruthyString: Suspicious attempt to check if $value of type ?int|?string is truthy/falsey. This is false both for '' and '0'

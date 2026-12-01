@@ -1,0 +1,9 @@
+%s:10 PhanSuspiciousWeakTypeComparison Suspicious attempt to compare $type of type \Str6125 to elements of DATABASE_TYPES_6125 of type 'mysql'|'postgresql'|'redis'
+%s:13 PhanImpossibleTypeComparison Impossible attempt to check if $type of type \Str6125 is identical to elements of DATABASE_TYPES_6125 of type 'mysql'|'postgresql'|'redis'
+%s:14 PhanNonClassMethodCall Call to method value on non-class type 'mysql'|'postgresql'|'redis'
+%s:16 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type 'mysql'|'postgresql'|'redis'(real=string)
+%s:19 PhanDebugAnnotation @phan-debug-var requested for variable $ns - it has union type 'mysql'|'postgresql'|'redis'(real=?string)
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $ns - it has union type ?'mysql'|?'postgresql'|?'redis'|?string(real=?string)
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type 1|2(real=int)
+%s:28 PhanDebugAnnotation @phan-debug-var requested for variable $numeric - it has union type string(real=string)
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $ns - it has union type ''|'a'(real=?string)

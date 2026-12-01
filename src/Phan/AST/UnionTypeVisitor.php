@@ -3348,6 +3348,11 @@ class UnionTypeVisitor extends AnalysisVisitor
                     }
                     return $union_type->convertUndefinedToNullable();
                 }
+                $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+                if ($unknown_variables_type && !$unknown_variables_type->isPossiblyUndefined()) {
+                    // e.g. extract($array) may have defined this variable on the branches where it wasn't assigned.
+                    return $union_type->withIsPossiblyUndefined(false)->eraseRealTypeSet()->withUnionType($unknown_variables_type);
+                }
                 if ($this->context->isInGlobalScope()) {
                     $union_type = $union_type->eraseRealTypeSet();
                     if ($this->should_catch_issue_exception) {
@@ -3375,6 +3380,21 @@ class UnionTypeVisitor extends AnalysisVisitor
         if (Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope())) {
             // @phan-suppress-next-line PhanTypeMismatchReturnNullable variable existence was checked
             return Variable::getUnionTypeOfHardcodedGlobalVariableWithName($variable_name);
+        }
+        $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+        if ($unknown_variables_type) {
+            // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+            if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
+                return $unknown_variables_type->withIsPossiblyUndefined(false)->nullableClone();
+            }
+            if ($unknown_variables_type->isPossiblyUndefined()) {
+                // Only on some of the branches that lead here: this is at most possibly undeclared.
+                if ($this->should_catch_issue_exception) {
+                    $this->emitIssue(Issue::PossiblyUndeclaredVariable, $node->lineno, $variable_name);
+                }
+                return $unknown_variables_type->withIsPossiblyUndefined(false)->nullableClone();
+            }
+            return $unknown_variables_type;
         }
         if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
             if (!$this->context->isInGlobalScope()) {
@@ -5572,7 +5592,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         if (\count($result_types) === 0 && $class instanceof Clazz) {
             // TODO: Include suggestion for method name
-            if ($log_error) {
+            if ($log_error && !ContextNode::isMethodOfReceiverKnownToExist($code_base, $context, $class_or_expr, $method_name)) {
                 $this->emitIssue(
                     Issue::UndeclaredMethodInCallable,
                     $context->getLineNumberStart(),
@@ -6057,14 +6077,17 @@ class UnionTypeVisitor extends AnalysisVisitor
             $context,
             $node
         );
+        $result = null;
         foreach ($node_type->getTypeSet() as $type) {
-            if ($type instanceof LiteralStringType) {
-                // Arbitrarily return only the first value.
-                // TODO: Rewrite code using this to work with lists of possible values?
-                return $type->getValue();
+            if (!$type instanceof LiteralStringType) {
+                // e.g. `''|string`: the value may be any string, not one of the literals.
+                return null;
             }
+            // Arbitrarily return only the first value.
+            // TODO: Rewrite code using this to work with lists of possible values?
+            $result ??= $type->getValue();
         }
-        return null;
+        return $result;
     }
 
     /**

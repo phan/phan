@@ -600,7 +600,6 @@ EOB;
         }
         if (\is_array($this->temporary_file_map)) {
             foreach ($this->temporary_file_map as $original_path => $unused_temporary_path) {
-                // @phan-suppress-next-line PhanPartialTypeMismatchArgumentInternal
                 if (!in_array($original_path, $this->file_list, true)) {
                     $this->usage("Need to specify -l '$original_path' if a mapping is included", 1);
                 }

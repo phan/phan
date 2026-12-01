@@ -1,4 +1,3 @@
-%s:21 PhanStaticCallToNonStatic Static call to non-static method \D261B::__construct() defined at %s:42. This would throw an Error.
 %s:21 PhanUndeclaredStaticMethod Static call to undeclared method D261B::__construct()
 %s:26 PhanUndeclaredClassMethod Call to method __construct from undeclared class \Missing261
 %s:26 PhanUndeclaredStaticMethod Static call to undeclared method Missing261::__construct()

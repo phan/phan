@@ -3283,6 +3283,16 @@ class Type implements Stringable
                 // Don't call asRealUnionType() - preserve template types with their constraints
                 return $template_key_type;
             }
+            if ($class->isPHPInternal() && $result->containsNullable() && !$result->hasMixedOrNonEmptyMixedType()) {
+                // The key() of an internal iterator such as ArrayIterator (`int|string|null`) is null only when the iterator
+                // is not valid(), which is never the case for the keys of an iteration.
+                // (Not for a key() declared as mixed: an IteratorIterator has the keys of the iterator that it wraps,
+                // and a generator may yield a null key.)
+                $non_null_result = $result->nonNullableClone();
+                if (!$non_null_result->isEmpty()) {
+                    return $non_null_result;
+                }
+            }
             return $result;
         }
         return StringType::instance(false)->asRealUnionType();
@@ -3472,12 +3482,6 @@ class Type implements Stringable
         $class = $code_base->getClassByFQSEN($fqsen);
         if ($class->isPHPInternal()) {
             return null;
-        }
-        foreach ($ancestor_fqsens as $ancestor_fqsen) {
-            if ($ancestor_fqsen->getName() !== 'Traversable' && $class->getInterfaceType($ancestor_fqsen)->isDefined()) {
-                // The class implements `Iterator<K, V>` or `IteratorAggregate<K, V>` itself (its methods are used).
-                return null;
-            }
         }
         // The template types of a generic class without template parameter types (`ArrayCollection`) are mixed
         $template_parameter_type_map = $class->getTemplateTypeMap() ? $this->getTemplateParameterTypeMap($code_base) : [];

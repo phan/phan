@@ -129,19 +129,25 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             return $this->context;
         }
         // no such variable exists, warn about this
-        Issue::maybeEmitWithParameters(
-            $this->code_base,
-            $this->context,
-            Issue::UndeclaredVariableAssignOp,
-            $node->lineno,
-            [$variable_name],
-            IssueFixSuggester::suggestVariableTypoFix($this->code_base, $this->context, $variable_name)
-        );
+        // (unless e.g. extract($array) with keys Phan doesn't know may have defined it: then its old value has the type of such variables)
+        $old_type = NullType::instance(false)->asPHPDocUnionType();
+        if ($this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+            $old_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name)?->withIsPossiblyUndefined(false) ?? $old_type;
+        } else {
+            Issue::maybeEmitWithParameters(
+                $this->code_base,
+                $this->context,
+                Issue::UndeclaredVariableAssignOp,
+                $node->lineno,
+                [$variable_name],
+                IssueFixSuggester::suggestVariableTypoFix($this->code_base, $this->context, $variable_name)
+            );
+        }
         // Then create the variable
         $variable = new Variable(
             $this->context,
             $variable_name,
-            $get_type(NullType::instance(false)->asPHPDocUnionType()),
+            $get_type($old_type),
             0
         );
         $this->context->addScopeVariable($variable);

@@ -164,7 +164,8 @@ final class LoopCarriedVariables
         }
         if ($var_node && !($flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) &&
             !$context->getOuterLoopNodeOfLoopCarriedVariable($name, $loop_node) &&
-            self::isUnconditionalRead($code_base, $context, $loop_node, $var_node)) {
+            self::isUnconditionalRead($code_base, $context, $loop_node, $var_node)
+            && !$context->isVariablePossiblyDefinedByUnknownVariables($name)) {
             // On the first iteration, nothing can have assigned the variable before this read.
             // (Not for `$x ?? $default`, `isset($x)`, etc., which expect that the variable may be undefined)
             Issue::maybeEmitWithParameters(
@@ -250,6 +251,10 @@ final class LoopCarriedVariables
                 continue;
             }
             foreach ($read_contexts as $lineno => [$read_context, $suggestion]) {
+                if ($read_context->isVariablePossiblyDefinedByUnknownVariables($name)) {
+                    // e.g. extract($array) with keys Phan doesn't know may have defined it
+                    continue;
+                }
                 Issue::maybeEmitWithParameters(
                     $code_base,
                     $read_context,

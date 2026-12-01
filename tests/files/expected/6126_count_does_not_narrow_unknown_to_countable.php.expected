@@ -1,0 +1,8 @@
+%s:6 PhanDebugAnnotation @phan-debug-var requested for variable $arr - it has union type non-empty-array<mixed,mixed>(real=non-empty-array<mixed,mixed>)
+%s:6 PhanTypeMismatchArgumentNullableInternal Argument 1 ($value) is $arr of type ?array but \count() takes \Countable|\ResourceBundle|\SimpleXMLElement|array (expected type to be non-nullable)
+%s:7 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:8 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type object(real=object)
+%s:9 PhanDebugAnnotation @phan-debug-var requested for variable $ao - it has union type \ArrayObject(real=\ArrayObject)
+%s:10 PhanDebugAnnotation @phan-debug-var requested for variable $u - it has union type \Countable|array(real=\Countable|array)
+%s:14 PhanTypeMismatchArgumentNullableInternal Argument 1 ($value) is $c of type ?\Countable but \count() takes \Countable|\ResourceBundle|\SimpleXMLElement|array (expected type to be non-nullable)
+%s:15 PhanUndeclaredMethod Call to undeclared method \Countable::map

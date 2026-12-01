@@ -1,0 +1,10 @@
+%s:35 PhanTypeMismatchReturnProbablyReal Returning new Coll6123($a) of type \Coll6123<int|string,TValue> but collect6123() is declared to return \Coll6123<TKey,TValue> (real type \Coll6123) (the inferred real return type has nothing in common with the declared phpdoc return type)
+%s:43 PhanTemplateTypeConstraintViolation Template type TKey of \Coll6123::merge() must be compatible with int|string, but ?string was provided in call to \Coll6123::merge()
+%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type 'a'
+%s:44 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:44 PhanUnusedVariable Unused definition of variable $k
+%s:47 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string(real=int|string)
+%s:47 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:47 PhanUnusedVariable Unused definition of variable $k
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type mixed(real=mixed)
+%s:57 PhanUnusedVariable Unused definition of variable $key

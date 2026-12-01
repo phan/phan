@@ -1,0 +1,17 @@
+%s:10 PhanImpossibleCondition Impossible attempt to cast ['k'=>$this,'run'] of type array{k:static,0:'run'} to callable
+%s:12 PhanParamTooFewInternalUnpack Call with 0 or more arg(s) to \is_callable(callable|mixed $value, bool $syntax_only = false, string &$callable_name = null) which requires 1 arg(s). This may throw an ArgumentCountError if there are too few args at runtime.
+%s:13 PhanUndeclaredMethod Call to undeclared method \Audit6131::zz
+%s:14 PhanUnusedVariable Unused definition of variable $f
+%s:15 PhanParamTooFewInternalUnpack Call with 0 or more arg(s) to \method_exists(class-string|object $object_or_class, string $method) which requires 2 arg(s). This may throw an ArgumentCountError if there are too few args at runtime.
+%s:17 PhanUnusedVariable Unused definition of variable $g
+%s:18 PhanParamTooFewInternalUnpack Call with 0 or more arg(s) to \in_array($needle, array $haystack, bool $strict = false) which requires 2 arg(s). This may throw an ArgumentCountError if there are too few args at runtime.
+%s:20 PhanParamTooFewInternalUnpack Call with 1 or more arg(s) to \in_array($needle, array $haystack, bool $strict = false) which requires 2 arg(s). This may throw an ArgumentCountError if there are too few args at runtime.
+%s:21 PhanUnusedVariable Unused definition of variable $h
+%s:22 PhanParamTooFewInternalUnpack Call with 0 or more arg(s) to \count(\Countable|array $value, int $mode = 0) which requires 1 arg(s). This may throw an ArgumentCountError if there are too few args at runtime.
+%s:24 PhanUnusedVariable Unused definition of variable $i
+%s:35 PhanTypeInvalidCallableArraySize In a place where phan was expecting a callable, saw an array of size 1, but callable arrays must be of size 2
+%s:35 PhanTypeMismatchArgumentInternalReal Argument 1 ($callback) is [$this] of type array{0:static} but \call_user_func() takes callable
+%s:41 PhanParamTooFewInternalUnpack Call with 0 or more arg(s) to \extract(array &$array, int $flags = 0, string $prefix = '') which requires 1 arg(s). This may throw an ArgumentCountError if there are too few args at runtime.
+%s:46 PhanUnusedVariable Unused definition of variable $e
+%s:50 PhanCoalescingNeverNull Using non-null $b of type 3 as the left hand side of a null coalescing (??) operation. The right hand side may be unnecessary.
+%s:50 PhanCoalescingNeverUndefined Using $b ?? null seems unnecessary - the expression appears to always be defined

@@ -32,6 +32,26 @@ use function json_encode;
  */
 class FallbackMethodTypesVisitor extends AnalysisVisitor
 {
+    /**
+     * @var ?\WeakMap<FunctionInterface,Node> in quick mode, the nodes of the functions that are being analyzed,
+     * which Analyzable::setNode() does not store
+     */
+    private static $nodes_being_analyzed = null;
+
+    /**
+     * In quick mode, record the node of a function that is being analyzed (or forget it with null),
+     * so that inferTypes() can use it.
+     */
+    public static function setNodeBeingAnalyzed(FunctionInterface $func, ?Node $node): void
+    {
+        self::$nodes_being_analyzed ??= new \WeakMap();
+        if ($node) {
+            self::$nodes_being_analyzed[$func] = $node;
+        } else {
+            unset(self::$nodes_being_analyzed[$func]);
+        }
+    }
+
     /** @var associative-array<mixed, list<UnionType>> the list of union types assigned to a variable */
     public $known_types = [];
     /** @var associative-array<mixed, true> the set of variables with unknown types */
@@ -50,9 +70,9 @@ class FallbackMethodTypesVisitor extends AnalysisVisitor
      */
     public static function inferTypes(CodeBase $code_base, FunctionInterface $func): array
     {
-        $function_node = $func->getNode();
+        // (--quick does not store the nodes of functions, but the node of the function being analyzed is known)
+        $function_node = $func->getNode() ?? (self::$nodes_being_analyzed[$func] ?? null);
         if (!$function_node instanceof Node) {
-            // XXX this won't work in --quick due to not storing nodes.
             return [];
         }
         $stmts = $function_node->children['stmts'] ?? null;

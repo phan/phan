@@ -511,6 +511,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if (\is_string($var_name)) {
                 // TODO: Make this work in branches
                 $context->unsetScopeVariable($var_name);
+                // (an earlier extract() of unknown keys doesn't define it any more)
+                $context->recordUnsetOfPossiblyUnknownVariable($var_name);
             }
             // I think DollarDollarPlugin already warns, so don't warn here.
         } elseif ($kind === ast\AST_DIM) {
@@ -967,6 +969,18 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($was_undeclared || (!$this->context->getScope()->hasVariableWithName($variable_name)
             && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope()))
         ) {
+            // (For a named argument, at the point where it was evaluated, before the later arguments)
+            // @phan-suppress-next-line PhanUndeclaredProperty set in visitVar()
+            $unknown_variables_type = $was_undeclared ? ($node->unknown_variable_type_of_named_argument ?? null)
+                : $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+            if ($unknown_variables_type instanceof UnionType) {
+                // e.g. extract($array) with keys Phan doesn't know may have defined this variable
+                // (on some of the branches that lead here, if the type is possibly undefined).
+                if ($unknown_variables_type->isPossiblyUndefined()) {
+                    $this->emitIssue(Issue::PossiblyUndeclaredVariable, $node->lineno, $variable_name);
+                }
+                return;
+            }
             $this->emitIssueWithSuggestion(
                 Variable::chooseIssueForUndeclaredVariable($this->context, $variable_name),
                 $node->lineno,
@@ -1105,6 +1119,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $variable_type = $scope->getVariableByName($variable_name)->getUnionType();
         if (!$variable_type->isPossiblyUndefined()) {
+            return null;
+        }
+        if ($this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+            // e.g. extract($array) may have defined it on the branches where it wasn't assigned.
             return null;
         }
         if (LoopCarriedVariables::isSeedType($variable_type)) {
@@ -1355,9 +1373,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 // but with the scope of this point, since a later argument can assign the variable (`f(a: $var, b: $var = 1)`).
                 $variable_name = $node->children['name'];
                 // @phan-suppress-next-line PhanUndeclaredProperty this is added for analyzeCallToFunctionLike()
-                $node->is_undeclared_variable_of_named_argument = \is_string($variable_name)
+                $node->is_undeclared_variable_of_named_argument = $is_undeclared = \is_string($variable_name)
                     && !$this->context->getScope()->hasVariableWithName($variable_name)
                     && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope());
+                if ($is_undeclared) {
+                    // Whether an earlier extract() may have defined it at this point (a later argument may call extract())
+                    // @phan-suppress-next-line PhanUndeclaredProperty this is added for analyzeCallToFunctionLike()
+                    $node->unknown_variable_type_of_named_argument = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+                }
             }
             if (!\array_key_exists($parent_kind, self::SKIP_VAR_CHECK_TYPES)
                 && !($parent_kind === ast\AST_RETURN && $this->isInFunctionReturningReference())) {
@@ -4755,7 +4778,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $calling_class_type = $this->context->getScope()->getVariableByName('this')->getUnionType()->asExpandedTypes($this->code_base);
         }
         // Allow calling its own methods and class's methods.
-        return $calling_class_type->hasType($method->getClassFQSEN()->asType());
+        if ($calling_class_type->hasType($method->getClassFQSEN()->asType())) {
+            return true;
+        }
+        // PHP also allows `Sub::method()` when `$this` is an instance of Sub, which it can be in an instance method of an
+        // ancestor of Sub (it throws an Error otherwise). Phan can't prove that `$this` isn't a Sub there.
+        return $calling_class_fqsen !== null
+            && $method->getClassFQSEN()->asType()->asExpandedTypes($this->code_base)->hasType($calling_class_fqsen->asType());
     }
 
     /**
