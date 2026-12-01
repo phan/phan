@@ -31,6 +31,7 @@ use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Scope\BranchScope;
 use Phan\Language\Scope\GlobalScope;
 use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\LiteralIntType;
 use Phan\Language\Type\TrueType;
 use Phan\Library\StringUtil;
 use RuntimeException;
@@ -1220,7 +1221,11 @@ class Context extends FileRef
     /** The name of the pseudo-variable recording that one of the pseudo-variables above was added in this function */
     private const VAR_NAME_HAS_UNKNOWN_VARIABLES = "phan\0has unknown variables";
 
-    /** The prefix of the names of pseudo-variables recording that a variable was unset after such variables may have been defined */
+    /**
+     * The prefix of the names of pseudo-variables recording that a variable was unset after such variables may have been defined.
+     * Its type is the literal 1 while it applies, and 0 after a later `extract()` may define the variable again
+     * (so that a merge of branches where it does and doesn't apply has a type with 1 and something else).
+     */
     private const VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES = "phan\0unset after unknown variables ";
 
     /**
@@ -1243,7 +1248,7 @@ class Context extends FileRef
             $variable_name = (string)$variable_name;
             if (\str_starts_with($variable_name, self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES)
                 && ($prefix === null || \str_starts_with(\substr($variable_name, \strlen(self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES)), $prefix))) {
-                $this->scope->addVariable(new Variable($this, $variable_name, UnionType::empty()->withIsDefinitelyUndefined(), 0));
+                $this->scope->addVariable(new Variable($this, $variable_name, LiteralIntType::instanceForValue(0, false)->asRealUnionType(), 0));
             }
         }
     }
@@ -1254,7 +1259,7 @@ class Context extends FileRef
     public function recordUnsetOfPossiblyUnknownVariable(string $variable_name): void
     {
         if ($this->getTypeOfPossiblyUnknownVariable($variable_name) !== null) {
-            $this->scope->addVariable(new Variable($this, self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES . $variable_name, UnionType::empty(), 0));
+            $this->scope->addVariable(new Variable($this, self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES . $variable_name, LiteralIntType::instanceForValue(1, false)->asRealUnionType(), 0));
         }
     }
 
@@ -1270,10 +1275,18 @@ class Context extends FileRef
         if ($variable_name === 'this' || !$this->scope->hasVariableWithName(self::VAR_NAME_HAS_UNKNOWN_VARIABLES)) {
             return null;
         }
+        // Whether unset($x) after extract() applies on all (or some) of the branches that lead here
+        $is_possibly_unset = false;
         $unset = $this->scope->getVariableByNameOrNull(self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES . $variable_name);
-        if ($unset && !$unset->getUnionType()->isPossiblyUndefined()) {
-            // unset($x) after extract()
-            return null;
+        if ($unset) {
+            $unset_type = $unset->getUnionType();
+            if ($unset_type->hasTypeMatchingCallback(static fn(Type $type): bool => $type instanceof LiteralIntType && $type->getValue() === 1)) {
+                if (!$unset_type->isPossiblyUndefined() && $unset_type->typeCount() === 1) {
+                    // unset($x) after extract()
+                    return null;
+                }
+                $is_possibly_unset = true;
+            }
         }
         $types = [];
         $is_possibly_undefined = true;
@@ -1292,7 +1305,7 @@ class Context extends FileRef
         if (!$types) {
             return null;
         }
-        return UnionType::merge($types)->withIsPossiblyUndefined($is_possibly_undefined);
+        return UnionType::merge($types)->withIsPossiblyUndefined($is_possibly_undefined || $is_possibly_unset);
     }
 
     /**

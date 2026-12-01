@@ -25,3 +25,5 @@
 %s:118 PhanUndeclaredVariable Variable $s_a is undeclared
 %s:140 PhanTypeSuspiciousEcho Suspicious argument $pa of type null= for an echo/print statement
 %s:140 PhanUndeclaredVariable Variable $pa is undeclared (Did you mean $p_a)
+%s:149 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared
+%s:157 PhanPossiblyUndeclaredVariable Variable $z is possibly undeclared

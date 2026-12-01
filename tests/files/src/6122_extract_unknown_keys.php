@@ -139,3 +139,20 @@ function extract_shape_prefix_6122(): void {
     echo $p_a, $p_5;
     echo $pa;  // still reported: PHP adds an underscore
 }
+
+/** @param array<string,int> $params */
+function extract_conditional_unset_6122(array $params, bool $flag): void {
+    extract($params);
+    if ($flag) {
+        unset($x);
+    }
+    echo $x;  // possibly undeclared: unset on one branch
+    unset($y);
+    extract($params);
+    echo $y;  // extract() may define it again
+    unset($z);
+    if ($flag) {
+        extract($params);
+    }
+    echo $z;  // possibly undeclared: defined again on one branch
+}
