@@ -26,3 +26,16 @@ function truthy_nested_dim_array_6124(array $s, array $nested): void {
         '@phan-debug-var $nested';
     }
 }
+
+/**
+ * @param array{config:ArrayAccess} $app
+ * @param array|bool|null|object $row
+ */
+function truthy_nested_dim_known_6124(array $app, $row): void {
+    if ($app['config']['useRedis']) {
+        $app['config']->offsetGet('x');  // $app['config'] is an object, not an array shape
+    }
+    if ($row['total']) {
+        '@phan-debug-var $row';  // still narrowed: not null or false
+    }
+}

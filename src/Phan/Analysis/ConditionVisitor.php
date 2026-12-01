@@ -881,8 +881,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             $this->checkRedundantOrImpossibleTruthyCondition($node, $this->context, null, false);
         }
         $container_node = $node->children['expr'];
-        if ($container_node instanceof Node && !$this->areDimContainersKnownArrays($container_node, $this->context)) {
-            // e.g. `if ($x['a']['b'])` where $x['a'] is mixed or may be an ArrayAccess object:
+        if ($container_node instanceof Node && !$this->areDimContainerTypesKnown($container_node, $this->context)) {
+            // e.g. `if ($x['a']['b'])` where $x['a'] is mixed (it may be an ArrayAccess object):
             // don't replace the type of the container with an array shape.
             return $this->context;
         }

@@ -4,3 +4,5 @@
 %s:21 PhanTypePossiblyInvalidDimOffset Possibly invalid offset 'b' of $s['a'] of array type array{b?:int}
 %s:23 PhanNonClassMethodCall Call to method set on non-class type array{b:non-zero-int}
 %s:25 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type array{a:array{b:non-zero-int}|non-empty-array<string,?int>}|non-empty-array<string,array<string,?int>>(real=array{a:array{b:non-zero-int}|non-empty-array<string,?int>}|non-empty-array<mixed,mixed>)
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $row - it has union type array{total:non-empty-mixed}|non-empty-array<mixed,mixed>|object|true(real=array{total:non-empty-mixed}|non-empty-mixed)
+%s:38 PhanTypeArraySuspiciousNullable Suspicious array access to $row of nullable type array|bool|null|object

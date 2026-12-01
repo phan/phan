@@ -974,9 +974,10 @@ trait ConditionVisitorUtil
 
     /**
      * Returns false if the type of $node or of any container of $node in a chain of dims such as `$x['a']['b']`
-     * is unknown, mixed or possibly an object (e.g. an ArrayAccess object), which a narrowed field must not turn into an array shape.
+     * is unknown or mixed, or is an object without array types: it may be an ArrayAccess object,
+     * which a narrowed field must not turn into an array shape.
      */
-    final protected function areDimContainersKnownArrays(Node $node, Context $context): bool
+    final protected function areDimContainerTypesKnown(Node $node, Context $context): bool
     {
         while (true) {
             try {
@@ -984,7 +985,7 @@ trait ConditionVisitorUtil
             } catch (\Exception) {
                 return false;
             }
-            if ($type->isEmpty() || $type->hasPossiblyObjectTypes()) {
+            if ($type->isEmpty() || $type->hasMixedOrNonEmptyMixedType() || ($type->hasPossiblyObjectTypes() && !$type->hasArray())) {
                 return false;
             }
             if ($node->kind !== ast\AST_DIM) {
