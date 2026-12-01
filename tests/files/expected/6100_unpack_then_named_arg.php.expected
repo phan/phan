@@ -1,0 +1,14 @@
+%s:12 PhanArgumentUnpackingUsedWithNamedArgument Cannot use argument unpacking after a named argument in (slot: 'z', ...($list))
+%s:12 PhanPositionalArgumentAfterNamedArgument Saw positional argument (...($list)) after a named argument slot: 'z'
+%s:16 PhanDuplicateNamedArgument Saw a call with arguments (a: 'y') and (...(['x'])) passed to the same parameter of \h6100(string $a = '', int $b = 0) defined at %s:14
+%s:27 PhanDuplicateNamedArgument Saw a call with arguments (a: 'x') and (...($n)) passed to the same parameter of \h6100(string $a = '', int $b = 0) defined at %s:14
+%s:28 PhanDuplicateNamedArgument Saw a call with arguments (b: 1) and (...($s)) passed to the same parameter of \h6100(string $a = '', int $b = 0) defined at %s:14
+%s:28 PhanParamTooMany Call with 3 arg(s) to \h6100(string $a = '', int $b = 0) which only takes 2 arg(s) defined at %s:14
+%s:34 PhanDuplicateNamedArgument Saw a call with arguments (b: 'z') and (...(['y'])) passed to the same parameter of \f3_6100(mixed|string $a = '', mixed|string $b = '', mixed|string $c = '') defined at %s:31
+%s:43 PhanParamTooFewUnpack Call with 1 or more arg(s) to \r2_6100($a, $b) which requires 2 arg(s) defined at %s:36. This may throw an ArgumentCountError if there are too few args at runtime.
+%s:47 PhanDuplicateNamedArgument Saw a call with arguments (b: 'z') and (...(['y'])) passed to the same parameter of \f3_6100(mixed|string $a = '', mixed|string $b = '', mixed|string $c = '') defined at %s:31
+%s:48 PhanMissingNamedArgument Missing named argument for $a in call to \r1_6100($a, mixed|string $b = '') defined at %s:37
+%s:52 PhanMissingNamedArgument Missing named argument for $a in call to \r1_6100($a, mixed|string $b = '') defined at %s:37
+%s:53 PhanDuplicateNamedArgument Saw a call with arguments (b: 'y') and (...(['b'=>'x'])) passed to the same parameter of \r1_6100($a, mixed|string $b = '') defined at %s:37
+%s:53 PhanMissingNamedArgument Missing named argument for $a in call to \r1_6100($a, mixed|string $b = '') defined at %s:37
+%s:65 PhanDuplicateNamedArgument Saw a call with arguments (a: 'x') and (...($shapes)) passed to the same parameter of \r1_6100($a, mixed|string $b = '') defined at %s:37

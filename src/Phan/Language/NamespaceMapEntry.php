@@ -75,7 +75,6 @@ class NamespaceMapEntry implements \Serializable
 
     /**
      * @param array{0:string, 1:string, 2:string, 3:int, 4:bool} $representation
-     * @suppress PhanAccessReadOnlyProperty TODO fix #3179
      */
     public function __unserialize(array $representation): void
     {

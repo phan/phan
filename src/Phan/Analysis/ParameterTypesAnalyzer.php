@@ -1492,7 +1492,22 @@ class ParameterTypesAnalyzer
                         $type_is_exclusively_from_default ||
                         ($parent_parameter_type->isExclusivelyNarrowedFormOf($code_base, $parameter_type) &&
                         ($parameter_type->isExclusivelyArray() || ($has_inherit_doc ??= self::hasInheritDocAnnotation($method))))) {
+                    $keeps_null_from_default = false;
+                    if ($parent_parameter->hasNullFromDefault()) {
+                        // The null was added to the (at)param type of the parent parameter for its default null.
+                        // It is inherited the same way (accepted from callers, not seen by the body) if this parameter also
+                        // has no native type and the default null, and it is not inherited otherwise.
+                        $keeps_null_from_default = $parameter->hasDefaultValue() &&
+                            $parameter->getDefaultValueLiteralType()->isType(NullType::instance(false)) &&
+                            !$parameter_type->hasRealTypeSet();
+                        if (!$keeps_null_from_default) {
+                            $parent_parameter_type = $parent_parameter_type->nonNullableClone();
+                        }
+                    }
                     $parameter->setUnionType($parent_parameter_type->eraseRealTypeSetRecursively()->withRealTypeSet($parameter_type->getRealTypeSet()));
+                    if ($keeps_null_from_default) {
+                        $parameter->setHasNullFromDefault();
+                    }
                     if ($parameter->getFlags() & Parameter::PARAM_MODIFIER_FLAGS) {
                         self::inheritPromotedPropertyType($code_base, $method, $parameter, $parent_parameter_type, $child_class_index);
                     }

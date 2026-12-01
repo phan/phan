@@ -1,0 +1,5 @@
+%s:5 PhanDebugAnnotation @phan-debug-var requested for variable $forms - it has union type array{}|iterable(real=array{}|iterable)
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $empty - it has union type array{}(real=array{})
+%s:15 PhanEmptyForeachBody Saw a foreach statement with empty body over array of type array{} (iterating has no side effects)
+%s:15 PhanEmptyForeach Saw a foreach statement with empty iterable type array{}
+%s:15 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects

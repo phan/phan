@@ -234,6 +234,7 @@ final class StateVersionTest extends CodeBaseAwareTestBase
         return [
             // UnaddressableTypedElement
             'setUnionType' => static fn(Parameter $p) => $p->setUnionType(self::intType()),
+            'setHasNullFromDefault' => static fn(Parameter $p) => $p->setHasNullFromDefault(),
             'setFlags' => static fn(Parameter $p) => $p->setFlags(\ast\flags\PARAM_REF),
             'setPhanFlags' => static fn(Parameter $p) => $p->setPhanFlags(Flags::IS_DEPRECATED),
             'enablePhanFlagBits' => static fn(Parameter $p) => $p->enablePhanFlagBits(Flags::IS_DEPRECATED),

@@ -415,7 +415,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         ast\flags\MAGIC_LINE => '__LINE__',
         ast\flags\MAGIC_FILE => '__FILE__',
         ast\flags\MAGIC_DIR => '__DIR__',
-        ast\flags\MAGIC_NAMESPACE => '__NAME__',
+        ast\flags\MAGIC_NAMESPACE => '__NAMESPACE__',
         ast\flags\MAGIC_FUNCTION => '__FUNCTION__',
         ast\flags\MAGIC_METHOD => '__METHOD__',
         ast\flags\MAGIC_CLASS => '__CLASS__',
@@ -1888,7 +1888,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                 return $expr_type->applyBoolCast();
                 // TODO: Warn about invalid casts (#2806)
             case \ast\flags\TYPE_LONG:
-                return IntType::instance(false)->asRealUnionType();
+                return self::typeAfterCastToInt($expr_type);
             case \ast\flags\TYPE_DOUBLE:
                 return FloatType::instance(false)->asRealUnionType();
             case \ast\flags\TYPE_STRING:
@@ -1906,6 +1906,35 @@ class UnionTypeVisitor extends AnalysisVisitor
                     'Unknown type (' . $node->flags . ') in cast'
                 );
         }
+    }
+
+    /**
+     * `(int)$x` keeps the type of `$x` if it is already an int (e.g. `positive-int`, `int<1,10>` or a literal)
+     */
+    private static function typeAfterCastToInt(UnionType $expr_type): UnionType
+    {
+        $int_type = IntType::instance(false);
+        if ($expr_type->isEmpty() || !self::isNonNullableIntTypeList($expr_type->getTypeSet())) {
+            return $int_type->asRealUnionType();
+        }
+        $real_type_set = $expr_type->getRealTypeSet();
+        if (!$real_type_set || !self::isNonNullableIntTypeList($real_type_set)) {
+            $real_type_set = [$int_type];
+        }
+        return $expr_type->withRealTypeSet($real_type_set);
+    }
+
+    /**
+     * @param list<Type> $type_list
+     */
+    private static function isNonNullableIntTypeList(array $type_list): bool
+    {
+        foreach ($type_list as $type) {
+            if (!$type instanceof IntType || $type->isNullable()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

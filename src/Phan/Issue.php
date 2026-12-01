@@ -4023,7 +4023,7 @@ class Issue
                 self::ArgumentUnpackingUsedWithNamedArgument,
                 self::CATEGORY_PARAMETER,
                 self::SEVERITY_CRITICAL,
-                'Cannot mix named arguments and argument unpacking in {CODE}',
+                'Cannot use argument unpacking after a named argument in {CODE}',
                 self::REMEDIATION_B,
                 7058
             ),

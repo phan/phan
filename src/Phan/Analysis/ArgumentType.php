@@ -30,6 +30,8 @@ use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
+use Phan\Language\Type\ListType;
+use Phan\Language\Type\NonEmptyListType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\CallableArrayType;
 use Phan\Language\Type\CallableObjectType;
@@ -218,7 +220,9 @@ final class ArgumentType
         }
 
         // Make sure we don't have too many arguments
-        $argcount_for_check = ($is_unpack ? $argcount + 1 : $argcount);
+        // (An unpacking of unknown length may supply more arguments, except when named arguments follow it:
+        // `f(...$list, name: $x)` is checked with the number of elements that $list is known to have.)
+        $argcount_for_check = ($is_unpack && !self::hasNamedArgument($arglist_children) ? $argcount + 1 : $argcount);
         if (!$suppress_param_validation && $argcount_for_check > $method->getNumberOfParameters() && !self::isVarargs($code_base, $method)) {
             $alternate_found = false;
             foreach ($method->alternateGenerator($code_base) as $alternate_method) {
@@ -368,6 +372,19 @@ final class ArgumentType
         return $method->isAbstract() && $method->isStatic();
     }
 
+    /**
+     * @param array<mixed,mixed> $arguments
+     */
+    private static function hasNamedArgument(array $arguments): bool
+    {
+        foreach ($arguments as $argument) {
+            if ($argument instanceof Node && $argument->kind === ast\AST_NAMED_ARG) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static function emitParamTooMany(
         CodeBase $code_base,
         Context $context,
@@ -442,13 +459,23 @@ final class ArgumentType
                 $context
             )
         ) {
+            if ($method instanceof Method && $method->isNSInternalMember()) {
+                // Name the method that is (at)internal (e.g. of the parent class or the trait), not the inherited copy.
+                // (If only the class that it is accessed through is (at)internal, name the method of that class.)
+                $defining_fqsen = $method->getRealDefiningFQSEN();
+                $method_representation = $defining_fqsen . '()';
+                $method_namespace = $defining_fqsen->getFullyQualifiedClassName()->getNamespace();
+            } else {
+                $method_representation = $method->getRepresentationForIssue();
+                $method_namespace = $method->getElementNamespace();
+            }
             Issue::maybeEmit(
                 $code_base,
                 $context,
                 Issue::AccessMethodInternal,
                 $context->getLineNumberStart(),
-                $method->getRepresentationForIssue(),
-                $method->getElementNamespace() ?: '\\',
+                $method_representation,
+                $method_namespace !== '' ? $method_namespace : '\\',
                 $method->getFileRef()->getFile(),
                 $method->getFileRef()->getLineNumberStart(),
                 ($context->getNamespace()) ?: '\\'
@@ -696,6 +723,7 @@ final class ArgumentType
             }
         }
         $positions_used = null;
+        $possibly_supplied = null;
 
         foreach ($arg_nodes as $original_i => $argument) {
             if (!\is_int($original_i)) {
@@ -733,7 +761,7 @@ final class ArgumentType
                     continue;
                 }
                 if (!\is_array($positions_used)) {
-                    $positions_used = \array_slice($arg_nodes, 0, $original_i);
+                    [$positions_used, $possibly_supplied] = self::positionsUsedByArguments($code_base, $context, $method, \array_slice($arg_nodes, 0, $original_i));
                 }
             } else {
                 // Get the parameter associated with this argument
@@ -806,8 +834,169 @@ final class ArgumentType
             }
         }
         if (\is_array($positions_used)) {
-            self::checkAllNamedArgumentsPassed($code_base, $context, $context->getLineNumberStart(), $method, $positions_used);
+            self::checkAllNamedArgumentsPassed($code_base, $context, $context->getLineNumberStart(), $method, $positions_used, $possibly_supplied);
         }
+    }
+
+    /**
+     * For the checks of duplicate and missing named arguments, returns what the arguments before the first named argument supply:
+     *
+     * 0. The parameter positions that they definitely supply (to the argument that supplies each). An unpacked argument (`...$args`)
+     *    definitely supplies the positions of the elements that it is known to have (the elements of a literal array or the required
+     *    fields of an array shape after the positions before it, the first element of a non-empty list), and the parameters named by its
+     *    known string keys (PHP 8.1+). After an unpacking whose number of elements is not known exactly, the positions are not known.
+     * 1. What they may supply in addition: [the first position from which every position may be supplied (or null),
+     *    whether any parameter may be supplied by name, the names that may be supplied].
+     *
+     * `f(...$list, a: 'x')` is not a duplicate when `$list` may be empty, and `f(...$list, b: 'y')` does not miss `$a`.
+     *
+     * @param array<int,mixed> $arguments
+     * @return array{0:array<int,mixed>,1:array{0:?int,1:bool,2:array<string,true>}}
+     */
+    private static function positionsUsedByArguments(CodeBase $code_base, Context $context, FunctionInterface $method, array $arguments): array
+    {
+        $definite = [];
+        $offset = 0;  // the number of positional values supplied so far, if $offset_is_exact
+        $offset_is_exact = true;
+        $possible_from = null;
+        $any_name = false;
+        $possible_names = [];
+        $definite_names = [];
+        foreach ($arguments as $argument) {
+            if (!($argument instanceof Node) || $argument->kind !== ast\AST_UNPACK) {
+                if ($offset_is_exact) {
+                    $definite[$offset] = $argument;
+                }
+                $offset++;
+                continue;
+            }
+            [$positional_min, $positional_is_exact, $names, $names_are_exact] = self::describeUnpackedArgument($code_base, $context, $argument->children['expr']);
+            if ($offset_is_exact) {
+                for ($j = 0; $j < $positional_min; $j++) {
+                    $definite[$offset + $j] = $argument;
+                }
+            }
+            if (!$positional_is_exact) {
+                $possible_from ??= $offset + $positional_min;
+                $offset_is_exact = false;
+            }
+            $offset += $positional_min;
+            foreach ($names as $name => $is_definite) {
+                if ($is_definite) {
+                    $definite_names[$name] = $argument;
+                }
+                $possible_names[$name] = true;
+            }
+            if (!$names_are_exact) {
+                $any_name = true;
+            }
+        }
+        if ($definite_names) {
+            foreach ($method->getRealParameterList() as $i => $parameter) {
+                $argument = $definite_names[$parameter->getName()] ?? null;
+                if ($argument !== null && !$parameter->isVariadic()) {
+                    $definite[$i] ??= $argument;
+                }
+            }
+        }
+        return [$definite, [$possible_from, $any_name, $possible_names]];
+    }
+
+    /**
+     * Describes the arguments that unpacking $expr supplies:
+     * [the number of leading positional values that it definitely has, whether it has exactly that many,
+     *  the string keys that it may have (true if it definitely has them), whether it has no other string keys]
+     *
+     * @param Node|string|int|float|null $expr
+     * @return array{0:int,1:bool,2:array<string,bool>,3:bool}
+     */
+    private static function describeUnpackedArgument(CodeBase $code_base, Context $context, Node|string|int|float|null $expr): array
+    {
+        if (!$expr instanceof Node) {
+            return [0, false, [], false];
+        }
+        if ($expr->kind === ast\AST_ARRAY) {
+            $count = 0;
+            $names = [];
+            foreach ($expr->children as $element) {
+                if (!$element instanceof Node || $element->kind !== ast\AST_ARRAY_ELEM || ($element->flags & ast\flags\ARRAY_ELEM_REF)) {
+                    // e.g. `...$other` in the array: anything else may follow
+                    return [$count, false, $names, false];
+                }
+                $key = $element->children['key'];
+                if ($key === null) {
+                    if ($names) {
+                        // A positional value after a named one is an error: don't guess
+                        return [$count, false, $names, false];
+                    }
+                    $count++;
+                } elseif (\is_string($key) && (string)(int)$key !== $key) {
+                    $names[$key] = true;
+                } else {
+                    // An integer key, or a string that PHP converts to an integer key (`'0' => $x`)
+                    return [$count, false, $names, false];
+                }
+            }
+            return [$count, true, $names, true];
+        }
+        try {
+            $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false);
+        } catch (\Exception) {
+            return [0, false, [], false];
+        }
+        $type_set = $type->getTypeSet();
+        if (!$type_set) {
+            return [0, false, [], false];
+        }
+        $min = null;
+        $is_exact = true;
+        $names_are_exact = true;
+        $names = null;
+        foreach ($type_set as $type_part) {
+            if ($type_part instanceof ArrayShapeType) {
+                $count = 0;
+                $field_types = $type_part->getFieldTypes();
+                while (isset($field_types[$count]) && !$field_types[$count]->isPossiblyUndefined()) {
+                    $count++;
+                }
+                $part_names = [];
+                foreach ($field_types as $key => $field_type) {
+                    if (\is_string($key)) {
+                        $part_names[$key] = !$field_type->isPossiblyUndefined();
+                    } elseif ($key < 0 || $key >= $count) {
+                        // An optional, negative or non-consecutive integer key
+                        $is_exact = false;
+                    }
+                }
+            } else {
+                $count = $type_part instanceof NonEmptyListType ? 1 : 0;
+                $is_exact = false;
+                // No string key is definite in this part of the union type (`array{a:string}|list<string>`)
+                $part_names = [];
+                if (!$type_part instanceof ListType) {
+                    // e.g. array<string,mixed> or array: any parameter may be supplied by name
+                    $names_are_exact = false;
+                }
+            }
+            if ($names === null) {
+                $names = $part_names;
+            } else {
+                // Definite only if definite in every part of the union type
+                foreach ($part_names as $key => $is_definite) {
+                    $names[$key] = isset($names[$key]) ? ($names[$key] && $is_definite) : false;
+                }
+                foreach ($names as $key => $_) {
+                    if (!isset($part_names[$key])) {
+                        $names[$key] = false;
+                    }
+                }
+            }
+            if ($min !== null && $min !== $count) {
+                $is_exact = false;
+            }
+            $min = $min === null ? $count : \min($min, $count);
+        }
+        return [$min ?? 0, $is_exact, $names, $names_are_exact];
     }
 
     /**
@@ -847,6 +1036,7 @@ final class ArgumentType
             }
         }
         $positions_used = null;
+        $possibly_supplied = null;
 
         foreach ($node->children as $original_i => $argument) {
             if (!\is_int($original_i)) {
@@ -897,7 +1087,7 @@ final class ArgumentType
                     continue;
                 }
                 if (!\is_array($positions_used)) {
-                    $positions_used = \array_slice($node->children, 0, $original_i);
+                    [$positions_used, $possibly_supplied] = self::positionsUsedByArguments($code_base, $context, $method, \array_slice($node->children, 0, $original_i));
                 }
             } else {
                 // Get the parameter associated with this argument
@@ -961,7 +1151,8 @@ final class ArgumentType
             // we're passing an allowable argument
             if ($parameter->isPassByReference()) {
                 if ((!$argument_expression instanceof Node) || !\in_array($argument_kind, self::REFERENCE_NODE_KINDS, true)) {
-                    $is_possible_reference = self::isExpressionReturningReference($code_base, $context, $argument_expression);
+                    $is_possible_reference = self::isPreferRefParameter($method, $parameter) ||
+                        self::isExpressionReturningReference($code_base, $context, $argument_expression);
 
                     if (!$is_possible_reference) {
                         Issue::maybeEmit(
@@ -1018,7 +1209,7 @@ final class ArgumentType
             }
         }
         if (\is_array($positions_used)) {
-            self::checkAllNamedArgumentsPassed($code_base, $context, $node->lineno, $method, $positions_used);
+            self::checkAllNamedArgumentsPassed($code_base, $context, $node->lineno, $method, $positions_used, $possibly_supplied);
         }
     }
 
@@ -1122,15 +1313,22 @@ final class ArgumentType
 
     /**
      * @param array<int,mixed> $positions_used
+     * @param ?array{0:?int,1:bool,2:array<string,true>} $possibly_supplied what unpacked arguments may supply (see positionsUsedByArguments())
      */
     private static function checkAllNamedArgumentsPassed(
         CodeBase $code_base,
         Context $context,
         int $lineno,
         FunctionInterface $method,
-        array $positions_used
+        array $positions_used,
+        ?array $possibly_supplied = null
     ): void {
         if (self::$allow_missing_named_arguments) {
+            return;
+        }
+        [$possible_from, $any_name, $possible_names] = $possibly_supplied ?? [null, false, []];
+        if ($any_name) {
+            // An unpacked array with unknown string keys may supply any parameter
             return;
         }
         foreach ($method->getRealParameterList() as $i => $parameter) {
@@ -1138,6 +1336,10 @@ final class ArgumentType
                 continue;
             }
             if (isset($positions_used[$i])) {
+                continue;
+            }
+            if (($possible_from !== null && $i >= $possible_from) || isset($possible_names[$parameter->getName()])) {
+                // An unpacked argument may supply it
                 continue;
             }
             if ($method->isPHPInternal()) {
@@ -1252,7 +1454,8 @@ final class ArgumentType
             // we're passing an allowable argument
             if ($parameter->isPassByReference()) {
                 if (!\in_array($argument_kind, self::REFERENCE_NODE_KINDS, true)) {
-                    $is_possible_reference = self::isExpressionReturningReference($code_base, $context, $argument);
+                    $is_possible_reference = self::isPreferRefParameter($method, $parameter) ||
+                        self::isExpressionReturningReference($code_base, $context, $argument);
 
                     if (!$is_possible_reference) {
                         Issue::maybeEmit(
@@ -2092,6 +2295,19 @@ final class ArgumentType
             }
         }
         return $is_internal ? Issue::PartialTypeMismatchArgumentInternal : Issue::PartialTypeMismatchArgument;
+    }
+
+    /**
+     * Returns true for the by-reference parameters that PHP declares as "prefer-ref" (ZEND_SEND_PREFER_REF):
+     * they are passed by reference if the argument is a variable, and by value otherwise (e.g. `extract(f())`).
+     */
+    private static function isPreferRefParameter(FunctionInterface $method, Parameter $parameter): bool
+    {
+        if (!$method->isPHPInternal() || !$method instanceof Func || $parameter->getName() !== 'array') {
+            return false;
+        }
+        $name = \strtolower($method->getFQSEN()->getNamespacedName());
+        return $name === 'extract' || $name === 'array_multisort';
     }
 
     /**

@@ -1,0 +1,2 @@
+%s:17 PhanAccessReadOnlyProperty Cannot modify read-only property \Reflector6109->name defined at %s:4
+%s:20 PhanAccessReadOnlyProperty Cannot modify read-only property \Reflector6109->name defined at %s:4

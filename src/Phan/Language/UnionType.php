@@ -2463,6 +2463,9 @@ class UnionType implements Serializable, Stringable
             $new_type = $type->asIterable($code_base);
             if ($new_type) {
                 $result[] = $new_type;
+            } elseif ($type instanceof MixedType) {
+                // mixed (or non-null-mixed) can be any iterable, e.g. `array{}|non-null-mixed` is `array{}|iterable`
+                $result[] = IterableType::instance(false);
             } elseif ($object_to_traversable && $type->isPossiblyObject()) {
                 $result[] = Type::traversableInstance();
             }
@@ -4952,7 +4955,6 @@ class UnionType implements Serializable, Stringable
 
     /**
      * @param array{0: string, 1?: string} $data
-     * @suppress PhanAccessReadOnlyProperty this unserializes
      */
     public function __unserialize(array $data): void
     {

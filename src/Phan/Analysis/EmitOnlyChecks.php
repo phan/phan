@@ -667,7 +667,8 @@ final class EmitOnlyChecks
     private static function getElementState(FunctionInterface $element): string
     {
         $parameters = \array_map(static function (Parameter $parameter): string {
-            return $parameter->getName() . ':' . $parameter->getUnionType() . ':' . $parameter->getFlags() . ':' . $parameter->getPhanFlags();
+            return $parameter->getName() . ':' . $parameter->getUnionType() . ':' . $parameter->getFlags() . ':' . $parameter->getPhanFlags() .
+                ($parameter->hasNullFromDefault() ? ':null_from_default' : '');
         }, $element->getParameterList());
         $phpdoc_parameters = [];
         foreach ($element->getPHPDocParameterTypeMap() as $name => $type) {

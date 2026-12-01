@@ -1,0 +1,4 @@
+%s:5 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type (empty union type)
+%s:5 PhanUnusedVariable Unused definition of variable $b
+%s:7 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type (empty union type)
+%s:7 PhanUnusedVariable Unused definition of variable $c

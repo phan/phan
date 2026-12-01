@@ -220,6 +220,15 @@ abstract class ClassElement extends AddressableElement
     }
 
     /**
+     * Returns true if this method, property or constant itself is annotated with (at)internal
+     * (not only the class that it is accessed through).
+     */
+    public function isNSInternalMember(): bool
+    {
+        return $this->getPhanFlagsHasState(Flags::IS_NS_INTERNAL);
+    }
+
+    /**
      * A method, property or constant is internal because it is annotated, or because the class that it is accessed through is.
      * - If it is annotated, the declaration is where it is defined: an internal method that a class of this project
      *   inherits from a class of another package belongs to that package.

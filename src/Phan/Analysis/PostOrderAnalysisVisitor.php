@@ -1947,6 +1947,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             ],
             $node->lineno
         );
+        // Issue messages show the original `++$x->prop`, not `($x->prop - -1)`
+        // @phan-suppress-next-line PhanUndeclaredProperty this is read by AssignOperatorAnalysisVisitor
+        $new_node->inc_or_dec_node = $node;
         return (new AssignOperatorAnalysisVisitor($this->code_base, $this->context))->visitBinarySub($new_node);
     }
 
@@ -5271,7 +5274,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     public function visitArgList(Node $node): Context
     {
         $argument_name_set = [];
-        $has_unpack = false;
+        $has_unpack_after_named_argument = false;
 
         foreach ($node->children as $i => $argument) {
             if (!\is_int($i)) {
@@ -5309,11 +5312,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
 
             if (($argument->kind ?? 0) === ast\AST_UNPACK) {
-                $has_unpack = true;
+                if ($argument_name_set) {
+                    $has_unpack_after_named_argument = true;
+                }
             }
         }
-        // TODO: Make this a check that runs even without the $method object
-        if ($has_unpack && $argument_name_set) {
+        // Since PHP 8.1 (the oldest version Phan targets), named arguments may follow argument unpacking
+        // (`f(...$args, name: $x)`). Only unpacking after a named argument is an error.
+        if ($has_unpack_after_named_argument) {
             $this->emitIssue(
                 Issue::ArgumentUnpackingUsedWithNamedArgument,
                 $node->lineno,
@@ -6861,7 +6867,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Even though we don't modify the parameter list, we still need to know the types
             // -- as an optimization, we don't run quick mode again if the types didn't change?
             $parameter_list = \array_map(static function (Parameter $parameter): Parameter {
-                return clone $parameter;
+                $parameter_clone = clone $parameter;
+                $parameter_clone->removeNullFromDefault();
+                return $parameter_clone;
             }, $method->getParameterList());
 
             foreach ($parameter_list as $i => $parameter_clone) {
@@ -6946,7 +6954,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Even though we don't modify the parameter list, we still need to know the types
             // -- as an optimization, we don't run quick mode again if the types didn't change?
             $parameter_list = \array_map(static function (Parameter $parameter): Parameter {
-                return $parameter->cloneAsNonVariadic();
+                return $parameter->cloneForFunctionScope();
             }, $method->getParameterList());
 
             // always resolve all arguments outside of quick mode to detect undefined variables, other problems in call arguments.

@@ -1,0 +1,6 @@
+%s:23 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $t of type ?string but \h6104() takes string defined at %s:16 (expected type to be non-nullable)
+%s:24 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $t of type ?string but \i6104() takes string defined at %s:18 (expected type to be non-nullable)
+%s:25 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $t of type ?string but \j6104() takes string defined at %s:19 (expected type to be non-nullable)
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string

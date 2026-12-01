@@ -5285,6 +5285,10 @@ class Clazz extends AddressableElement
                         // Not declared by the trait: a copy for its (at)mixin, or a property of the class or interface of its (at)require-extends or (at)require-implements
                         continue;
                     }
+                    if ($property->isFromPHPDoc()) {
+                        // A magic property from (at)property, (at)property-read or (at)property-write is not a declaration
+                        continue;
+                    }
                     if (!$property->isReadOnlyReal()) {
                         Issue::maybeEmit(
                             $code_base,

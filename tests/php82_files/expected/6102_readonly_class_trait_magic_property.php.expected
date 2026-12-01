@@ -1,0 +1,9 @@
+%s:4 PhanPluginUnknownArrayMethodReturnType Method \RawTrait6102::getRaw() has a return type of array, but does not specify any key types or value types
+%s:8 PhanPluginUnknownArrayMethodParamType Method \Dto6102::__construct has a parameter type of array for $raw, but does not specify any key types or value types (Types inferred after analysis: array<string,int>)
+%s:8 PhanPluginUnknownArrayPropertyType Property \Dto6102->raw has an array type, but does not specify any key types or value types
+%s:10 PhanReadOnlyPHPDocProperty Possibly zero write references to PHPDoc @property \StreamTrait6102->stream
+%s:12 PhanUnreferencedPublicMethod Possibly zero references to public method \StreamTrait6102::getStream()
+%s:14 PhanUnreferencedClass Possibly zero references to class \Stream6102
+%s:20 PhanUnreferencedPublicProperty Possibly zero references to public property \RealTrait6102->count
+%s:22 PhanInvalidTraitUse Invalid trait use: Readonly class \Bad6102 cannot use trait \RealTrait6102 with non-readonly property count
+%s:22 PhanUnreferencedClass Possibly zero references to class \Bad6102

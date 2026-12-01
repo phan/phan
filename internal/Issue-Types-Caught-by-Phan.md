@@ -1803,7 +1803,7 @@ This category of error comes up when you're messing up your method or function p
 ## PhanArgumentUnpackingUsedWithNamedArgument
 
 ```
-Cannot mix named arguments and argument unpacking in {CODE}
+Cannot use argument unpacking after a named argument in {CODE}
 ```
 
 e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/1094_named_arg.php.expected#L9) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/1094_named_arg.php#L15).

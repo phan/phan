@@ -1,0 +1,6 @@
+%s:3 PhanRedundantCondition Redundant attempt to cast $x of type positive-int to int
+%s:9 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int-range<1, 10>(real=int)
+%s:9 PhanRedundantCondition Redundant attempt to cast $y of type int to int
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int(real=int)
+%s:17 PhanRedundantCondition Redundant attempt to cast $x of type int to int
+%s:17 PhanTypeMismatchReturn Returning $b of type int but i6107() is declared to return positive-int
