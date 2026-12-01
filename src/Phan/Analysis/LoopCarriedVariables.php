@@ -282,7 +282,7 @@ final class LoopCarriedVariables
                     if (!$stmt instanceof Node) {
                         continue;
                     }
-                    self::collectUnconditionalVariableNodes($stmt, $ids);
+                    self::collectUnconditionalVariableNodes($stmt, $ids, $context);
                     if ($checker->__invoke($stmt) !== BlockExitStatusChecker::STATUS_PROCEED) {
                         // The statements after this one may be skipped
                         break;
@@ -313,8 +313,9 @@ final class LoopCarriedVariables
      * reference (these are collected, but no read of a loop-carried variable is recorded for them).
      *
      * @param array<int,true> $ids the object ids of the nodes of kind ast\AST_VAR that are evaluated whenever $node is
+     * @param Context $context used to resolve the names of called functions (`use function assert as check;`)
      */
-    private static function collectUnconditionalVariableNodes(Node $node, array &$ids): void
+    private static function collectUnconditionalVariableNodes(Node $node, array &$ids, Context $context): void
     {
         switch ($node->kind) {
             case ast\AST_VAR:
@@ -334,29 +335,29 @@ final class LoopCarriedVariables
                 // Only the first condition
                 $first = $node->children[0] ?? null;
                 if ($first instanceof Node) {
-                    self::collectUnconditionalChild($first->children['cond'] ?? null, $ids);
+                    self::collectUnconditionalChild($first->children['cond'] ?? null, $ids, $context);
                 }
                 return;
             case ast\AST_SWITCH:
             case ast\AST_MATCH:
                 // Only the subject
-                self::collectUnconditionalChild($node->children['cond'], $ids);
+                self::collectUnconditionalChild($node->children['cond'], $ids, $context);
                 return;
             case ast\AST_FOREACH:
-                self::collectUnconditionalChild($node->children['expr'], $ids);
+                self::collectUnconditionalChild($node->children['expr'], $ids, $context);
                 return;
             case ast\AST_FOR:
-                self::collectUnconditionalChild($node->children['init'], $ids);
+                self::collectUnconditionalChild($node->children['init'], $ids, $context);
                 return;
             case ast\AST_WHILE:
-                self::collectUnconditionalChild($node->children['cond'], $ids);
+                self::collectUnconditionalChild($node->children['cond'], $ids, $context);
                 return;
             case ast\AST_CONDITIONAL:
-                self::collectUnconditionalChild($node->children['cond'], $ids);
+                self::collectUnconditionalChild($node->children['cond'], $ids, $context);
                 return;
             case ast\AST_BINARY_OP:
                 if (\in_array($node->flags, [ast\flags\BINARY_BOOL_AND, ast\flags\BINARY_BOOL_OR, ast\flags\BINARY_COALESCE], true)) {
-                    self::collectUnconditionalChild($node->children['left'], $ids);
+                    self::collectUnconditionalChild($node->children['left'], $ids, $context);
                     return;
                 }
                 break;
@@ -368,7 +369,7 @@ final class LoopCarriedVariables
             case ast\AST_NULLSAFE_METHOD_CALL:
             case ast\AST_NULLSAFE_PROP:
                 // Only the receiver: the rest is not evaluated when it is null
-                self::collectUnconditionalChild($node->children['expr'], $ids);
+                self::collectUnconditionalChild($node->children['expr'], $ids, $context);
                 return;
             case ast\AST_METHOD_CALL:
             case ast\AST_PROP:
@@ -380,14 +381,13 @@ final class LoopCarriedVariables
                 $receiver = self::getReceiverOfNullsafeInChain($node);
                 if ($receiver !== false) {
                     // `$a?->b($x)->c($y)`: only `$a`
-                    self::collectUnconditionalChild($receiver, $ids);
+                    self::collectUnconditionalChild($receiver, $ids, $context);
                     return;
                 }
                 break;
             case ast\AST_CALL:
                 $name_node = $node->children['expr'];
-                if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME &&
-                    \strcasecmp(\ltrim((string)$name_node->children['name'], '\\'), 'assert') === 0) {
+                if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && self::isNameOfAssert($name_node, $context)) {
                     // The arguments of assert() are not evaluated when assertions are disabled
                     return;
                 }
@@ -395,19 +395,35 @@ final class LoopCarriedVariables
         }
         foreach ($node->children as $child) {
             if ($child instanceof Node) {
-                self::collectUnconditionalVariableNodes($child, $ids);
+                self::collectUnconditionalVariableNodes($child, $ids, $context);
             }
         }
+    }
+
+    /**
+     * Whether the name $name_node of a called function refers to assert(), directly or through an import
+     * (`use function assert as check;`).
+     */
+    private static function isNameOfAssert(Node $name_node, Context $context): bool
+    {
+        $name = (string)$name_node->children['name'];
+        if (\strcasecmp(\ltrim($name, '\\'), 'assert') === 0) {
+            return true;
+        }
+        if ($name_node->flags !== ast\flags\NAME_NOT_FQ || !$context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $name)) {
+            return false;
+        }
+        return \strcasecmp($context->getNamespaceMapFor(ast\flags\USE_FUNCTION, $name)->__toString(), '\\assert') === 0;
     }
 
     /**
      * @param Node|string|int|float|null $node
      * @param array<int,true> $ids
      */
-    private static function collectUnconditionalChild(Node|float|int|null|string $node, array &$ids): void
+    private static function collectUnconditionalChild(Node|float|int|null|string $node, array &$ids, Context $context): void
     {
         if ($node instanceof Node) {
-            self::collectUnconditionalVariableNodes($node, $ids);
+            self::collectUnconditionalVariableNodes($node, $ids, $context);
         }
     }
 
