@@ -5,6 +5,23 @@
 %s:34 PhanTypeInvalidRightOperandOfAdd Invalid operator: right operand of + is null= (expected array or number)
 %s:34 PhanUndeclaredVariable Variable $dateFrom is undeclared
 %s:42 PhanUndeclaredVariable Variable $dateFrom is undeclared
+%s:44 PhanPossiblyUndeclaredVariable Variable $dateFrom is possibly undeclared
 %s:44 PhanTypeSuspiciousStringExpression Suspicious type null= of a variable or expression $g() used to build a string. (Expected type to be able to cast to a string)
 %s:48 PhanUndeclaredVariable Variable $dateFrom is undeclared
 %s:57 PhanTypeMismatchArgumentNullableInternal Argument 1 ($array) is $params of type ?array but \extract() takes array (expected type to be non-nullable)
+%s:73 PhanUnusedVariable Unused definition of variable $text
+%s:89 PhanTypeSuspiciousEcho Suspicious argument $missing of type null= for an echo/print statement
+%s:89 PhanUndeclaredVariable Variable $missing is undeclared
+%s:92 PhanTypeSuspiciousEcho Suspicious argument $other of type null= for an echo/print statement
+%s:92 PhanUndeclaredVariable Variable $other is undeclared
+%s:99 PhanTypeSuspiciousEcho Suspicious argument $x of type null= for an echo/print statement
+%s:99 PhanUndeclaredVariable Variable $x is undeclared
+%s:103 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared
+%s:113 PhanTypeSuspiciousEcho Suspicious argument $dateFrom of type null= for an echo/print statement
+%s:113 PhanUndeclaredVariable Variable $dateFrom is undeclared
+%s:115 PhanTypeSuspiciousEcho Suspicious argument $other of type null= for an echo/print statement
+%s:115 PhanUndeclaredVariable Variable $other is undeclared
+%s:118 PhanTypeSuspiciousEcho Suspicious argument $s_a of type null= for an echo/print statement
+%s:118 PhanUndeclaredVariable Variable $s_a is undeclared
+%s:140 PhanTypeSuspiciousEcho Suspicious argument $pa of type null= for an echo/print statement
+%s:140 PhanUndeclaredVariable Variable $pa is undeclared (Did you mean $p_a)

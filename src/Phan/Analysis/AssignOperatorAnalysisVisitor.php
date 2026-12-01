@@ -129,14 +129,17 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             return $this->context;
         }
         // no such variable exists, warn about this
-        Issue::maybeEmitWithParameters(
-            $this->code_base,
-            $this->context,
-            Issue::UndeclaredVariableAssignOp,
-            $node->lineno,
-            [$variable_name],
-            IssueFixSuggester::suggestVariableTypoFix($this->code_base, $this->context, $variable_name)
-        );
+        // (unless e.g. extract($array) with keys Phan doesn't know may have defined it)
+        if (!$this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+            Issue::maybeEmitWithParameters(
+                $this->code_base,
+                $this->context,
+                Issue::UndeclaredVariableAssignOp,
+                $node->lineno,
+                [$variable_name],
+                IssueFixSuggester::suggestVariableTypoFix($this->code_base, $this->context, $variable_name)
+            );
+        }
         // Then create the variable
         $variable = new Variable(
             $this->context,

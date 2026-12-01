@@ -3348,8 +3348,8 @@ class UnionTypeVisitor extends AnalysisVisitor
                     }
                     return $union_type->convertUndefinedToNullable();
                 }
-                $unknown_variables_type = $this->context->getUnknownVariablesType();
-                if ($unknown_variables_type) {
+                $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+                if ($unknown_variables_type && !$unknown_variables_type->isPossiblyUndefined()) {
                     // e.g. extract($array) may have defined this variable on the branches where it wasn't assigned.
                     return $union_type->withIsPossiblyUndefined(false)->eraseRealTypeSet()->withUnionType($unknown_variables_type);
                 }
@@ -3381,12 +3381,20 @@ class UnionTypeVisitor extends AnalysisVisitor
             // @phan-suppress-next-line PhanTypeMismatchReturnNullable variable existence was checked
             return Variable::getUnionTypeOfHardcodedGlobalVariableWithName($variable_name);
         }
-        if ($variable_name !== 'this') {
-            $unknown_variables_type = $this->context->getUnknownVariablesType();
-            if ($unknown_variables_type) {
-                // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
-                return ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) ? $unknown_variables_type->nullableClone() : $unknown_variables_type;
+        $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+        if ($unknown_variables_type) {
+            // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+            if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
+                return $unknown_variables_type->withIsPossiblyUndefined(false)->nullableClone();
             }
+            if ($unknown_variables_type->isPossiblyUndefined()) {
+                // Only on some of the branches that lead here: this is at most possibly undeclared.
+                if ($this->should_catch_issue_exception) {
+                    $this->emitIssue(Issue::PossiblyUndeclaredVariable, $node->lineno, $variable_name);
+                }
+                return $unknown_variables_type->withIsPossiblyUndefined(false)->nullableClone();
+            }
+            return $unknown_variables_type;
         }
         if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
             if (!$this->context->isInGlobalScope()) {

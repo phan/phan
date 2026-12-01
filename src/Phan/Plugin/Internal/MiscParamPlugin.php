@@ -74,6 +74,49 @@ final class MiscParamPlugin extends PluginV3 implements
     }
 
     /**
+     * Returns the prefixes of the names of the variables that `extract()` with $flags and $prefix can create from the keys of
+     * the types in the bitmask $key_types (GenericArrayType::KEY_INT and KEY_STRING): '' for any name.
+     *
+     * | flags                 | string keys                               | integer keys |
+     * |-----------------------|-------------------------------------------|--------------|
+     * | EXTR_OVERWRITE, SKIP  | `$key`                                    | none         |
+     * | EXTR_PREFIX_SAME      | `$key`, or `$prefix_key` if `$key` exists | none         |
+     * | EXTR_PREFIX_ALL       | `$prefix_key`                             | `$prefix_N`  |
+     * | EXTR_PREFIX_INVALID   | `$key` (`$prefix_key` if invalid)         | `$prefix_N`  |
+     * | EXTR_PREFIX_IF_EXISTS | `$prefix_key` if `$key` exists            | none         |
+     * | EXTR_IF_EXISTS        | none (only existing variables)            | none         |
+     *
+     * EXTR_REFS does not change the names. Unknown flags (or an unknown prefix that is used) allow any name.
+     *
+     * @param ?int $flags null if unknown
+     * @param ?string $prefix null if unknown
+     * @return list<string>
+     */
+    private static function getNamePrefixesOfExtractedVariables(?int $flags, ?string $prefix, int $key_types): array
+    {
+        if ($flags === null) {
+            return [''];
+        }
+        $has_string_keys = ($key_types & GenericArrayType::KEY_STRING) !== 0;
+        $with_prefix = $prefix === null ? '' : $prefix . '_';
+        switch ($flags & ~\EXTR_REFS) {
+            case \EXTR_OVERWRITE:
+            case \EXTR_SKIP:
+            case \EXTR_PREFIX_SAME:
+                return $has_string_keys ? [''] : [];
+            case \EXTR_PREFIX_ALL:
+                return [$with_prefix];
+            case \EXTR_PREFIX_INVALID:
+                return $has_string_keys ? [''] : [$with_prefix];
+            case \EXTR_PREFIX_IF_EXISTS:
+                return $has_string_keys ? [$with_prefix] : [];
+            default:
+                // EXTR_IF_EXISTS only overwrites variables that exist. Other values throw a ValueError.
+                return [];
+        }
+    }
+
+    /**
      * @param list<Node|string|int|float> $args
      */
     private static function isInArrayCheckStrict(CodeBase $code_base, Context $context, array $args): bool
@@ -941,64 +984,92 @@ final class MiscParamPlugin extends PluginV3 implements
         ): void {
             // TODO: support nested adds, like AssignmentVisitor
             // TODO: Could be more specific for arrays with known length and order
-            if (!self::hasLeadingArgs($args, 1)) {
+            // The arguments, which may be named (`extract($a, prefix: 'p', flags: EXTR_PREFIX_ALL)`)
+            $array_node = $flags_node = $prefix_node = null;
+            foreach ($args as $i => $arg) {
+                if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                    // `extract(...$args)`: anything is possible
+                    if (!$context->isInGlobalScope()) {
+                        $context->addUnknownVariablesOfType(MixedType::instance(false)->asPHPDocUnionType());
+                    }
+                    return;
+                }
+                if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                    $name = $arg->children['name'];
+                    $i = $name === 'array' ? 0 : ($name === 'flags' ? 1 : ($name === 'prefix' ? 2 : -1));
+                    $arg = $arg->children['expr'];
+                }
+                if ($i === 0) {
+                    $array_node = $arg;
+                } elseif ($i === 1) {
+                    $flags_node = $arg;
+                } elseif ($i === 2) {
+                    $prefix_node = $arg;
+                }
+            }
+            if ($array_node === null) {
                 return;
             }
-            $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $args[0]);
+            $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $array_node);
             $array_shape_types = [];
             // The types of the values of variables with names Phan can't infer (e.g. from extracting an array<string,int>)
             $unknown_variable_types = [];
-            $has_unknown_keys = $union_type->isEmpty();
+            // A bitmask of GenericArrayType::KEY_INT and KEY_STRING: the types of keys that Phan doesn't know
+            $unknown_key_types = $union_type->isEmpty() ? GenericArrayType::KEY_MIXED : 0;
             foreach ($union_type->getTypeSet() as $type) {
                 if ($type instanceof ArrayShapeType) {
                     $array_shape_types[] = $type;
                 } elseif (!($type instanceof NullType || $type instanceof FalseType)) {
-                    $has_unknown_keys = true;
                     if ($type instanceof GenericArrayInterface) {
+                        $unknown_key_types |= $type->getKeyType();
                         $unknown_variable_types[] = $type->genericArrayElementUnionType();
                     } else {
+                        $unknown_key_types = GenericArrayType::KEY_MIXED;
                         $unknown_variable_types[] = MixedType::instance(false)->asPHPDocUnionType();
                     }
                 }
             }
 
             // TODO: Handle unexpected types of flags and prefix and warn, low priority
-            if (isset($args[1])) {
-                $flags = (new ContextNode($code_base, $context, $args[1]))->getEquivalentPHPScalarValue();
+            if ($flags_node !== null) {
+                $flags = (new ContextNode($code_base, $context, $flags_node))->getEquivalentPHPScalarValue();
                 if (!\is_int($flags)) {
                     // Could warn here, low priority
                     $flags = null;
                 }
             } else {
-                $flags = null;
+                $flags = \EXTR_OVERWRITE;
             }
-            if ($has_unknown_keys && (($flags ?? 0) & ~\EXTR_REFS) !== \EXTR_IF_EXISTS && !$context->isInGlobalScope()) {
+            if ($prefix_node !== null) {
+                $prefix = (new ContextNode($code_base, $context, $prefix_node))->getEquivalentPHPScalarValue();
+                $prefix = \is_scalar($prefix) ? (string)$prefix : null;
+            } else {
+                $prefix = '';
+            }
+            if ($unknown_key_types && !$context->isInGlobalScope()) {
                 // Variables with names Phan doesn't know may be defined from here on in this scope:
                 // Phan can't prove that reads of variables it doesn't know of are undeclared.
                 $unknown_variable_type = UnionType::merge($unknown_variable_types)->eraseRealTypeSet();
                 if ($unknown_variable_type->isEmpty() || $unknown_variable_type->hasMixedOrNonEmptyMixedType()) {
                     $unknown_variable_type = MixedType::instance(false)->asPHPDocUnionType();
                 }
-                $context->addUnknownVariablesOfType($unknown_variable_type);
+                foreach (self::getNamePrefixesOfExtractedVariables($flags, $prefix, $unknown_key_types) as $name_prefix) {
+                    $context->addUnknownVariablesOfType($unknown_variable_type, $name_prefix === '' ? null : $name_prefix);
+                }
             }
             if (count($array_shape_types) === 0) {
                 return;
             }
             // TODO: Could be more nuanced and account for possibly undefined types in the combination.
 
-            $prefix = isset($args[2]) ? (new ContextNode($code_base, $context, $args[2]))->getEquivalentPHPScalarValue() : null;
-
             $shape = ArrayShapeType::union($array_shape_types);
-            if (!\is_scalar($prefix)) {
-                $prefix = '';
-            }
-            $prefix = (string)$prefix;
+            // PHP separates the prefix from the key with an underscore
+            $prefix = ($prefix ?? '') . '_';
             $scope = $context->getScope();
 
             foreach ($shape->getFieldTypes() as $field_name => $field_type) {
-                if (!\is_string($field_name)) {
-                    continue;
-                }
+                // (An integer key only creates a variable with a prefix)
+                $field_name = (string)$field_name;
                 $add_variable = static function (string $name) use ($context, $field_type, $scope): void {
                     if (!Variable::isValidIdentifier($name)) {
                         return;
@@ -1050,7 +1121,7 @@ final class MiscParamPlugin extends PluginV3 implements
                         }
                         break;
                     case \EXTR_PREFIX_IF_EXISTS:
-                        if ($scope->hasVariableWithName($field_name) && $prefix !== '') {
+                        if ($scope->hasVariableWithName($field_name)) {
                             $add_variable($prefix . $field_name);
                         }
                         break;

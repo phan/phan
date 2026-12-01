@@ -511,6 +511,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if (\is_string($var_name)) {
                 // TODO: Make this work in branches
                 $context->unsetScopeVariable($var_name);
+                // (an earlier extract() of unknown keys doesn't define it any more)
+                $context->recordUnsetOfPossiblyUnknownVariable($var_name);
             }
             // I think DollarDollarPlugin already warns, so don't warn here.
         } elseif ($kind === ast\AST_DIM) {
@@ -965,9 +967,17 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         if ($was_undeclared || (!$this->context->getScope()->hasVariableWithName($variable_name)
-            && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope())
-            && ($variable_name === 'this' || !$this->context->getUnknownVariablesType()))
+            && !Variable::isHardcodedVariableInScopeWithName($variable_name, $this->context->isInGlobalScope()))
         ) {
+            $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
+            if ($unknown_variables_type) {
+                // e.g. extract($array) with keys Phan doesn't know may have defined this variable
+                // (on some of the branches that lead here, if the type is possibly undefined).
+                if ($unknown_variables_type->isPossiblyUndefined()) {
+                    $this->emitIssue(Issue::PossiblyUndeclaredVariable, $node->lineno, $variable_name);
+                }
+                return;
+            }
             $this->emitIssueWithSuggestion(
                 Variable::chooseIssueForUndeclaredVariable($this->context, $variable_name),
                 $node->lineno,
@@ -1106,6 +1116,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $variable_type = $scope->getVariableByName($variable_name)->getUnionType();
         if (!$variable_type->isPossiblyUndefined()) {
+            return null;
+        }
+        if ($this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+            // e.g. extract($array) may have defined it on the branches where it wasn't assigned.
             return null;
         }
         if (LoopCarriedVariables::isSeedType($variable_type)) {

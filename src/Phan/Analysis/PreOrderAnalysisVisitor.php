@@ -523,7 +523,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 )) {
                     // If this is not pass-by-reference variable we
                     // have a problem
-                    if (!($use->flags & ast\flags\CLOSURE_USE_REF)) {
+                    if (!($use->flags & ast\flags\CLOSURE_USE_REF) && !$context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
                         Issue::maybeEmitWithParameters(
                             $this->code_base,
                             $context,

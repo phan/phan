@@ -698,7 +698,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             if (Variable::isHardcodedVariableInScopeWithName($variable_name, $context->isInGlobalScope())) {
                 return;
             }
-            if (!$create_variable && !($context->isInGlobalScope() && Config::getValue('ignore_undeclared_variables_in_global_scope'))) {
+            if (!$create_variable && !($context->isInGlobalScope() && Config::getValue('ignore_undeclared_variables_in_global_scope'))
+                && !$context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
                 Issue::maybeEmitWithParameters(
                     $code_base,
                     $context,

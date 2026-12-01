@@ -1214,28 +1214,95 @@ class Context extends FileRef
      */
     public const VAR_NAME_UNKNOWN_VARIABLES = "phan\0unknown variables";
 
+    /** The prefix of the names of pseudo-variables recording that variables whose names start with a prefix may be defined (`extract($a, EXTR_PREFIX_ALL, 'p')`) */
+    private const VAR_NAME_UNKNOWN_VARIABLES_WITH_PREFIX = "phan\0unknown variables with prefix ";
+
+    /** The name of the pseudo-variable recording that one of the pseudo-variables above was added in this function */
+    private const VAR_NAME_HAS_UNKNOWN_VARIABLES = "phan\0has unknown variables";
+
+    /** The prefix of the names of pseudo-variables recording that a variable was unset after such variables may have been defined */
+    private const VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES = "phan\0unset after unknown variables ";
+
     /**
      * Record that variables Phan does not know the names of may have been defined in this scope from here on,
      * with the given type (e.g. after `extract($array)`).
+     *
+     * @param ?string $prefix if non-null, only variables with names starting with this prefix may have been defined
      */
-    public function addUnknownVariablesOfType(UnionType $type): void
+    public function addUnknownVariablesOfType(UnionType $type, ?string $prefix = null): void
     {
-        $existing = $this->scope->getVariableByNameOrNull(self::VAR_NAME_UNKNOWN_VARIABLES);
+        $name = $prefix === null ? self::VAR_NAME_UNKNOWN_VARIABLES : self::VAR_NAME_UNKNOWN_VARIABLES_WITH_PREFIX . $prefix;
+        $existing = $this->scope->getVariableByNameOrNull($name);
         if ($existing) {
             $type = $type->withUnionType($existing->getUnionType()->withIsPossiblyUndefined(false));
         }
-        $this->scope->addVariable(new Variable($this, self::VAR_NAME_UNKNOWN_VARIABLES, $type, 0));
+        $this->scope->addVariable(new Variable($this, $name, $type->withIsPossiblyUndefined(false), 0));
+        $this->scope->addVariable(new Variable($this, self::VAR_NAME_HAS_UNKNOWN_VARIABLES, UnionType::empty(), 0));
+        // The variables unset before may be defined again
+        foreach ($this->scope->getVariableMap() as $variable_name => $_) {
+            $variable_name = (string)$variable_name;
+            if (\str_starts_with($variable_name, self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES)
+                && ($prefix === null || \str_starts_with(\substr($variable_name, \strlen(self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES)), $prefix))) {
+                $this->scope->addVariable(new Variable($this, $variable_name, UnionType::empty()->withIsDefinitelyUndefined(), 0));
+            }
+        }
     }
 
     /**
-     * Returns the type of variables with names Phan does not know that may have been defined in this scope
-     * (e.g. by `extract($array)`), or null if there are none.
-     * Phan cannot prove that a read of an unknown variable is undeclared when this is non-null.
+     * Record that the variable $variable_name was unset: it is not one of the variables that an earlier `extract()` may have defined.
      */
-    public function getUnknownVariablesType(): ?UnionType
+    public function recordUnsetOfPossiblyUnknownVariable(string $variable_name): void
     {
-        $variable = $this->scope->getVariableByNameOrNull(self::VAR_NAME_UNKNOWN_VARIABLES);
-        return $variable ? $variable->getUnionType()->withIsPossiblyUndefined(false) : null;
+        if ($this->getTypeOfPossiblyUnknownVariable($variable_name) !== null) {
+            $this->scope->addVariable(new Variable($this, self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES . $variable_name, UnionType::empty(), 0));
+        }
+    }
+
+    /**
+     * Returns the type that the variable $variable_name may have if it is not in the scope, because a call such as
+     * `extract($array)` with keys Phan does not know may have defined it, or null if nothing may have defined it.
+     *
+     * The type is possibly undefined if that is only so on some of the branches that lead here
+     * (the read of such a variable is at most possibly undeclared).
+     */
+    public function getTypeOfPossiblyUnknownVariable(string $variable_name): ?UnionType
+    {
+        if ($variable_name === 'this' || !$this->scope->hasVariableWithName(self::VAR_NAME_HAS_UNKNOWN_VARIABLES)) {
+            return null;
+        }
+        $unset = $this->scope->getVariableByNameOrNull(self::VAR_NAME_UNSET_AFTER_UNKNOWN_VARIABLES . $variable_name);
+        if ($unset && !$unset->getUnionType()->isPossiblyUndefined()) {
+            // unset($x) after extract()
+            return null;
+        }
+        $types = [];
+        $is_possibly_undefined = true;
+        foreach ($this->scope->getVariableMap() as $name => $variable) {
+            $name = (string)$name;
+            if ($name !== self::VAR_NAME_UNKNOWN_VARIABLES) {
+                if (!\str_starts_with($name, self::VAR_NAME_UNKNOWN_VARIABLES_WITH_PREFIX)
+                    || !\str_starts_with($variable_name, \substr($name, \strlen(self::VAR_NAME_UNKNOWN_VARIABLES_WITH_PREFIX)))) {
+                    continue;
+                }
+            }
+            $type = $variable->getUnionType();
+            $is_possibly_undefined = $is_possibly_undefined && $type->isPossiblyUndefined();
+            $types[] = $type->withIsPossiblyUndefined(false);
+        }
+        if (!$types) {
+            return null;
+        }
+        return UnionType::merge($types)->withIsPossiblyUndefined($is_possibly_undefined);
+    }
+
+    /**
+     * Returns true if a call such as `extract($array)` with keys Phan does not know has defined the variable $variable_name
+     * on all of the branches that lead here (Phan can't prove that it is undeclared).
+     */
+    public function isVariablePossiblyDefinedByUnknownVariables(string $variable_name): bool
+    {
+        $type = $this->getTypeOfPossiblyUnknownVariable($variable_name);
+        return $type !== null && !$type->isPossiblyUndefined();
     }
 
     /**

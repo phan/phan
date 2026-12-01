@@ -1634,10 +1634,10 @@ class ContextNode
                     0
                 );
             }
-            $unknown_variables_type = $variable_name !== 'this' ? $this->context->getUnknownVariablesType() : null;
+            $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
             if ($unknown_variables_type) {
                 // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
-                return new Variable($this->context, $variable_name, $unknown_variables_type, 0);
+                return new Variable($this->context, $variable_name, $unknown_variables_type->withIsPossiblyUndefined(false), 0);
             }
 
             throw new IssueException(
@@ -1697,10 +1697,10 @@ class ContextNode
                         0
                     );
                 }
-                $unknown_variables_type = $variable_name !== 'this' ? $this->context->getUnknownVariablesType() : null;
+                $unknown_variables_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name);
                 if ($unknown_variables_type) {
                     // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
-                    return new Variable($this->context, $variable_name, $unknown_variables_type, 0);
+                    return new Variable($this->context, $variable_name, $unknown_variables_type->withIsPossiblyUndefined(false), 0);
                 }
 
                 throw new IssueException(

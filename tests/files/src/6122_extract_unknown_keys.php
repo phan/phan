@@ -57,3 +57,85 @@ function extract_unknown_keys_6122(?array $params) {
     extract($params);
     return $dateFrom;
 }
+
+function consume_6122(string $value = ''): void {
+    echo $value;
+}
+
+/** @param array<string,mixed> $params */
+function extract_reads_6122(array $params, bool $flag): void {
+    if ($flag) {
+        $row = ['id' => 1];
+    }
+    extract($params);
+    echo $row['id'];              // a dim read of a variable that extract() may have defined
+    consume_6122(value: $dateFrom);  // a named argument
+    $text .= 'x';                 // a compound assignment
+    $list[] = 1;
+    echo count(compact('other'));
+    $f = function () use ($used) {
+        return $used;
+    };
+    $f();
+    foreach ([1, 2] as $_) {
+        echo $carried;
+        $carried = 1;
+    }
+}
+
+/** @param list<string> $list */
+function extract_int_keys_6122(array $list): void {
+    extract($list);
+    echo $missing;  // still reported: integer keys don't create variables without a prefix
+    extract($list, EXTR_PREFIX_ALL, 'n');
+    echo $n_0;
+    echo $other;  // still reported
+}
+
+/** @param array<string,int> $params */
+function extract_unset_6122(array $params, bool $flag): void {
+    extract($params);
+    unset($x);
+    echo $x;  // still reported: unset
+    if ($flag) {
+        $x = 1;
+    }
+    echo $x;  // possibly undeclared
+    unset($y);
+    extract($params);
+    echo $y;  // extract() may define it again
+}
+
+/** @param array<string,int> $params */
+function extract_prefix_6122(array $params, string $prefix, int $flags): void {
+    extract($params, EXTR_PREFIX_ALL, 'p');
+    echo $p_a;
+    echo $dateFrom;  // still reported: only names starting with p_
+    extract($params, EXTR_PREFIX_IF_EXISTS, 'q');
+    echo $other;  // still reported
+    extract(prefix: 'r', array: $params, flags: EXTR_PREFIX_ALL);
+    echo $r_a;
+    echo $s_a;  // still reported
+    extract($params, EXTR_PREFIX_ALL, $prefix);
+    echo $anything;  // the prefix is not known
+}
+
+/** @param array<string,int> $params */
+function extract_unknown_flags_6122(array $params, int $flags): void {
+    extract($params, $flags, 'p');
+    echo $anything;
+}
+
+/** @param array<string,int> $params */
+function extract_prefix_same_6122(array $params): void {
+    extract($params, EXTR_PREFIX_SAME, 'p');
+    echo $anything;
+    extract($params, EXTR_PREFIX_INVALID, 'p');
+    echo $anything2;
+}
+
+function extract_shape_prefix_6122(): void {
+    extract(['a' => 1, 5 => 2], EXTR_PREFIX_ALL, 'p');
+    echo $p_a, $p_5;
+    echo $pa;  // still reported: PHP adds an underscore
+}
