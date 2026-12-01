@@ -156,3 +156,23 @@ function extract_conditional_unset_6122(array $params, bool $flag): void {
     }
     echo $z;  // possibly undeclared: defined again on one branch
 }
+
+/** @param array<string,int> $params the operands of compound assignments have the type of extracted variables */
+function extract_assign_op_6122(array $params): void {
+    extract($params);
+    $a |= 1; $b &= 1; $c ^= 1; $d += 1; $e -= 1; $f *= 2; $g /= 2; $h %= 2; $i **= 2; $j .= 'x'; $k ??= 1; $l <<= 1; $m >>= 1;
+    $n[] = 1; $o['k'] = 1; $p['k'] .= 'x'; $q['k'] += 1;
+    echo $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, count($n), count($o), $p['k'], $q['k'];
+}
+/** @param array<string,mixed> $params */
+function extract_assign_op_mixed_6122(array $params): void {
+    extract($params);
+    $a |= 1; $d += 1; $j .= 'x';
+    echo $a, $d, $j;
+}
+/** @param list<int> $params */
+function extract_assign_op_int_keys_6122(array $params): void {
+    extract($params);
+    $a |= 1;  // still reported
+    echo $a;
+}

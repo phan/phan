@@ -129,8 +129,11 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             return $this->context;
         }
         // no such variable exists, warn about this
-        // (unless e.g. extract($array) with keys Phan doesn't know may have defined it)
-        if (!$this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+        // (unless e.g. extract($array) with keys Phan doesn't know may have defined it: then its old value has the type of such variables)
+        $old_type = NullType::instance(false)->asPHPDocUnionType();
+        if ($this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+            $old_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name)?->withIsPossiblyUndefined(false) ?? $old_type;
+        } else {
             Issue::maybeEmitWithParameters(
                 $this->code_base,
                 $this->context,
@@ -144,7 +147,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
         $variable = new Variable(
             $this->context,
             $variable_name,
-            $get_type(NullType::instance(false)->asPHPDocUnionType()),
+            $get_type($old_type),
             0
         );
         $this->context->addScopeVariable($variable);

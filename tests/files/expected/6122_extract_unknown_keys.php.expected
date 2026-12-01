@@ -27,3 +27,7 @@
 %s:140 PhanUndeclaredVariable Variable $pa is undeclared (Did you mean $p_a)
 %s:149 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared
 %s:157 PhanPossiblyUndeclaredVariable Variable $z is possibly undeclared
+%s:164 PhanTypeArraySuspicious Suspicious array access to $p of type int
+%s:164 PhanTypeArraySuspicious Suspicious array access to $q of type int
+%s:176 PhanTypeInvalidLeftOperandOfBitwiseOp Invalid operator: left operand of |= is null (expected int|string)
+%s:176 PhanUndeclaredVariableAssignOp Variable $a was undeclared, but it is being used as the left-hand side of an assignment operation
