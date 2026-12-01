@@ -119,6 +119,7 @@ class Parameter extends Variable
      */
     public function setHasNullFromDefault(): void
     {
+        $this->bumpStateVersion();
         $this->has_null_from_default = true;
     }
 
@@ -140,7 +141,7 @@ class Parameter extends Variable
     public function removeNullFromDefault(): void
     {
         if ($this->has_null_from_default) {
-            $union_type = $this->getUnionType();
+            $union_type = $this->type;
             $this->setUnionType($union_type->nonNullableClone()->withRealTypeSet($union_type->getRealTypeSet()));
         }
     }
