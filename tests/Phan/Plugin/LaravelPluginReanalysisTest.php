@@ -29,9 +29,6 @@ final class LaravelPluginReanalysisTest extends TestBase
 {
     use TemporaryFileTreeTrait;
 
-    /** @var ?PluginV3 the plugin (its file can only be loaded once) */
-    private static $plugin_instance = null;
-
     /** @var string the project root directory before the test */
     private $original_project_root = '';
 
@@ -56,14 +53,14 @@ final class LaravelPluginReanalysisTest extends TestBase
         parent::tearDown();
     }
 
-    private static function getPluginClass(): string
+    private static function createPlugin(): \LaravelPlugin
     {
-        if (!self::$plugin_instance) {
+        if (!\class_exists(\LaravelPlugin::class, false)) {
+            // (The file declares the class and returns an instance: it can only be loaded once)
             $plugin = require \dirname(__DIR__, 3) . '/.phan/plugins/LaravelPlugin.php';
             self::assertInstanceOf(PluginV3::class, $plugin);
-            self::$plugin_instance = $plugin;
         }
-        return \get_class(self::$plugin_instance);
+        return new \LaravelPlugin();
     }
 
     private static function authConfig(string $model): string
@@ -107,8 +104,7 @@ final class LaravelPluginReanalysisTest extends TestBase
         }
         $code_base->setShouldHydrateRequestedElements(true);
 
-        $plugin_class = self::getPluginClass();
-        $plugin = new $plugin_class();
+        $plugin = self::createPlugin();
         $plugin->beforeAnalyze($code_base);
         $user_method = $code_base->getClassByFQSEN(FullyQualifiedClassName::fromFullyQualifiedString('\Illuminate\Support\Facades\Auth'))
             ->getMethodByName($code_base, 'user');
