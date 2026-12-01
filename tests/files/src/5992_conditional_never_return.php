@@ -110,7 +110,7 @@ function afterHalt(?string $s): string {
  * A type that Phan cannot parse: `(at)phpstan-return` is ignored
  *
  * @return array
- * @phpstan-return array{a: int-mask<1, 2>}
+ * @phpstan-return array{a: Foo['k']}
  */
 function ignored(): array {
     return ['a' => 1];
