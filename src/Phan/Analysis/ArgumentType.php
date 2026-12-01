@@ -457,7 +457,7 @@ final class ArgumentType
                 Issue::AccessMethodInternal,
                 $context->getLineNumberStart(),
                 $method_representation,
-                $method_namespace ?: '\\',
+                $method_namespace !== '' ? $method_namespace : '\\',
                 $method->getFileRef()->getFile(),
                 $method->getFileRef()->getLineNumberStart(),
                 ($context->getNamespace()) ?: '\\'
