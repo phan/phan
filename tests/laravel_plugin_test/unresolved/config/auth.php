@@ -1,4 +1,12 @@
 <?php
 
-// Not a literal path relative to __DIR__: not followed
-return require dirname(__DIR__) . '/auth-custom.php';
+// Two returns: which one gives the configuration is only known at run time
+if (file_exists(__DIR__ . '/auth-local.php')) {
+    return require __DIR__ . '/auth-local.php';
+}
+
+return [
+    'defaults' => ['guard' => 'web'],
+    'guards' => ['web' => ['driver' => 'session', 'provider' => 'users']],
+    'providers' => ['users' => ['driver' => 'eloquent', 'model' => App\Models\User::class]],
+];

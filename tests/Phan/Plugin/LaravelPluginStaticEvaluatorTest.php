@@ -284,4 +284,28 @@ EOT;
             $this->assertSame($expected, StaticEvaluator::containsStaticCall($root, 'Illuminate\Foundation\Application', 'configure'), $code);
         }
     }
+
+    /**
+     * Only a file with a single `return` (not counting those of the functions, closures and classes it declares) has a known value.
+     */
+    public function testOnlyOneReturn(): void
+    {
+        $unknown = [
+            "<?php\nif (file_exists(__DIR__ . '/custom.php')) {\n    return require __DIR__ . '/custom.php';\n}\nreturn ['a' => 1];\n",
+            "<?php\nif (\$x) { return ['a' => 1]; } else { return ['a' => 2]; }\n",
+            "<?php\ntry {\n    return ['a' => 1];\n} catch (Exception \$e) {\n}\nreturn ['a' => 2];\n",
+            "<?php\nforeach (\$list as \$x) { return [\$x]; }\nreturn [];\n",
+            "<?php\nreturn ['a' => 1];\nreturn ['a' => 2];\n",
+        ];
+        foreach ($unknown as $code) {
+            $root = StaticEvaluator::parseCode($code);
+            $this->assertInstanceOf(Node::class, $root);
+            $this->assertNull(StaticEvaluator::findReturnedExpression($root), $code);
+        }
+        // The returns of closures, functions and classes are in other scopes
+        $this->assertSame(['a' => 1], self::evaluateReturn("<?php\n\$f = function () { return 2; };\nfunction g() { return 3; }\nclass C { function m() { return 4; } }\n\$h = fn() => 5;\nreturn ['a' => 1];\n"));
+        // A variable that the file changes is not evaluated
+        $this->assertSame(UnresolvedValue::instance(), self::evaluateReturn("<?php\n\$config = ['a' => 1];\n\$config['a'] = 2;\nreturn \$config;\n"));
+        $this->assertSame(['a' => UnresolvedValue::instance()], self::evaluateReturn("<?php\nextract(['x' => 2]);\nreturn ['a' => \$x];\n"));
+    }
 }

@@ -455,6 +455,7 @@ final class StaticEvaluator
     /**
      * Finds the `return <expr>;` statement at the top level of a file (as in a configuration file that returns an array),
      * and returns the expression with an evaluator for the namespace and `use` statements before it.
+     * Returns null unless that is the only `return` statement of the file's code (one in an `if`, a loop, `try`, ... makes the value unknown).
      *
      * @param ?array<mixed> $default_aliases see the constructor
      * @return ?array{0:self,1:Node|string|int|float|bool|null}
@@ -471,7 +472,38 @@ final class StaticEvaluator
             $found = [new self($namespace, $use_map, null, $default_aliases), $stmt->children['expr']];
             return true;
         });
+        if ($found !== null && self::countReturns($root) !== 1) {
+            // Another `return` (e.g. `if (file_exists($f)) { return require $f; }` before `return [...];`):
+            // which one returns the value of the file is not known statically
+            return null;
+        }
         return $found;
+    }
+
+    /**
+     * Counts the `return` statements of the code of a file (not those of the functions, closures and classes it declares).
+     */
+    private static function countReturns(Node $node): int
+    {
+        $count = 0;
+        foreach ($node->children as $child) {
+            if (!($child instanceof Node)) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_RETURN:
+                    $count++;
+                    break;
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                case ast\AST_CLASS:
+                    // Another scope
+                    continue 2;
+            }
+            $count += self::countReturns($child);
+        }
+        return $count;
     }
 
     /**

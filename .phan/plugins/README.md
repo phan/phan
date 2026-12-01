@@ -71,6 +71,7 @@ The configuration files and the framework's files are parsed, never included or 
 strings, numbers, arrays, `Foo::class` and `env('NAME', <default>)` (the default; the environment and `.env` are not read).
 A value that is anything else, such as `env('AUTH_MODEL')` without a default or a call of another function, is not known.
 `return require __DIR__ . '/other.php';` in a configuration file is followed (the other file is parsed in the same way).
+A file with more than one `return` (e.g. an early `return` in an `if`) cannot be read.
 When `config/app.php` or `config/auth.php` exists but what it returns cannot be read, nothing is taken from it or from the framework's
 base configuration: no aliases from the configuration or the defaults (package aliases are still added), and `user()` keeps its declared type.
 The framework's base configuration (Laravel 11+) is only used for an application with the standard bootstrap
