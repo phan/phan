@@ -46,6 +46,53 @@ This is only necessary if you are using [FFI (Foreign Function Interface) suppor
 
 This makes Phan infer that assignments to variables that originally contained CData will continue to be CData.
 
+#### LaravelPlugin.php
+
+Teaches Phan the conventions of Laravel applications that the framework's declarations do not express.
+`phan --init` adds it for a project whose `composer.json` has `laravel/framework` in `require`.
+
+- **Facade aliases**: the global aliases (`\DB`, `\Log`, `\Auth`, `\Eloquent`, ...) are known as class aliases of their classes.
+  They are read from `Facade::defaultAliases()` of the installed framework, from `'aliases'` in `config/app.php`
+  (a literal array, or `Facade::defaultAliases()->merge([...])->toArray()`; without the key, the framework's base
+  `config/app.php` of Laravel 11+), and from `extra.laravel.aliases` of the installed packages (`vendor/composer/installed.json`,
+  without the packages in `extra.laravel.dont-discover` of `composer.json`).
+  An alias whose name is a declared class, or whose class is not in the code base, is not added.
+- **`auth()` and the user model**: `auth()` is `Illuminate\Auth\AuthManager` (so `auth()->user()`, `auth()->id()` and `auth()->check()` resolve).
+  `auth()->user()`, `Auth::user()` and `$request->user()` (also of a `FormRequest`) are `?<model>` for the model of the default guard's
+  provider in `config/auth.php`, and `$request->user('admin')` for the model of that guard.
+  `user()` of a guard that may be any guard (`Auth::guard('admin')->user()`, `auth('admin')->user()`) is the union of the models of all guards.
+  When the model cannot be read (see below), these keep their declared types.
+- **Container and helpers**: `app('cache')`, `resolve('config')` and `App::make('cache')` with one of the framework's container keys
+  (read from `Application::registerCoreContainerAliases()`) are the bound class; `App::make(Foo::class)` and `App::makeWith(Foo::class, [...])` are `Foo`;
+  `now()` and `today()` are `Illuminate\Support\Carbon`.
+- **Assertions**: after `abort_unless($x, 403)` and `throw_unless($x, ...)`, `$x` is truthy; after `abort_if($x, 404)` and `throw_if($x, ...)`, `$x` is falsey.
+
+The configuration files and the framework's files are parsed, never included or run, and only literal values are read:
+strings, numbers, arrays, `Foo::class` and `env('NAME', <default>)` (the default; the environment and `.env` are not read).
+A value that is anything else, such as `env('AUTH_MODEL')` without a default or a call of another function, is not known.
+`return require __DIR__ . '/other.php';` in a configuration file is followed (the other file is parsed in the same way).
+A file with more than one `return` (e.g. an early `return` in an `if`) cannot be read.
+When `config/app.php` or `config/auth.php` exists but what it returns cannot be read, nothing is taken from it or from the framework's
+base configuration: no aliases from the configuration or the defaults (package aliases are still added), and `user()` keeps its declared type.
+The framework's base configuration (Laravel 11+) is only used for an application with the standard bootstrap
+(`bootstrap/app.php` calls `Illuminate\Foundation\Application::configure()`): otherwise a missing `config/app.php` gives no default aliases,
+and a missing `config/auth.php` gives no user model.
+If the analyzed code has a class that extends `Illuminate\Foundation\Application` or `Illuminate\Container\Container`, the application
+may bind its own classes to the core container keys, so `app('config')` and the other keys keep their declared types, and the base configuration is not used.
+A service provider that binds another class to a core key (`$this->app->singleton('config', ...)`) is not detected.
+A core key is never taken as a class name (`app('auth')` is not the facade alias `\Auth`), and, as in the container, a string must match
+the name of an alias exactly (`app('debugbar')` is not the alias `Debugbar`).
+The plugin does nothing for a project without `laravel/framework` in the code base.
+In daemon mode and with the language server, the configuration is read again for each analysis, but the class aliases are only
+read when Phan starts (restart it after changing `config/app.php` or the installed packages); an alias whose class was removed is skipped.
+Set the environment variable `PHAN_DEBUG_LARAVEL_PLUGIN=1` to print what it read.
+
+It does not (yet) handle Eloquent (static calls on models, relation properties, scopes, columns),
+real-time facades (`Facades\App\Foo`), the container's array access (`$this->app['config']`), bindings registered by service providers,
+or dead code detection for controllers, commands, jobs and the other classes that Laravel calls.
+
+(Does not emit any issue types)
+
 ### 2. General-Use Plugins
 
 These plugins are useful across a wide variety of code styles, and should give low false positives.

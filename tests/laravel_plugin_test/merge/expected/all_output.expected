@@ -1,0 +1,51 @@
+src/001_aliases.php:15 PhanTypeMismatchArgumentProbablyReal Argument 1 ($query) is ['not a string'] of type array{0:'not a string'} but \Illuminate\Support\Facades\DB::affectingStatement() takes string (no real type) defined at ../framework/src/Illuminate/Support/Facades/DB.php:6 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
+src/001_aliases.php:17 PhanUndeclaredClassMethod Call to method x from undeclared class \Ignored
+src/001_aliases.php:19 PhanUndeclaredClassMethod Call to method x from undeclared class \Missing
+src/001_aliases.php:21 PhanUndeclaredClassMethod Call to method x from undeclared class \Undeclared
+src/001_aliases.php:24 PhanUndeclaredStaticMethod Static call to undeclared method \Thing::help
+src/002_auth.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $manager - it has union type \Illuminate\Auth\AuthManager(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/002_auth.php:14 PhanDebugAnnotation @phan-debug-var requested for variable $manager_null - it has union type \Illuminate\Auth\AuthManager(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/002_auth.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $guard - it has union type \Illuminate\Contracts\Auth\Guard(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/002_auth.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $user1 - it has union type ?\App\Models\User
+src/002_auth.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $user2 - it has union type ?\App\Models\User
+src/002_auth.php:19 PhanDebugAnnotation @phan-debug-var requested for variable $user3 - it has union type ?\App\Models\User
+src/002_auth.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $user4 - it has union type ?\App\Models\User
+src/002_auth.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $admin - it has union type ?\App\Models\Admin
+src/002_auth.php:24 PhanDebugAnnotation @phan-debug-var requested for variable $any1 - it has union type ?\App\Models\Admin|?\App\Models\User
+src/002_auth.php:25 PhanDebugAnnotation @phan-debug-var requested for variable $any2 - it has union type ?\App\Models\Admin|?\App\Models\User
+src/002_auth.php:26 PhanDebugAnnotation @phan-debug-var requested for variable $any3 - it has union type ?\App\Models\Admin|?\App\Models\User
+src/002_auth.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type mixed
+src/002_auth.php:30 PhanDebugAnnotation @phan-debug-var requested for variable $id1 - it has union type int|null|string
+src/002_auth.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $id2 - it has union type int|null|string
+src/002_auth.php:32 PhanDebugAnnotation @phan-debug-var requested for variable $check - it has union type bool
+src/002_auth.php:37 PhanUndeclaredMethod Call to undeclared method \App\Models\User::undeclaredMethod
+src/002_auth.php:44 PhanDebugAnnotation @phan-debug-var requested for variable $manager_or_guard - it has union type \Illuminate\Auth\AuthManager|\Illuminate\Contracts\Auth\Guard(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/002_auth.php:46 PhanDebugAnnotation @phan-debug-var requested for variable $user_or_admin - it has union type ?\App\Models\Admin|?\App\Models\User
+src/002_auth.php:48 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type mixed
+src/003_helpers.php:10 PhanDebugAnnotation @phan-debug-var requested for variable $cache - it has union type \Illuminate\Cache\CacheManager
+src/003_helpers.php:11 PhanDebugAnnotation @phan-debug-var requested for variable $config - it has union type \Illuminate\Config\Repository
+src/003_helpers.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $cache2 - it has union type \Illuminate\Cache\CacheManager
+src/003_helpers.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $cache3 - it has union type \Illuminate\Cache\CacheManager
+src/003_helpers.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $cache4 - it has union type \Illuminate\Cache\CacheManager
+src/003_helpers.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $cache5 - it has union type \Illuminate\Cache\CacheManager
+src/003_helpers.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $app - it has union type \Illuminate\Foundation\Application
+src/003_helpers.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)
+src/003_helpers.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $missing - it has union type mixed
+src/003_helpers.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $dynamic - it has union type mixed|object
+src/003_helpers.php:24 PhanUndeclaredMethod Call to undeclared method \Illuminate\Cache\CacheManager::undeclaredMethod
+src/003_helpers.php:29 PhanDebugAnnotation @phan-debug-var requested for variable $now - it has union type \Illuminate\Support\Carbon(real=\Carbon\CarbonInterface)
+src/003_helpers.php:30 PhanDebugAnnotation @phan-debug-var requested for variable $today - it has union type \Illuminate\Support\Carbon(real=\Carbon\CarbonInterface)
+src/003_helpers.php:36 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \App\Models\User(real=\App\Models\User)
+src/003_helpers.php:38 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \App\Models\User(real=\App\Models\User)
+src/003_helpers.php:40 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \App\Models\User(real=\App\Models\User)
+src/003_helpers.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type \App\Models\User(real=\App\Models\User)
+src/003_helpers.php:49 PhanDebugAnnotation @phan-debug-var requested for variable $guard - it has union type \Illuminate\Contracts\Auth\Guard
+src/003_helpers.php:56 PhanDebugAnnotation @phan-debug-var requested for variable $cache_or_app - it has union type \Illuminate\Cache\CacheManager|\Illuminate\Foundation\Application
+src/003_helpers.php:57 PhanDebugAnnotation @phan-debug-var requested for variable $two_keys - it has union type \Illuminate\Cache\CacheManager|\Illuminate\Config\Repository
+src/003_helpers.php:59 PhanDebugAnnotation @phan-debug-var requested for variable $key_or_any - it has union type mixed
+src/003_helpers.php:60 PhanDebugAnnotation @phan-debug-var requested for variable $made - it has union type mixed|object
+src/003_helpers.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)
+src/003_helpers.php:77 PhanDebugAnnotation @phan-debug-var requested for variable $unpacked - it has union type (empty union type)
+src/003_helpers.php:79 PhanDebugAnnotation @phan-debug-var requested for variable $unpacked_auth - it has union type \Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard(real=\Illuminate\Contracts\Auth\Factory|\Illuminate\Contracts\Auth\Guard)
+src/003_helpers.php:81 PhanDebugAnnotation @phan-debug-var requested for variable $unpacked_user - it has union type ?\App\Models\Admin|?\App\Models\User
+src/003_helpers.php:83 PhanDebugAnnotation @phan-debug-var requested for variable $any_class - it has union type mixed|object

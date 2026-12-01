@@ -1,0 +1,9 @@
+{
+    "name": "phan/laravel-plugin-custom-test",
+    "require": {
+        "laravel/framework": "^12.0"
+    },
+    "config": {
+        "vendor-dir": "deps"
+    }
+}
