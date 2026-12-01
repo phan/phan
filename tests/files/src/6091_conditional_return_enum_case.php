@@ -104,3 +104,15 @@ function testConstantsOfEnums(): void {
     '@phan-debug-var $h';
     echo $a, $b, $c, $d, $e, $f, $g, $h;
 }
+
+final class Nil { const NIL = null; }
+/** @return ($x is Nil::NIL ? int : string) */
+function nil(mixed $x) { return $x === null ? 1 : 'x'; }
+
+function testNullConstant(): void {
+    $a = nil(null);  // `null` is one value
+    '@phan-debug-var $a';
+    $b = nil(1);
+    '@phan-debug-var $b';
+    echo $a, $b;
+}

@@ -35,3 +35,5 @@
 %s:99 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type string
 %s:101 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type int|string
 %s:103 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type string
+%s:113 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
+%s:115 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type string

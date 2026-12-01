@@ -1710,6 +1710,13 @@ class Method extends ClassElement implements FunctionInterface
         // Parameters are mutated in place during analysis, so this is required.
         $method->cloneParameterList();
 
+        // A template type that the method declares itself (with the name of one of the class: PhanTemplateTypeShadowsClass)
+        // is inferred from the arguments, and is not the template type of the class.
+        if ($template_type_map && $this->comment) {
+            foreach ($this->comment->getTemplateTypeList() as $method_template_type) {
+                unset($template_type_map[$method_template_type->getName()]);
+            }
+        }
         // Early exit: if no template types to substitute, return clone
         if (!$template_type_map) {
             return $method;

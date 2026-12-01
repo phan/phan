@@ -245,6 +245,12 @@ trait FunctionTrait
     private $return_type_callback = null;
 
     /**
+     * @var ?Closure(CodeBase, Context, FunctionInterface, list<Node|mixed>): array<string,UnionType>
+     * infers the template types of this function from the arguments of a call (set with the closure for the return type)
+     */
+    private $template_type_map_callback = null;
+
+    /**
      * @var ?ConditionalReturnType
      * The conditional return type from phpdoc (e.g. `(at)return ($x is null ? A : B)`), if any.
      * Resolved per call site in getDependentReturnType() unless a plugin/template closure takes priority.
@@ -1313,6 +1319,8 @@ trait FunctionTrait
     {
         $this->bumpStateVersion();
         $this->return_type_callback = $closure;
+        // (A closure of a plugin replaces the one for the template types)
+        $this->template_type_map_callback = null;
     }
 
     /**
@@ -1376,7 +1384,26 @@ trait FunctionTrait
      */
     public function resolveConditionalReturnTypeWithUnmodifiedStatic(CodeBase $code_base, Context $context, array $args): ?UnionType
     {
-        return $this->resolveConditionalReturnTypeInner($code_base, $context, $args, [], false);
+        if (!$this->conditional_return_type) {
+            return null;
+        }
+        // (With the template types of the function inferred from the arguments, as for the call: `(at)return (TArg is null ? static : self)`)
+        $callback = $this->template_type_map_callback;
+        // @phan-suppress-next-line PhanTypeMismatchArgument
+        $template_type_map = $callback && $this->conditional_return_type->hasTemplateTypeRecursive() ? $callback($code_base, $context, $this, $args) : [];
+        return $this->resolveConditionalReturnTypeInner($code_base, $context, $args, $template_type_map, false);
+    }
+
+    /**
+     * @param list<Node|int|string|float|UnionType> $args
+     * @return ?array<string,UnionType> the template types of this function inferred from the arguments of a call,
+     * or null if this function has none that are inferred from the arguments
+     */
+    public function getTemplateTypeMapForCall(CodeBase $code_base, Context $context, array $args): ?array
+    {
+        $callback = $this->template_type_map_callback;
+        // @phan-suppress-next-line PhanTypeMismatchArgument
+        return $callback ? $callback($code_base, $context, $this, $args) : null;
     }
 
     /**
@@ -2385,10 +2412,11 @@ trait FunctionTrait
         }
 
         /**
-         * Resolve the template types based on the parameters passed to the function
+         * Infer the template types from the arguments passed to the function
          * @param list<Node|mixed> $args
+         * @return array<string,UnionType>
          */
-        $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map, $template_type_defaults): UnionType {
+        $compute_template_type_map = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($parameter_extractor_map, $template_type_defaults): array {
             $args_types = self::computeArgumentUnionTypes($code_base, $context, $args);
             // An unpacked argument (whose type is the type of its elements) may also supply the later parameters,
             // so their default values are not their only possible types.
@@ -2443,6 +2471,14 @@ trait FunctionTrait
                     $template_type_map[$name] = $template_type_default;
                 }
             }
+            return $template_type_map;
+        };
+        /**
+         * Resolve the template types based on the parameters passed to the function
+         * @param list<Node|mixed> $args
+         */
+        $analyzer = static function (CodeBase $code_base, Context $context, FunctionInterface $function, array $args) use ($compute_template_type_map): UnionType {
+            $template_type_map = $compute_template_type_map($code_base, $context, $function, $args);
             // A conditional return type (`(at)return ($x is null ? T : int)`) picks the branch first (with the inferred
             // templates substituted into the condition), then templates are substituted into the result.
             // Pass the raw $args so that argument unpacking is still detected.
@@ -2450,6 +2486,7 @@ trait FunctionTrait
             return $base_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
         };
         $this->setDependentReturnTypeClosure($analyzer);
+        $this->template_type_map_callback = $compute_template_type_map;
     }
 
     /**

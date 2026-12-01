@@ -542,7 +542,8 @@ final class ConditionalReturnType
             $value_type = $constant->getUnionType();
             // (A constant with one of several values, `PHP_INT_SIZE === 8 ? 'a' : 'b'`, is not known to have the value of an argument)
             if ($value_type->typeCount() !== 1 || $value_type->hasTypeMatchingCallback(static function (Type $type): bool {
-                return $type->isNullable() || !($type instanceof LiteralTypeInterface || $type instanceof NullType || $type instanceof TrueType || $type instanceof FalseType);
+                // (`null` itself is one value)
+                return ($type->isNullable() && !($type instanceof NullType)) || !($type instanceof LiteralTypeInterface || $type instanceof NullType || $type instanceof TrueType || $type instanceof FalseType);
             })) {
                 $is_exact = false;
             }
