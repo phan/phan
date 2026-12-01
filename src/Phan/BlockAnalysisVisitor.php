@@ -13,6 +13,7 @@ use Phan\Analysis\AssignmentVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\ContextMergeVisitor;
+use Phan\Analysis\FallbackMethodTypesVisitor;
 use Phan\Analysis\LoopCarriedVariables;
 use Phan\Analysis\LoopConditionVisitor;
 use Phan\Analysis\NegatedConditionVisitor;
@@ -36,6 +37,7 @@ use Phan\Exception\RecursionDepthException;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
 use Phan\Language\Element\Comment\Builder;
+use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\GlobalVariable;
 use Phan\Language\Element\Parameter;
 use Phan\Language\Element\Variable;
@@ -696,7 +698,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             if (Variable::isHardcodedVariableInScopeWithName($variable_name, $context->isInGlobalScope())) {
                 return;
             }
-            if (!$create_variable && !($context->isInGlobalScope() && Config::getValue('ignore_undeclared_variables_in_global_scope'))) {
+            if (!$create_variable && !($context->isInGlobalScope() && Config::getValue('ignore_undeclared_variables_in_global_scope'))
+                && !$context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
                 Issue::maybeEmitWithParameters(
                     $code_base,
                     $context,
@@ -2191,6 +2194,40 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $context = $this->context;
         $context->setLineNumberStart($node->lineno);
         $context = $this->preOrderAnalyze(clone($context), $node);
+        $quick_mode_function = ($node->kind === ast\AST_CLOSURE || $node->kind === ast\AST_ARROW_FUNC) ? $this->recordQuickModeFunctionNode($context, $node) : null;
+        try {
+            return $this->visitClosedContextInner($node, $context);
+        } finally {
+            if ($quick_mode_function) {
+                FallbackMethodTypesVisitor::setNodeBeingAnalyzed($quick_mode_function, null);
+            }
+        }
+    }
+
+    /**
+     * In quick mode, records the node of the function, method or closure that $context is the scope of while it is analyzed,
+     * which quick mode does not otherwise store (for the fallback types of variables, see FallbackMethodTypesVisitor).
+     * @return ?FunctionInterface the function to forget the node of after the analysis
+     */
+    private function recordQuickModeFunctionNode(Context $context, Node $node): ?FunctionInterface
+    {
+        if (!Config::get_quick_mode() || !$context->isInFunctionLikeScope()) {
+            return null;
+        }
+        try {
+            $function = $context->getFunctionLikeInScope($this->code_base);
+        } catch (\Exception) {
+            return null;
+        }
+        if ($function->hasNode()) {
+            return null;
+        }
+        FallbackMethodTypesVisitor::setNodeBeingAnalyzed($function, $node);
+        return $function;
+    }
+
+    private function visitClosedContextInner(Node $node, Context $context): Context
+    {
 
         // We collect all child context so that the
         // PostOrderAnalysisVisitor can optionally operate on
@@ -4346,6 +4383,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $context = $this->context;
         $context->setLineNumberStart($node->lineno);
         $context = $this->preOrderAnalyze($context, $node);
+        $quick_mode_function = $this->recordQuickModeFunctionNode($context, $node);
 
         // With a context that is inside of the node passed
         // to this method, we analyze all children of the
@@ -4362,6 +4400,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
 
         $this->postOrderAnalyze($context, $node);
+        if ($quick_mode_function) {
+            FallbackMethodTypesVisitor::setNodeBeingAnalyzed($quick_mode_function, null);
+        }
 
         // Return the initial context as we exit
         return $this->context;

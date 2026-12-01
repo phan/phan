@@ -646,8 +646,9 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
 
         // When the real type of an operand can be something other than an array (`json_decode($json, true)` is an `array`
         // with the real type `array|string|float|int|bool|null`), comparing it with a scalar is not reported.
-        $left_is_array_like = $left->isExclusivelyArrayLike($code_base) && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $left);
-        $right_is_array_like = $right->isExclusivelyArrayLike($code_base) && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $right);
+        // An object implementing ArrayAccess is not an array in a comparison (e.g. it is compared through __toString() with a string).
+        $left_is_array_like = $left->isExclusivelyArrayLike($code_base) && !$left->hasPossiblyObjectTypes() && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $left);
+        $right_is_array_like = $right->isExclusivelyArrayLike($code_base) && !$right->hasPossiblyObjectTypes() && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $right);
 
         $left_can_cast_to_array = $left->canCastToUnionType(
             ArrayType::instance(false)->asPHPDocUnionType(),

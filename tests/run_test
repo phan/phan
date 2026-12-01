@@ -95,6 +95,16 @@ case "$TEST_SUITE" in
 		./test.sh
 		exit $?
 		;;
+	__FakeQuickModeTest)
+		cd tests/misc/quick_mode_test
+		./test.sh
+		exit $?
+		;;
+	__FakeSelfQuickTest)
+		# Self-analysis in quick mode (as the last step of the AppVeyor job) must not report anything either
+		./phan --quick --no-progress-bar --memory-limit 1G
+		exit $?
+		;;
 	__FakeEmptyMethodsPluginTest)
 		cd tests/misc/empty_methods_plugin_test
 		./test.sh

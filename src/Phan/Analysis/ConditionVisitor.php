@@ -29,9 +29,11 @@ use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableType;
 use Phan\Language\Type\ClassStringType;
+use Phan\Language\Type\FalseType;
 use Phan\Language\Type\IntersectionType;
 use Phan\Language\Type\IntType;
 use Phan\Language\Type\MixedType;
+use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
 use Phan\Language\Type\StringType;
 use Phan\Language\Type\TemplateType;
@@ -562,6 +564,14 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
 
         $variable = $context->getScope()->getVariableByName($var_name);
         $var_node_union_type = $variable->getUnionType();
+        if ($var_node_union_type->isPossiblyUndefined()) {
+            // `isset($x['a'][$i])` shows that $x is defined, even when nothing is known about its type
+            // (removeTypesNotSupportingAccessFromVariable() leaves a variable of unknown type unchanged).
+            $var_node_union_type = $var_node_union_type->withIsPossiblyUndefined(false);
+            $variable = clone($variable);
+            $variable->setUnionType($var_node_union_type);
+            $context = $context->withScopeVariable($variable);
+        }
 
         if ($var_node_union_type->hasTopLevelArrayShapeTypeInstances()) {
             $new_union_type = $this->withSetArrayShapeTypes($var_node_union_type, $parent_node->children['dim'], $context, true);
@@ -871,6 +881,49 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         );
     }
 
+    /**
+     * For the container of a dim in a condition that is truthy (e.g. `$x['a']` of `if ($x['a']['b'])`),
+     * returns a context where the variable at the root (`$x`) is defined and not null.
+     */
+    private static function withRootVariableOfDimDefinedAndNonNull(Node $node, Context $context): Context
+    {
+        while ($node->kind === ast\AST_DIM) {
+            $node = $node->children['expr'];
+            if (!$node instanceof Node) {
+                return $context;
+            }
+        }
+        if ($node->kind !== ast\AST_VAR) {
+            return $context;
+        }
+        $var_name = $node->children['name'];
+        if (!\is_string($var_name) || $var_name === 'this') {
+            return $context;
+        }
+        $variable = $context->getScope()->getVariableByNameOrNull($var_name);
+        if (!$variable) {
+            return $context;
+        }
+        $type = $variable->getUnionType();
+        $new_type = $type->withIsPossiblyUndefined(false);
+        if (!$new_type->hasMixedOrNonEmptyMixedType() && ($new_type->containsNullable() || $new_type->hasTypeMatchingCallback(static fn(Type $t): bool => $t instanceof FalseType))) {
+            // `null['a']` and `false['a']` are null: the root is neither. (Other falsey values are left alone)
+            $without_null_or_false = $new_type->nonNullableClone()->asMappedListUnionType(
+                /** @return list<Type> */
+                static fn(Type $t): array => $t instanceof FalseType ? [] : [$t]
+            );
+            if (!$without_null_or_false->isEmpty()) {
+                $new_type = $without_null_or_false;
+            }
+        }
+        if ($new_type->isIdenticalTo($type)) {
+            return $context;
+        }
+        $variable = clone($variable);
+        $variable->setUnionType($new_type);
+        return $context->withScopeVariable($variable);
+    }
+
     public function visitDim(Node $node): Context
     {
         $this->checkVariablesDefined($node);
@@ -878,6 +931,13 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         $this->context = $this->removeNullFromNullsafeReceivers($node, $this->context);
         if (Config::getValue('redundant_condition_detection')) {
             $this->checkRedundantOrImpossibleTruthyCondition($node, $this->context, null, false);
+        }
+        $container_node = $node->children['expr'];
+        if ($container_node instanceof Node && !$this->areDimContainerTypesKnown($container_node, $this->context)) {
+            // e.g. `if ($x['a']['b'])` where $x['a'] is mixed (it may be an ArrayAccess object):
+            // don't replace the type of the container with an array shape.
+            // The variable $x is still defined and not null.
+            return self::withRootVariableOfDimDefinedAndNonNull($container_node, $this->context);
         }
         return $this->updateDimExpressionWithConditionalFilter(
             $node,
@@ -1398,8 +1458,18 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             // Change the type to match the is_countable relationship
             // If we already have possible countable types, then keep those
             // (E.g. ?ArrayObject|false becomes ArrayObject)
+            $old_type = $variable->getUnionType();
+            if ($old_type->isEmpty() || $old_type->hasTypeMatchingCallback(static fn(Type $type): bool => $type instanceof MixedType || ($type->isObject() && !$type->hasObjectWithKnownFQSEN()))) {
+                // count() accepts Countable|array, but a value of unknown type that count() accepts is not just a Countable
+                // (it is an object with other methods, e.g. a collection). Don't replace the unknown type with Countable.
+                // (is_countable() is a type check and narrows)
+                if (!$old_type->isEmpty()) {
+                    $variable->setUnionType($old_type->nonFalseyClone());
+                }
+                return;
+            }
             $variable->setUnionType(
-                $variable->getUnionType()
+                $old_type
                 ->withStaticResolvedInContext($context)
                 ->countableTypesStrictCast($code_base, $context)
                 ->nonFalseyClone()
@@ -1475,6 +1545,44 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
     }
 
     /**
+     * @return bool whether a call of is_callable() with the arguments $args may pass a true `$syntax_only`:
+     * then is_callable() only checks that the value has the form of a callable, not that the method exists.
+     */
+    private static function mayCheckCallableSyntaxOnly(Node $args): bool
+    {
+        foreach ($args->children as $i => $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                return true;
+            }
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                if (\strcasecmp((string)$arg->children['name'], 'syntax_only') !== 0) {
+                    continue;
+                }
+                $arg = $arg->children['expr'];
+            } elseif ($i !== 1) {
+                continue;
+            }
+            // $arg is the value of $syntax_only: anything but a literal false may be true
+            if (!self::isFalseLiteral($arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     */
+    private static function isFalseLiteral(Node|string|int|float|null $node): bool
+    {
+        if (!$node instanceof Node || $node->kind !== ast\AST_CONST) {
+            return false;
+        }
+        $name_node = $node->children['name'];
+        return $name_node instanceof Node && \strcasecmp((string)$name_node->children['name'], 'false') === 0;
+    }
+
+    /**
      * Look at elements of the form `is_array($v)` and modify
      * the type of the variable.
      *
@@ -1506,6 +1614,27 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $args[0]);
                 if ($receiver !== null) {
                     $context = $context->withVariableMethodKnownToExist($receiver, $method_name);
+                }
+            }
+        } elseif ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'is_callable') === 0) {
+            // `if (is_callable([$this, 'setDayValues'])) { $this->setDayValues(); }`: like method_exists() for an array callable
+            $callable_node = $node->children['args']->children[0] ?? null;
+            if ($callable_node instanceof Node && $callable_node->kind === ast\AST_ARRAY && \count($callable_node->children) === 2
+                && !self::mayCheckCallableSyntaxOnly($node->children['args'])) {
+                $object_element = $callable_node->children[0] ?? null;
+                $method_element = $callable_node->children[1] ?? null;
+                // (Not `[...$x, 'name']`: an element can be ast\AST_UNPACK)
+                if ($object_element instanceof Node && $method_element instanceof Node
+                    && $object_element->kind === ast\AST_ARRAY_ELEM && $method_element->kind === ast\AST_ARRAY_ELEM
+                    && $object_element->children['key'] === null && $method_element->children['key'] === null
+                    && !$object_element->flags && !$method_element->flags) {
+                    $method_name = $method_element->children['value'];
+                    if (\is_string($method_name) && $method_name !== '' && !\str_contains($method_name, ':')) {
+                        $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $object_element->children['value']);
+                        if ($receiver !== null) {
+                            $context = $context->withVariableMethodKnownToExist($receiver, $method_name);
+                        }
+                    }
                 }
             }
         }
@@ -1711,9 +1840,75 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             return $context;
         }
         $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node);
+        $is_strict = self::isStrictInArrayCall($args);
+        if (!$is_strict && !self::isLooseInArrayNarrowingSafe($var_type, $element_type)) {
+            // e.g. an object with __toString() or a numeric string can be loosely equal to elements of a different type:
+            // keep the type of the needle (it is defined, though).
+            if (!$var_type->isEmpty() && $var_node->kind === ast\AST_VAR) {
+                $context = $this->updateVariableWithNewType($var_node, $context, $var_type->withIsPossiblyUndefined(false), true, false);
+            }
+            return $context;
+        }
         $new_type = self::calculateNarrowedUnionType($this->code_base, $this->context, $var_type, $element_type);
-        $is_strict = isset($args[2]) && UnionTypeVisitor::checkCondUnconditionalTruthiness($args[2]) === true;
         return $this->updateVariableWithNewType($var_node, $context, $new_type, true, $is_strict);
+    }
+
+    /**
+     * Returns true if the third argument of `in_array()` (also `strict: true`) is true.
+     * @param list<Node|string|int|float> $args
+     */
+    private static function isStrictInArrayCall(array $args): bool
+    {
+        $strict_arg = null;
+        foreach ($args as $i => $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                if (\strcasecmp((string)$arg->children['name'], 'strict') === 0) {
+                    $strict_arg = $arg->children['expr'];
+                }
+            } elseif ($i === 2) {
+                $strict_arg = $arg;
+            }
+        }
+        return $strict_arg !== null && UnionTypeVisitor::checkCondUnconditionalTruthiness($strict_arg) === true;
+    }
+
+    /**
+     * Returns true if a loose `in_array($needle, $haystack)` that is true shows that the needle has a type of an element of the haystack:
+     * if the needle is a string (or null, when no element is falsey) and the elements are strings, or the same for ints or for objects
+     * (objects are only loosely equal to objects of the same class).
+     * (An object compared with strings, a mixed value, or a string compared with ints can be loosely equal to an element of another type.)
+     */
+    private static function isLooseInArrayNarrowingSafe(UnionType $needle_type, UnionType $element_type): bool
+    {
+        if ($needle_type->isEmpty()) {
+            return false;
+        }
+        $checks = [
+            static fn(Type $type): bool => $type instanceof StringType,
+            static fn(Type $type): bool => $type instanceof IntType,
+            static fn(Type $type): bool => $type->isObject(),
+        ];
+        foreach ($checks as $check) {
+            foreach ($element_type->getTypeSet() as $type) {
+                if (!$check($type) || $type->isNullable()) {
+                    continue 2;
+                }
+            }
+            $needle_is_nullable = false;
+            foreach ($needle_type->getTypeSet() as $type) {
+                if ($type instanceof NullType) {
+                    $needle_is_nullable = true;
+                    continue;
+                }
+                if (!$check($type)) {
+                    continue 2;
+                }
+                $needle_is_nullable = $needle_is_nullable || $type->isNullable();
+            }
+            // null == '' and null == 0
+            return !$needle_is_nullable || !$element_type->containsFalsey();
+        }
+        return false;
     }
 
     /**

@@ -3071,7 +3071,8 @@ class AssignmentVisitor extends AnalysisVisitor
         }
 
         // no such variable exists, check for invalid array Dim access
-        if ($this->dim_depth > 0 && !$is_unassigned_loop_carried_variable) {
+        if ($this->dim_depth > 0 && !$is_unassigned_loop_carried_variable
+            && !$this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
             $this->emitIssue(
                 Issue::UndeclaredVariableDim,
                 $node->lineno ?? 0,

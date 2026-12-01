@@ -800,6 +800,28 @@ final class ConfigPluginSet extends PluginV3 implements
     }
 
     /**
+     * Returns the issue types that the loaded plugins cannot emit in quick mode (`--quick`), because they analyze the nodes of
+     * functions and methods, which quick mode does not keep. A plugin lists them in the constant `ISSUE_TYPES_NOT_EMITTED_IN_QUICK_MODE`.
+     * (UnusedSuppressionPlugin does not report suppressions of them in quick mode)
+     *
+     * @return array<string,true>
+     * @internal
+     */
+    public function getIssueTypesNotEmittedInQuickMode(): array
+    {
+        $result = [];
+        foreach ($this->plugin_set ?? [] as $plugin) {
+            $constant = \get_class($plugin) . '::ISSUE_TYPES_NOT_EMITTED_IN_QUICK_MODE';
+            if (\defined($constant)) {
+                foreach ((array)\constant($constant) as $issue_type) {
+                    $result[(string)$issue_type] = true;
+                }
+            }
+        }
+        return $result;
+    }
+
+    /**
      * Returns the class names of the loaded plugins implementing AnalyzeMethodCapability that do not implement
      * AnalyzeMethodSkipsInheritedCopiesCapability (lazy_inherited_methods is disabled if there are any).
      *

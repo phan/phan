@@ -57,6 +57,10 @@ final class CompactPlugin extends PluginV3 implements
         ): void {
             $check_variable_usage = static function (string $variable_name, mixed $arg = null) use ($code_base, $context, $node): void {
                 VariableTrackerVisitor::recordDynamicVariableUse($variable_name, $node);
+                if ($context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
+                    // e.g. extract($array) with keys Phan doesn't know may have defined it
+                    return;
+                }
                 if (!$context->getScope()->hasVariableWithName($variable_name)) {
                     Issue::maybeEmitWithParameters(
                         $code_base,

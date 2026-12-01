@@ -973,6 +973,32 @@ trait ConditionVisitorUtil
     }
 
     /**
+     * Returns false if the type of $node or of any container of $node in a chain of dims such as `$x['a']['b']`
+     * has no array types (it is unknown, mixed or an object): it may be an ArrayAccess object,
+     * which a narrowed field must not turn into an array shape.
+     */
+    final protected function areDimContainerTypesKnown(Node $node, Context $context): bool
+    {
+        while (true) {
+            try {
+                $type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node, false);
+            } catch (\Exception) {
+                return false;
+            }
+            if (!$type->hasArray()) {
+                return false;
+            }
+            if ($node->kind !== ast\AST_DIM) {
+                return true;
+            }
+            $node = $node->children['expr'];
+            if (!$node instanceof Node) {
+                return false;
+            }
+        }
+    }
+
+    /**
      * Analyze an expression such as `assert(!is_null(static::CONST_NAME))`
      * and infer the effects on static::CONST_NAME in the local scope.
      *
@@ -1938,6 +1964,10 @@ trait ConditionVisitorUtil
             // Handle hardcoded variables: superglobals work in any scope, $argv/$argc only in global scope.
             $is_in_global_scope = $context->isInGlobalScope();
             $new_type = Variable::getUnionTypeOfHardcodedVariableInScopeWithName($variable_name, $is_in_global_scope);
+            if (!$new_type) {
+                // e.g. extract($array) with keys Phan doesn't know may have defined this variable.
+                $new_type = $context->getTypeOfPossiblyUnknownVariable($variable_name)?->withIsPossiblyUndefined(false);
+            }
             if ($new_type) {
                 $variable = new Variable(
                     $context->withLineNumberStart($var_node->lineno),
