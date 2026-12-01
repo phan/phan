@@ -84,12 +84,23 @@ final class ConfigTest extends TestBase
         );
         $this->assertGreaterThan(20, count($config_files));
         $this->assertNotEmpty($config_files);
-        foreach ($config_files as $config_file) {
-            $config = require($config_file);
-            if (!\is_array($config)) {
-                continue;
+        // Some of the test configs read $_SERVER['HOME'], which is not set on Windows.
+        $had_home = \array_key_exists('HOME', $_SERVER);
+        if (!$had_home) {
+            $_SERVER['HOME'] = \sys_get_temp_dir();
+        }
+        try {
+            foreach ($config_files as $config_file) {
+                $config = require($config_file);
+                if (!\is_array($config)) {
+                    continue;
+                }
+                $this->assertSame([], Config::getUnknownConfigSettingWarnings($config, $config_file));
             }
-            $this->assertSame([], Config::getUnknownConfigSettingWarnings($config, $config_file));
+        } finally {
+            if (!$had_home) {
+                unset($_SERVER['HOME']);
+            }
         }
     }
 
