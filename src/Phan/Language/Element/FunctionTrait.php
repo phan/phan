@@ -994,7 +994,8 @@ trait FunctionTrait
         if ($is_mandatory_in_phpdoc) {
             $function->recordHasMandatoryPHPDocParamAtOffset($parameter_offset);
         }
-        if ($parameter->getNonVariadicUnionType()->isEmpty()) {
+        $has_no_native_type = $parameter->getNonVariadicUnionType()->isEmpty();
+        if ($has_no_native_type) {
             // If there is no type specified in PHP, check
             // for a docComment with @param declarations. We
             // assume order in the docComment matches the
@@ -1055,6 +1056,10 @@ trait FunctionTrait
             if ($default_is_null) {
                 if ($was_empty) {
                     $parameter->addUnionType(MixedType::instance(true)->asPHPDocUnionType());
+                } elseif ($has_no_native_type && !$parameter->getNonVariadicUnionType()->containsNullableOrMixed()) {
+                    // PHP accepts null for a parameter without a native type and with the default null,
+                    // whatever the (at)param annotation says (`@param string $x` for `$x = null` is `?string`).
+                    $parameter->addType(NullType::instance(false));
                 }
                 // The parameter constructor or above check for wasEmpty already took care of null default case
             } else {

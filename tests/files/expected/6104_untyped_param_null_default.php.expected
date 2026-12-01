@@ -1,0 +1,3 @@
+%s:23 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $t of type ?string but \h6104() takes string defined at %s:16 (expected type to be non-nullable)
+%s:24 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $t of type ?string but \i6104() takes string defined at %s:18 (expected type to be non-nullable)
+%s:25 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $t of type ?string but \j6104() takes string defined at %s:19 (expected type to be non-nullable)
