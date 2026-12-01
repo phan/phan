@@ -400,12 +400,14 @@ function phan_error_handler(int $errno, string $errstr, string $errfile, int $er
         // Suppress deprecation notices in symfony/polyfill-mbstring
         return true;
     }
-    fwrite(STDERR, "$errfile:$errline [$errno] $errstr\n");
-    if (error_reporting() === 0) {
+    if ((error_reporting() & $errno) === 0) {
         // https://secure.php.net/manual/en/language.operators.errorcontrol.php
         // Don't make Phan terminate if the @-operator was being used on an expression.
+        // Since PHP 8.0, error_reporting() is not 0 inside of `@`: it is the mask of the fatal error types,
+        // so check if the level of this error is excluded (comparing with 0 never matched, and a silenced warning terminated Phan).
         return false;
     }
+    fwrite(STDERR, "$errfile:$errline [$errno] $errstr\n");
 
     if (class_exists(CodeBase::class, false)) {
         $most_recent_file = CodeBase::getMostRecentlyParsedOrAnalyzedFile();
