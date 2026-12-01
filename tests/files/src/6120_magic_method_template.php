@@ -26,3 +26,16 @@ function test6120(Hooks6120 $h, SubHooks6120 $s, ArrayObject $ao): void {
     '@phan-debug-var $p';
     $h->undeclaredMagic();
 }
+/**
+ * @method U pick<T of int, U of T>(T $a, U $b)
+ * @method V later<V of W, W of \Countable>(V $v, W $w)
+ */
+class Bounds6120 { public function __call(string $n, array $a): mixed { return $a[0]; } }
+function test_bounds_6120(Bounds6120 $b, ArrayObject $ao): void {
+    $r = $b->pick(1, 2);
+    '@phan-debug-var $r';
+    $b->pick(1, 'x');  // should warn: U of T of int
+    $l = $b->later($ao, $ao);
+    '@phan-debug-var $l';
+    $b->later('x', $ao);  // should warn
+}

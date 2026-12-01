@@ -2883,10 +2883,11 @@ trait FunctionTrait
     private function isTemplateTypeUsedInBoundOfUsedTemplateType(TemplateType $template_type): bool
     {
         $bound = $template_type->getBoundUnionType();
-        if (!$bound || !$this->comment) {
+        if (!$bound) {
             return false;
         }
-        foreach ($this->comment->getTemplateTypeList() as $other_template_type) {
+        // (A magic method has no comment of its own)
+        foreach ($this->comment?->getTemplateTypeList() ?? $this->magic_method_template_type_list as $other_template_type) {
             if ($other_template_type !== $template_type->withIsNullable(false) && $bound->usesTemplateType($other_template_type) && $this->isTemplateTypeUsed($other_template_type)) {
                 return true;
             }

@@ -6,3 +6,11 @@
 %s:24 PhanTemplateTypeConstraintViolation Template type T of \Hooks6120::only() must be compatible with \Countable, but 'not countable' was provided in call to \Hooks6120::only()
 %s:25 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type array{0:'k',1:2}
 %s:25 PhanUnusedVariable Unused definition of variable $p
+%s:30 PhanTemplateTypeNotUsedInFunctionReturn Template type T not used in return value of function/method pick()
+%s:31 PhanTemplateTypeNotUsedInFunctionReturn Template type W not used in return value of function/method later()
+%s:35 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 2
+%s:35 PhanUnusedVariable Unused definition of variable $r
+%s:37 PhanTemplateTypeConstraintViolation Template type U of \Bounds6120::pick() must be compatible with T, but 'x' was provided in call to \Bounds6120::pick()
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type \ArrayObject
+%s:38 PhanUnusedVariable Unused definition of variable $l
+%s:40 PhanTemplateTypeConstraintViolation Template type V of \Bounds6120::later() must be compatible with W, but 'x' was provided in call to \Bounds6120::later()

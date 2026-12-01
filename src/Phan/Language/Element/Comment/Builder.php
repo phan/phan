@@ -901,13 +901,22 @@ final class Builder
      */
     private function templateTypesWithSiblingBoundsResolved(Scope $old_scope): array
     {
-        $template_type_list = $this->template_type_list;
-        if (!$this->template_bound_strings) {
+        return $this->templateTypesWithBoundsResolved($old_scope, $this->template_type_list, $this->template_bound_strings);
+    }
+
+    /**
+     * @param array<string,TemplateType> $template_type_list the template types, with their bounds read without the other template types in scope
+     * @param array<string,string> $bound_strings the text of the bounds of those template types
+     * @return array<string,TemplateType> the template types, with bounds that refer to the other template types (see templateTypesWithSiblingBoundsResolved())
+     */
+    private function templateTypesWithBoundsResolved(Scope $old_scope, array $template_type_list, array $bound_strings): array
+    {
+        if (!$bound_strings) {
             return $template_type_list;
         }
         // The template types of this comment that each bound refers to
         $dependencies = [];
-        foreach ($this->template_bound_strings as $name => $bound_string) {
+        foreach ($bound_strings as $name => $bound_string) {
             $dependencies[$name] = [];
             if (\preg_match_all('/(?<![\\\\a-zA-Z0-9_\x7f-\xff$-])[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(?![a-zA-Z0-9_\x7f-\xff\\\\-]|::)/', self::withoutQuotedLiterals($bound_string), $matches) > 0) {
                 foreach ($matches[0] as $word) {
@@ -922,34 +931,43 @@ final class Builder
         }
         $resolved = [];
         foreach ($template_type_list as $name => $_) {
-            $this->resolveTemplateTypeBound($name, $old_scope, $dependencies, $resolved, []);
+            $this->resolveTemplateTypeBound($name, $old_scope, $template_type_list, $bound_strings, $dependencies, $resolved, []);
         }
         return $resolved + $template_type_list;
     }
 
     /**
+     * @param array<string,TemplateType> $template_type_list
+     * @param array<string,string> $bound_strings
      * @param array<string,array<string,true>> $dependencies the template types that the bound of each template type refers to
      * @param array<string,TemplateType> $resolved the template types with resolved bounds
      * @param array<string,true> $visiting the template types whose bounds are being read
      */
-    private function resolveTemplateTypeBound(string $name, Scope $old_scope, array $dependencies, array &$resolved, array $visiting): TemplateType
-    {
+    private function resolveTemplateTypeBound(
+        string $name,
+        Scope $old_scope,
+        array $template_type_list,
+        array $bound_strings,
+        array $dependencies,
+        array &$resolved,
+        array $visiting
+    ): TemplateType {
         if (isset($resolved[$name])) {
             return $resolved[$name];
         }
-        $template_type = $this->template_type_list[$name];
-        $bound_string = $this->template_bound_strings[$name] ?? null;
+        $template_type = $template_type_list[$name];
+        $bound_string = $bound_strings[$name] ?? null;
         if ($bound_string === null || !($dependencies[$name] ?? [])) {
             // No bound, or a bound that does not refer to template types of this comment
             return $resolved[$name] = $template_type;
         }
         $visiting[$name] = true;
-        $scope_template_types = $this->template_type_list;
+        $scope_template_types = $template_type_list;
         foreach ($dependencies[$name] as $dependency => $_) {
             $scope_template_types[$dependency] = isset($visiting[$dependency])
                 // A bound that refers back to a template type whose bound is being read: no bound for that reference
-                ? TemplateType::instanceForId($dependency, false, null, $this->template_type_list[$dependency]->getVariance())
-                : $this->resolveTemplateTypeBound($dependency, $old_scope, $dependencies, $resolved, $visiting);
+                ? TemplateType::instanceForId($dependency, false, null, $template_type_list[$dependency]->getVariance())
+                : $this->resolveTemplateTypeBound($dependency, $old_scope, $template_type_list, $bound_strings, $dependencies, $resolved, $visiting);
         }
         $context = $this->context->withScope(new TemplateScope($old_scope, $scope_template_types));
         $bound = UnionType::fromStringInContext($bound_string, $context, Type::FROM_PHPDOC, $this->code_base);
@@ -2963,16 +2981,22 @@ final class Builder
     private function magicMethodTemplateTypesFromString(string $template_string): ?array
     {
         $template_type_list = [];
+        $bound_strings = [];
         foreach (\explode(',', $template_string) as $part) {
             if (!\preg_match('/^\s*' . self::WORD_REGEX . '(?:\s+of\s+(\S.*?))?\s*$/D', $part, $template_match)) {
                 return null;
             }
             $name = $template_match[1];
             $bound_string = $template_match[2] ?? '';
-            $bound = $bound_string !== '' ? UnionType::fromStringInContext($bound_string, $this->context, Type::FROM_PHPDOC, $this->code_base) : null;
+            $bound = null;
+            if ($bound_string !== '') {
+                $bound = UnionType::fromStringInContext($bound_string, $this->context, Type::FROM_PHPDOC, $this->code_base);
+                $bound_strings[$name] = $bound_string;
+            }
             $template_type_list[$name] = TemplateType::instanceForId($name, false, $bound);
         }
-        return $template_type_list;
+        // A bound can refer to the other template types of the method (`pick<T of int, U of T>`), before or after it.
+        return $this->templateTypesWithBoundsResolved($this->context->getScope(), $template_type_list, $bound_strings);
     }
 
     /**
