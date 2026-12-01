@@ -66,6 +66,47 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
   (read from `Application::registerCoreContainerAliases()`) are the bound class; `App::make(Foo::class)` and `App::makeWith(Foo::class, [...])` are `Foo`;
   `now()` and `today()` are `Illuminate\Support\Carbon`.
 - **Assertions**: after `abort_unless($x, 403)` and `throw_unless($x, ...)`, `$x` is truthy; after `abort_if($x, 404)` and `throw_if($x, ...)`, `$x` is falsey.
+- **Eloquent** (Laravel 11 and newer, whose `Illuminate\Database\Eloquent\Builder` is generic; nothing changes with an older framework,
+  whose builder documents its methods with `static` for the model):
+  - A call that a model forwards to its query builder, `User::where('name', $name)`, `User::find($id)`, `User::create([...])`, `User::count()`
+    and the same on an instance (`$user->where(...)`), is checked and typed as the method that handles it at run time
+    (`Model::__callStatic()` → `Model::__call()` → `newQuery()` → `Builder::__call()`), with the builder's template type `TModel` as the model:
+    a method of the builder (`User::where(...)` is `Builder<User>`, `User::where(...)->first()` is `?User`, `User::create([...])` is `User`,
+    `User::find(1)` is `?User` and `User::find([1, 2])` is `Collection<int, User>` by the builder's conditional return type);
+    a local scope of the model (see below); a method of the base query builder in the builder's `$passthru` list (`User::count()` is `int`,
+    `User::exists()` is `bool`); another method of the base query builder, which returns the Eloquent builder (`User::whereIn(...)`, `User::orderBy(...)`);
+    and a dynamic where (`User::whereEmail($email)` is `Builder<User>`). The arguments are checked against the parameters of that method.
+  - The builder of a model is `Builder<Model>`, or the builder class of the application that the model declares with `newQuery()` or
+    `newEloquentBuilder()` (their declared return types), the `#[UseEloquentBuilder(PostBuilder::class)]` attribute on the model's class,
+    or `protected static string $builder = PostBuilder::class;`.
+  - A local scope, `scopeActive(Builder $query, ...)` or a method with `#[\Illuminate\Database\Eloquent\Attributes\Scope]`, is callable as
+    `User::active(...)`, `$user->active(...)` and `User::query()->active(...)` (also on a builder of the model). The arguments are checked against
+    the parameters of the scope after the first one. The result is the builder when the scope returns nothing (`void`, or no `return` with a value)
+    or a builder (declared, or each `return` returns its builder parameter or calls on it); otherwise it is not known.
+    The `#[Scope]` form no longer gives `PhanAccessMethodProtectedWithCallMagicMethod`, `PhanStaticCallToNonStatic` and `PhanParamTooFew`.
+  - A relation property, `$user->posts` for a method `posts()` that returns a relation, is the result of `getResults()` of that relation
+    (`HasMany<Post, User>` → `Collection<int, Post>`, `BelongsTo<Team, User>` and `HasOne` → `?Team`, `MorphTo` → `?Model`).
+    The relation is the declared return type of the method if it has template arguments (`@return HasMany<Post, $this>`), or else the relation
+    that its body creates, if the body is `return $this->hasMany(Post::class, ...);` with literal arguments (calls on the relation may follow it,
+    when the method declares the class of the relation that the call creates). Writes are not checked.
+  - **Precedence**: as in PHP, a method that the model has (declared, inherited, or a `@method` of the model's doc comment) is called, not forwarded,
+    and keeps its own type: `Team::create()` declared on the model is that method. A method that the model only has as a copy for a `@mixin`
+    (e.g. `@mixin \Illuminate\Support\Collection` on a trait of the model, as spatie/laravel-schemaless-attributes has, or `@mixin Builder` or the
+    `@mixin IdeHelperUser` of laravel-ide-helper on the model) is a doc comment, and the call goes to the builder: the forwarded method replaces the copy
+    when the builder handles the name (otherwise the copy stays). A method that is not accessible from the caller is not forwarded, except a scope
+    with the `#[Scope]` attribute. A declared property or a `@property` of the model always wins over a relation property.
+  - **Not known** (the type is what it is without the plugin, and nothing new is reported): a call on an abstract model or `Model` itself
+    (`BaseModel::where()`, `$class::where()` with `class-string<Model>`), on a union of models of which one is not known, a method of the builder
+    whose conditional return type the arguments do not decide (`User::find($id)` with an `$id` of type `mixed` or `int|array`), a result with a template type
+    that is not resolved, a method name that the builder and the base query builder do not have (a macro: `User::nonsense()` is not reported, as before),
+    a model with a builder that cannot be read (e.g. a `#[UseEloquentBuilder]` on a parent class, which Laravel 12 ignores and Laravel 13 uses),
+    and a relation property of a model whose `__get()`, `getAttribute()` or `getRelationValue()` is not the framework's, of a relation whose related model
+    is not a literal class name, or that a get mutator (`getPostsAttribute()`) shadows.
+    Macros (`Builder::macro()`), dynamic relations (`resolveRelationUsing()`) and a column with the name of a relation method are not seen.
+  - Not done: the types of model attributes (columns from migrations, `$casts` and `casts()`), accessors and mutators, `$fillable` checks,
+    factories, the higher-order proxies of collections (`$users->each->delete()`), pagination types beyond what the framework declares,
+    the parameter types of the closures of relation existence queries (`whereHas('posts', fn ($query) => ...)`) beyond what the framework declares,
+    dead code detection for scopes and relation methods, Livewire, laravel-actions, and an option to make `user()` non-null in authenticated code.
 
 The configuration files and the framework's files are parsed, never included or run, and only literal values are read:
 strings, numbers, arrays, `Foo::class` and `env('NAME', <default>)` (the default; the environment and `.env` are not read).
@@ -87,7 +128,7 @@ In daemon mode and with the language server, the configuration is read again for
 read when Phan starts (restart it after changing `config/app.php` or the installed packages); an alias whose class was removed is skipped.
 Set the environment variable `PHAN_DEBUG_LARAVEL_PLUGIN=1` to print what it read.
 
-It does not (yet) handle Eloquent (static calls on models, relation properties, scopes, columns),
+It does not (yet) handle the attributes (columns) of Eloquent models (see above),
 real-time facades (`Facades\App\Foo`), the container's array access (`$this->app['config']`), bindings registered by service providers,
 or dead code detection for controllers, commands, jobs and the other classes that Laravel calls.
 
