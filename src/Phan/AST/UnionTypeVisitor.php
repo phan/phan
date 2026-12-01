@@ -33,6 +33,7 @@ use Phan\Issue;
 use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
+use Phan\Language\Element\ClassConstant;
 use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
@@ -3595,7 +3596,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     // static::X should be treated like self::X in a final class.
                     return $union_type;
                 }
-                $union_type = $union_type->eraseRealTypeSet();
+                return self::typeOfOverridableClassConstant($constant, $union_type);
             }
 
             return $union_type;
@@ -3604,6 +3605,40 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return UnionType::empty();
+    }
+
+    /**
+     * Returns the type of `static::NAME`, where a subclass may override the constant with another value.
+     *
+     * - A constant with a declared type (PHP 8.3) has that type, which an override must be compatible with.
+     * - A constant with a `(at)var` type has that type.
+     * - Otherwise, the value is only an example: `null` is unknown, `true` and `false` are `bool`,
+     *   and an array shape is a generic array (`['a' => 1]` is `array<string,int>`).
+     *   A literal string or int is kept: it is often a class name (`static::MODEL::find()`),
+     *   and the real type is not kept, so it is not used to report impossible comparisons.
+     */
+    private static function typeOfOverridableClassConstant(ClassConstant $constant, UnionType $union_type): UnionType
+    {
+        if ($constant->hasDeclaredType()) {
+            $real_union_type = $union_type->getRealUnionType();
+            if (!$real_union_type->isEmpty()) {
+                return $real_union_type;
+            }
+        }
+        foreach ($constant->getComment()?->getVariableList() ?? [] as $var) {
+            $var_union_type = $var->getUnionType();
+            if (!$var_union_type->isEmpty()) {
+                return $var_union_type->eraseRealTypeSet();
+            }
+            break;
+        }
+        if ($union_type->isNull()) {
+            // E.g. `const NAME = null;`, which subclasses override with a value of any type.
+            return UnionType::empty();
+        }
+        return $union_type->withFlattenedTopLevelArrayShapeTypeInstances()->asMappedUnionType(static function (Type $type): Type {
+            return $type instanceof TrueType || $type instanceof FalseType ? BoolType::instance($type->isNullable()) : $type;
+        })->eraseRealTypeSet();
     }
 
     /**

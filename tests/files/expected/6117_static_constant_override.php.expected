@@ -1,0 +1,5 @@
+%s:13 PhanTypeMismatchReturn Returning static::DOC of type ?string but doc() is declared to return int
+%s:14 PhanTypeMismatchReturnReal Returning static::FIN of type null but fin() is declared to return string
+%s:15 PhanTypeMismatchReturnReal Returning self::NAME of type null but selfName() is declared to return string
+%s:16 PhanUndeclaredStaticMethod Static call to undeclared method \Base6117::missing
+%s:22 PhanTypeMismatchReturnReal Returning static::NAME of type string but finalClass() is declared to return int
