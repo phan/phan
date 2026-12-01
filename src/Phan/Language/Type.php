@@ -3590,6 +3590,39 @@ class Type implements Stringable
     }
 
     /**
+     * Like getTemplateParameterTypeMap(), but a template type without a template argument and without a default is
+     * its bound (`(at)template T of Model`) instead of `mixed`, if the bound does not refer to template types.
+     * (For the types that a class without template arguments for its parent inherits from it.)
+     *
+     * @return array<string,UnionType>
+     */
+    public function getTemplateParameterTypeMapWithBounds(CodeBase $code_base): array
+    {
+        $map = $this->getTemplateParameterTypeMap($code_base);
+        if (!$map) {
+            return $map;
+        }
+        $count = \count($this->template_parameter_type_list);
+        if ($count >= \count($map)) {
+            return $map;
+        }
+        $class = $code_base->getClassByFQSEN(FullyQualifiedClassName::fromType($this));
+        $template_type_map = $class->getTemplateTypeMap();
+        $default_map = $class->getTemplateTypeDefaultMap();
+        $i = 0;
+        foreach ($template_type_map as $identifier => $template_type) {
+            if ($i++ < $count || isset($default_map[$identifier]) || !isset($map[$identifier])) {
+                continue;
+            }
+            $bound = $template_type->getBoundUnionType();
+            if ($bound && !$bound->isEmpty() && !$bound->hasTemplateTypeRecursive()) {
+                $map[$identifier] = $bound;
+            }
+        }
+        return $map;
+    }
+
+    /**
      * @return array<string,UnionType>
      * A map from template type identifier to a concrete type (see getTemplateParameterTypeMap())
      */

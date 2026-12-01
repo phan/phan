@@ -1,0 +1,51 @@
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type T|null
+%s:33 PhanUnusedVariable Unused definition of variable $x
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6095\Album|null(real=?\NS6095\Model)
+%s:41 PhanUnusedVariable Unused definition of variable $x
+%s:46 PhanTypeMismatchReturn Returning $this->getOne(1) of type \NS6095\Album but wrong() is declared to return \NS6095\Song
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6095\Album|null(real=?\NS6095\Model)
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6095\Album|null(real=?\NS6095\Model)
+%s:58 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6095\Album|null(real=?\NS6095\Model)
+%s:64 PhanTypeMismatchArgument Argument 1 ($s) is $a of type \NS6095\Album|\NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
+%s:67 PhanTypeMismatchArgument Argument 1 ($s) is $r->getOne(1) of type \NS6095\Album|\NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51
+%s:72 PhanGenericMissingParameters Class \NS6095\PlainRepository must substitute all 1 template parameters when inheriting \NS6095\Repository (found 0) defined at %s:24 (use @extends or @inherit)
+%s:78 PhanGenericMissingParameters Class \NS6095\PlainMiddleRepository must substitute all 1 template parameters when inheriting \NS6095\MiddleRepository (found 0) defined at %s:77 (use @extends or @inherit)
+%s:110 PhanGenericMissingParameters Class \NS6095\HalfPair must substitute all 2 template parameters when inheriting \NS6095\PairBase (found 1) defined at %s:105 (use @extends or @inherit)
+%s:125 PhanGenericMissingParameters Class \NS6095\PlainUnbounded must substitute all 1 template parameters when inheriting \NS6095\UnboundedBase (found 0) defined at %s:122 (use @extends or @inherit)
+%s:128 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6095\Model|null(real=?\NS6095\Model)
+%s:128 PhanUnusedVariable Unused definition of variable $a
+%s:130 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6095\Model|null(real=?\NS6095\Model)
+%s:130 PhanUnusedVariable Unused definition of variable $b
+%s:132 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6095\Album|null(real=?\NS6095\Model)
+%s:132 PhanUnusedVariable Unused definition of variable $c
+%s:134 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type array<string,\NS6095\Model>(real=array)
+%s:134 PhanUnusedVariable Unused definition of variable $e
+%s:136 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type \NS6095\Model|null(real=?\NS6095\Model)
+%s:136 PhanUnusedVariable Unused definition of variable $f
+%s:138 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type mixed(real=mixed)
+%s:138 PhanUnusedVariable Unused definition of variable $g
+%s:140 PhanTypeMismatchArgumentSuperType Argument 1 ($s) is $p->getOne(1) of type \NS6095\Model but \NS6095\takeSong() takes \NS6095\Song defined at %s:51 (expected type to be the same or a subtype, but saw a supertype instead)
+%s:156 PhanGenericMissingParameters Class \NS6095\PlainUntypedRepository must substitute all 1 template parameters when inheriting \NS6095\UntypedRepository (found 0) defined at %s:153 (use @extends or @inherit)
+%s:164 PhanGenericMissingParameters Class \NS6095\PlainMiddleUntypedRepository must substitute all 1 template parameters when inheriting \NS6095\MiddleUntypedRepository (found 0) defined at %s:163 (use @extends or @inherit)
+%s:186 PhanGenericMissingParameters Class \NS6095\PlainUnboundedUntyped must substitute all 1 template parameters when inheriting \NS6095\UnboundedUntypedBase (found 0) defined at %s:183 (use @extends or @inherit)
+%s:196 PhanDebugAnnotation @phan-debug-var requested for variable $x1 - it has union type \NS6095\Model|null
+%s:196 PhanUnusedVariable Unused definition of variable $x1
+%s:198 PhanDebugAnnotation @phan-debug-var requested for variable $x2 - it has union type \NS6095\Album|null
+%s:198 PhanUnusedVariable Unused definition of variable $x2
+%s:200 PhanDebugAnnotation @phan-debug-var requested for variable $x3 - it has union type \NS6095\Model|null
+%s:200 PhanUnusedVariable Unused definition of variable $x3
+%s:202 PhanDebugAnnotation @phan-debug-var requested for variable $x4 - it has union type \NS6095\Model|null
+%s:202 PhanUnusedVariable Unused definition of variable $x4
+%s:204 PhanDebugAnnotation @phan-debug-var requested for variable $x5 - it has union type \NS6095\Album|null
+%s:204 PhanUnusedVariable Unused definition of variable $x5
+%s:206 PhanDebugAnnotation @phan-debug-var requested for variable $x6 - it has union type mixed|null
+%s:206 PhanUnusedVariable Unused definition of variable $x6
+%s:219 PhanGenericMissingParameters Class \NS6095\PlainNarrowUntypedRepository must substitute all 1 template parameters when inheriting \NS6095\NarrowUntypedRepository (found 0) defined at %s:218 (use @extends or @inherit)
+%s:225 PhanGenericMissingParameters Class \NS6095\PlainNarrowRepository must substitute all 1 template parameters when inheriting \NS6095\NarrowRepository (found 0) defined at %s:224 (use @extends or @inherit)
+%s:231 PhanGenericMissingParameters Class \NS6095\PlainNarrowerRepository must substitute all 1 template parameters when inheriting \NS6095\NarrowerRepository (found 0) defined at %s:230 (use @extends or @inherit)
+%s:242 PhanDebugAnnotation @phan-debug-var requested for variable $x1 - it has union type \NS6095\AlbumWithTitle|null
+%s:245 PhanDebugAnnotation @phan-debug-var requested for variable $x2 - it has union type \NS6095\AlbumWithTitle|null(real=?\NS6095\Model)
+%s:248 PhanDebugAnnotation @phan-debug-var requested for variable $x3 - it has union type \NS6095\AlbumWithTitle|null(real=?\NS6095\Model)
+%s:248 PhanUnusedVariable Unused definition of variable $x3 (Did you mean $x1 or $x2)
+%s:250 PhanDebugAnnotation @phan-debug-var requested for variable $x4 - it has union type \NS6095\AlbumWithTitle|null
+%s:250 PhanUnusedVariable Unused definition of variable $x4 (Did you mean $x1 or $x2)

@@ -109,6 +109,23 @@ class Method extends ClassElement implements FunctionInterface
     private $is_template_specialized = false;
 
     /**
+     * @var ?\WeakMap<Method,array<int,true>> for the methods that have them, the offsets of the parameters
+     * (and -1 for the return type) whose phpdoc types ParameterTypesAnalyzer::inheritPHPDoc() set on the method,
+     * or that a copy of an inherited method took from the method it was cloned from (inheritPHPDocTypesFromCloneSource()).
+     * Those were set in the method phase, after the copies of the method in the descendant classes were cloned.
+     * (Not a property: few methods have them, and every method and copy would be larger. Clones have none:
+     * they were created with those types.)
+     */
+    private static $inherited_phpdoc_type_offsets = null;
+
+    /**
+     * @var ?\WeakMap<Method,array<string,true>> for the methods that inherited phpdoc types (see $inherited_phpdoc_type_offsets)
+     * from a method that declares template types of its own (`(at)template T` on the method of the interface), the names of those
+     * template types: they are not the template types of the class in the inherited types, even with the same name.
+     */
+    private static $inherited_method_template_names = null;
+
+    /**
      * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
      * that was added as an instance method returning `static` (the reading of phpDocumentor).
      * A class with a static `__callStatic` changes its copy into a static method with an unknown return type
@@ -1011,6 +1028,187 @@ class Method extends ClassElement implements FunctionInterface
     public function getCloneSource(): ?Method
     {
         return $this->clone_source;
+    }
+
+    /**
+     * Records that ParameterTypesAnalyzer::inheritPHPDoc() set the phpdoc type of the parameter at $offset
+     * (or of the return type, for -1) of this method.
+     * @internal
+     */
+    public function recordInheritedPHPDocType(int $offset, ?Method $from = null): void
+    {
+        if ($from) {
+            $names = self::getMethodTemplateNamesOf($from);
+            if ($names) {
+                $names_map = self::$inherited_method_template_names ??= new \WeakMap();
+                $names_map[$this] = ($names_map[$this] ?? []) + $names;
+            }
+        }
+        $map = self::$inherited_phpdoc_type_offsets ??= new \WeakMap();
+        $offsets = $map[$this] ?? [];
+        if (!isset($offsets[$offset])) {
+            $this->bumpStateVersion();
+            $offsets[$offset] = true;
+            $map[$this] = $offsets;
+        }
+    }
+
+    /**
+     * @return array<string,true> the names of the template types of $method itself that may be in its phpdoc types:
+     * those its doc comment declares, and those of the methods it inherited phpdoc types from
+     */
+    private static function getMethodTemplateNamesOf(Method $method): array
+    {
+        $names = self::$inherited_method_template_names[$method] ?? [];
+        $comment = $method->comment;
+        if ($comment) {
+            foreach ($comment->getTemplateTypeList() as $template_type) {
+                $names[$template_type->getName()] = true;
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * @return ?array<int,true> the offsets of the parameters (and -1 for the return type) whose phpdoc types were inherited
+     * after this method was created (see recordInheritedPHPDocType())
+     * @internal
+     */
+    public function getInheritedPHPDocTypeOffsets(): ?array
+    {
+        return self::$inherited_phpdoc_type_offsets[$this] ?? null;
+    }
+
+    /**
+     * This is a copy of an inherited method, cloned from $source, which inherited phpdoc types from the methods it overrides
+     * after this copy was created (in the method phase, see ParameterTypesAnalyzer::inheritPHPDoc()).
+     * Take those types, as if this copy had been cloned after that, unless they are less precise than the types it has.
+     *
+     * @param array<string,UnionType> $template_parameter_type_map the types that the class of this copy gives
+     * the template types of the class of $source (`(at)extends Base<Album>`)
+     * @param array<int,true> $offsets the offsets of the parameters (and -1 for the return type) to take
+     * @param array<string,UnionType> $link_template_parameter_type_map for a copy that uses the return type of another method
+     * (ensureClonesReturnType()), the types that the class of this copy gives the template types of the class of that method
+     * @internal
+     */
+    public function inheritPHPDocTypesFromCloneSource(
+        CodeBase $code_base,
+        Method $source,
+        array $template_parameter_type_map,
+        array $offsets,
+        array $link_template_parameter_type_map = []
+    ): void {
+        // A template type that the method declares itself (or the method it inherited the types from) is not
+        // the template type of the class with that name
+        $method_template_names = self::getMethodTemplateNamesOf($source);
+        if ($method_template_names) {
+            $template_parameter_type_map = \array_diff_key($template_parameter_type_map, $method_template_names);
+            $link_template_parameter_type_map = \array_diff_key($link_template_parameter_type_map, $method_template_names);
+        }
+        // Phan infers the template types of a method from the arguments of a call only for those that its doc comment
+        // declares, so an inherited type with such a template type is not taken: the copy keeps its type.
+        $method_template_mixed_map = $method_template_names ? \array_fill_keys(\array_keys($method_template_names), \Phan\Language\Type\MixedType::instance(false)->asPHPDocUnionType()) : [];
+        $has_method_template_type = static function (UnionType $type) use ($method_template_mixed_map): bool {
+            return $method_template_mixed_map && $type->hasTemplateTypeRecursive() &&
+                !$type->withTemplateParameterTypeMap($method_template_mixed_map)->isEqualTo($type);
+        };
+        $map = static function (UnionType $type) use ($template_parameter_type_map): UnionType {
+            return $template_parameter_type_map && $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($template_parameter_type_map) : $type;
+        };
+        $parameter_list = $this->parameter_list;
+        $source_parameter_list = $source->parameter_list;
+        $taken = [];
+        foreach ($offsets as $offset => $_) {
+            if ($offset < 0) {
+                $link_target = $this->defining_method_for_type_fetching;
+                if ($link_target !== null && ($link_target === $source || $link_target === $source->defining_method_for_type_fetching)) {
+                    // This copy already uses the return type of the method that $source uses (ensureClonesReturnType()),
+                    // which is the inherited type. The template types of the class of that method that the class of this copy
+                    // does not give a type are their bounds (getLinkedUnionType() would make them `mixed`).
+                    if ($link_template_parameter_type_map && $link_template_parameter_type_map !== $this->return_type_link_template_parameter_type_map) {
+                        $this->return_type_link_template_parameter_type_map = $link_template_parameter_type_map;
+                    }
+                    // The conditional return type is not read through the link: copy the one that $source inherited
+                    // (`(at)return ($flag is true ? Album : Song)` of the interface).
+                    $conditional = $source->getConditionalReturnType();
+                    if ($conditional && !$this->getConditionalReturnType()) {
+                        // (It has the template types of the class of $source, not of the class of the link target:
+                        // `Middle<U> extends Base<U>` has `U` where Base has `T`)
+                        if ($template_parameter_type_map && $conditional->hasTemplateTypeRecursive()) {
+                            $conditional = $conditional->mapTypes($map);
+                        }
+                        $this->setConditionalReturnType($conditional);
+                    }
+                    $taken[$offset] = true;
+                    continue;
+                }
+                $current_type = parent::getUnionType();
+                $new_type = $map($source->getUnionTypeWithStatic());
+                if ($has_method_template_type($new_type)) {
+                    continue;
+                }
+                if (!$current_type->isEmpty()) {
+                    // Never less precise than the type this copy has (e.g. `mixed` for a template type without a bound)
+                    if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
+                        continue;
+                    }
+                    if ($current_type->hasRealTypeSet()) {
+                        $new_type = $new_type->withRealTypeSet($current_type->getRealTypeSet());
+                    }
+                }
+                $this->setUnionType($new_type);
+                $conditional = $source->getConditionalReturnType();
+                if ($conditional && $template_parameter_type_map && $conditional->hasTemplateTypeRecursive()) {
+                    $conditional = $conditional->mapTypes($map);
+                }
+                $this->setConditionalReturnType($conditional);
+            } else {
+                $parameter = $parameter_list[$offset] ?? null;
+                $source_parameter = $source_parameter_list[$offset] ?? null;
+                if (!$parameter || !$source_parameter || $parameter->getName() !== $source_parameter->getName()) {
+                    continue;
+                }
+                $current_type = $parameter->getNonVariadicUnionType();
+                $source_type = $source_parameter->getNonVariadicUnionType();
+                $new_type = $map($source_type);
+                if ($has_method_template_type($new_type)) {
+                    continue;
+                }
+                if (!$current_type->isEmpty()) {
+                    if (!$new_type->isExclusivelyNarrowedFormOf($code_base, $current_type)) {
+                        continue;
+                    }
+                    if ($current_type->containsNullable() && !$new_type->containsNullableOrMixed()) {
+                        // The parameter accepts null (`?Model $m`, `Model $m = null`): `(at)param T $m` of the interface
+                        // does not take that away, as for a parameter that is not inherited.
+                        $new_type = $new_type->nullableClone();
+                    }
+                    if ($current_type->hasRealTypeSet()) {
+                        $new_type = $new_type->withRealTypeSet($current_type->getRealTypeSet());
+                    }
+                }
+                $parameter->setUnionType($new_type);
+                if ($source_parameter->hasNullFromDefault()) {
+                    $parameter->setHasNullFromDefault();
+                }
+                if ($source->is_template_specialized || !$new_type->isEqualTo($source_type)) {
+                    // The parameters of this copy are no longer those of the method that declares it
+                    // (e.g. `callable` for `T`: see CodeBase::isInheritedCopyWithSameSignature())
+                    $this->is_template_specialized = true;
+                }
+            }
+            $taken[$offset] = true;
+        }
+        if ($taken) {
+            if ($method_template_names) {
+                $names_map = self::$inherited_method_template_names ??= new \WeakMap();
+                $names_map[$this] = ($names_map[$this] ?? []) + $method_template_names;
+            }
+            $map = self::$inherited_phpdoc_type_offsets ??= new \WeakMap();
+            $map[$this] = ($map[$this] ?? []) + $taken;
+            $this->bumpStateVersion();
+            $this->checkForTemplateTypes();
+        }
     }
 
     /**
