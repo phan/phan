@@ -1347,7 +1347,7 @@ final class ArgumentType
             // An unpacked array with unknown string keys may supply any parameter
             return;
         }
-        foreach ($method->getRealParameterList() as $i => $parameter) {
+        foreach (self::getParameterListForNamedArguments($method) as $i => $parameter) {
             if ($parameter->isOptional() || $parameter->isVariadic()) {
                 continue;
             }
