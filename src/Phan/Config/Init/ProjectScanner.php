@@ -700,7 +700,8 @@ final class ProjectScanner
 
     /**
      * The top-level directories that have PHP files outside of tests, and the PHP files at the top level, except for:
-     * directories starting with `.`, the vendor directory, `node_modules`, `bower_components`, `vendor-bin`, `build`, directories named like tests,
+     * directories starting with `.`, the vendor directory, `node_modules`, `bower_components`, `vendor-bin`, `build`, directories of tests
+     * (isTestDirectory(): `tests` and `Tests`, and `test` and `spec` with files of tests),
      * of generated files (GENERATED_DIRECTORY_NAMES), of documentation (DOCUMENTATION_DIRECTORY_NAMES), and of translations or resources
      * (NON_CODE_DIRECTORY_NAMES: their PHP files are arrays of messages or templates).
      *
@@ -716,7 +717,7 @@ final class ProjectScanner
         }
         foreach ($walker->subdirectories[''] ?? [] as $name) {
             if ($name === 'vendor-bin' || $name === 'build' || in_array($name, self::GENERATED_DIRECTORY_NAMES, true) || in_array($name, self::DOCUMENTATION_DIRECTORY_NAMES, true) ||
-                in_array($name, self::TEST_DIRECTORY_NAMES, true) || in_array($name, self::NON_CODE_DIRECTORY_NAMES, true) ||
+                in_array($name, self::NON_CODE_DIRECTORY_NAMES, true) ||
                 $this->isTestDirectory($name) || ($this->vendor_dir !== null && self::isInDirectory($name, $this->vendor_dir))) {
                 continue;
             }

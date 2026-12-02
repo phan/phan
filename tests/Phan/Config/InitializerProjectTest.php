@@ -1051,6 +1051,25 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * The discovery of top-level directories uses the same rule for tests as everywhere: `tests`/`Tests` are tests by name,
+     * `test` and `spec` only when they have files of tests (`spec/OpenApi.php` is production code).
+     */
+    public function testDiscoveryKeepsTestAndSpecWithoutTests(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'index.php' => "<?php\n",
+            'spec/OpenApi.php' => "<?php\nclass OpenApi {}\n",
+            'test/Harness.php' => "<?php\nclass Harness {}\n",
+            'tests/Helper.php' => "<?php\n",
+            'lib/spec/FooSpec.php' => "<?php\n",
+            'lib/Foo.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['lib', 'spec', 'test'], $settings['directory_list'], $output);
+        $this->assertSame([], self::parsedAmong($settings, ['lib/spec/FooSpec.php', 'tests/Helper.php']));
+    }
+
+    /**
      * The coverage of the autoload paths counts only what the config analyzes: tests and third-party code under an autoload root
      * don't count as covered production code.
      */
