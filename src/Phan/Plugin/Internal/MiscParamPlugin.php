@@ -1077,6 +1077,8 @@ final class MiscParamPlugin extends PluginV3 implements
                     if (Variable::isSuperglobalVariableWithName($name)) {
                         return;
                     }
+                    // (What was inferred about the methods and properties of the value it had no longer applies)
+                    $context->forgetVariableMethodsKnownToExist($name);
                     $scope->addVariable(new Variable(
                         $context,
                         $name,

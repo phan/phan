@@ -1,0 +1,4 @@
+%s:2 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \Queue6135 defined at %s:7
+%s:3 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \Local6135 defined at %s:7
+%s:2 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \Queue6135 defined at %s:7
+%s:3 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \Local6135 defined at %s:7

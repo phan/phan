@@ -3714,8 +3714,6 @@ class Type implements Stringable
      * @return UnionType
      *
      * TODO: Add equivalent to preserve the real type
-     *
-     * @suppress PhanPartialTypeMismatchReturn
      */
     public function asExpandedTypes(
         CodeBase $code_base,

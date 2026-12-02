@@ -1078,7 +1078,6 @@ class Context extends FileRef
 
     /**
      * @return ?array{0:UnionType,1:Clazz[]} $result
-     * @suppress PhanPartialTypeMismatchReturn cache is mixed with other cache objects
      */
     public function getCachedClassListOfNode(int $node_id): ?array
     {
@@ -1243,6 +1242,19 @@ class Context extends FileRef
         }
         $this->scope->addVariable(new Variable($this, $name, $type->withIsPossiblyUndefined(false), 0));
         $this->scope->addVariable(new Variable($this, self::VAR_NAME_HAS_UNKNOWN_VARIABLES, UnionType::empty(), 0));
+        // Any variable (with the prefix) may have been given another value: what was inferred about the properties of its value no longer applies
+        foreach ($this->scope->getVariableMap() as $variable_name => $_) {
+            $variable_name = (string)$variable_name;
+            if (\str_starts_with($variable_name, "phan\0\$") && \str_ends_with($variable_name, '->properties')) {
+                $name = \substr($variable_name, 6, -\strlen('->properties'));
+                if ($prefix === null || \str_starts_with($name, $prefix)) {
+                    $no_overrides = $this->variableWithoutPropertyOverrides($name);
+                    if ($no_overrides) {
+                        $this->scope->addVariable($no_overrides);
+                    }
+                }
+            }
+        }
         // The variables unset before may be defined again
         foreach ($this->scope->getVariableMap() as $variable_name => $_) {
             $variable_name = (string)$variable_name;
@@ -1660,20 +1672,53 @@ class Context extends FileRef
      */
     public function withoutVariableMethodsKnownToExist(string $variable_name): Context
     {
-        $known_var_name = "phan\0\$" . $variable_name . "->methods";
-        if (!$this->scope->hasVariableWithName($known_var_name) || $this->hasNoMethodsKnownToExist($known_var_name)) {
-            return $this;
+        $context = $this;
+        $no_property_overrides = $this->variableWithoutPropertyOverrides($variable_name);
+        if ($no_property_overrides) {
+            $context = $context->withScopeVariable($no_property_overrides);
         }
-        return $this->withScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if (!$context->scope->hasVariableWithName($known_var_name) || $context->hasNoMethodsKnownToExist($known_var_name)) {
+            return $context;
+        }
+        return $context->withScopeVariable($context->variableForNoMethodsKnownToExist($known_var_name));
     }
 
     /**
-     * Forget what is known about the methods of the variable, in the scope of this context:
+     * When a variable is assigned another value, what was inferred about the properties of the object it held (`$x->prop`) no longer applies.
+     * @return ?Variable the replacement for the variable holding those types, or null if nothing was inferred
+     * (The variable is replaced, and not removed: it can be a variable of a parent scope of a branch)
+     */
+    private function variableWithoutPropertyOverrides(string $variable_name): ?Variable
+    {
+        if (\str_starts_with($variable_name, 'this->')) {
+            return null;
+        }
+        $override_var_name = "phan\0\$" . $variable_name . "->properties";
+        if (!$this->scope->hasVariableWithName($override_var_name)) {
+            return null;
+        }
+        $variable = $this->scope->getVariableByName($override_var_name);
+        $empty = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+        if ($variable->getUnionType()->isIdenticalTo($empty)) {
+            return null;
+        }
+        $variable = clone($variable);
+        $variable->setUnionType($empty);
+        return $variable;
+    }
+
+    /**
+     * Forget what is known about the methods of the variable and the types inferred for its properties, in the scope of this context:
      * the variable is assigned another value by something that adds the variable to the scope
      * (an element of `[$a, $b] = ...`, an argument that is passed by reference, the variable of a `catch`).
      */
     public function forgetVariableMethodsKnownToExist(string $variable_name): void
     {
+        $no_property_overrides = $this->variableWithoutPropertyOverrides($variable_name);
+        if ($no_property_overrides) {
+            $this->addScopeVariable($no_property_overrides);
+        }
         $known_var_name = "phan\0\$" . $variable_name . "->methods";
         if ($this->scope->hasVariableWithName($known_var_name) && !$this->hasNoMethodsKnownToExist($known_var_name)) {
             $this->addScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
@@ -1741,6 +1786,141 @@ class Context extends FileRef
             }
         }
         return \array_values($names);
+    }
+
+    /**
+     * Sets (or with null, forgets) the type of `self::$prop` (also `static::$prop` and `parent::$prop`) in the scope of this context,
+     * modifying this context (for the effects of a call on the arguments it is passed by reference).
+     */
+    public function setStaticPropertyTypeInPlace(string $property_name, ?UnionType $type): void
+    {
+        $new_context = $type !== null ? $this->withStaticPropertySetToTypeByName($property_name, $type) : $this->withoutStaticPropertyOverrides([$property_name]);
+        if ($new_context !== $this && $new_context->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
+            $this->addScopeVariable($new_context->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
+        }
+    }
+
+    /**
+     * Sets (or with null, forgets) the type of `$this->prop` (for $variable_name 'this') or `$variable_name->prop` in the scope of this context,
+     * modifying this context (for the effects of a call on the arguments it is passed by reference).
+     */
+    public function setPropertyTypeInPlace(string $variable_name, string $property_name, ?UnionType $type): void
+    {
+        if ($variable_name === 'this') {
+            $override_var_name = self::VAR_NAME_THIS_PROPERTIES;
+            $new_context = $type !== null ? $this->withThisPropertySetToTypeByName($property_name, $type) : $this->withoutThisPropertyOverrides([$property_name]);
+        } else {
+            $override_var_name = "phan\0\$" . $variable_name . "->properties";
+            $new_context = $type !== null
+                ? $this->withVariablePropertySetToTypeByName($variable_name, $property_name, $type)
+                : $this->withoutVariablePropertyOverrides($variable_name, [$property_name]);
+        }
+        if ($new_context !== $this && $new_context->scope->hasVariableWithName($override_var_name)) {
+            $this->addScopeVariable($new_context->scope->getVariableByName($override_var_name));
+        }
+    }
+
+    /**
+     * A write to `$receiver->$property_name` may write the same object that another variable (or `$this`) refers to
+     * (`$b = $a; $b->data = [...];` changes `$a->data`). Modifies this context:
+     * the type inferred for `->$property_name` of the other receivers also gets $written_type (the type the property may have after the write),
+     * or, for null (anything may have been written), is forgotten.
+     * A receiver whose classes cannot be those of the written object (unrelated classes, a final class) is left as it is.
+     */
+    public function widenPropertyOverridesOfOtherReceiversInPlace(CodeBase $code_base, string $receiver, string $property_name, ?UnionType $written_type): void
+    {
+        $receiver_type = $this->scope->getVariableByNameOrNull($receiver)?->getUnionType();
+        foreach ($this->scope->getVariableMap() as $variable_name => $variable) {
+            $variable_name = (string)$variable_name;
+            if ($variable_name === self::VAR_NAME_THIS_PROPERTIES) {
+                $other = 'this';
+            } elseif (\str_starts_with($variable_name, "phan\0\$") && \str_ends_with($variable_name, '->properties')) {
+                $other = \substr($variable_name, 6, -\strlen('->properties'));
+            } else {
+                continue;
+            }
+            if ($other === $receiver) {
+                continue;
+            }
+            if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $this->scope->getVariableByNameOrNull($other)?->getUnionType())) {
+                continue;
+            }
+            $type = $variable->getUnionType();
+            $new_type = $type->withoutArrayShapeField($property_name);
+            if ($new_type === $type || $new_type->isIdenticalTo($type)) {
+                // Nothing is inferred about this property of $other
+                continue;
+            }
+            if ($written_type !== null) {
+                $old_type = $other === 'this' ? $this->getThisPropertyIfOverridden($property_name) : $this->getVariablePropertyIfOverridden($other, $property_name);
+                if ($old_type !== null) {
+                    $this->setPropertyTypeInPlace($other, $property_name, $old_type->withUnionType($written_type)->asNormalizedTypes());
+                    continue;
+                }
+            }
+            $variable = clone($variable);
+            $variable->setUnionType($new_type->isEmpty() ? ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType() : $new_type);
+            $this->addScopeVariable($variable);
+        }
+    }
+
+    /**
+     * Returns false if no object can have a type of $a and a type of $b: each pair of their classes is unrelated
+     * (neither is a subtype of the other) and either both are classes or one is a final class or an enum.
+     * When in doubt (a type that is not a known class, an interface that a subclass may implement), returns true:
+     * the other receiver is widened, which can only make its type less precise, not stale.
+     */
+    private static function mayBeSameObject(CodeBase $code_base, UnionType $a, ?UnionType $b): bool
+    {
+        if ($b === null) {
+            return true;
+        }
+        $classes_a = self::getClassesOfObjectType($code_base, $a);
+        $classes_b = self::getClassesOfObjectType($code_base, $b);
+        if ($classes_a === null || $classes_b === null) {
+            return true;
+        }
+        foreach ($classes_a as $class_a) {
+            foreach ($classes_b as $class_b) {
+                // (Compared without template arguments: `CBox<Child>` and `CBox<Base>` may be the same object)
+                $type_a = $class_a->getFQSEN()->asType();
+                $type_b = $class_b->getFQSEN()->asType();
+                if ($class_a === $class_b || $type_a->asExpandedTypes($code_base)->hasType($type_b) || $type_b->asExpandedTypes($code_base)->hasType($type_a)) {
+                    return true;
+                }
+                $is_class_a = !$class_a->isInterface() && !$class_a->isTrait();
+                $is_class_b = !$class_b->isInterface() && !$class_b->isTrait();
+                $is_final_a = $is_class_a && ($class_a->isFinal() || $class_a->isEnum());
+                $is_final_b = $is_class_b && ($class_b->isFinal() || $class_b->isEnum());
+                if (!(($is_class_a && $is_class_b) || $is_final_a || $is_final_b)) {
+                    // e.g. an interface and a class that is not final: a subclass may implement it
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return ?list<Clazz> the classes of the object types (not null), or null if a type is not a known class
+     */
+    private static function getClassesOfObjectType(CodeBase $code_base, UnionType $union_type): ?array
+    {
+        $result = [];
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type->isNullable() && $type instanceof \Phan\Language\Type\NullType) {
+                continue;
+            }
+            if (!$type->isObjectWithKnownFQSEN()) {
+                return null;
+            }
+            $fqsen = FullyQualifiedClassName::fromType($type);
+            if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                return null;
+            }
+            $result[] = $code_base->getClassByFQSEN($fqsen);
+        }
+        return $result ?: null;
     }
 
     /**
@@ -1951,6 +2131,28 @@ class Context extends FileRef
     }
 
     /**
+     * Forgets, modifying this context, the types inferred for the static properties with these keys (all of them for null).
+     * @param list<string>|null $keys
+     */
+    public function forgetStaticPropertyOverridesInPlace(?array $keys = null): void
+    {
+        if (!$this->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
+            return;
+        }
+        $variable = clone($this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
+        if ($keys === null) {
+            $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+        } else {
+            $type = $variable->getUnionType();
+            foreach ($keys as $key) {
+                $type = $type->withoutArrayShapeField($key);
+            }
+        }
+        $variable->setUnionType($type);
+        $this->addScopeVariable($variable);
+    }
+
+    /**
      * Returns a clone of this context without overrides for the provided static property names.
      * If no property names are provided, removes all static property overrides.
      *
@@ -1961,19 +2163,21 @@ class Context extends FileRef
         if (!$this->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
             return $this;
         }
-        if ($property_names === null) {
-            return $this->withScope($this->scope->withUnsetVariable(self::VAR_NAME_STATIC_PROPERTIES));
-        }
-        if (!$property_names) {
+        if ($property_names !== null && !$property_names) {
             return $this;
         }
+        // (The variable is replaced, and not removed: in a branch, removing it would expose the types inferred in the parent scope)
         $variable = clone($this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
-        $type = $variable->getUnionType();
-        foreach ($property_names as $property_name) {
-            $type = $type->withoutArrayShapeField($property_name);
-        }
-        if ($type->isEmpty()) {
-            return $this->withScope($this->scope->withUnsetVariable(self::VAR_NAME_STATIC_PROPERTIES));
+        if ($property_names === null) {
+            $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+        } else {
+            $type = $variable->getUnionType();
+            foreach ($property_names as $property_name) {
+                $type = $type->withoutArrayShapeField($property_name);
+            }
+            if ($type->isEmpty()) {
+                $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+            }
         }
 
         $variable->setUnionType($type);

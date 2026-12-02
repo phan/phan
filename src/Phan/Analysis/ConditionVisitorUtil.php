@@ -1134,11 +1134,7 @@ trait ConditionVisitorUtil
         Closure $filter_union_type_cb,
         bool $suppress_issues
     ): Context {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $context;
-        }
-        $property_name = $node->children['prop'];
-        if (!is_string($property_name)) {
+        if (PropertyWrites::getStaticPropertyKey($this->code_base, $context, $node) === null) {
             return $context;
         }
         return $this->modifyStaticPropertySimple(
@@ -1767,6 +1763,9 @@ trait ConditionVisitorUtil
             // e.g. `$x?->method() === true` implies that `$x` is not null.
             return $this->removeNullFromNullsafeReceivers($var_node, $this->context);
         }
+        $static_property_key = $var_node->kind === ast\AST_STATIC_PROP
+            ? PropertyWrites::getStaticPropertyKey($this->code_base, $this->context, $var_node)
+            : null;
         '@phan-var ConditionVisitorUtil|ConditionVisitorInterface $this';
         $kind = $var_node->kind;
         if ($kind === ast\AST_VAR || $kind === ast\AST_DIM) {
@@ -1788,7 +1787,7 @@ trait ConditionVisitorUtil
             return null;
         }
         if ($kind === ast\AST_STATIC_PROP) {
-            if (self::isSelfOrStaticClassNode($var_node->children['class']) && is_string($var_node->children['prop'])) {
+            if ($static_property_key !== null) {
                 return $condition->analyzeVar($this, $var_node, $expr_node);
             }
             return null;
@@ -2402,11 +2401,9 @@ trait ConditionVisitorUtil
      */
     protected function modifyStaticPropertyOfSelfOrStatic(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
     {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $context;
-        }
-        $property_name = $node->children['prop'];
-        if (!is_string($property_name)) {
+        // (Also `ClassName::$prop`: see PropertyWrites::getStaticPropertyKey())
+        $property_name = PropertyWrites::getStaticPropertyKey($this->code_base, $context, $node);
+        if ($property_name === null) {
             return $context;
         }
         // Give the static property a type and compute the new type
@@ -2512,6 +2509,44 @@ trait ConditionVisitorUtil
     }
 
     /**
+     * Narrow the type of `$this->prop` or `$obj->prop` (for a variable `$obj`) in the code that a condition guards,
+     * for `isset($obj->prop)` and `if ($obj->prop)`. (The narrowed type of `$obj->prop` is used until `$obj->prop` is assigned,
+     * as for `$obj->prop !== null`.)
+     *
+     * @param Node $node a node of kind ast\AST_PROP
+     * @param Closure(UnionType):UnionType $type_mapping_callback
+     *        Given a union type, returns the resulting union type.
+     */
+    protected function modifyPropertyOfThisOrVariableSimple(Node $node, Closure $type_mapping_callback, Context $context): Context
+    {
+        $expr = $node->children['expr'];
+        if (self::isThisVarNode($expr)) {
+            return self::modifyPropertyOfThisSimple($node, $type_mapping_callback, $context);
+        }
+        if (!($expr instanceof Node && $expr->kind === ast\AST_VAR)) {
+            return $context;
+        }
+        $variable_name = $expr->children['name'];
+        $property_name = $node->children['prop'];
+        if (!is_string($variable_name) || !is_string($property_name)) {
+            return $context;
+        }
+        // isset() reports nothing about its operand (e.g. an undeclared property)
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $old_property_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $node);
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        $new_property_type = $type_mapping_callback($old_property_type);
+        if ($new_property_type->isEmpty() || $new_property_type->isIdenticalTo($old_property_type)) {
+            return $context;
+        }
+        return $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $new_property_type);
+    }
+
+    /**
      * @param Node $node a node of kind ast\AST_STATIC_PROP (e.g. the argument of is_array(self::$prop_name))
      *                   This is a no-op if the class is not self, static, or parent.
      * @param Closure(UnionType):UnionType $type_mapping_callback
@@ -2520,11 +2555,9 @@ trait ConditionVisitorUtil
      */
     protected function modifyStaticPropertySimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $context;
-        }
-        $property_name = $node->children['prop'];
-        if (!is_string($property_name)) {
+        // (Also `ClassName::$prop`: see PropertyWrites::getStaticPropertyKey())
+        $property_name = PropertyWrites::getStaticPropertyKey($this->code_base, $context, $node);
+        if ($property_name === null) {
             return $context;
         }
         // Compute the old type and the new narrowed type

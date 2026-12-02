@@ -133,7 +133,7 @@ function consume_string_6021(string $s): void {
 function test_isset_offset_write_6021(OffsetWrite6021 $entry): void {
     if (isset($entry->example['label'])) {
         consume_string_6021($entry->example['label']);
-        // Not after a write to the offset: the declared type is used again
+        // Not after a write to the offset: what isset() showed is replaced by the value that was written (null)
         $entry->example['label'] = null;
         consume_string_6021($entry->example['label']);
     }

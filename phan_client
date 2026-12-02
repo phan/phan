@@ -65,7 +65,6 @@ class PhanPHPLinter
         // TODO: Check that path gets defined
         foreach ($opts->file_list as $path) {
             if (isset($opts->temporary_file_map[$path])) {
-                // @phan-suppress-next-line PhanTypeArraySuspiciousNullable
                 $temporary_path = $opts->temporary_file_map[$path];
                 $temporary_contents = file_get_contents($temporary_path);
                 if ($temporary_contents === false) {

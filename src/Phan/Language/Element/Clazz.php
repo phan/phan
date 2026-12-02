@@ -6564,16 +6564,19 @@ class Clazz extends AddressableElement
     }
 
     /**
+     * @param ?Context $instantiation_context null when this is called for the declaration of the class or its constructor
+     * (in the parent process, before files are analyzed): then PhanGenericConstructorTypes is emitted there for the template types that
+     * the constructor can't infer, and instantiations no longer report it. Otherwise, each instantiation that the template type can't be inferred for reports it.
      * @return list<Closure(list<Node|string|int|float|UnionType>, Context):UnionType>
      */
     public function getGenericConstructorBuilder(CodeBase $code_base, ?Context $instantiation_context = null): array
     {
-        return $this->memoize(
+        $builder = $this->memoize(
             'template_type_resolvers',
             /**
-             * @return list<Closure(list<Node|string|int|float|UnionType>, Context):UnionType>
+             * @return array{0:list<Closure(list<Node|string|int|float|UnionType>, Context):UnionType>,1:list<TemplateType>,2:object,3:bool,4:Context}
              */
-            function () use ($code_base, $instantiation_context): array {
+            function () use ($code_base): array {
                 // Get the constructor so that we can figure out what
                 // template types we're going to be mapping
                 $constructor_method =
@@ -6594,7 +6597,11 @@ class Clazz extends AddressableElement
                 $definition_file = $this->getFileRef()->getFile();
                 $definition_line = (string)$this->getFileRef()->getLineNumberStart();
 
+                // Set when the issue was emitted at the declaration: then instantiations don't repeat it.
+                // (Shared by the resolvers, which are created once and used by every instantiation that this process analyzes)
+                $emission_state = (object)['emitted_at_declaration' => false];
                 $template_type_resolvers = [];
+                $unresolved_template_types = [];
                 $template_type_default_map = $this->template_type_default_map;
                 foreach ($this->getTemplateTypeMap() as $template_type) {
                     $template_type_resolver = $constructor_method->getTemplateTypeExtractorClosure(
@@ -6610,7 +6617,6 @@ class Clazz extends AddressableElement
                         };
                     }
                     if (!$template_type_resolver) {
-                        $emission_state = (object)['emitted' => false];
                         $template_type_resolver = $this->createContextAwareTemplateResolver(
                             $code_base,
                             $template_type,
@@ -6620,26 +6626,31 @@ class Clazz extends AddressableElement
                             $definition_line,
                             $emission_state
                         );
-                        if ($should_emit_issue && $instantiation_context === null && !$emission_state->emitted) {
-                            $warn_context = $definition_context;
-                            Issue::maybeEmit(
-                                $code_base,
-                                $warn_context,
-                                Issue::GenericConstructorTypes,
-                                $warn_context->getLineNumberStart(),
-                                $template_type,
-                                $this->fqsen,
-                                $definition_file,
-                                $definition_line
-                            );
-                            $emission_state->emitted = true;
-                        }
+                        $unresolved_template_types[] = $template_type;
                     }
                     $template_type_resolvers[] = $template_type_resolver;
                 }
-                return $template_type_resolvers;
+                return [$template_type_resolvers, $unresolved_template_types, $emission_state, $should_emit_issue, $definition_context];
             }
         );
+        [$template_type_resolvers, $unresolved_template_types, $emission_state, $should_emit_issue, $definition_context] = $builder;
+        // (Done outside of memoize(): an instantiation can be analyzed first, e.g. `new Foo()` as the default of a parameter)
+        if ($instantiation_context === null && $should_emit_issue && $unresolved_template_types && !$emission_state->emitted_at_declaration) {
+            $emission_state->emitted_at_declaration = true;
+            foreach ($unresolved_template_types as $template_type) {
+                Issue::maybeEmit(
+                    $code_base,
+                    $definition_context,
+                    Issue::GenericConstructorTypes,
+                    $definition_context->getLineNumberStart(),
+                    $template_type,
+                    $this->fqsen,
+                    $this->getFileRef()->getFile(),
+                    (string)$this->getFileRef()->getLineNumberStart()
+                );
+            }
+        }
+        return $template_type_resolvers;
     }
 
     /**
@@ -6683,7 +6694,9 @@ class Clazz extends AddressableElement
             if ($cached instanceof UnionType && !$cached->isEmpty()) {
                 return $cached;
             }
-            if ($should_emit_issue && !$emission_state->emitted) {
+            // Otherwise, this is reported at each instantiation that the template type can't be inferred for.
+            // (Not only at the first one that a process analyzes: the output must not depend on the number of processes or the order of files)
+            if ($should_emit_issue && !$emission_state->emitted_at_declaration) {
                 $warn_context = $call_context;
                 if ($warn_context->getLineNumberStart() === 0) {
                     $warn_context = $definition_context;
@@ -6698,7 +6711,6 @@ class Clazz extends AddressableElement
                     $definition_file,
                     $definition_line
                 );
-                $emission_state->emitted = true;
             }
             return MixedType::instance(false)->asPHPDocUnionType();
         };

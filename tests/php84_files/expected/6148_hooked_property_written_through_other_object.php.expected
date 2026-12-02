@@ -1,0 +1,7 @@
+%s:6 PhanEmptyFunction Empty function \NS6148\takesStored()
+%s:6 PhanPluginUseReturnValueNoopVoid The function/method \NS6148\takesStored() is declared to return void and it has no side effects
+%s:6 PhanUnusedGlobalFunctionParameter Parameter $s is never used
+%s:7 PhanEmptyFunction Empty function \NS6148\takesInput()
+%s:7 PhanPluginUseReturnValueNoopVoid The function/method \NS6148\takesInput() is declared to return void and it has no side effects
+%s:7 PhanUnusedGlobalFunctionParameter Parameter $i is never used
+%s:9 PhanUnreferencedClass Possibly zero references to class \NS6148\E

@@ -1757,7 +1757,7 @@ class CodeBase
     {
         $set = clone($this->getMethodSetForPublicApi('export'));
         foreach ($this->fqsen_func_map as $value) {
-            // @phan-suppress-next-line PhanPartialTypeMismatchArgumentInternal deliberately adding different class instances to an existing set
+            // @phan-suppress-next-line PhanTypeMismatchArgumentInternal deliberately adding different class instances to an existing set
             $set->offsetSet($value);
         }
         return $set;

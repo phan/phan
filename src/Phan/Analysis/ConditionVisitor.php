@@ -435,7 +435,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($is_object) {
             $variable = clone($context->getScope()->getVariableByName($var_name));
             $this->analyzeIsObjectAssertion($variable);
-            $context = $this->modifyPropertySimple($var_node, static function (UnionType $type): UnionType {
+            $context = $this->modifyPropertyOfThisOrVariableSimple($var_node, static function (UnionType $type): UnionType {
                 return $type->nonNullableClone();
             }, $context);
             if ($ancestor_node !== $var_node && self::isThisVarNode($var_node->children['expr'])) {
@@ -835,11 +835,18 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         }
         // `$x?->prop->other` is only truthy if `$x` is not null
         $this->context = $this->removeNullFromNullsafeReceivers($node, $this->context);
-        if ($expr_node->kind !== ast\AST_VAR || $expr_node->children['name'] !== 'this') {
+        if ($expr_node->kind !== ast\AST_VAR || !\is_string($node->children['prop'])) {
             return $this->context;
         }
-        if (!\is_string($node->children['prop'])) {
-            return $this->context;
+        if ($expr_node->children['name'] !== 'this') {
+            // `if ($obj->prop)`: narrow `$obj->prop` as `isset($obj->prop)` does
+            return $this->modifyPropertyOfThisOrVariableSimple(
+                $node,
+                static function (UnionType $type): UnionType {
+                    return $type->nonFalseyClone();
+                },
+                $this->context
+            );
         }
         return $this->modifyPropertyOfThisSimple(
             $node,
@@ -863,10 +870,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
      */
     public function visitStaticProp(Node $node): Context
     {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $this->context;
-        }
-        if (!\is_string($node->children['prop'])) {
+        if (PropertyWrites::getStaticPropertyKey($this->code_base, $this->context, $node) === null) {
             return $this->context;
         }
         return $this->modifyStaticPropertySimple(
@@ -1834,26 +1838,34 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!($var_node instanceof Node)) {
             return $context;
         }
-        $array_value = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $array_node)->arrayTypesStrictCastAllowEmpty();
-        if ($array_value->isEmptyOrMixed()) {
-            return $context;
-        }
-        $element_type = $array_value->genericArrayElementTypes(true, $this->code_base);
-        if ($element_type->isEmptyOrMixed()) {
-            return $context;
-        }
         $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node);
+        $array_value = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $array_node)->arrayTypesStrictCastAllowEmpty();
+        $element_type = $array_value->isEmptyOrMixed() ? null : $array_value->genericArrayElementTypes(true, $this->code_base);
+        if ($element_type === null || $element_type->isEmptyOrMixed()) {
+            // The type of the elements is unknown: keep the type of the needle (it is defined, though, as when the elements are known:
+            // otherwise a possibly undefined needle would be reported again in the code that this guards only when the type of the
+            // haystack is unknown).
+            return $this->withNeedleOfInArrayDefined($var_node, $var_type, $context);
+        }
         $is_strict = self::isStrictInArrayCall($args);
         if (!$is_strict && !self::isLooseInArrayNarrowingSafe($var_type, $element_type)) {
             // e.g. an object with __toString() or a numeric string can be loosely equal to elements of a different type:
             // keep the type of the needle (it is defined, though).
-            if (!$var_type->isEmpty() && $var_node->kind === ast\AST_VAR) {
-                $context = $this->updateVariableWithNewType($var_node, $context, $var_type->withIsPossiblyUndefined(false), true, false);
-            }
-            return $context;
+            return $this->withNeedleOfInArrayDefined($var_node, $var_type, $context);
         }
         $new_type = self::calculateNarrowedUnionType($this->code_base, $this->context, $var_type, $element_type);
         return $this->updateVariableWithNewType($var_node, $context, $new_type, true, $is_strict);
+    }
+
+    /**
+     * In the code that `in_array($var, $array)` guards, `$var` is defined, with the type it had.
+     */
+    private function withNeedleOfInArrayDefined(Node $var_node, UnionType $var_type, Context $context): Context
+    {
+        if ($var_type->isEmpty() || !$var_type->isPossiblyUndefined() || $var_node->kind !== ast\AST_VAR) {
+            return $context;
+        }
+        return $this->updateVariableWithNewType($var_node, $context, $var_type->withIsPossiblyUndefined(false), true, false);
     }
 
     /**
