@@ -902,7 +902,8 @@ final class InitializerProjectTest extends TestBase
                 continue;
             }
             foreach ($settings['directory_list'] as $dir) {
-                if ($dir !== '.' && !\str_starts_with($path, "$dir/")) {
+                if (($dir !== '.' && !\str_starts_with($path, "$dir/")) ||
+                    !\in_array(\pathinfo($path, \PATHINFO_EXTENSION), $settings['analyzed_file_extensions'] ?? ['php'], true)) {
                     continue;
                 }
                 // The directories below the directory_list entry, then the file
@@ -1725,12 +1726,20 @@ final class InitializerProjectTest extends TestBase
         $links = [];
         $not_analyzed = [];
         $analyzed = [];
+        $uses_dev2 = false;
         if (!self::isWindows() && \mt_rand(0, 2) === 0) {
-            // An autoload directory that is a symlink to a directory that the walk doesn't enter
-            $files['.store/lnk/L.php'] = "<?php\nnamespace Lnk;\nclass L {}\n";
-            $files['.store/lnk/Tests/LTest.php'] = "<?php\n";
+            if ($seed % 2 === 0) {
+                // An autoload directory that is a symlink to a directory that the walk doesn't enter
+                $files['.store/lnk/L.php'] = "<?php\nnamespace Lnk;\nclass L {}\n";
+                $files['.store/lnk/Tests/LTest.php'] = "<?php\n";
+                $links['lnk'] = '.store/lnk';
+            } else {
+                // An autoload directory that is a symlink to a directory that is walked anyway: its code is scanned under the link's name
+                $files['actual/L.php'] = "<?php\nnamespace Lnk;\nuse Acme\\Dev2\\T;\nclass L {}\n";
+                $links['lnk'] = 'actual';
+                $uses_dev2 = true;
+            }
             $autoload['psr-4']['Lnk\\'] = 'lnk/';
-            $links['lnk'] = '.store/lnk';
         }
         $classmap_root = !$external_vendor && \mt_rand(0, 4) === 0;
         if ($classmap_root) {
@@ -1739,10 +1748,19 @@ final class InitializerProjectTest extends TestBase
         }
         $require = ['acme/lib' => '*'];
         $require_dev = ['acme/dev' => '*'];
+        // (acme/lib also loads a file with an extension that Phan doesn't parse in directories)
         $packages = [
-            ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/']]],
+            ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/'], 'files' => ['src/functions.inc']]],
             ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
         ];
+        $files["$vendor/acme/lib/src/functions.inc"] = "<?php\nfunction acme_lib() {}\n";
+        $parsed[] = "$vendor/acme/lib/src/functions.inc";
+        if ($uses_dev2) {
+            $require_dev['acme/dev2'] = '*';
+            $packages[] = ['name' => 'acme/dev2', 'install-path' => '../acme/dev2', 'autoload' => ['psr-4' => ['Acme\\Dev2\\' => 'src/']]];
+            $files["$vendor/acme/dev2/src/T.php"] = "<?php\n";
+            $parsed[] = "$vendor/acme/dev2/src/T.php";
+        }
         if (!$external_vendor && \mt_rand(0, 1)) {
             // Packages installed in the project outside of vendor/: from a path repository (first-party), by composer/installers
             // (third-party: parsed, not analyzed), and one only for development (left out unless a first-party directory contains it)
@@ -1758,6 +1776,14 @@ final class InitializerProjectTest extends TestBase
             $files['modules/contrib/module/src/Module.php'] = "<?php\n";
             $files['modules/contrib/devmod/composer.json'] = self::json(['name' => 'acme/devmod']);
             $files['modules/contrib/devmod/src/DevMod.php'] = "<?php\n";
+            // (And a require-dev package installed there that the code uses: parsed, not analyzed)
+            $require_dev['acme/devused'] = '*';
+            $packages[] = ['name' => 'acme/devused', 'install-path' => '../../plugins/devused', 'dist' => ['type' => 'zip'],
+                'autoload' => ['psr-4' => ['Acme\\DevUsed\\' => 'src/']]];
+            $files['plugins/devused/src/DevUsed.php'] = "<?php\n";
+            $files[$autoload_dirs[0] . '/UsesDevUsed.php'] = "<?php\nnamespace N0;\nuse Acme\\DevUsed\\DevUsed;\nclass UsesDevUsed {}\n";
+            $parsed[] = 'plugins/devused/src/DevUsed.php';
+            $not_analyzed[] = 'plugins/devused';
             $parsed[] = 'packages/local/src/Local.php';
             $parsed[] = 'modules/contrib/module/src/Module.php';
             $analyzed[] = 'packages/local/src';
@@ -1793,7 +1819,8 @@ final class InitializerProjectTest extends TestBase
             $files["$vendor/acme/client/src/Client.php"] = "<?php\n";
             $files[$autoload_dirs[0] . '/UsesHuge.php'] = "<?php\nnamespace N0;\nuse Huge\\Service\\Mail;\nclass UsesHuge {}\n";
             // A kept part extends an unqualified sibling and uses a trait; the autoload files (and a file they include) use other parts
-            $files["$vendor/acme/huge/src/Mail.php"] = "<?php\nnamespace Huge\\Service;\nclass Mail extends Base {\n    use Shared;\n}\n";
+            $files["$vendor/acme/huge/src/Mail.php"] = "<?php\nnamespace Huge\\Service;\n#[Meta()]\nclass Mail extends Base {\n    use Shared;\n}\n";
+            $files["$vendor/acme/huge/src/Meta.php"] = "<?php\n";
             $files["$vendor/acme/huge/src/Base.php"] = "<?php\nnamespace Huge\\Service;\nabstract class Base {}\n";
             $files["$vendor/acme/huge/src/Shared.php"] = "<?php\nnamespace Huge\\Service;\ntrait Shared {}\n";
             $files["$vendor/acme/huge/functions.php"] = "<?php\nnamespace Huge\\Service;\nrequire_once __DIR__ . '/lib/more.php';\nfunction make(): Gmail { return new Gmail(); }\n";
@@ -1803,7 +1830,7 @@ final class InitializerProjectTest extends TestBase
             for ($i = 1; $i <= 10; $i++) {
                 $files["$vendor/acme/huge/src/P$i.php"] = "<?php\n";
             }
-            foreach (['src/Mail.php', 'src/Base.php', 'src/Shared.php', 'functions.php', 'lib/more.php', 'src/Gmail.php', 'src/Calendar/Event.php'] as $huge_file) {
+            foreach (['src/Mail.php', 'src/Meta.php', 'src/Base.php', 'src/Shared.php', 'functions.php', 'lib/more.php', 'src/Gmail.php', 'src/Calendar/Event.php'] as $huge_file) {
                 $parsed[] = "$vendor/acme/huge/$huge_file";
             }
             if (!$classmap_root) {
@@ -1902,7 +1929,7 @@ final class InitializerProjectTest extends TestBase
         $all_php = [];
         foreach ($tree as $path => $_) {
             $path = (string)$path;
-            if (!\str_ends_with($path, '.php')) {
+            if (!\str_ends_with($path, '.php') && !\str_ends_with($path, '.inc')) {
                 continue;
             }
             if ($generated['project'] === '') {

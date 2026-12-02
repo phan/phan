@@ -1624,6 +1624,11 @@ final class ProjectScanner
                 $this->exclude_patterns['^' . \preg_quote($vendor_dir, '@') . '/(?:bin/|' . \implode('/|', $quoted) . '/)'] =
                     'the packages in the vendor directory that only require-dev needs';
             }
+            // (Except the files of autoload with an extension that Phan doesn't parse in directories, such as `src/functions.inc`)
+            $parsed_extensions = $this->getParsedExtensions();
+            $this->vendor_files = \array_values(\array_filter(self::stringKeys($files), static fn(string $file): bool =>
+                !in_array(\pathinfo($file, \PATHINFO_EXTENSION), $parsed_extensions, true)));
+            \sort($this->vendor_files, \SORT_STRING);
             return;
         }
         if ($installed && \is_file($this->absolute($vendor_dir) . '/composer/InstalledVersions.php')) {
