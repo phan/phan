@@ -10,6 +10,7 @@ use ast\Node;
 use Closure;
 use Exception;
 use Phan\Analysis\ArgumentType;
+use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\AssignOperatorFlagVisitor;
 use Phan\Analysis\BinaryOperatorFlagVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
@@ -3866,20 +3867,20 @@ class UnionTypeVisitor extends AnalysisVisitor
 
             // Check for narrowed static property types (e.g., after `if (self::$prop !== null)`)
             if ($is_static) {
-                $class_node = $node->children['class'] ?? null;
-                if ($class_node instanceof Node && $class_node->kind === ast\AST_NAME) {
-                    $class_name = $class_node->children['name'] ?? null;
-                    if (\is_string($class_name) && \in_array(\strtolower($class_name), ['self', 'static', 'parent'], true)) {
-                        $is_override_possibly_undefined = false;
-                        $override_union_type = $this->context->getStaticPropertyIfOverridden($property->getName(), $is_override_possibly_undefined);
-                        if ($override_union_type) {
-                            if ($is_override_possibly_undefined) {
-                                // The type was narrowed only on some of the branches that lead here: on the others, the property has its declared type.
-                                return $override_union_type->withUnionType($property->getUnionType()->withStaticResolvedInContext($property->getContext()));
-                            }
-                            // There was an earlier type narrowing in scope such as `if (self::$prop !== null)`
-                            return $override_union_type;
+                // (`self::$prop`, `static::$prop`, `parent::$prop`, and `ClassName::$prop`: see PropertyWrites::getStaticPropertyKey())
+                $override_key = $this->context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES)
+                    ? PropertyWrites::getStaticPropertyKey($this->code_base, $this->context, $node)
+                    : null;
+                if ($override_key !== null) {
+                    $is_override_possibly_undefined = false;
+                    $override_union_type = $this->context->getStaticPropertyIfOverridden($override_key, $is_override_possibly_undefined);
+                    if ($override_union_type) {
+                        if ($is_override_possibly_undefined) {
+                            // The type was narrowed only on some of the branches that lead here: on the others, the property has its declared type.
+                            return $override_union_type->withUnionType($property->getUnionType()->withStaticResolvedInContext($property->getContext()));
                         }
+                        // There was an earlier type narrowing in scope such as `if (self::$prop !== null)`
+                        return $override_union_type;
                     }
                 }
             }

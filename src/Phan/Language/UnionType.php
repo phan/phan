@@ -1741,6 +1741,19 @@ class UnionType implements Serializable, Stringable
     }
 
     /**
+     * @return bool - True if a type other than null, void and mixed is marked with `?` (`?string`, but not `string|null`)
+     */
+    public function hasTypeMarkedNullable(): bool
+    {
+        foreach ($this->type_set as $type) {
+            if ($type->isNullableLabeled() && !($type instanceof NullType || $type instanceof VoidType || $type instanceof MixedType)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * @return bool - True if not empty and at least one type is NullType or VoidType or marked with `?`
      * (same as containsNullable but excludes mixed)
      */

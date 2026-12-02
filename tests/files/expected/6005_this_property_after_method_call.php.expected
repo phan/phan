@@ -1,3 +1,4 @@
 %s:65 PhanTypeMismatchReturnReal Returning $this->other of type null but afterUnrelatedMethod() is declared to return \NS6005\Conn
 %s:74 PhanTypeMismatchReturnNullable Returning $this->other of type ?\NS6005\Conn but afterMethodThatCanBeOverridden() is declared to return \NS6005\Conn (expected returned value to be non-nullable)
+%s:87 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $this->name of type ?string but \strlen() takes string (expected type to be non-nullable)
 %s:95 PhanTypeMismatchReturnReal Returning $this->other of type null but afterStaticMethod() is declared to return \NS6005\Conn

@@ -364,6 +364,11 @@ final class EmptyUnionType extends UnionType
         return false;
     }
 
+    public function hasTypeMarkedNullable(): bool
+    {
+        return false;
+    }
+
     /**
      * @override
      */

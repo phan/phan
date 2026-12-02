@@ -1,0 +1,32 @@
+%s:35 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:42 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:44 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:44 PhanTypeObjectUnsetDeclaredProperty Suspicious attempt to unset class \NS6139\Box's property $p declared at %s:9 (This can be done, but is more commonly done for dynamic properties and Phan does not expect this)
+%s:47 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:49 PhanTypeMismatchReturnReal Returning $obj->f of type float but intToFloat() is declared to return int
+%s:56 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:64 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:68 PhanTypeExpectedObjectPropAccessButGotNull Expected an object instance when accessing an instance property, but saw an expression $obj with type null
+%s:76 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:77 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $copy->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:78 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:79 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:80 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:85 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
+%s:87 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:93 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:155 PhanTypeMismatchArgumentInternalReal Argument 1 ($array) is $obj->data['a'] of type string but \sort() takes array
+%s:162 PhanUnusedVariable Unused definition of variable $refs
+%s:167 PhanUnusedVariable Unused definition of variable $r
+%s:168 PhanUnusedVariable Unused definition of variable $r
+%s:183 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:188 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:193 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:199 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:213 PhanTypeMismatchPropertyReal Assigning new Text() of type \NS6139\Text to property but \NS6139\Texts->s is string
+%s:214 PhanNonClassMethodCall Call to method only on non-class type string
+%s:215 PhanTypeMismatchPropertyReal Assigning new Text() of type \NS6139\Text to property but \NS6139\Texts->is is int|string
+%s:216 PhanNonClassMethodCall Call to method only on non-class type int|string
+%s:217 PhanTypeMismatchPropertyReal Assigning new Text() of type \NS6139\Text to property but \NS6139\Texts->ns is ?string
+%s:218 PhanNonClassMethodCall Call to method only on non-class type ?string
+%s:251 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)

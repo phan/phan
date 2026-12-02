@@ -168,6 +168,61 @@ class MultiFileTest extends AbstractPhanFileTestBase
                 MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6080.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
                 MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6080_config.php',
             ],
+            // A non-null value assigned to a property declared as nullable does not make reads of it that are analyzed later
+            // non-nullable: the same issues in both orders of analysis.
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6134_assign.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6134_read.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6134.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+            ],
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6134_read.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6134_assign.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6134.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+            ],
+            // PhanGenericConstructorTypes for a generic class without a constructor is reported at each instantiation,
+            // whichever is analyzed first (for a class in the analyzed code and for one in exclude_analysis_directory_list).
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_vendor' . DIRECTORY_SEPARATOR . 'Queue6135.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_generic.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_a.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_b.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6135.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_config.php',
+            ],
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_b.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_a.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_generic.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_vendor' . DIRECTORY_SEPARATOR . 'Queue6135.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6135.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_config.php',
+            ],
+            // A declared nullable return type stays nullable when types are added to it from return statements.
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6136_returns.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6136_use.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6136.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6136_config.php',
+            ],
+            [
+                [
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6136_use.php',
+                    MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6136_returns.php',
+                ],
+                MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6136.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
+                MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6136_config.php',
+            ],
             // Manually add additional file sets and expected
             // output here.
 

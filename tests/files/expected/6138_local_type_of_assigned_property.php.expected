@@ -1,0 +1,7 @@
+%s:54 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6138\takesString() takes string defined at %s:39 (expected type to be non-nullable)
+%s:85 PhanUndeclaredMethod Call to undeclared method \NS6138\Base::derivedOnly
+%s:92 PhanUndeclaredMethod Call to undeclared method \NS6138\Base::derivedOnly
+%s:96 PhanTypeMismatchPropertyReal Assigning new Other() of type \NS6138\Other to property but \NS6138\Box->value is \NS6138\Base
+%s:97 PhanUndeclaredMethod Call to undeclared method \NS6138\Base::derivedOnly
+%s:102 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $box->inner->p of type ?string but \NS6138\takesString() takes string defined at %s:39 (expected type to be non-nullable)
+%s:108 PhanUndeclaredMethod Call to undeclared method \NS6138\Base::derivedOnly

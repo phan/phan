@@ -1,0 +1,10 @@
+%s:9 PhanEmptyPublicMethod Empty public method \NS6139Hooks\Stored::stored()
+%s:9 PhanPluginUseReturnValueNoopVoid The function/method \NS6139Hooks\Stored::stored() is declared to return void and it has no side effects
+%s:25 PhanUnreferencedPublicMethod Possibly zero references to public method \NS6139Hooks\Hooked::setOwn()
+%s:31 PhanEmptyFunction Empty function \NS6139Hooks\takesStored()
+%s:31 PhanPluginUseReturnValueNoopVoid The function/method \NS6139Hooks\takesStored() is declared to return void and it has no side effects
+%s:31 PhanUnusedGlobalFunctionParameter Parameter $s is never used
+%s:32 PhanEmptyFunction Empty function \NS6139Hooks\takesLiteral()
+%s:32 PhanPluginUseReturnValueNoopVoid The function/method \NS6139Hooks\takesLiteral() is declared to return void and it has no side effects
+%s:32 PhanUnusedGlobalFunctionParameter Parameter $s is never used
+%s:34 PhanUnreferencedFunction Possibly zero references to function \NS6139Hooks\viaVariable()
