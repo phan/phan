@@ -1727,12 +1727,15 @@ final class ProjectScanner
      * - the names imported by `use` statements, with groups expanded (`use A\{B, C as D, function E\f}` imports `A\B`, `A\C` and `A\E\f`),
      * - qualified names (`Tracy\Helpers`, `\Foo\Bar`), and for a relative name whose first component is an imported alias
      *   (`use Foo\Bar as Baz; new Baz\Qux()`), also the name it resolves to (`Foo\Bar\Qux`),
-     * - fully qualified names of global classes (`\TCPDF`).
+     * - fully qualified names of global classes (`\TCPDF`),
+     * - unqualified class names: in a file without a namespace (global classes), and with $resolve_namespaced also in a namespaced file
+     *   (resolved through the imports or to the namespace: `class Mail extends Base` in `namespace Huge\Service;`). The closure of the
+     *   parts of a huge package needs those; the first-party code doesn't (a class of its own namespace is not in a package).
      *
      * @return array{0:array<string,true>,1:array<string,true>} [all referenced names, the imported names]
      * @internal
      */
-    public static function extractReferencedNames(string $contents): array
+    public static function extractReferencedNames(string $contents, bool $resolve_namespaced = false): array
     {
         $referenced = [];
         $imported = [];
@@ -1771,9 +1774,14 @@ final class ProjectScanner
         }
         if (!\preg_match('/^\s*namespace\s+[A-Za-z_\\\\{]/m', $contents)) {
             // In a file without a namespace, an unqualified class name is a global class (`new TCPDF()`).
-            // (In a namespaced file, it is relative to the namespace unless it is imported: those are handled above.)
             foreach (self::extractUnqualifiedClassNames($contents) as $name) {
                 $referenced[$name] = true;
+            }
+        } elseif ($namespace !== '' && $resolve_namespaced) {
+            // In a namespaced file, an unqualified class name is an imported class, or a class of the namespace
+            // (`class Mail extends Base` in `namespace Huge\Service;` is Huge\Service\Base)
+            foreach (self::extractUnqualifiedClassNames($contents) as $name) {
+                $referenced[$aliases[$name] ?? ($namespace . '\\' . $name)] = true;
             }
         }
         return [$referenced, $imported];
@@ -2027,7 +2035,7 @@ final class ProjectScanner
             if ($contents === null) {
                 continue;
             }
-            [$file_referenced, $file_imported] = self::extractReferencedNames($contents);
+            [$file_referenced, $file_imported] = self::extractReferencedNames($contents, true);
             $referenced += $file_referenced;
             $imported += $file_imported;
         }

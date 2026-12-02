@@ -1195,6 +1195,45 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * The closure of the kept parts of a huge package resolves unqualified class names in namespaced files: `class Mail extends Base`
+     * in `namespace Huge\Service;` keeps Base.php, and `extends Thing` with `use Huge\Service\Drive\Thing;` keeps Drive.
+     */
+    public function testHugePackagePruningResolvesUnqualifiedNames(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['huge/client' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nuse Huge\\Service\\Mail;\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'huge/client', 'install-path' => '../huge/client', 'require' => ['huge/services' => '*'], 'autoload' => ['psr-4' => ['Huge\\' => 'src/']]],
+                ['name' => 'huge/services', 'install-path' => '../huge/services', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src']]],
+            ])),
+            'vendor/huge/client/src/Client.php' => "<?php\nnamespace Huge;\nclass Client {}\n",
+            'vendor/huge/services/src/Mail.php' => "<?php\nnamespace Huge\\Service;\nclass Mail extends Base {}\n",
+            'vendor/huge/services/src/Base.php' => "<?php\nnamespace Huge\\Service;\nuse Huge\\Service\\Drive\\Thing;\nabstract class Base extends Thing {}\n",
+        ];
+        foreach (['Drive', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+            $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
+            $tree["vendor/huge/services/src/$service/Thing.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        $old = ProjectScanner::$huge_package_files;
+        ProjectScanner::$huge_package_files = 10;
+        try {
+            [$settings, $output] = $this->runInit($root);
+        } finally {
+            ProjectScanner::$huge_package_files = $old;
+        }
+        $huge = \array_values(\array_filter(\array_merge($settings['directory_list'], $settings['file_list']), static fn(string $path): bool => \str_starts_with($path, 'vendor/huge/services/')));
+        \sort($huge);
+        $this->assertSame([
+            'vendor/huge/services/src/Base.php',
+            'vendor/huge/services/src/Drive',
+            'vendor/huge/services/src/Drive.php',
+            'vendor/huge/services/src/Mail.php',
+        ], $huge, $output);
+    }
+
+    /**
      * Unqualified class names in a file without a namespace are global classes: `new TCPDF()`, `Smarty::x()`, extends, implements,
      * instanceof, catch, parameter, return and property types and attributes select the require-dev packages that declare them.
      * In a namespaced file, an unqualified class name is relative to the namespace and selects nothing.
