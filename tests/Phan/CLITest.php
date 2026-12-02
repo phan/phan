@@ -463,7 +463,12 @@ final class CLITest extends TestBase
         $parts = ['core', 'src', 'Core.php'];
         $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, 'packages', $parts, '/'));
         $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, 'packages/', $parts, '/'));
-        $this->assertSame('./packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, './packages', $parts, '/'));
+        // A leading './' (from the directory_list entries '.' and './packages') is not part of the path that is matched
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex($regex, './packages', $parts, '/'));
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex('@^packages/core/@', '.', ['packages', 'core', 'src', 'Core.php'], '/'));
+        $this->assertSame('packages/core/', CLI::findPathMatchedByExcludeFileRegex('@^packages/core/@', '.\\', ['packages', 'core', 'src', 'Core.php'], '\\'));
+        // ... but a regex written for the old paths (with './') still matches them
+        $this->assertSame('./packages/', CLI::findPathMatchedByExcludeFileRegex('@^\./packages/@', '.', ['packages', 'core', 'src', 'Core.php'], '/'));
         $this->assertNull(CLI::findPathMatchedByExcludeFileRegex('@packages/[^/]+/(?!src(?:/|$))[^/]+@', 'packages', $parts, '/'));
         // The directory of directory_list itself is never matched.
         $this->assertNull(CLI::findPathMatchedByExcludeFileRegex('@^packages/$@', 'packages', $parts, '/'));
@@ -480,6 +485,33 @@ final class CLITest extends TestBase
         $this->assertSame('a/b\\c', CLI::normalizePathForExcludeFileRegex('a/b\\c', '/'));
         $this->assertSame('a/b/c', CLI::normalizePathForExcludeFileRegex('a\\b\\c', '\\'));
         $this->assertSame(CLI::normalizePathForExcludeFileRegex('a\\b'), \DIRECTORY_SEPARATOR === '\\' ? 'a/b' : 'a\\b');
+        $this->assertSame('skip/a.php', CLI::normalizePathForExcludeFileRegex('./skip/a.php', '/'));
+        $this->assertSame('skip/a.php', CLI::normalizePathForExcludeFileRegex('././/skip/a.php', '/'));
+        $this->assertSame('skip/', CLI::normalizePathForExcludeFileRegex('.\\skip\\', '\\'));
+        $this->assertSame('.hidden/a.php', CLI::normalizePathForExcludeFileRegex('./.hidden/a.php', '/'));
+        $this->assertSame('../lib/a.php', CLI::normalizePathForExcludeFileRegex('../lib/a.php', '/'));
+        $this->assertSame('./', CLI::normalizePathForExcludeFileRegex('./', '/'));
+        $this->assertTrue(CLI::isPathMatchedByRegex('@^skip/@', '.' . \DIRECTORY_SEPARATOR . 'skip' . \DIRECTORY_SEPARATOR . 'a.php'));
+        $this->assertTrue(CLI::isPathMatchedByRegex('@^\./skip/@', './skip/a.php'));
+        $this->assertFalse(CLI::isPathMatchedByRegex('@^src/@', './skip/a.php'));
+    }
+
+    /**
+     * exclude_file_regex sees the same relative paths when directory_list is ['.'] as with any other directory_list
+     * (it used to see './skip/a.php', so that '@^skip/@' excluded nothing).
+     */
+    public function testExcludeFileRegexWithCurrentDirectoryInDirectoryList(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['.', './lib'], 'exclude_file_regex' => '@^(?:skip/|\\.phan/|lib/excluded\\.php$)@'];\n",
+            'skip/a.php' => "<?php\n",
+            'skip/nested/b.php' => "<?php\n",
+            'src/c.php' => "<?php\n",
+            'lib/excluded.php' => "<?php\n",
+            'lib/kept.php' => "<?php\n",
+        ]);
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(['lib/kept.php', 'src/c.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
     }
 
     /**
