@@ -1261,6 +1261,9 @@ trait ConditionVisitorUtil
         if ($combined_real_types) {
             return $new_union_type->withRealTypeSet($combined_real_types);
         }
+        if (self::isImpossibleNullOrFalse($old_union_type, $new_union_type, true)) {
+            return $old_union_type;
+        }
         return $new_union_type;
     }
 
@@ -1294,7 +1297,31 @@ trait ConditionVisitorUtil
         if ($combined_real_types) {
             return $new_union_type->withRealTypeSet($combined_real_types);
         }
+        if (self::isImpossibleNullOrFalse($old_union_type, $new_union_type, false)) {
+            return $old_union_type;
+        }
         return $new_union_type;
+    }
+
+    /**
+     * True for `$x === null` (or `=== false`, `== null`, `!isset($x)`, `is_null($x)`) when $x is defined and its real type cannot be that value.
+     * That branch cannot be taken, and $x keeps its type there
+     * (instead of null, which would widen the type of $x after the branches merge).
+     * Types only known from phpdoc may be wrong, and are still narrowed.
+     */
+    private static function isImpossibleNullOrFalse(UnionType $old_union_type, UnionType $new_union_type, bool $is_weak): bool
+    {
+        if (!$old_union_type->hasRealTypeSet() || $old_union_type->isPossiblyUndefined()) {
+            return false;
+        }
+        $real_union_type = $old_union_type->getRealUnionType();
+        if ($new_union_type->isNull()) {
+            return $is_weak ? !$real_union_type->containsFalsey() : !$real_union_type->containsNullable();
+        }
+        if ($new_union_type->isType(FalseType::instance(false))) {
+            return $is_weak ? !$real_union_type->containsFalsey() : !$real_union_type->containsFalse();
+        }
+        return false;
     }
 
     /**

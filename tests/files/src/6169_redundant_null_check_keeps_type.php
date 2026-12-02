@@ -1,0 +1,47 @@
+<?php
+
+namespace NS6169;
+
+class Foo {
+    public function m(): void {}
+}
+
+function useFoo(Foo $x): void {}
+function useInt(int $x): void {}
+
+// A redundant check of a value whose real type cannot be null (or false) does not widen its type
+function f1(Foo $x): void { if ($x !== null) { echo 1; } useFoo($x); }
+function f2(Foo $x): void { if ($x === null) { echo 1; } useFoo($x); }
+function f3(Foo $x): void { if ($x != null) { echo 1; } useFoo($x); }
+function f4(Foo $x): void { if (!is_null($x)) { echo 1; } useFoo($x); }
+function f5(Foo $x): void { if (isset($x)) { echo 1; } useFoo($x); }
+function f6(Foo $x): void { if ($x !== null) { echo 1; } else { echo 2; } useFoo($x); }
+function f7(int $x): void { if ($x !== null) { echo 1; } useInt($x); }
+function f8(): void { $x = new Foo(); if ($x !== null) { echo 1; } useFoo($x); }
+function f9(Foo $x): void { if ($x !== false) { echo 1; } useFoo($x); }
+function f10(Foo $x): void { if ($x !== null) { return; } useFoo($x); }
+function f11(Foo $x): void { if ($x === null) { $x->m(); } useFoo($x); }
+
+class HasProp {
+    public Foo $p;
+    public static Foo $s;
+    public function check(): void {
+        if (self::$s !== null) { echo 1; }
+        $s = self::$s; '@phan-debug-var $s';
+        if ($this->p === null) { $this->p->m(); }
+    }
+}
+
+// These still narrow and still warn
+function g1(?Foo $x): void {
+    if ($x !== null) { echo 1; }
+    useFoo($x);
+    if ($x === null) { return; }
+    useFoo($x);
+}
+function g2(Foo $x): void { if (rand(0, 1)) { $x = null; } if ($x === null) { echo 1; } useFoo($x); }
+/** @param Foo $x */
+function g3($x): void { if ($x !== null) { echo 1; } useFoo($x); }
+/** @param Foo $x */
+function g4($x): void { if ($x === null) { echo 1; } '@phan-debug-var $x'; }
+function g5(Foo|false $x): void { if ($x !== false) { echo 1; } '@phan-debug-var $x'; }
