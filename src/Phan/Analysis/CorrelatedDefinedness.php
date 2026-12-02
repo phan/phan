@@ -7,12 +7,10 @@ namespace Phan\Analysis;
 use ast;
 use ast\Node;
 use Exception;
-use Phan\AST\ContextNode;
 use Phan\CodeBase;
 use Phan\Language\Context;
 use Phan\Language\Element\Flags;
 use Phan\Language\Element\Variable;
-use Phan\Language\FQSEN\FullyQualifiedFunctionLikeName;
 use Phan\Language\Scope;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
@@ -75,13 +73,13 @@ final class CorrelatedDefinedness
     /** The maximum number of tests in a case */
     private const MAX_TESTS = 12;
 
-    /** @var ?WeakMap<FullyQualifiedFunctionLikeName,array<string,list<Node>>> the calls that each variable of a function-like scope is passed to */
-    private static $untrackable_calls = null;
+    /** @var ?WeakMap<Node,array{node:Node,all:bool,references:array<string,true>,calls:array<string,list<Node>>}> see getUntrackableInfo(), for each declaration node */
+    private static $untrackable_info = null;
 
-    /** @var array<string,list<Node>> the calls that the variables are passed to, collected by collectWrittenNames() */
-    private static $scan_calls = [];
+    /** @var ?WeakMap<Node,array<string,bool>> for each declaration node, whether the calls that a variable is passed to may modify it */
+    private static $untrackable_resolved = null;
 
-    /** @var ?Context the context of the function-like scope whose code is scanned (to resolve the names of called functions) */
+    /** @var ?Context the context of the condition whose tests are collected (to resolve the names of called functions) */
     private static $scan_context = null;
 
     /** @var ?CodeBase */
@@ -93,11 +91,22 @@ final class CorrelatedDefinedness
     /** @var ?WeakMap<Variable,list<list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>>> the cases in which a possibly undefined variable is undefined */
     private static $records = null;
 
-    /** @var ?WeakMap<FullyQualifiedFunctionLikeName,array<string,bool>> see getUntrackableNames() */
-    private static $untrackable_names = null;
+    /** @var ?WeakMap<Node,array{written:array<string,true>,unset:array<string,true>,references:array<string,true>,calls:array<string,list<Node>>,all:bool}> what each loop may modify */
+    private static $loop_scans = null;
 
-    /** @var ?WeakMap<Node,array<string,true>> the names of the variables that each loop may modify */
-    private static $loop_written_names = null;
+    /**
+     * Forgets what was cached about the declarations and loops, and the lineages and records of variables.
+     * Called before an analysis, since a daemon or language server that does not fork may have parsed other versions
+     * of the files that declare the functions that a scanned function calls (whose reference parameters may have changed).
+     */
+    public static function reset(): void
+    {
+        self::$untrackable_info = null;
+        self::$untrackable_resolved = null;
+        self::$loop_scans = null;
+        self::$lineage = null;
+        self::$records = null;
+    }
 
     /**
      * Called when $new replaces the variable with the same name in $scope as a narrowed copy of it (by a condition):
@@ -139,28 +148,26 @@ final class CorrelatedDefinedness
             return [];
         }
         $tests = [];
-        $old_context = self::$scan_context;
-        $old_code_base = self::$scan_code_base;
         self::$scan_context = $context;
         self::$scan_code_base = $code_base;
         try {
             self::collectTests($cond_node, $truthy, $tests);
         } finally {
-            self::$scan_context = $old_context;
-            self::$scan_code_base = $old_code_base;
+            self::$scan_context = null;
+            self::$scan_code_base = null;
         }
         if (!$tests) {
             return [];
         }
-        if (self::isUntrackable($context, $code_base, "\0all")) {
+        if (self::isUntrackable($context, $code_base, null)) {
             return [];
         }
-        [$written, $calls] = self::scanWrittenNames($cond_node, $context, $code_base);
+        $scan = VariableWriteScanner::scan($cond_node, $context, $code_base);
         $scope = $context->getScope();
         $result = [];
         foreach ($tests as [$name, $kind, $value]) {
             $name = (string)$name;
-            if (self::isWritten($name, $written, $calls, $context, $code_base) || self::isUntrackable($context, $code_base, $name)) {
+            if (VariableWriteScanner::mayWrite($scan, $name, $context, $code_base) || self::isUntrackable($context, $code_base, $name)) {
                 // E.g. `($x = f()) && $x === 'a'`: the test is not about the value before the condition.
                 continue;
             }
@@ -187,293 +194,98 @@ final class CorrelatedDefinedness
     }
 
     /**
-     * @return bool true if the variable $name of the function-like scope of $context (or every variable, for `"\0all"`) may change
+     * @param ?string $name the name of a variable, or null to check whether all variables are untrackable
+     * @return bool true if the variable $name of the function-like scope of $context may change
      * in ways that the analysis of its statements does not see:
      *
      * - parameters passed by reference, `global` and `static` variables, and superglobals (checked in canTrack())
      * - variables that are references or that something refers to (`=&`, `foreach (... as &$v)`, `[&$a] = ...`, `use (&$x)` of a closure)
      * - variables passed to a call that may take them by reference: a method call, `new`, a call of a closure or of
      *   a function that Phan does not know, or of a function with a reference parameter (Phan does not always see what it assigns)
-     * - all variables, for `$$name`, `extract()`, `parse_str()`, `eval()`, `include`/`require`, `goto`
+     * - all variables, for `$$name`, `extract()`, `parse_str()`, `eval()`, `include`/`require`, `goto`, or a function returning a reference
      */
-    private static function isUntrackable(Context $context, CodeBase $code_base, string $name): bool
+    private static function isUntrackable(Context $context, CodeBase $code_base, ?string $name): bool
     {
-        if (!$context->isInFunctionLikeScope()) {
+        $info = self::getUntrackableInfo($context, $code_base);
+        if ($info === null || $info['all']) {
             return true;
         }
-        try {
-            $fqsen = $context->getFunctionLikeFQSEN();
-        } catch (Exception) {
+        if ($name === null) {
+            return false;
+        }
+        if (isset($info['references'][$name])) {
             return true;
         }
-        $cache = self::$untrackable_names ??= new WeakMap();
-        $names = $cache[$fqsen] ?? null;
-        if ($names === null) {
-            $names = self::getUntrackableNames($context, $code_base, $fqsen);
+        $calls = $info['calls'][$name] ?? null;
+        if (!$calls) {
+            return false;
         }
-        if (!empty($names["\0all"])) {
-            return true;
+        // Resolve the calls that the variable is passed to only when it is needed
+        $node = $info['node'];
+        $resolved = self::$untrackable_resolved ??= new WeakMap();
+        $names = $resolved[$node] ?? [];
+        if (!isset($names[$name])) {
+            $names[$name] = VariableWriteScanner::mayCallsWrite($calls, $context, $code_base);
+            $resolved[$node] = $names;
         }
-        $result = $names[$name] ?? null;
-        if ($result === null) {
-            // Resolve the calls that the variable is passed to only when it is needed
-            $calls = (self::$untrackable_calls ??= new WeakMap())[$fqsen] ?? [];
-            $result = self::mayCallsWrite($calls[$name] ?? [], $context, $code_base);
-            $names[$name] = $result;
-            $cache[$fqsen] = $names;
-        }
-        return $result;
+        return $names[$name];
     }
 
     /**
-     * @return array<string,bool>
+     * @return ?array{node:Node,all:bool,references:array<string,true>,calls:array<string,list<Node>>}
+     * what the declaration of the function-like scope of $context shows about its variables (null if it is not known)
      */
-    private static function getUntrackableNames(Context $context, CodeBase $code_base, FullyQualifiedFunctionLikeName $fqsen): array
+    private static function getUntrackableInfo(Context $context, CodeBase $code_base): ?array
     {
-        $cache = self::$untrackable_names ??= new WeakMap();
-        try {
-            $node = $context->getFunctionLikeInScope($code_base)->getNode();
-        } catch (Exception) {
-            $cache[$fqsen] = ["\0all" => true];
-            return ["\0all" => true];
+        if (!$context->isInFunctionLikeScope()) {
+            return null;
         }
-        $names = [];
-        $stmts = $node ? ($node->children['stmts'] ?? null) : null;
-        if (!$node || !$stmts instanceof Node || ($node->flags & ast\flags\FUNC_RETURNS_REF)) {
+        try {
+            $function = $context->getFunctionLikeInScope($code_base);
+        } catch (Exception) {
+            return null;
+        }
+        // (--quick does not keep the nodes of functions, but the node of the function being analyzed is known)
+        $node = $function->getNode() ?? FallbackMethodTypesVisitor::getNodeBeingAnalyzed($function);
+        if (!$node instanceof Node) {
+            return null;
+        }
+        // (Cached for the declaration node, which a new parse of the file in the language server or daemon replaces)
+        $cache = self::$untrackable_info ??= new WeakMap();
+        $info = $cache[$node] ?? null;
+        if ($info !== null) {
+            return $info;
+        }
+        $stmts = $node->children['stmts'] ?? null;
+        $info = ['node' => $node, 'all' => true, 'references' => [], 'calls' => []];
+        if ($stmts instanceof Node && !($node->flags & ast\flags\FUNC_RETURNS_REF)) {
             // (A generator that returns by reference yields references to its variables: `function &gen() { yield $x; }`)
-            $names["\0all"] = true;
-        } else {
+            $scan = VariableWriteScanner::scan($stmts, $context, $code_base);
+            $references = $scan['references'];
             foreach ($node->children['params']->children ?? [] as $param) {
                 if ($param instanceof Node && ($param->flags & ast\flags\PARAM_REF)) {
-                    $name = $param->children['name'];
-                    if (\is_string($name)) {
-                        $names[$name] = true;
+                    $param_name = $param->children['name'];
+                    if (\is_string($param_name)) {
+                        $references[$param_name] = true;
                     }
                 }
             }
             // The variables that a closure uses by reference are references to variables of the scope that declares it.
             $uses = $node->kind === ast\AST_CLOSURE ? $node->children['uses'] : null;
             if ($uses instanceof Node) {
-                self::collectUntrackableNames($uses, $names);
-            }
-            self::collectUntrackableNames($stmts, $names);
-            [$written, $calls] = self::scanWrittenNames($stmts, $context, $code_base);
-            if (isset($written["\0all"])) {
-                $names["\0all"] = true;
-            }
-            // (The variables passed to calls that may take them by reference are checked by isUntrackable())
-            $calls_map = self::$untrackable_calls ??= new WeakMap();
-            $calls_map[$fqsen] = $calls;
-        }
-        $cache[$fqsen] = $names;
-        return $names;
-    }
-
-    /**
-     * @param array<string,true> $written
-     * @param array<string,list<Node>> $calls
-     * @return bool true if the variable $name may be modified by the code that collectWrittenNames() collected $written and $calls from
-     */
-    private static function isWritten(string $name, array $written, array $calls, Context $context, CodeBase $code_base): bool
-    {
-        return isset($written[$name]) || isset($written["\0all"]) || self::mayCallsWrite($calls[$name] ?? [], $context, $code_base);
-    }
-
-    /**
-     * @param list<Node> $calls
-     * @return bool true if any of these calls may take arguments by reference
-     */
-    private static function mayCallsWrite(array $calls, Context $context, CodeBase $code_base): bool
-    {
-        if (!$calls) {
-            return false;
-        }
-        $old_context = self::$scan_context;
-        $old_code_base = self::$scan_code_base;
-        self::$scan_context = $context;
-        self::$scan_code_base = $code_base;
-        try {
-            foreach ($calls as $call) {
-                if (self::mayTakeArgumentsByReference($call)) {
-                    return true;
-                }
-            }
-            return false;
-        } finally {
-            self::$scan_context = $old_context;
-            self::$scan_code_base = $old_code_base;
-        }
-    }
-
-    /**
-     * @param array<string,true> $names
-     */
-    private static function collectUntrackableNames(Node $node, array &$names): void
-    {
-        switch ($node->kind) {
-            case ast\AST_CLOSURE_USES:
-                foreach ($node->children as $use) {
+                foreach ($uses->children as $use) {
                     if ($use instanceof Node && ($use->flags & ast\flags\CLOSURE_USE_REF)) {
-                        $name = $use->children['name'];
-                        if (\is_string($name)) {
-                            $names[$name] = true;
+                        $use_name = $use->children['name'];
+                        if (\is_string($use_name)) {
+                            $references[$use_name] = true;
                         }
                     }
                 }
-                return;
-            case ast\AST_CLOSURE:
-                $uses = $node->children['uses'];
-                if ($uses instanceof Node) {
-                    self::collectUntrackableNames($uses, $names);
-                }
-                // (The variables of the closure's own body are other variables)
-                return;
-            case ast\AST_FUNC_DECL:
-            case ast\AST_CLASS:
-            case ast\AST_ARROW_FUNC:
-                return;
-            case ast\AST_VAR:
-                if (!\is_string($node->children['name'])) {
-                    // `$$name` may be any variable
-                    $names["\0all"] = true;
-                }
-                return;
-            case ast\AST_STATIC:
-            case ast\AST_GLOBAL:
-                // (A static variable may be modified by a recursive call, a global variable by any call)
-                self::collectReferenceNames($node->children['var'], $names);
-                return;
-            case ast\AST_REF:
-                // `foreach ($a as &$v)`, `[&$v] = $a`
-                self::collectReferenceNames($node->children['var'], $names);
-                return;
-            case ast\AST_ASSIGN_REF:
-                // Both `$a` and `$b` of `$a = &$b` change when the other one is assigned.
-                self::collectReferenceNames($node->children['var'], $names);
-                self::collectReferenceNames($node->children['expr'], $names);
-                break;
-            case ast\AST_ARRAY_ELEM:
-                if ($node->flags & ast\flags\ARRAY_ELEM_REF) {
-                    // `[&$a] = $b`, `$x = [&$a]`
-                    self::collectReferenceNames($node->children['value'], $names);
-                }
-                break;
-            case ast\AST_INCLUDE_OR_EVAL:
-            case ast\AST_GOTO:
-            case ast\AST_LABEL:
-                $names["\0all"] = true;
-                return;
-            case ast\AST_CALL:
-                $name_node = $node->children['expr'];
-                $function_name = $name_node instanceof Node && $name_node->kind === ast\AST_NAME ? $name_node->children['name'] : null;
-                if (\is_string($function_name)) {
-                    $name = \strtolower(\ltrim($function_name, '\\'));
-                    // (Whatever function this calls)
-                    if (\str_ends_with($name, 'extract') || \str_ends_with($name, 'parse_str')) {
-                        $names["\0all"] = true;
-                    }
-                }
-                break;
-        }
-        foreach ($node->children as $child) {
-            if ($child instanceof Node) {
-                self::collectUntrackableNames($child, $names);
             }
+            $info = ['node' => $node, 'all' => $scan['all'], 'references' => $references, 'calls' => $scan['calls']];
         }
-    }
-
-    /**
-     * @param array<string,true> $names
-     */
-    private static function collectReferenceNames(Node|int|string|float|null $node, array &$names): void
-    {
-        $base = [];
-        self::collectBaseVariableName($node, $base);
-        foreach ($base as $name => $_) {
-            $names[$name] = true;
-        }
-    }
-
-    /**
-     * @return bool true if a call of $node (a call of a function, a method, a closure, or `new`) may take arguments by reference
-     */
-    private static function mayTakeArgumentsByReference(Node $node): bool
-    {
-        $context = self::$scan_context;
-        $code_base = self::$scan_code_base;
-        if (!$context || !$code_base) {
-            return true;
-        }
-        if ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_STATIC_CALL) {
-            // A method of `$this` or of a named class (`self::`, `static::`, `Foo::`), which a subclass can't override
-            // with reference parameters instead. Not a method of another variable: Phan does not know its class here.
-            $method_name = $node->children['method'];
-            $receiver = $node->children[$node->kind === ast\AST_METHOD_CALL ? 'expr' : 'class'];
-            if (!\is_string($method_name) || !$receiver instanceof Node) {
-                return true;
-            }
-            if ($node->kind === ast\AST_METHOD_CALL ? ($receiver->kind !== ast\AST_VAR || $receiver->children['name'] !== 'this') : $receiver->kind !== ast\AST_NAME) {
-                return true;
-            }
-            try {
-                $method = (new ContextNode($code_base, $context, $node))->getMethod($method_name, $node->kind === ast\AST_STATIC_CALL, false);
-            } catch (Exception) {
-                return true;
-            }
-            if ($method->getName() !== $method_name && \strcasecmp($method->getName(), $method_name) !== 0) {
-                // (e.g. __call())
-                return true;
-            }
-            foreach ($method->getParameterList() as $parameter) {
-                if ($parameter->isPassByReference()) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if ($node->kind !== ast\AST_CALL) {
-            return true;
-        }
-        $name_node = $node->children['expr'];
-        if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
-            return true;
-        }
-        try {
-            $functions = (new ContextNode($code_base, $context, $name_node))->getFunctionFromNode();
-            foreach ($functions as $function) {
-                foreach ($function->getParameterList() as $parameter) {
-                    if ($parameter->isPassByReference()) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-        } catch (Exception) {
-        }
-        return true;
-    }
-
-    /**
-     * @return array{0:array<string,true>,1:array<string,list<Node>>} the names of the variables that $node modifies
-     * (see collectWrittenNames()), and the calls that variables are passed to, which may take them by reference (see isWritten())
-     */
-    private static function scanWrittenNames(Node $node, Context $context, CodeBase $code_base): array
-    {
-        $old_calls = self::$scan_calls;
-        self::$scan_calls = [];
-        $old_context = self::$scan_context;
-        $old_code_base = self::$scan_code_base;
-        self::$scan_context = $context;
-        self::$scan_code_base = $code_base;
-        try {
-            $names = [];
-            self::collectWrittenNames($node, $names);
-            return [$names, self::$scan_calls];
-        } finally {
-            self::$scan_calls = $old_calls;
-            self::$scan_context = $old_context;
-            self::$scan_code_base = $old_code_base;
-        }
+        $cache[$node] = $info;
+        return $info;
     }
 
     /**
@@ -632,158 +444,6 @@ final class CorrelatedDefinedness
     }
 
     /**
-     * Collects the names of the local variables that $node may modify (assignments, `unset()`, `++`,
-     * variables passed to calls that may take them by reference, closures using them by reference, etc.)
-     *
-     * @param array<string,true> $names
-     */
-    private static function collectWrittenNames(Node $node, array &$names): void
-    {
-        switch ($node->kind) {
-            case ast\AST_ASSIGN:
-            case ast\AST_ASSIGN_REF:
-            case ast\AST_ASSIGN_OP:
-            case ast\AST_PRE_INC:
-            case ast\AST_PRE_DEC:
-            case ast\AST_POST_INC:
-            case ast\AST_POST_DEC:
-                self::collectBaseVariableName($node->children['var'], $names);
-                break;
-            case ast\AST_UNSET:
-                self::collectBaseVariableName($node->children['var'], $names);
-                $var = $node->children['var'];
-                if ($var instanceof Node && $var->kind === ast\AST_VAR) {
-                    // (Only unset() makes a variable undefined again)
-                    $name = $var->children['name'];
-                    $names[\is_string($name) ? "\0unset $name" : "\0unset all"] = true;
-                }
-                return;
-            case ast\AST_FOREACH:
-                self::collectBaseVariableName($node->children['key'], $names);
-                self::collectBaseVariableName($node->children['value'], $names);
-                break;
-            case ast\AST_CATCH:
-            case ast\AST_STATIC:
-            case ast\AST_GLOBAL:
-                self::collectBaseVariableName($node->children['var'], $names);
-                break;
-            case ast\AST_CALL:
-            case ast\AST_METHOD_CALL:
-            case ast\AST_NULLSAFE_METHOD_CALL:
-            case ast\AST_STATIC_CALL:
-            case ast\AST_NEW:
-                self::collectArgumentNames($node, $names);
-                break;
-            case ast\AST_INCLUDE_OR_EVAL:
-            case ast\AST_GOTO:
-            case ast\AST_LABEL:
-                $names["\0all"] = true;
-                return;
-            case ast\AST_CLOSURE:
-                $uses = $node->children['uses'];
-                if ($uses instanceof Node) {
-                    foreach ($uses->children as $use) {
-                        if ($use instanceof Node && ($use->flags & ast\flags\CLOSURE_USE_REF)) {
-                            $name = $use->children['name'];
-                            if (\is_string($name)) {
-                                $names[$name] = true;
-                            }
-                        }
-                    }
-                }
-                return;
-            case ast\AST_ARROW_FUNC:
-            case ast\AST_FUNC_DECL:
-            case ast\AST_CLASS:
-                return;
-            case ast\AST_VAR:
-                if (!\is_string($node->children['name'])) {
-                    // `$$name` may be anything
-                    $names["\0all"] = true;
-                }
-                return;
-        }
-        foreach ($node->children as $child) {
-            if ($child instanceof Node) {
-                self::collectWrittenNames($child, $names);
-            }
-        }
-    }
-
-    /**
-     * @param array<string,true> $names
-     */
-    private static function collectArgumentNames(Node $call, array &$names): void
-    {
-        $args = $call->children['args'];
-        if (!$args instanceof Node) {
-            return;
-        }
-        foreach ($args->children as $arg) {
-            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
-                $arg = $arg->children['expr'];
-            }
-            if (!$arg instanceof Node) {
-                continue;
-            }
-            switch ($arg->kind) {
-                case ast\AST_VAR:
-                case ast\AST_DIM:
-                case ast\AST_PROP:
-                case ast\AST_NULLSAFE_PROP:
-                    // (A variable that may be passed by reference, or an element or property of it)
-                    $base = [];
-                    self::collectBaseVariableName($arg, $base);
-                    foreach ($base as $name => $_) {
-                        // (Whether the call may take it by reference is only checked when it matters)
-                        self::$scan_calls[(string)$name][] = $call;
-                    }
-                    break;
-                default:
-                    self::collectWrittenNames($arg, $names);
-                    break;
-            }
-        }
-    }
-
-    /**
-     * @param array<string,true> $names
-     */
-    private static function collectBaseVariableName(Node|int|string|float|null $node, array &$names): void
-    {
-        while ($node instanceof Node) {
-            switch ($node->kind) {
-                case ast\AST_VAR:
-                    $name = $node->children['name'];
-                    if (\is_string($name)) {
-                        $names[$name] = true;
-                    } else {
-                        $names["\0all"] = true;
-                    }
-                    return;
-                case ast\AST_DIM:
-                case ast\AST_PROP:
-                case ast\AST_NULLSAFE_PROP:
-                    $node = $node->children['expr'];
-                    break;
-                case ast\AST_REF:
-                    $node = $node->children['var'];
-                    break;
-                case ast\AST_ARRAY:
-                    foreach ($node->children as $elem) {
-                        if ($elem instanceof Node) {
-                            self::collectBaseVariableName($elem->children['value'] ?? null, $names);
-                        }
-                    }
-                    return;
-                default:
-                    self::collectWrittenNames($node, $names);
-                    return;
-            }
-        }
-    }
-
-    /**
      * Phan analyzes the body of a loop once, starting with the variables from before the loop.
      * The values that the loop may modify are different in the later iterations: forget their lineage,
      * and what is known about when the variables that the loop may modify or unset are defined.
@@ -793,58 +453,45 @@ final class CorrelatedDefinedness
         if (self::$lineage === null || $context->isInGlobalScope()) {
             return;
         }
-        $map = self::$loop_written_names ??= new WeakMap();
-        $scanned = $map[$loop_node] ?? null;
-        if ($scanned === null) {
-            $scanned = self::scanWrittenNames($loop_node, $context, $code_base);
-            $map[$loop_node] = $scanned;
-        }
-        [$names, $calls] = $scanned;
-        if (!$names && !$calls) {
-            return;
+        $map = self::$loop_scans ??= new WeakMap();
+        $scan = $map[$loop_node] ?? null;
+        if ($scan === null) {
+            $scan = VariableWriteScanner::scan($loop_node, $context, $code_base);
+            $map[$loop_node] = $scan;
         }
         $scope = $context->getScope();
         $lineage = self::$lineage;
-        foreach ($calls as $name => $call_list) {
-            if (isset($names[$name])) {
-                continue;
-            }
-            $variable = $scope->getVariableByNameOrNull((string)$name);
-            // (Only resolve the calls for a variable whose value is tracked)
-            if ($variable && isset($lineage[$variable]) && self::mayCallsWrite($call_list, $context, $code_base)) {
-                $lineage[$variable]->dead = true;
-            }
-        }
-        if (!$names) {
-            return;
-        }
         $records = self::$records;
-        $all = isset($names["\0all"]);
-        $unset_all = isset($names["\0unset all"]);
-        foreach ($all || $unset_all ? $scope->getVariableMap() : $names as $name => $_) {
-            $name = (string)$name;
-            if (!$all && !$unset_all && $name[0] === "\0") {
-                if (!\str_starts_with($name, "\0unset ")) {
-                    continue;
+        if ($scan['all']) {
+            // The loop may modify or unset any variable
+            foreach ($scope->getVariableMap() as $variable) {
+                if (isset($lineage[$variable])) {
+                    $lineage[$variable]->dead = true;
                 }
-                $name = \substr($name, 7);
-                // The loop may unset the variable: forget when it is defined.
-                $variable = $scope->getVariableByNameOrNull($name);
-                if ($variable && $records !== null) {
+                if ($records !== null) {
                     unset($records[$variable]);
                 }
+            }
+            return;
+        }
+        // The loop may modify the variable: forget its value.
+        foreach ($scan['written'] + $scan['calls'] as $name => $_) {
+            $variable = $scope->getVariableByNameOrNull((string)$name);
+            if (!$variable || !isset($lineage[$variable])) {
                 continue;
             }
-            $variable = $scope->getVariableByNameOrNull($name);
-            if (!$variable) {
-                continue;
-            }
-            // The loop may modify the variable: forget its value.
-            if (isset($lineage[$variable])) {
+            // (Only resolve the calls for a variable whose value is tracked)
+            if (isset($scan['written'][$name]) || VariableWriteScanner::mayCallsWrite($scan['calls'][$name] ?? [], $context, $code_base)) {
                 $lineage[$variable]->dead = true;
             }
-            if ($unset_all && $records !== null) {
-                unset($records[$variable]);
+        }
+        // The loop may unset the variable: forget when it is defined.
+        if ($records !== null) {
+            foreach ($scan['unset'] as $name => $_) {
+                $variable = $scope->getVariableByNameOrNull((string)$name);
+                if ($variable) {
+                    unset($records[$variable]);
+                }
             }
         }
     }
@@ -1016,9 +663,9 @@ final class CorrelatedDefinedness
         }
         // The lineage is taken after the ternary $expr_node was evaluated:
         // decline if it may have modified a variable of the condition (e.g. `$d ? ($d = null) : null`)
-        [$written, $calls] = self::scanWrittenNames($expr_node, $context, $code_base);
+        $scan = VariableWriteScanner::scan($expr_node, $context, $code_base);
         foreach ($names as $name => $_) {
-            if (self::isWritten((string)$name, $written, $calls, $context, $code_base)) {
+            if (VariableWriteScanner::mayWrite($scan, (string)$name, $context, $code_base)) {
                 return null;
             }
         }
@@ -1136,7 +783,7 @@ final class CorrelatedDefinedness
             return false;
         }
         $scope = $context->getScope();
-        if (self::isUntrackable($context, $code_base, "\0all")) {
+        if (self::isUntrackable($context, $code_base, null)) {
             return false;
         }
         foreach ($cases as $case) {

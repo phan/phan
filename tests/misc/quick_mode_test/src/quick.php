@@ -48,3 +48,24 @@ function quick_mode_truthy(int|string|null $value): void
         echo "truthy\n";
     }
 }
+
+/** Not reported: $x is defined where $flag is true (this needs the node of the function, which --quick doesn't keep) */
+function quick_mode_correlated_definedness(bool $flag): void
+{
+    if ($flag) {
+        $x = 1;
+    }
+    if ($flag) {
+        echo $x;
+    }
+    $f = function (string $kind): void {
+        if ($kind === 'a') {
+            $y = 1;
+        }
+        if ($kind === 'a') {
+            echo $y;
+        }
+        echo $y;  // reported
+    };
+    $f('a');
+}
