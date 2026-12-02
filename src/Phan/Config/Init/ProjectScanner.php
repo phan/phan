@@ -1647,7 +1647,61 @@ final class ProjectScanner
                 }
             }
         }
+        if (!\preg_match('/^\s*namespace\s+[A-Za-z_\\\\{]/m', $contents)) {
+            // In a file without a namespace, an unqualified class name is a global class (`new TCPDF()`).
+            // (In a namespaced file, it is relative to the namespace unless it is imported: those are handled above.)
+            foreach (self::extractUnqualifiedClassNames($contents) as $name) {
+                $referenced[$name] = true;
+            }
+        }
         return [$referenced, $imported];
+    }
+
+    /** Names that are not classes where a class name can be written (types and keywords), lowercase */
+    private const NOT_CLASS_NAMES = [
+        'array' => true, 'bool' => true, 'callable' => true, 'false' => true, 'float' => true, 'int' => true, 'iterable' => true,
+        'mixed' => true, 'never' => true, 'null' => true, 'object' => true, 'parent' => true, 'self' => true, 'static' => true,
+        'string' => true, 'true' => true, 'void' => true, 'class' => true, 'function' => true, 'fn' => true, 'new' => true,
+    ];
+
+    /**
+     * Extracts the unqualified class names (lowercase) of PHP code without a namespace, textually: after `new`, before `::`,
+     * after `extends`, `implements` and `instanceof`, in `catch (...)`, in the types of parameters, return values and properties,
+     * and in attributes. Qualified names (`Foo\Bar`, `\Foo`) are left to extractReferencedNames().
+     *
+     * @return list<string>
+     */
+    public static function extractUnqualifiedClassNames(string $contents): array
+    {
+        $name = '\\\\?[A-Za-z_][\w\\\\]*';
+        $type = "\\??$name(?:\\s*[|&]\\s*\\??$name)*";
+        $patterns = [
+            "/\\bnew\\s+($name)/i",
+            "/(?<![\\w\\\\\\$>])($name)\\s*::/",
+            "/\\b(?:extends|instanceof)\\s+($name)/i",
+            "/\\bimplements\\s+($name(?:\\s*,\\s*$name)*)/i",
+            "/\\bcatch\\s*\\(\\s*($type)/i",
+            "/[(,]\\s*(?:(?:public|protected|private|readonly)\\s+)*($type)\\s+&?(?:\\.\\.\\.)?\\$/",
+            "/\\)\\s*:\\s*($type)/",
+            "/\\b(?:public|protected|private|var|readonly)\\s+(?:(?:static|readonly)\\s+)*($type)\\s+\\$/i",
+            "/#\\[\\s*($name)/",
+        ];
+        $result = [];
+        foreach ($patterns as $pattern) {
+            if (!\preg_match_all($pattern, $contents, $matches)) {
+                continue;
+            }
+            foreach ($matches[1] as $list) {
+                foreach (\preg_split('/[\s|&,?]+/', $list) ?: [] as $candidate) {
+                    $candidate = \strtolower($candidate);
+                    if ($candidate === '' || \str_contains($candidate, '\\') || isset(self::NOT_CLASS_NAMES[$candidate])) {
+                        continue;
+                    }
+                    $result[$candidate] = true;
+                }
+            }
+        }
+        return \array_map('strval', \array_keys($result));
     }
 
     /**

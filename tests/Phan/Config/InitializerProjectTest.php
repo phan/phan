@@ -1051,6 +1051,63 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Unqualified class names in a file without a namespace are global classes: `new TCPDF()`, `Smarty::x()`, extends, implements,
+     * instanceof, catch, parameter, return and property types and attributes select the require-dev packages that declare them.
+     * In a namespaced file, an unqualified class name is relative to the namespace and selects nothing.
+     */
+    public function testUnqualifiedGlobalClassReferences(): void
+    {
+        $forms = [
+            'newx' => 'NewX', 'staticx' => 'StaticX', 'basex' => 'BaseX', 'ifacex' => 'IfaceX', 'instx' => 'InstX', 'excx' => 'ExcX',
+            'paramx' => 'ParamX', 'retx' => 'RetX', 'propx' => 'PropX', 'attrx' => 'AttrX', 'nsx' => 'NsX',
+        ];
+        $packages = [];
+        $classmap = '';
+        $tree = [];
+        foreach ($forms as $package => $class) {
+            $packages[] = ['name' => "dev/$package", 'install-path' => "../dev/$package", 'autoload' => ['classmap' => ["$class.php"]]];
+            $classmap .= "    '$class' => \$vendorDir . '/dev/$package/$class.php',\n";
+            $tree["vendor/dev/$package/$class.php"] = "<?php\nclass $class {}\n";
+        }
+        $tree += [
+            'composer.json' => self::json(['require-dev' => \array_fill_keys(\array_map(static fn(string $p): string => "dev/$p", \array_keys($forms)), '*'), 'autoload' => ['classmap' => ['src/']]]),
+            'src/global.php' => <<<'PHP'
+                <?php
+                #[AttrX]
+                class Mine extends BaseX implements Countable, IfaceX
+                {
+                    private ?PropX $prop = null;
+                    public function f(ParamX|int $p): ?RetX
+                    {
+                        try {
+                            $x = new NewX();
+                            StaticX::create();
+                            return $x instanceof InstX ? null : null;
+                        } catch (\LogicException | ExcX $e) {
+                            return null;
+                        }
+                    }
+                    public function count(): int { return self::ONE + static::TWO; }
+                }
+                PHP,
+            'src/namespaced.php' => "<?php\nnamespace App;\nclass N { public function f() { return new NsX(); } }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson($packages)),
+            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n$classmap);\n",
+        ];
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $parsed = \array_values(\array_filter($settings['file_list'], static fn(string $f): bool => \str_starts_with($f, 'vendor/dev/')));
+        $expected = [];
+        foreach ($forms as $package => $class) {
+            if ($package !== 'nsx') {
+                $expected[] = "vendor/dev/$package/$class.php";
+            }
+        }
+        \sort($expected);
+        $this->assertSame($expected, $parsed, $output);
+    }
+
+    /**
      * The discovery of top-level directories uses the same rule for tests as everywhere: `tests`/`Tests` are tests by name,
      * `test` and `spec` only when they have files of tests (`spec/OpenApi.php` is production code).
      */
