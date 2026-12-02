@@ -1630,7 +1630,7 @@ final class ProjectScanner
             // Composer 2 makes the class Composer\InstalledVersions available to every project
             $files[$vendor_dir . '/composer/InstalledVersions.php'] = true;
         }
-        [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($directories), self::stringKeys($files));
+        [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($directories), self::stringKeys($files), $this->getParsedExtensions());
     }
 
     /**
@@ -2615,7 +2615,7 @@ final class ProjectScanner
      */
     public function getDirectoryList(): array
     {
-        return \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($this->directories), self::stringKeys($this->files))[0];
+        return \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($this->directories), self::stringKeys($this->files), $this->getParsedExtensions())[0];
     }
 
     /**
@@ -2623,6 +2623,15 @@ final class ProjectScanner
      */
     public function getFileList(): array
     {
-        return \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($this->directories), self::stringKeys($this->files))[1];
+        return \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($this->directories), self::stringKeys($this->files), $this->getParsedExtensions())[1];
+    }
+
+    /**
+     * @return list<string> the extensions that the generated config's analyzed_file_extensions has: `php` and the other extensions found in
+     * the first-party directories (as spelled in the file names)
+     */
+    public function getParsedExtensions(): array
+    {
+        return \array_merge(['php'], \array_map('strval', \array_keys($this->other_extensions)));
     }
 }

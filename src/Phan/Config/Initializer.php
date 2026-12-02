@@ -554,7 +554,8 @@ EOT;
         }
         [$directory_list, $file_list] = self::filterDirectoryAndFileList(
             \array_merge($first_party_directories, $third_party_directories, $scanner->vendor_directories),
-            \array_merge($first_party_files, $scanner->vendor_files)
+            \array_merge($first_party_files, $scanner->vendor_files),
+            $scanner->getParsedExtensions()
         );
         // Files that autoload loads although exclude_file_regex matches them (e.g. autoload.files in an exclude-from-classmap directory):
         // Phan doesn't apply exclude_file_regex to file_list
@@ -827,16 +828,20 @@ EOT;
      *
      * @param list<string> $directory_list
      * @param list<string> $file_list
+     * @param ?list<string> $parsed_extensions if set, the extensions of the files that Phan parses in directories (analyzed_file_extensions):
+     * a file with another extension (`functions.inc`) is kept in file_list, where Phan parses it whatever its extension
      * @return list<list<string>> [$directory_list, $file_list]
      */
-    public static function filterDirectoryAndFileList(array $directory_list, array $file_list): array
+    public static function filterDirectoryAndFileList(array $directory_list, array $file_list, ?array $parsed_extensions = null): array
     {
         \sort($directory_list, \SORT_STRING);
         \sort($file_list, \SORT_STRING);
         if (count($directory_list) > 0) {
             $filter = self::createNotInDirectoryFilter($directory_list);
             $directory_list = \array_filter($directory_list, $filter);
-            $file_list = \array_filter($file_list, $filter);
+            // (Phan compares extensions case-sensitively)
+            $file_list = \array_filter($file_list, static fn(string $file): bool => $filter($file) ||
+                ($parsed_extensions !== null && !\in_array(\pathinfo($file, \PATHINFO_EXTENSION), $parsed_extensions, true)));
         }
         return [
             \array_values(\array_unique($directory_list)),

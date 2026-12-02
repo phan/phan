@@ -2147,6 +2147,28 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * An autoload file with an extension that Phan doesn't parse in directories (`src/functions.inc` of a package that maps `src/`)
+     * stays in file_list, where Phan parses it whatever its extension. (A first-party `.inc` file adds `inc` to analyzed_file_extensions.)
+     */
+    public function testAutoloadFilesWithOtherExtensionsStayInFileList(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require' => ['acme/lib' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\' => 'src/'], 'files' => ['src/functions.inc', 'src/more.php']]],
+            ])),
+            'vendor/acme/lib/src/Lib.php' => "<?php\n",
+            'vendor/acme/lib/src/functions.inc' => "<?php\nfunction acme() {}\n",
+            'vendor/acme/lib/src/more.php' => "<?php\nfunction more() {}\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src', 'vendor/acme/lib/src'], $settings['directory_list'], $output);
+        $this->assertSame(['vendor/acme/lib/src/functions.inc'], $settings['file_list'], $output);
+        $this->assertSame(['php'], $settings['analyzed_file_extensions'], $output);
+    }
+
+    /**
      * A require-dev package installed outside of vendor/ (`plugins/acme-dev`) that the code uses is parsed and excluded from analysis.
      */
     public function testUsedDevPackageWithCustomInstallPath(): void
