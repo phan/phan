@@ -323,7 +323,7 @@ final class CorrelatedDefinedness
      * (in the namespace, imported with `use function`, or global, also in a conditional or alternate declaration).
      * Any user-defined function, method, `new`, closure, callable or dynamic call may take it by reference.
      */
-    public static function isCallSafeForArgument(Node $call, string $name, Context $context, CodeBase $code_base): bool
+    private static function isCallSafeForArgument(Node $call, string $name, Context $context, CodeBase $code_base): bool
     {
         if ($call->kind !== ast\AST_CALL) {
             return false;
