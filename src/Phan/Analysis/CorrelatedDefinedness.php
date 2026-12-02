@@ -217,24 +217,26 @@ final class CorrelatedDefinedness
         }
         $seen = [];
         foreach ($stmts->children as $stmt) {
-            if ($stmt instanceof Node && $stmt->kind === ast\AST_ASSIGN) {
-                $var = $stmt->children['var'];
-                $name = $var instanceof Node && $var->kind === ast\AST_VAR ? $var->children['name'] : null;
-                if (\is_string($name) && !isset($seen[$name]) && !isset($uses[$name]) && !isset($candidates[$name])
-                    && ($scan['write_counts'][$name] ?? 0) === 1) {
-                    $expr = $stmt->children['expr'];
-                    $expr_names = [];
-                    if ($expr instanceof Node) {
-                        self::collectVariableNames($expr, $expr_names);
-                    }
-                    if (!isset($expr_names[$name])) {
-                        $candidates[$name] = true;
+            if (!$stmt instanceof Node) {
+                continue;
+            }
+            if ($stmt->kind === ast\AST_TRY) {
+                // The statements of the body of a `try` statement of the function body may also assign a local variable once.
+                // (Where that assignment may not have run (in `catch`, `finally` and after the `try`), the variable is possibly undefined
+                // for Phan, and its tests are neither recorded nor used: see isDefinedVariable())
+                $try_stmts = $stmt->children['try'];
+                if ($try_stmts instanceof Node) {
+                    foreach ($try_stmts->children as $try_stmt) {
+                        if ($try_stmt instanceof Node) {
+                            self::addAssignedLocal($try_stmt, $scan, $uses, $seen, $candidates);
+                            self::collectVariableNames($try_stmt, $seen);
+                        }
                     }
                 }
+            } else {
+                self::addAssignedLocal($stmt, $scan, $uses, $seen, $candidates);
             }
-            if ($stmt instanceof Node) {
-                self::collectVariableNames($stmt, $seen);
-            }
+            self::collectVariableNames($stmt, $seen);
         }
         $constant = [];
         foreach ($candidates as $name => $_) {
@@ -251,6 +253,35 @@ final class CorrelatedDefinedness
             $constant[$name] = true;
         }
         return ['constant' => $constant, 'unset' => $scan['unset'], 'none' => false];
+    }
+
+    /**
+     * Adds the local variable that the statement $stmt assigns to $candidates, if this is its only write and it is not used before.
+     *
+     * @param array{write_counts:array<string,int>} $scan
+     * @param array<string,true> $uses the variables that the closure uses
+     * @param array<string,true> $seen the variables used by the statements before $stmt
+     * @param array<string,true> $candidates
+     */
+    private static function addAssignedLocal(Node $stmt, array $scan, array $uses, array $seen, array &$candidates): void
+    {
+        if ($stmt->kind !== ast\AST_ASSIGN) {
+            return;
+        }
+        $var = $stmt->children['var'];
+        $name = $var instanceof Node && $var->kind === ast\AST_VAR ? $var->children['name'] : null;
+        if (!\is_string($name) || isset($seen[$name]) || isset($uses[$name]) || isset($candidates[$name])
+            || ($scan['write_counts'][$name] ?? 0) !== 1) {
+            return;
+        }
+        $expr = $stmt->children['expr'];
+        $expr_names = [];
+        if ($expr instanceof Node) {
+            self::collectVariableNames($expr, $expr_names);
+        }
+        if (!isset($expr_names[$name])) {
+            $candidates[$name] = true;
+        }
     }
 
     /**
