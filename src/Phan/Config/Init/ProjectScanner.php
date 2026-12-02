@@ -206,6 +206,8 @@ final class ProjectScanner
                 $this->addPathPackages($installed);
             }
             $this->followAutoloadFiles();
+            // (Decided before the framework directories and the bin scripts are added)
+            $this->has_autoload_paths = count($this->directories) > 0 || count($this->files) > 0;
             $this->addFrameworkDirectories();
             $this->addBinaries();
         } elseif (!$this->use_composer && \is_dir($this->root . '/vendor')) {
@@ -314,6 +316,9 @@ final class ProjectScanner
         }
         return \str_repeat('../', count($root_parts) - $common) . \implode('/', \array_slice($path_parts, $common));
     }
+
+    /** @var bool whether the autoload sections of composer.json (and of path packages) have paths that exist */
+    private bool $has_autoload_paths = false;
 
     /** @var list<string> autoload directories outside of the project (`../src`), which are walked too */
     private array $outside_roots = [];
@@ -634,7 +639,7 @@ final class ProjectScanner
             return;
         }
         $candidates = $this->discoverTopLevel();
-        if (count($this->directories) === 0 && count($this->files) === 0) {
+        if (!$this->has_autoload_paths) {
             if ($this->use_composer) {
                 $this->discovery = 'composer.json has no autoload paths (psr-4, psr-0, classmap or files) that exist';
             } else {

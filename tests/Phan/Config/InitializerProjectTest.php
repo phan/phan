@@ -1051,6 +1051,24 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Whether composer.json has usable autoload paths is decided from its autoload sections alone: a `bin` script (or a framework
+     * directory) does not stop the discovery of the project's directories.
+     */
+    public function testNoAutoloadWithBinStillDiscovers(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['bin' => ['bin/tool']]),
+            'bin/tool' => "#!/usr/bin/env php\n<?php\nrequire __DIR__ . '/../src/Tool.php';\n",
+            'src/Tool.php' => "<?php\nclass Tool {}\n",
+            'src/Other.php' => "<?php\nclass Other {}\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src'], $settings['directory_list'], $output);
+        $this->assertSame(['bin/tool'], $settings['file_list']);
+        $this->assertStringContainsString('because composer.json has no autoload paths', $output);
+    }
+
+    /**
      * Autoload roots outside the project directory (`"App\\": "../src/"`, as in a monorepo) are kept as relative `../` paths,
      * walked for tests and for the code that they use, and the exclusion patterns match them as Phan sees them.
      */
