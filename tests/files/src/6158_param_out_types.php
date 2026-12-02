@@ -1,6 +1,6 @@
 <?php
 
-namespace ParamOut6155;
+namespace ParamOut6158;
 
 // (Only used in an `@param-out` annotation)
 use ArrayIterator;
