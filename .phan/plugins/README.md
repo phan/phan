@@ -117,6 +117,8 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     `count()` cannot be read statically, it is taken to be a mutator, and the write is not reported).
     An array or an object of another class is still reported without a cast or mutator, as are writes to real declared properties of a model,
     writes to other classes, and reads (which keep the declared type).
+  - **Late static binding**: `parent::first()`, `self::first()` and `static::first()` in a subclass of a model are calls on the subclass
+    (PHP forwards the called class to `__callStatic()` and `__call()`), so `parent::first()` in `Moderator extends User` is `?Moderator`.
   - **Precedence**: as in PHP, a method that the model has (declared, inherited, or a `@method` of the model's doc comment) is called, not forwarded,
     and keeps its own type: `Team::create()` declared on the model is that method. A method that the model only has as a copy for a `@mixin`
     (e.g. `@mixin \Illuminate\Support\Collection` on a trait of the model, as spatie/laravel-schemaless-attributes has, or `@mixin Builder` or the
@@ -126,7 +128,8 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
   - **Not known** (the type is what it is without the plugin, and nothing new is reported): a call on a model whose `__call()` or
     `__callStatic()` is not the framework's (overridden by the model, its base model or a trait), a call that a builder whose `__call()` is not
     the framework's would handle there (a scope or a method of the base query builder), a call on an abstract model or `Model` itself
-    (`BaseModel::where()`, `$class::where()` with `class-string<Model>`), on a union of models of which one is not known (or has an unknown result), a method of the builder
+    (`BaseModel::where()`, `$class::where()` with `class-string<Model>`), on a receiver whose model is a template type (`$class::create([])` with
+    `class-string<T>` and `@template T of User`, or `$model->where()` with `T $model`: the model is T, not User), on a union of models of which one is not known (or has an unknown result), a method of the builder
     whose conditional return type the arguments do not decide (`User::find($id)` with an `$id` of type `mixed` or `int|array`), a result with a template type
     that is not resolved, a method name that the builder and the base query builder do not have (a macro: `User::nonsense()` is not reported, as before),
     a model with a builder that cannot be read (e.g. a `#[UseEloquentBuilder]` on a parent class, which Laravel 12 ignores and Laravel 13 uses),
