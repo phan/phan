@@ -61,9 +61,12 @@ final class InitializerTest extends TestBase
         } finally {
             $output = (string)\ob_get_clean();
         }
+        // (Not counting the files in tests)
         $this->assertStringContainsString("Found 2 .inc, 1 .install and 1 .module PHP files; adding these extensions to analyzed_file_extensions\n", $output);
         $settings = $settings_object->settings;
-        $this->assertSame(['.'], $settings['directory_list']);
+        $this->assertSame(['includes', 'modules'], $settings['directory_list']);
+        $this->assertSame(['index.php'], $settings['file_list']);
+        $this->assertSame('@(?:^|/)tests/|\.tpl\.php$@', $settings['exclude_file_regex']);
         $this->assertSame(['php', 'inc', 'install', 'module'], $settings['analyzed_file_extensions']);
         $this->assertArrayHasKey('minimum_target_php_version', $settings);
         $this->assertNull($settings['minimum_target_php_version']);
@@ -74,7 +77,7 @@ final class InitializerTest extends TestBase
         $this->assertStringContainsString("// Added by 'phan --init', which found PHP files with these extensions in directory_list (2 .inc, 1 .install and 1 .module)\n", $contents);
         $this->assertStringContainsString("    'analyzed_file_extensions' => [\n        'php',\n        'inc',\n        'install',\n        'module',\n    ],\n", $contents);
         $this->assertStringContainsString("// TODO: Set this to the oldest PHP version that this project supports", $contents);
-        $this->assertStringContainsString("// TODO: Exclude what should not be parsed at all", $contents);
+        $this->assertStringContainsString("// TODO: Add the directories of third party code that is copied into the project", $contents);
         // The generated file must be valid PHP that returns the settings.
         $config_path = "$root/generated_config.php";
         \file_put_contents($config_path, $contents);
@@ -192,18 +195,56 @@ final class InitializerTest extends TestBase
 
     public function testInitializesValid(): void
     {
+        $root = $this->createTemporaryFileTree(['src/a.php' => "<?php\n"]);
+        \chdir($root);
         for ($init_level = 1; $init_level <= 5; $init_level++) {
-            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
-            $settings = Initializer::createPhanSettingsForComposerSettings(
-                [],
-                null,
-                [
-                    'init-level' => $init_level,
-                    'init-analyze-dir' => '.',
-                ]
-            )->settings;
+            \ob_start();
+            try {
+                // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+                $settings = Initializer::createPhanSettingsForComposerSettings(
+                    [],
+                    null,
+                    [
+                        'init-level' => $init_level,
+                        'init-analyze-dir' => '.',
+                    ]
+                )->settings;
+            } finally {
+                \ob_end_clean();
+            }
 
             $this->assertSame([], Config::getConfigErrors($settings), "configuration overrides for --init-level $init_level should be valid");
+            $this->assertSame(['.'], $settings['directory_list']);
+        }
+    }
+
+    /**
+     * The settings of the --init-level presets (other than the directories and the PHP versions) are unchanged.
+     */
+    public function testInitLevelPresets(): void
+    {
+        $root = $this->createTemporaryFileTree(['src/a.php' => "<?php\n"]);
+        \chdir($root);
+        $expected_plugins = [
+            1 => ['AlwaysReturnPlugin', 'DollarDollarPlugin', 'DuplicateArrayKeyPlugin', 'DuplicateExpressionPlugin', 'PregRegexCheckerPlugin', 'PrintfCheckerPlugin', 'SleepCheckerPlugin', 'UnreachableCodePlugin', 'UseReturnValuePlugin', 'EmptyStatementListPlugin', 'StrictComparisonPlugin', 'LoopVariableReusePlugin'],
+            2 => ['AlwaysReturnPlugin', 'DollarDollarPlugin', 'DuplicateArrayKeyPlugin', 'DuplicateExpressionPlugin', 'PregRegexCheckerPlugin', 'PrintfCheckerPlugin', 'SleepCheckerPlugin', 'UnreachableCodePlugin', 'UseReturnValuePlugin', 'EmptyStatementListPlugin'],
+            3 => ['AlwaysReturnPlugin', 'PregRegexCheckerPlugin', 'UnreachableCodePlugin'],
+            4 => ['AlwaysReturnPlugin', 'PregRegexCheckerPlugin', 'UnreachableCodePlugin'],
+            5 => [],
+        ];
+        foreach ($expected_plugins as $init_level => $plugins) {
+            \ob_start();
+            try {
+                // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+                $settings = Initializer::createPhanSettingsForComposerSettings([], null, ['init-level' => $init_level])->settings;
+            } finally {
+                \ob_end_clean();
+            }
+            $this->assertSame($plugins, $settings['plugins'], "--init-level $init_level");
+            $this->assertSame($init_level >= 4, $settings['null_casts_as_any_type'], "--init-level $init_level");
+            $this->assertSame($init_level === 1, $settings['strict_param_checking'], "--init-level $init_level");
+            $this->assertSame($init_level >= 5, $settings['quick_mode'], "--init-level $init_level");
+            $this->assertSame(1, $settings['processes']);
         }
     }
 

@@ -6,8 +6,7 @@ namespace LaravelPlugin;
 
 use ast;
 use ast\Node;
-use Phan\AST\TolerantASTConverter\TolerantASTConverter;
-use Phan\Config;
+use Phan\Library\StaticIncludeResolver;
 
 /**
  * The value of an expression that StaticEvaluator does not evaluate (a call of a function, a variable, `env('X')` without a default, ...).
@@ -321,16 +320,7 @@ final class StaticEvaluator
      */
     public static function parseCode(string $code): ?Node
     {
-        try {
-            if (\extension_loaded('ast') && !Config::getValue('use_polyfill_parser')) {
-                return @\ast\parse_code($code, Config::AST_VERSION);
-            }
-            $errors = [];
-            $node = (new TolerantASTConverter())->parseCodeAsPHPAST($code, Config::AST_VERSION, $errors);
-            return $errors ? null : $node;
-        } catch (\Throwable) {
-            return null;
-        }
+        return StaticIncludeResolver::parseCode($code);
     }
 
     /**
@@ -338,14 +328,7 @@ final class StaticEvaluator
      */
     public static function parseFile(string $path): ?Node
     {
-        if (!\is_file($path) || !\is_readable($path)) {
-            return null;
-        }
-        $code = @\file_get_contents($path);
-        if (!\is_string($code)) {
-            return null;
-        }
-        return self::parseCode($code);
+        return StaticIncludeResolver::parseFile($path);
     }
 
     /**
