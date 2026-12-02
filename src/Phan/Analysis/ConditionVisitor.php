@@ -1517,7 +1517,15 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
 
         // Note: LiteralIntType exists, but LiteralFloatType doesn't, which is why these are different.
         $float_callback = $make_direct_assertion_callback('float');
-        $null_callback = $make_direct_assertion_callback('null');
+        $null_type = UnionType::fromFullyQualifiedRealString('null');
+        /**
+         * @param list<Node|mixed> $args
+         */
+        $null_callback = static function (CodeBase $unused_code_base, Context $unused_context, Variable $variable, array $args) use ($null_type): void {
+            if (!self::isImpossibleNullOrFalse($variable->getUnionType(), $null_type, false)) {
+                $variable->setUnionType($null_type);
+            }
+        };
         // Note: isset() is handled in visitIsset()
 
         return [
