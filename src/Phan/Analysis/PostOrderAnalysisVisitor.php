@@ -59,6 +59,7 @@ use Phan\Language\Type\NonEmptyMixedType;
 use Phan\Language\Type\NonNullMixedType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
+use Phan\Language\Type\StaticOrSelfType;
 use Phan\Language\Type\StringType;
 use Phan\Language\Type\TemplateType;
 use Phan\Language\Type\VoidType;
@@ -6322,7 +6323,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     $method,
                     $parameter,
                     $method->getRealParameterForCaller($i),
-                    $i
+                    $i,
+                    $node
                 );
             }
         }
@@ -6601,10 +6603,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         FunctionInterface $method,
         Parameter $parameter,
         ?Parameter $real_parameter,
-        int $parameter_offset
+        int $parameter_offset,
+        Node $call_node
     ): void {
         $variable = null;
         $kind = $argument->kind;
+        // `(at)param-out T $x`: the argument has the type T after the call, whatever the function does with it otherwise.
+        $param_out_type = $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED
+            ? self::getParamOutTypeForCall($code_base, $context, $method, $parameter, $argument_list, $call_node)
+            : null;
         if ($kind === ast\AST_VAR) {
             try {
                 $variable = (new ContextNode(
@@ -6666,8 +6673,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 }
             };
             if ($variable instanceof Property) {
-                // TODO: If @param-out is ever supported, then use that type to check
-                self::checkPassingPropertyByReference($code_base, $context, $method, $parameter, $argument, $variable, $parameter_offset);
+                self::checkPassingPropertyByReference($code_base, $context, $method, $parameter, $argument, $variable, $parameter_offset, $param_out_type);
             }
             $variable_type = $variable->getUnionType();
         } elseif ($kind === ast\AST_DIM && self::getBaseVariableNodeOfDim($argument)) {
@@ -6690,6 +6696,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 self::assignTypeToReferencedDim($code_base, $context, $argument, $new_type);
             };
         } else {
+            return;
+        }
+        if ($param_out_type) {
+            $set_variable_type($param_out_type);
             return;
         }
         switch ($parameter->getReferenceType()) {
@@ -6728,6 +6738,104 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 ));
                 break;
         }
+    }
+
+    /**
+     * Returns the type that the argument of $parameter (passed by reference) has after this call of $method, from an (at)param-out annotation,
+     * with the template types of the function or method and `static` resolved for the call. Null if there is no such annotation,
+     * or if a template type in it can be any type for this call (then the argument is analyzed as without the annotation).
+     *
+     * @param array<int,Node|string|int|float> $argument_list the arguments of the call in the order of the parameters (see ArgumentType::normalizeNamedArgs())
+     * @param Node $call_node the call (or `new`)
+     */
+    private static function getParamOutTypeForCall(
+        CodeBase $code_base,
+        Context $context,
+        FunctionInterface $method,
+        Parameter $parameter,
+        array $argument_list,
+        Node $call_node
+    ): ?UnionType {
+        $type = $method->getParamOutTypeMap()[$parameter->getName()] ?? null;
+        if ($type === null || !($method instanceof Method || $method instanceof Func)) {
+            return null;
+        }
+        if ($type->hasTemplateTypeRecursive()) {
+            $template_type_map = [];
+            if ($method instanceof Method && ($call_node->kind === ast\AST_METHOD_CALL || $call_node->kind === ast\AST_NULLSAFE_METHOD_CALL)) {
+                // The template types of the class, from the type of the object (`Box<int>`)
+                $class_fqsen = $method->getClassFQSEN();
+                $object_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $call_node->children['expr'], false);
+                foreach ($object_type->getTypeSet() as $object_part) {
+                    if ($object_part->isObjectWithKnownFQSEN() && $object_part->hasTemplateParameterTypes() && $object_part->asFQSEN() === $class_fqsen) {
+                        $template_type_map += $object_part->getTemplateParameterTypeMap($code_base);
+                    }
+                }
+            }
+            // The template types of the function, from the arguments
+            foreach ($type->getTypesRecursively() as $part) {
+                if (!($part instanceof TemplateType) || isset($template_type_map[$part->getName()])) {
+                    continue;
+                }
+                $extractor = $method->getTemplateTypeExtractorClosure($code_base, $part);
+                if ($extractor) {
+                    $template_union_type = $extractor($argument_list, $context);
+                    if (!$template_union_type->isEmpty()) {
+                        $template_type_map[$part->getName()] = $template_union_type;
+                    }
+                }
+            }
+            if ($template_type_map) {
+                $type = $type->withTemplateParameterTypeMap($template_type_map);
+            }
+            if ($type->hasTemplateTypeRecursive()) {
+                // The bounds of the template types that are not known for this call. (Not used if one of them can be any type)
+                $type = TemplateType::unionTypeWithTemplateTypesReplacedByBounds($type, $method);
+                if ($type === null) {
+                    return null;
+                }
+            }
+        }
+        if ($method instanceof Method && $type->hasTypeMatchingCallback(static function (Type $part) use ($code_base): bool {
+            return $part->hasStaticOrSelfTypesRecursive($code_base);
+        })) {
+            $type = $type->withStaticResolvedTo(self::getClassTypeOfCall($code_base, $context, $method, $call_node));
+        }
+        // (The type of a parameter passed by reference is only checked for the value that is passed in)
+        return $type->eraseRealTypeSetRecursively();
+    }
+
+    /**
+     * @return Type the class of the object or class that $method is called on, for `static` in the types of the method:
+     * the class that $method is declared in if that is not a single class
+     */
+    private static function getClassTypeOfCall(CodeBase $code_base, Context $context, Method $method, Node $call_node): Type
+    {
+        $class_union_type = null;
+        try {
+            switch ($call_node->kind) {
+                case ast\AST_METHOD_CALL:
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                    $class_union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $call_node->children['expr'], false)->objectTypes();
+                    break;
+                case ast\AST_STATIC_CALL:
+                case ast\AST_NEW:
+                    $class_node = $call_node->children['class'];
+                    if ($class_node instanceof Node && $class_node->kind !== ast\AST_CLASS) {
+                        $class_union_type = UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node);
+                    }
+                    break;
+            }
+        } catch (IssueException | NodeException | FQSENException) {
+            // Use the class that declares the method
+        }
+        if ($class_union_type && $class_union_type->typeCount() === 1) {
+            $class_type = $class_union_type->getTypeSet()[0];
+            if ($class_type->isObjectWithKnownFQSEN() && !($class_type instanceof StaticOrSelfType)) {
+                return $class_type->withIsNullable(false);
+            }
+        }
+        return $method->getClassFQSEN()->asType();
     }
 
     /**
@@ -7339,6 +7447,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($parameter->getReferenceType() === Parameter::REFERENCE_IGNORED) {
             return;
         }
+        if (isset($method->getParamOutTypeMap()[$parameter->getName()])) {
+            // `(at)param-out`: the type of the caller's variable after the call is the type of the annotation (see analyzePassByReferenceArgument()),
+            // so what the body assigns to the parameter is not added to it.
+            return;
+        }
 
         // The type at the start of the body is the declared type of the parameter, if any, the same as for a parameter passed by value.
         // Otherwise, it is the type of the caller's variable or property with `static` resolved in the caller's context
@@ -7411,9 +7524,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         return isset(self::$property_reference_mismatch_arguments[$argument]);
     }
 
-    private static function checkPassingPropertyByReference(CodeBase $code_base, Context $context, FunctionInterface $method, Parameter $parameter, Node $argument, Property $property, int $parameter_offset): void
+    /**
+     * @param ?UnionType $param_out_type the type that the property has after the call, from an (at)param-out annotation
+     */
+    private static function checkPassingPropertyByReference(CodeBase $code_base, Context $context, FunctionInterface $method, Parameter $parameter, Node $argument, Property $property, int $parameter_offset, ?UnionType $param_out_type): void
     {
-        $parameter_type = $parameter->getNonVariadicUnionType();
+        // (What the function assigns to the reference: the type of an (at)param-out annotation, otherwise the type of the parameter)
+        $parameter_type = $param_out_type ?? $parameter->getNonVariadicUnionType();
         if ($parameter_type->hasTemplateTypeRecursive()) {
             // Check against the bounds of the template types (`TList` for `(at)template TList of array<T>|null` is checked as `array<T's bound>|null`)
             $parameter_type = TemplateType::unionTypeWithTemplateTypesReplacedByBounds($parameter_type, $method);

@@ -133,6 +133,9 @@ class ParameterTypesAnalyzer
             // (A copy that overrides methods of its own class's ancestors inherits from those in analyzeOverrideSignature(),
             // which include the methods its source inherited from, and may narrow them: `CoreOrderInterface::getItems()`.)
             if ($clone_source !== null && !$method->isOverride()) {
+                if ($clone_source->getParamOutTypeMap()) {
+                    self::inheritParamOutTypesFromCloneSource($code_base, $method, $clone_source);
+                }
                 $offsets = $clone_source->getInheritedPHPDocTypeOffsets();
                 if ($offsets !== null) {
                     // The method this was cloned from inherited phpdoc types after this copy was created
@@ -1555,6 +1558,10 @@ class ParameterTypesAnalyzer
             }
         }
 
+        if ($overridden_method->getParamOutTypeMap()) {
+            self::inheritParamOutTypes($method, $overridden_method, $match_parameters_by_name ? $o_phpdoc_parameter_map : null);
+        }
+
         $parent_phpdoc_return_type = $overridden_method->getUnionType();
         if (!$parent_phpdoc_return_type->isEmpty()) {
             $phpdoc_return_type = $method->getUnionType();
@@ -1570,6 +1577,58 @@ class ParameterTypesAnalyzer
         if ($inherited) {
             // The inherited types may contain the template types of the class (`@extends Parent<T>`).
             $method->checkForTemplateTypes();
+        }
+    }
+
+    /**
+     * The method $clone_source that this copy of an inherited method was cloned from may have inherited (at)param-out types
+     * after this copy was created (see inheritParamOutTypes()): take those.
+     */
+    private static function inheritParamOutTypesFromCloneSource(CodeBase $code_base, Method $method, Method $clone_source): void
+    {
+        $param_out_type_map = $method->getParamOutTypeMap();
+        foreach ($clone_source->getParamOutTypeMap() as $name => $type) {
+            if (isset($param_out_type_map[$name])) {
+                continue;
+            }
+            if ($type->hasTemplateTypeRecursive()) {
+                $template_parameter_type_map = self::getCloneSourceTemplateParameterTypeMap($code_base, $method->getClass($code_base), $clone_source);
+                // (Not the template types that the method declares itself)
+                foreach ($clone_source->getOwnTemplateTypeList() as $method_template_type) {
+                    unset($template_parameter_type_map[$method_template_type->getName()]);
+                }
+                if (\count($template_parameter_type_map) > 0) {
+                    $type = $type->withTemplateParameterTypeMap($template_parameter_type_map);
+                }
+            }
+            $method->setParamOutType($name, $type);
+        }
+    }
+
+    /**
+     * A parameter passed by reference without an (at)param-out annotation of its own has the one of the parameter that it overrides,
+     * if that is passed by reference as well.
+     *
+     * @param ?array<string,Parameter> $o_parameter_map the parameters of $overridden_method by name, to match the parameters by name instead of by position
+     */
+    private static function inheritParamOutTypes(Method $method, Method $overridden_method, ?array $o_parameter_map): void
+    {
+        $o_param_out_type_map = $overridden_method->getParamOutTypeMap();
+        $param_out_type_map = $method->getParamOutTypeMap();
+        $o_parameter_list = $overridden_method->getParameterList();
+        foreach ($method->getParameterList() as $i => $parameter) {
+            $name = $parameter->getName();
+            if (isset($param_out_type_map[$name]) || !$parameter->isPassByReference()) {
+                continue;
+            }
+            $o_parameter = $o_parameter_map !== null ? ($o_parameter_map[$name] ?? null) : ($o_parameter_list[$i] ?? null);
+            if (!$o_parameter || !$o_parameter->isPassByReference()) {
+                continue;
+            }
+            $type = $o_param_out_type_map[$o_parameter->getName()] ?? null;
+            if ($type) {
+                $method->setParamOutType($name, $type);
+            }
         }
     }
 

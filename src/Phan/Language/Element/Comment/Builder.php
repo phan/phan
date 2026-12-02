@@ -141,6 +141,19 @@ final class Builder
      */
     private $phpstan_param_list = [];
 
+    /**
+     * @var array<int,array<string,Parameter>> the (at)param-out annotations that Phan could parse, by their precedence (one of the PARAM_OUT_* constants)
+     * and the names of their parameters.
+     */
+    private $param_out_annotations = [];
+
+    /** `(at)param-out` */
+    private const PARAM_OUT_PLAIN = 0;
+    /** `(at)phpstan-param-out` and `(at)psalm-param-out` */
+    private const PARAM_OUT_PHPSTAN = 1;
+    /** `(at)phan-param-out` */
+    private const PARAM_OUT_PHAN = 2;
+
     /** @var list<Parameter> the variables of (at)phpstan-var and (at)psalm-var annotations that Phan could parse. */
     private $phpstan_var_list = [];
 
@@ -231,7 +244,7 @@ final class Builder
 
     /** @internal */
     public const PARAM_COMMENT_REGEX =
-        '/@(?:phan-|psalm-|(?i:phpstan-))?(param|var)\b\s*(' . UnionType::union_type_regex . ')?(?:\s*(\.\.\.)?\s*&?(?:\\$' . self::WORD_REGEX . '))?/';
+        '/@(?:phan-|psalm-|(?i:phpstan-))?(param(?:-out)?|var)\b\s*(' . UnionType::union_type_regex . ')?(?:\s*(\.\.\.)?\s*&?(?:\\$' . self::WORD_REGEX . '))?/';
 
     /** @internal */
     public const UNUSED_PARAM_COMMENT_REGEX =
@@ -815,6 +828,7 @@ final class Builder
             $this->throw_union_type->isEmpty() &&
             !$this->param_assertion_map &&
             !$this->conditional_assertion_list &&
+            !$this->param_out_annotations &&
             !$this->custom_annotations
         ) {
             // Don't create an extra object if the string contained `@` but nothing of use was actually extracted.
@@ -849,6 +863,11 @@ final class Builder
         }
         if ($this->conditional_assertion_list) {
             $comment->setConditionalAssertionList($this->conditional_assertion_list);
+        }
+        if ($this->param_out_annotations) {
+            // `(at)phan-param-out` is preferred to `(at)phpstan-param-out` and `(at)psalm-param-out`, which are preferred to `(at)param-out`
+            \ksort($this->param_out_annotations);
+            $comment->setParamOutMap(\array_merge(...$this->param_out_annotations));
         }
         if ($this->template_default_types) {
             $comment->setTemplateTypeDefaultMap($this->template_default_types);
@@ -980,7 +999,7 @@ final class Builder
         // (?i) makes this case-sensitive, (?-1) makes it case-insensitive
         // phpcs:ignore Generic.Files.LineLength.MaxExceeded
         // Support both regular tags ("@something") and inline versions of tags ("optional_prefix {@something}").
-        if (\preg_match('/(?:^|{)@((?i)param|deprecated|var|return|throws|throw|returns|inherits|extends|implements|use|require-extends|require-implements|suppress|unused-param|no-named-arguments|phan-[a-z0-9_-]*|(?:phpstan|psalm)-assert(?:-if-(?:true|false))?|(?:phpstan|psalm)-(?:import-)?type|phpstan-(?:return|param|var|use|extends|implements|require-extends|require-implements|template(?:-(?:co|contra)variant)?)|template-(?:use|extends|implements)|psalm-(?:use|extends|implements|template(?:-(?:co|contra)variant)?|param|var|return|require-extends|require-implements|immutable)(?-i)|method|property|property-read|property-write|abstract|template(?:-(?:co|contra)variant)?|PhanClosureScope|readonly|immutable|mixin|seal-(?:methods|properties))(?:[^a-zA-Z0-9_\x7f-\xff-]|$)/D', $trimmed, $matches)) {
+        if (\preg_match('/(?:^|{)@((?i)param-out|param|deprecated|var|return|throws|throw|returns|inherits|extends|implements|use|require-extends|require-implements|suppress|unused-param|no-named-arguments|phan-[a-z0-9_-]*|(?:phpstan|psalm)-assert(?:-if-(?:true|false))?|(?:phpstan|psalm)-(?:import-)?type|phpstan-(?:return|param-out|param|var|use|extends|implements|require-extends|require-implements|template(?:-(?:co|contra)variant)?)|template-(?:use|extends|implements)|psalm-(?:use|extends|implements|template(?:-(?:co|contra)variant)?|param-out|param|var|return|require-extends|require-implements|immutable)(?-i)|method|property|property-read|property-write|abstract|template(?:-(?:co|contra)variant)?|PhanClosureScope|readonly|immutable|mixin|seal-(?:methods|properties))(?:[^a-zA-Z0-9_\x7f-\xff-]|$)/D', $trimmed, $matches)) {
             $case_sensitive_type = $matches[1];
             $type = \strtolower($case_sensitive_type);
             $type = self::TAG_ALIAS_MAP[$type] ?? $type;
@@ -1033,6 +1052,13 @@ final class Builder
                 case 'phpstan-param':
                 case 'psalm-param':
                     $this->maybeParsePHPStanParam($i, $line);
+                    break;
+                case 'param-out':
+                    $this->maybeParseParamOut($i, $line, self::PARAM_OUT_PLAIN);
+                    break;
+                case 'phpstan-param-out':
+                case 'psalm-param-out':
+                    $this->maybeParseParamOut($i, $line, self::PARAM_OUT_PHPSTAN);
                     break;
                 case 'phpstan-var':
                 case 'psalm-var':
@@ -2129,6 +2155,47 @@ final class Builder
     }
 
     /**
+     * Parses `(at)param-out T $x` (also phan-, phpstan- and psalm-): the type of the argument passed by reference after a call.
+     *
+     * `(at)param-out`, `(at)phpstan-param-out` and `(at)psalm-param-out` are written for other tools: they are ignored
+     * if Phan does not understand all of the type, as for `(at)phpstan-param` (and reported only for `(at)psalm-`).
+     * For `(at)phan-param-out`, what Phan cannot parse is reported as it is for `(at)phan-param`.
+     *
+     * @param int $precedence one of the PARAM_OUT_* constants
+     */
+    private function maybeParseParamOut(int $i, string $line, int $precedence): void
+    {
+        if ($precedence === self::PARAM_OUT_PHAN) {
+            if (!$this->checkCompatible('@phan-param-out', Comment::FUNCTION_LIKE, $i)) {
+                return;
+            }
+        } elseif (!\in_array($this->comment_type, Comment::FUNCTION_LIKE, true)) {
+            return;
+        }
+        $line = $this->withTypeContinuationLines($i, $line);
+        if ($precedence === self::PARAM_OUT_PHAN) {
+            $param = $this->parameterFromCommentLine($line, false, $i);
+        } else {
+            // (Not understanding an annotation that only gives the type after a call does not make the other `(at)phpstan-` annotations unused)
+            $has_ignored_phpstan_annotation = $this->has_ignored_phpstan_annotation;
+            $param = $this->parseOnlyIfUnderstood(function () use ($line, $i): Parameter {
+                return $this->parameterFromCommentLine($line, false, $i);
+            }, $line);
+            $this->has_ignored_phpstan_annotation = $has_ignored_phpstan_annotation;
+            if ($param instanceof Parameter && $precedence === self::PARAM_OUT_PLAIN && DeclaredClassIndex::hasUndeclaredClass($this->code_base, $param->getUnionType())) {
+                // As for `(at)phpstan-`: e.g. a type alias of phpstan.neon
+                return;
+            }
+        }
+        // (Without a name, the type was not followed by the variable)
+        if (!($param instanceof Parameter) || $param->getName() === '' || $param->getUnionType()->isEmpty()) {
+            return;
+        }
+        // (The last one for a parameter is used)
+        $this->param_out_annotations[$precedence][$param->getName()] = $param;
+    }
+
+    /**
      * `(at)phpstan-var T` and `(at)phpstan-var T $x` (also psalm-) replace the type of `(at)var`, like `(at)phan-var` (which is preferred to them).
      * It is ignored if Phan does not understand all of it.
      */
@@ -2394,6 +2461,9 @@ final class Builder
                         $this->parameterFromCommentLine($line, false, $i);
                 }
                 return;
+            case 'phan-param-out':
+                $this->maybeParseParamOut($i, $line, self::PARAM_OUT_PHAN);
+                return;
             case 'phan-real-return':
                 if ($this->checkCompatible('@phan-real-return', Comment::FUNCTION_LIKE, $i)) {
                     $this->phan_overrides['real-return'] = new ReturnComment($this->returnOrThrowsTypeFromCommentLine($line, $i)->asRealUnionType(), $this->guessActualLineLocation($i));
@@ -2612,6 +2682,7 @@ final class Builder
         '@phan-mixin' => '',
         '@phan-override' => '',
         '@phan-param' => '',
+        '@phan-param-out' => '',
         '@phan-property' => '',
         '@phan-property-read' => '',
         '@phan-property-write' => '',

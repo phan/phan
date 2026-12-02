@@ -1943,6 +1943,12 @@ class Method extends ClassElement implements FunctionInterface
         if (!$template_type_map) {
             return $method;
         }
+        if ($this->getParamOutTypeMap()) {
+            // The types of the arguments after a call ((at)param-out)
+            $method->param_out_type_map = \array_map(static function (UnionType $type) use ($template_type_map): UnionType {
+                return $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($template_type_map) : $type;
+            }, $this->getParamOutTypeMap());
+        }
         if ($method->template_specialization_map) {
             foreach ($method->template_specialization_map as $name => $type) {
                 $method->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);

@@ -674,6 +674,8 @@ class Issue
     public const UnextractableAnnotationElementName = 'PhanUnextractableAnnotationElementName';
     public const CommentParamWithoutRealParam     = 'PhanCommentParamWithoutRealParam';
     public const CommentParamAssertionWithoutRealParam = 'PhanCommentParamAssertionWithoutRealParam';
+    public const CommentParamOutWithoutRealParam  = 'PhanCommentParamOutWithoutRealParam';
+    public const CommentParamOutOnNonReferenceParam = 'PhanCommentParamOutOnNonReferenceParam';
     public const CommentReturnConditionalWithoutRealParam = 'PhanCommentReturnConditionalWithoutRealParam';
     public const CommentParamOnEmptyParamList     = 'PhanCommentParamOnEmptyParamList';
     public const CommentOverrideOnNonOverrideMethod = 'PhanCommentOverrideOnNonOverrideMethod';
@@ -5804,6 +5806,22 @@ class Issue
                 'Saw an @phan-assert annotation for ${PARAMETER}, but it was not found in the param list of {FUNCTIONLIKE}',
                 self::REMEDIATION_B,
                 16019
+            ),
+            new Issue(
+                self::CommentParamOutWithoutRealParam,
+                self::CATEGORY_COMMENT,
+                self::SEVERITY_LOW,
+                'Saw an @param-out annotation for ${PARAMETER}, but it was not found in the param list of {FUNCTIONLIKE}',
+                self::REMEDIATION_B,
+                16035
+            ),
+            new Issue(
+                self::CommentParamOutOnNonReferenceParam,
+                self::CATEGORY_COMMENT,
+                self::SEVERITY_LOW,
+                'Saw an @param-out annotation for ${PARAMETER} of {FUNCTIONLIKE}, but that parameter is not passed by reference',
+                self::REMEDIATION_B,
+                16036
             ),
             new Issue(
                 self::CommentParamOnEmptyParamList,
