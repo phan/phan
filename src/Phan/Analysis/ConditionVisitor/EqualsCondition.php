@@ -50,7 +50,7 @@ class EqualsCondition implements BinaryCondition
             return null;
         }
         // Skip check for `if is_bool`, allow weaker comparisons such as `is_string($x) == 1`
-        $function_name = ConditionVisitor::getFunctionName($call_node);
+        $function_name = ConditionVisitor::getGlobalFunctionName($call_node, $visitor->getContext(), $visitor->getCodeBase());
         if (\is_string($function_name) && \strcasecmp($function_name, 'count') === 0) {
             if ($negate && $expr_type->containsTruthy()) {
                 // Currently can't infer anything from `if (count($x) != 2)`

@@ -1,0 +1,3 @@
+%s:14 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type int|string(real=int|string)
+%s:32 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared

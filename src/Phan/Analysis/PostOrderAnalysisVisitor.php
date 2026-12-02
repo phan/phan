@@ -1164,7 +1164,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         ) {
             return null;
         }
-        $variable_type = $scope->getVariableByName($variable_name)->getUnionType();
+        $variable = $scope->getVariableByName($variable_name);
+        $variable_type = $variable->getUnionType();
         if (!$variable_type->isPossiblyUndefined()) {
             return null;
         }
@@ -1179,6 +1180,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         if ($this->context->isInGlobalScope()) {
             return Config::getValue('ignore_undeclared_variables_in_global_scope') ? null : Issue::PossiblyUndeclaredGlobalVariable;
+        }
+        if (CorrelatedDefinedness::isDefined($variable, $this->context, $this->code_base)) {
+            return null;
         }
         return Issue::PossiblyUndeclaredVariable;
     }

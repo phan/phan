@@ -1,0 +1,13 @@
+%s:8 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
+%s:14 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:25 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:34 PhanRedundantCondition Redundant attempt to cast $kinds of type array{0:'a'} to truthy
+%s:35 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:44 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:67 PhanUndeclaredFunction Call to undeclared function \missing6149()
+%s:68 PhanUndeclaredClassMethod Call to method method from undeclared class \MissingClass6149
+%s:71 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:80 PhanUndeclaredStaticMethod Static call to undeclared method \Known6149::missingStatic
+%s:81 PhanParentlessClass Reference to parent of class \Known6149 that does not extend anything
+%s:82 PhanUndeclaredMethod Call to undeclared method \Known6149::missing
+%s:84 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared

@@ -1679,6 +1679,9 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (!\is_string($raw_function_name)) {
             return $this->context;
         }
+        // The special cases below are for global functions, not for a function of the namespace with the same name.
+        // (Any other function, such as `NS\make()`, gets the checks of a function without a special case)
+        $raw_function_name = self::getGlobalFunctionName($node, $this->context, $this->code_base) ?? "\\$raw_function_name";
         $args = $node->children['args']->children;
         $first_arg = $args[0] ?? null;
 

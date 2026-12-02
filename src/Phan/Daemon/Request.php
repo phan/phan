@@ -6,6 +6,7 @@ namespace Phan\Daemon;
 
 use Closure;
 use Phan\Analysis;
+use Phan\Analysis\CorrelatedDefinedness;
 use Phan\AST\TolerantASTConverter\TolerantASTConverter;
 use Phan\CodeBase;
 use Phan\Config;
@@ -701,6 +702,7 @@ class Request
             // - changed_or_added_files has an entry for every added/modified file.
             // (would be 0 if a client analyzes one file, then analyzes a different file)
             Type::clearAllMemoizations();
+            CorrelatedDefinedness::reset();
         }
         // A progress bar doesn't make sense in a daemon which can theoretically process multiple requests at once.
         foreach ($changed_or_added_files as $file_path) {
@@ -756,6 +758,7 @@ class Request
             return;
         }
         Type::clearAllMemoizations();
+        CorrelatedDefinedness::reset();
 
         foreach ($changes_to_add as $file_path => $new_contents) {
             // Kick out anything we read from the former version
