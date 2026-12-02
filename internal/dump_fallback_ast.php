@@ -29,7 +29,6 @@ declare(strict_types=1);
  * @phan-file-suppress PhanPluginRemoveDebugEcho
  */
 
-// @phan-file-suppress PhanMissingRequireFile this depends on where Phan is installed
 if (file_exists(__DIR__ . "/../../../../vendor/autoload.php")) {
     require __DIR__ . "/../../../../vendor/autoload.php";
 } else {
