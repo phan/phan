@@ -1,0 +1,8 @@
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type array{}|string
+%s:24 PhanDebugAnnotation @phan-debug-var requested for variable $fresh - it has union type string=
+%s:26 PhanPossiblyUndeclaredVariable Variable $fresh is possibly undeclared
+%s:29 PhanDebugAnnotation @phan-debug-var requested for variable $known - it has union type string
+%s:51 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type int|string
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $old - it has union type 'str'
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $values - it has union type array{k:int}(real=array{k:int})
+%s:91 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type 'str'|1|mixed

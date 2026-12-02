@@ -10,6 +10,6 @@
 %s:98 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type float
 %s:105 PhanDebugAnnotation @phan-debug-var requested for variable $fcc - it has union type non-empty-string
 %s:108 PhanDebugAnnotation @phan-debug-var requested for variable $fcc_matches - it has union type string[]
-%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $matches - it has union type ?string[]|string[]
+%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $matches - it has union type string[]
 %s:129 PhanDebugAnnotation @phan-debug-var requested for variable $values - it has union type array{k:int}(real=array{k:int})
 %s:132 PhanTypeMismatchArgumentPropertyReference Argument 2 is property \ParamOut6154\Holder->labels with type array<string,string> but \ParamOut6154\Preg::countInto() takes a reference of type int
