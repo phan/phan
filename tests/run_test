@@ -71,6 +71,11 @@ case "$TEST_SUITE" in
 		./test.sh
 		exit $?
 		;;
+	__FakeMagicMethodTest)
+		cd tests/magic_method_test
+		./test.sh
+		exit $?
+		;;
 	__FakeRealTypesTest)
 		cd tests/real_types_test
 		./test.sh
