@@ -383,6 +383,9 @@ final class ProjectScanner
             if (\is_dir($absolute)) {
                 $this->directories[$relative] ??= "$source.$section";
                 $this->autoload_directories[$relative] = true;
+                if ($section === 'psr-4' || $section === 'psr-0') {
+                    $this->psr_roots[$relative] = true;
+                }
             } elseif (\is_file($absolute)) {
                 $this->files[$relative] ??= "$source.$section";
             }
@@ -1195,12 +1198,57 @@ final class ProjectScanner
                     break;
                 }
             }
-            if ($protected) {
+            if ($protected || $this->matchesProductionCodeInPsrRoot($regex)) {
+                // (exclude-from-classmap only affects the classmap: Composer still autoloads the classes of a psr-4 or psr-0 root.
+                // Only patterns of tests are applied there, as everywhere else in a psr-4 root.)
                 continue;
             }
             $this->exclude_patterns[$regex] ??= 'exclude-from-classmap of composer.json';
         }
     }
+
+    /** Names of directories whose code exclude-from-classmap may exclude in a psr-4 or psr-0 root: tests, fixtures and dependencies */
+    private const EXCLUDABLE_IN_PSR_ROOT = ['Test', 'Tests', 'test', 'tests', 'spec', 'Fixtures', 'fixtures', 'node_modules'];
+
+    /**
+     * Returns true if the regex matches a walked directory (or a file directly in one) in a psr-4 or psr-0 root of autoload
+     * that is not below a directory of tests, fixtures or dependencies (EXCLUDABLE_IN_PSR_ROOT) of that root.
+     */
+    private function matchesProductionCodeInPsrRoot(string $regex): bool
+    {
+        $walker = $this->walker;
+        if (!$walker || count($this->psr_roots) === 0) {
+            return false;
+        }
+        foreach ($walker->order as $dir) {
+            $dir = (string)$dir;
+            $path = $dir === '' ? '.' : $dir;
+            foreach (self::stringKeys($this->psr_roots) as $root) {
+                if (!self::isInDirectory($path, $root)) {
+                    continue;
+                }
+                $below_root = $root === '.' ? $path : \substr($path, \strlen($root) + 1);
+                $excludable = false;
+                foreach ($below_root === '' || $below_root === false || $below_root === '.' ? [] : \explode('/', $below_root) as $part) {
+                    if (in_array($part, self::EXCLUDABLE_IN_PSR_ROOT, true)) {
+                        $excludable = true;
+                        break;
+                    }
+                }
+                if ($excludable) {
+                    continue;
+                }
+                $prefix = $dir === '' ? '' : "$dir/";
+                if (\preg_match("@$regex@", $prefix . 'Probe.php') || ($prefix !== '' && \preg_match("@$regex@", $prefix))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** @var array<string,true> the psr-4 and psr-0 directories of autoload (of the project and of path packages) */
+    private array $psr_roots = [];
 
     /**
      * Converts a pattern of composer.json's `exclude-from-classmap` to a regex (without delimiters) for exclude_file_regex,
