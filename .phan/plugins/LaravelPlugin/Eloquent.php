@@ -528,7 +528,7 @@ final class Eloquent
             if (!$type_result) {
                 return null;
             }
-            $result = $result ? $result->withUnionType($type_result) : $type_result;
+            $result = $result instanceof UnionType ? $result->withUnionType($type_result) : $type_result;
         }
         return $result;
     }
