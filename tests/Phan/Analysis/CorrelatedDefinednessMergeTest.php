@@ -78,6 +78,30 @@ final class CorrelatedDefinednessMergeTest extends TestBase
             $line += 4;
         }
         $code = "<?php\nfunction work(): void {}\n\n" . \implode("\n", $functions) . "\n";
+        $output = self::runPhan($code);
+        $reported = [];
+        foreach (\explode("\n", $output) as $output_line) {
+            if (\preg_match('/:(\d+) PhanPossiblyUndeclaredVariable Variable \$v is possibly undeclared/', $output_line, $matches)) {
+                $reported[(int)$matches[1]] = true;
+            }
+            if (\preg_match('/PhanSyntaxError|PhanInvalidNode/', $output_line)) {
+                $this->fail("The generated code is invalid: $output_line");
+            }
+        }
+        $missed = [];
+        foreach ($use_lines as $use_line => $construct) {
+            if (!isset($reported[$use_line]) && !\str_contains($construct, 'function') && !\str_contains($construct, 'fn()')) {
+                $missed[] = $construct;
+            }
+        }
+        $this->assertSame([], $missed, "\$v must be reported as possibly undeclared after these (Phan output:\n$output)");
+    }
+
+    /**
+     * @return string the issues that Phan reports for the code $code
+     */
+    private static function runPhan(string $code): string
+    {
         $dir = \sys_get_temp_dir() . '/phan-correlated-' . \getmypid();
         @\mkdir($dir);
         $file = "$dir/generated.php";
@@ -98,6 +122,63 @@ final class CorrelatedDefinednessMergeTest extends TestBase
             @\unlink($file);
             @\rmdir($dir);
         }
+        return $output;
+    }
+
+    /**
+     * Calls that receive the tested variable $flag: only a call of an internal function that takes it by value keeps it tracked.
+     * (true: $v must be reported after the call; false: the call can't modify $flag, so $v is defined)
+     */
+    private const CALLS = [
+        'user_by_value($flag);' => true,
+        'user_by_ref($flag);' => true,
+        // (The unpacked array is a copy: these can't modify $flag)
+        'user_by_ref(...[$flag]);' => false,
+        'user_by_value(x: $flag);' => true,
+        '$o->m($flag);' => true,
+        '$o?->m($flag);' => true,
+        'C::m($flag);' => true,
+        'new C($flag);' => true,
+        '$cb($flag);' => true,
+        '(function ($x) {})($flag);' => true,
+        'settype($flag, "bool");' => true,
+        'sort($flag);' => true,
+        'strlen(...[$flag]);' => false,
+        'strlen(nope: $flag);' => true,
+        '$this->privateMethod($flag);' => true,
+        '$this->finalMethod($flag);' => true,
+        'self::privateStatic($flag);' => true,
+        'static::privateStatic($flag);' => true,
+        'parent::parentMethod($flag);' => true,
+        'is_bool($flag);' => false,
+        '\is_bool($flag);' => false,
+        'var_export($flag, true);' => false,
+        'echo $flag ? 1 : 0;' => false,
+    ];
+
+    public function testSubjectPassedToCallIsReported(): void
+    {
+        $methods = [];
+        $expected = [];
+        $line = 13;
+        $i = 0;
+        foreach (self::CALLS as $call => $is_reported) {
+            $methods[] = "    public function m$i(bool \$flag, object \$o, callable \$cb) {\n        if (\$flag) { \$v = 1; }\n        $call\n        if (\$flag) { echo \$v; }\n    }";
+            $expected[$line + 3] = [$call, $is_reported];
+            $line += 5;
+            $i++;
+        }
+        $code = "<?php\nfunction user_by_value(\$x) {}\nfunction user_by_ref(&\$x) {}\nclass C { public function __construct(\$x) {} public static function m(\$x) {} }\n"
+            . "class P { public function parentMethod(\$x) {} }\n"
+            . "final class K extends P {\n"
+            . "    private function privateMethod(\$x) {}\n"
+            . "    final public function finalMethod(\$x) {}\n"
+            . "    private static function privateStatic(\$x) {}\n"
+            . "    public function unused(): void {}\n"
+            . "    public function unused2(): void {}\n"
+            . "    public function unused3(): void {}\n"
+            . \implode("\n", $methods) . "\n}\n";
+        $output = self::runPhan($code);
         $reported = [];
         foreach (\explode("\n", $output) as $output_line) {
             if (\preg_match('/:(\d+) PhanPossiblyUndeclaredVariable Variable \$v is possibly undeclared/', $output_line, $matches)) {
@@ -107,12 +188,12 @@ final class CorrelatedDefinednessMergeTest extends TestBase
                 $this->fail("The generated code is invalid: $output_line");
             }
         }
-        $missed = [];
-        foreach ($use_lines as $use_line => $construct) {
-            if (!isset($reported[$use_line]) && !\str_contains($construct, 'function') && !\str_contains($construct, 'fn()')) {
-                $missed[] = $construct;
+        $wrong = [];
+        foreach ($expected as $use_line => [$call, $is_reported]) {
+            if (isset($reported[$use_line]) !== $is_reported) {
+                $wrong[] = ($is_reported ? 'not reported: ' : 'reported: ') . $call;
             }
         }
-        $this->assertSame([], $missed, "\$v must be reported as possibly undeclared after these (Phan output:\n$output)");
+        $this->assertSame([], $wrong, "Phan output:\n$output");
     }
 }

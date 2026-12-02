@@ -1,5 +1,5 @@
 <?php
-// The class of a static call and the function of a call are resolved with their namespace and `use` imports.
+// A variable passed to any method is not tracked, whatever class the name of a static call resolves to.
 namespace {
     class Foo6150 {
         public static function mutate(&$x): void { $x = 1; }
@@ -30,7 +30,7 @@ namespace NS6150 {
             }
             Foo6150::mutate($x);
             if ($x === 1) {
-                echo $v;  // NS6150\Foo6150::mutate() takes $x by value
+                echo $v;  // still reported: a method (NS6150\Foo6150::mutate() takes $x by value, but methods are not trusted)
             }
         }
 
@@ -40,7 +40,7 @@ namespace NS6150 {
             }
             namespace\Foo6150::mutate($x);
             if ($x === 1) {
-                echo $v;  // NS6150\Foo6150::mutate() takes $x by value
+                echo $v;  // still reported: a method (NS6150\Foo6150::mutate() takes $x by value, but methods are not trusted)
             }
         }
     }

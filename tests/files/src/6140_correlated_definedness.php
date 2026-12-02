@@ -546,7 +546,7 @@ class PrivateMethods6140 {
         $this->finalPlain($kind);
         self::staticPlain($kind);
         if ($kind === 'a') {
-            use6140($value);  // defined: private and final methods with parameters passed by value
+            use6140($value);  // still reported: only internal functions are known not to take $kind by reference
         }
     }
 

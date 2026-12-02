@@ -11,9 +11,7 @@ use Phan\CodeBase;
 use Phan\Language\Context;
 use Phan\Language\Element\Flags;
 use Phan\Language\Element\FunctionInterface;
-use Phan\Language\Element\Method;
 use Phan\Language\Element\Variable;
-use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\Scope;
 use Phan\Language\Type;
@@ -319,158 +317,75 @@ final class CorrelatedDefinedness
     }
 
     /**
-     * @return bool true if the call $call can't modify the variable $name that is passed to it:
-     * a call of a single known function, of a static method of `self::`, `parent::` or a named class, or a method of `$this`,
-     * which is private or final (or of a final class), whose parameters at the positions where $name is passed are not
-     * references. Not `static::`, methods of other objects, closures, dynamic calls or `new`.
+     * @return bool true if the call $call can't modify the variable $name that is passed to it.
+     * Only a call by name of an internal function whose parameters at the positions of $name are passed by value,
+     * when no user-defined function with a name that the call may refer to exists in the code base
+     * (in the namespace, imported with `use function`, or global, also in a conditional or alternate declaration).
+     * Any user-defined function, method, `new`, closure, callable or dynamic call may take it by reference.
      */
     private static function isCallSafeForArgument(Node $call, string $name, Context $context, CodeBase $code_base): bool
     {
+        if ($call->kind !== ast\AST_CALL) {
+            return false;
+        }
         $positions = self::argumentPositions($call, $name);
         if ($positions === null) {
             return false;
         }
-        try {
-            switch ($call->kind) {
-                case ast\AST_CALL:
-                    $name_node = $call->children['expr'];
-                    if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
-                        return false;
-                    }
-                    $function = self::getCalledFunction($name_node, $context, $code_base);
-                    return $function !== null && self::areParametersByValue($function, $positions);
-                case ast\AST_STATIC_CALL:
-                    $class_node = $call->children['class'];
-                    $method_name = $call->children['method'];
-                    if (!$class_node instanceof Node || $class_node->kind !== ast\AST_NAME || !\is_string($method_name)) {
-                        return false;
-                    }
-                    $method = self::getMethodOfClass($class_node, $method_name, $context, $code_base);
-                    return $method !== null && self::areParametersByValue($method, $positions);
-                case ast\AST_METHOD_CALL:
-                    $receiver = $call->children['expr'];
-                    $method_name = $call->children['method'];
-                    if (!$receiver instanceof Node || $receiver->kind !== ast\AST_VAR || $receiver->children['name'] !== 'this' || !\is_string($method_name)) {
-                        return false;
-                    }
-                    $method = self::getMethodOfClass(null, $method_name, $context, $code_base);
-                    return $method !== null && self::areParametersByValue($method, $positions);
-            }
-        } catch (Exception) {
+        $name_node = $call->children['expr'];
+        if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
+            return false;
         }
-        return false;
-    }
-
-    /**
-     * @return ?FunctionInterface the function that a call with the name node $name_node calls, if it is known and declared once
-     * (This does not emit issues: it only looks up the function in the code base)
-     */
-    private static function getCalledFunction(Node $name_node, Context $context, CodeBase $code_base): ?FunctionInterface
-    {
-        $name = $name_node->children['name'];
-        if (!\is_string($name) || $name === '') {
-            return null;
+        $function_name = $name_node->children['name'];
+        if (!\is_string($function_name) || $function_name === '') {
+            return false;
         }
         $namespace = \ltrim($context->getNamespace(), '\\');
         $flags = $name_node->flags;
         try {
+            // The functions that the call may refer to
+            $candidates = [];
             if ($flags === ast\flags\NAME_FQ) {
-                $fqsen = FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . \ltrim($name, '\\'));
-            } elseif ($flags === ast\flags\NAME_RELATIVE) {
-                $fqsen = FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . ($namespace !== '' ? $namespace . '\\' : '') . $name);
-            } elseif (\str_contains($name, '\\')) {
-                // (A qualified name, relative to the namespace or to an imported namespace)
-                return null;
-            } elseif ($context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $name)) {
-                $fqsen = $context->getNamespaceMapFor(ast\flags\USE_FUNCTION, $name);
-                if (!$fqsen instanceof FullyQualifiedFunctionName) {
-                    return null;
+                $candidates[] = FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . \ltrim($function_name, '\\'));
+            } elseif ($flags === ast\flags\NAME_RELATIVE || \str_contains($function_name, '\\')) {
+                // (Only internal functions of the global namespace are allowed)
+                return false;
+            } elseif ($context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $function_name)) {
+                $imported = $context->getNamespaceMapFor(ast\flags\USE_FUNCTION, $function_name);
+                if (!$imported instanceof FullyQualifiedFunctionName) {
+                    return false;
                 }
+                $candidates[] = $imported;
             } else {
-                $fqsen = FullyQualifiedFunctionName::make($namespace, $name);
-                if ($namespace !== '' && !$code_base->hasFunctionWithFQSEN($fqsen)) {
-                    // (PHP falls back to the global function)
-                    $fqsen = FullyQualifiedFunctionName::make('', $name);
+                if ($namespace !== '') {
+                    $candidates[] = FullyQualifiedFunctionName::make($namespace, $function_name);
                 }
+                $candidates[] = FullyQualifiedFunctionName::make('', $function_name);
             }
-            if (!$code_base->hasFunctionWithFQSEN($fqsen) || $code_base->hasFunctionWithFQSEN($fqsen->withAlternateId(1))) {
-                // (Unknown, or declared more than once, e.g. conditionally)
-                return null;
-            }
-            return $code_base->getFunctionByFQSEN($fqsen);
-        } catch (Exception) {
-            return null;
-        }
-    }
-
-    /**
-     * @param ?Node $class_node the name of the class of a static call (`self`, `parent`, or the name of a class), or null for `$this->`
-     * @return ?Method the method $method_name of that class, if a call of it can only call that method:
-     * a method that is declared (not `__call()` or `@method`), and private or final, or of a final class.
-     * Not for `static::`, nor in a trait, whose `self` and `$this` are the classes using it, which may declare a method with that name.
-     * (This does not emit issues: it only looks up the class and method in the code base)
-     */
-    private static function getMethodOfClass(?Node $class_node, string $method_name, Context $context, CodeBase $code_base): ?Method
-    {
-        if (!$context->isInClassScope()) {
-            return null;
-        }
-        $class = $context->getClassInScope($code_base);
-        if ($class->isTrait()) {
-            return null;
-        }
-        if ($class_node) {
-            $class_name = $class_node->children['name'];
-            if (!\is_string($class_name) || $class_name === '') {
-                return null;
-            }
-            $flags = $class_node->flags;
-            $lower = \strtolower($class_name);
-            if ($flags === ast\flags\NAME_NOT_FQ && $lower === 'static') {
-                // (Late static binding may call a method of a subclass)
-                return null;
-            } elseif ($flags === ast\flags\NAME_NOT_FQ && $lower === 'self') {
-                // $class
-            } elseif ($flags === ast\flags\NAME_NOT_FQ && $lower === 'parent') {
-                if (!$class->hasParentType()) {
-                    return null;
-                }
-                $fqsen = $class->getParentClassFQSEN();
-                if (!$code_base->hasClassWithFQSEN($fqsen)) {
-                    return null;
-                }
-                $class = $code_base->getClassByFQSEN($fqsen);
-            } else {
-                try {
-                    if ($flags === ast\flags\NAME_FQ) {
-                        $fqsen = FullyQualifiedClassName::fromFullyQualifiedString('\\' . \ltrim($class_name, '\\'));
-                    } elseif ($flags === ast\flags\NAME_RELATIVE) {
-                        $namespace = \ltrim($context->getNamespace(), '\\');
-                        $fqsen = FullyQualifiedClassName::fromFullyQualifiedString('\\' . ($namespace !== '' ? $namespace . '\\' : '') . $class_name);
-                    } else {
-                        // (Uses the `use` imports of the file and the namespace)
-                        $fqsen = FullyQualifiedClassName::fromStringInContext($class_name, $context);
+            $internal_functions = [];
+            foreach ($candidates as $fqsen) {
+                // (Each declaration: a conditional declaration, or a signature of an internal function, has an alternate id)
+                for ($alternate_id = 0; $code_base->hasFunctionWithFQSEN($alternate = $fqsen->withAlternateId($alternate_id)); $alternate_id++) {
+                    $function = $code_base->getFunctionByFQSEN($alternate);
+                    if (!$function->isPHPInternal()) {
+                        // A user-defined function, even one that is only declared conditionally
+                        return false;
                     }
-                } catch (Exception) {
-                    return null;
+                    $internal_functions[] = $function;
                 }
-                if (!$code_base->hasClassWithFQSEN($fqsen)) {
-                    return null;
-                }
-                $class = $code_base->getClassByFQSEN($fqsen);
             }
+            if (!$internal_functions) {
+                return false;
+            }
+            foreach ($internal_functions as $function) {
+                if (!self::areParametersByValue($function, $positions)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Exception) {
+            return false;
         }
-        if (!$class->hasMethodWithName($code_base, $method_name, false)) {
-            return null;
-        }
-        $method = $class->getMethodByName($code_base, $method_name);
-        if (\strcasecmp($method->getName(), $method_name) !== 0 || $method->isFromPHPDoc()) {
-            return null;
-        }
-        if ($method->isPrivate() || $method->isFinal() || $class->isFinal()) {
-            return $method;
-        }
-        return null;
     }
 
     /**

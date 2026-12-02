@@ -55,6 +55,7 @@
 %s:531 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
 %s:537 PhanUnusedPrivateMethodParameter Parameter $kind is never used
 %s:539 PhanUnusedPrivateMethodParameter Parameter $kind is never used
+%s:549 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
 %s:559 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
 %s:583 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
 %s:597 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
