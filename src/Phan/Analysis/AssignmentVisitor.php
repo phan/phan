@@ -685,6 +685,9 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Replacing it made `[$this->prop] = [null];` change the type of the property to `null` for the code analyzed after it)
                 if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
                     $this->analyzeSetUnionType($property, $element_type, $value_node);
+                } else {
+                    // As for `$this->prop = $value;`, the value has its type in the rest of the scope
+                    $this->recordDestructuredValueOfDeclaredProperty($value_node, $property, $element_type->withIsPossiblyUndefined(false));
                 }
                 $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
             } catch (UnanalyzableException | NodeException) {
@@ -989,6 +992,9 @@ class AssignmentVisitor extends AnalysisVisitor
                     // Replacing it made `[$this->prop] = [null];` change the type of the property to `null` for the code analyzed after it)
                     if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
                         $this->analyzeSetUnionType($property, $element_type, $value_node);
+                    } else {
+                        // As for `$this->prop = $value;`, the value has its type in the rest of the scope
+                        $this->recordDestructuredValueOfDeclaredProperty($value_node, $property, $element_type->withIsPossiblyUndefined(false));
                     }
                     $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
                 } catch (UnanalyzableException | NodeException) {
@@ -1393,7 +1399,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     );
                 }
             }
-            $this->rememberNonNullAssignmentOfVariableProperty($expr_node, $property_name, $property);
+            $this->recordAssignmentToDeclaredPropertyOfVariable($expr_node, $property, $node);
             try {
                 return $this->analyzePropAssignment($class_with_property, $property, $node);
             } catch (RecursionDepthException) {
@@ -1863,46 +1869,106 @@ class AssignmentVisitor extends AnalysisVisitor
             $new_type = $this->right_type;
             $new_type = $this->narrowTypeToDeclaredPropertyType($new_type, $prop_name);
         } else {
-            // Copied from visitVar
             $old_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node);
-            $right_type = $this->typeCheckDimAssignment($old_type, $node);
-            $container_may_be_absent = !$this->is_conditional_check && self::typeSetContainsNullOrFalse($old_type);
-            $old_type = $old_type->nonNullableClone();
-            if ($old_type->isEmpty()) {
-                $old_type = ArrayType::instance(false)->asPHPDocUnionType();
-            }
-
-            if ($this->dim_depth > 1) {
-                $new_type = $this->computeTypeOfMultiDimensionalAssignment($old_type, $right_type, $container_may_be_absent);
-            } elseif ($old_type->hasTopLevelNonArrayShapeTypeInstances() || $right_type->hasTopLevelNonArrayShapeTypeInstances() || $right_type->isEmpty()) {
-                $new_type = $old_type->withUnionType($right_type);
-            } else {
-                $new_type = ArrayType::combineArrayTypesOverriding($right_type, $old_type, true);
-            }
+            $new_type = $this->computeTypeOfDimAssignmentToContainer($old_type, $node);
         }
         $this->context = $this->context->withThisPropertySetToTypeByName($prop_name, $new_type);
     }
 
     /**
-     * After `$x->prop = expr;` (for a variable $x) where the property is declared nullable and expr is not null,
-     * `$x->prop` has the type of expr in the rest of the scope, as for `$this->prop`:
-     * `if (!isset($x->prop)) { $x->prop = new Foo(); } $x->prop->method();`
-     * (The declared type of the property is not changed by assignments. Other assignments only replace a type that a condition narrowed:
-     * updateNarrowedTypeOfVariableProperty())
+     * The type of a property after `$x->prop[...] = expr;` (with dim_depth > 0), given its type before.
+     * (Copied from visitVar)
      */
-    private function rememberNonNullAssignmentOfVariableProperty(Node|string|int|float|null $expr_node, string $property_name, Property $property): void
+    private function computeTypeOfDimAssignmentToContainer(UnionType $old_type, Node $node): UnionType
     {
-        if ($this->is_conditional_check || $this->dim_depth > 0 || !($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR) {
+        $right_type = $this->typeCheckDimAssignment($old_type, $node);
+        $container_may_be_absent = !$this->is_conditional_check && self::typeSetContainsNullOrFalse($old_type);
+        $old_type = $old_type->nonNullableClone();
+        if ($old_type->isEmpty()) {
+            $old_type = ArrayType::instance(false)->asPHPDocUnionType();
+        }
+
+        if ($this->dim_depth > 1) {
+            return $this->computeTypeOfMultiDimensionalAssignment($old_type, $right_type, $container_may_be_absent);
+        } elseif ($old_type->hasTopLevelNonArrayShapeTypeInstances() || $right_type->hasTopLevelNonArrayShapeTypeInstances() || $right_type->isEmpty()) {
+            return $old_type->withUnionType($right_type);
+        }
+        return ArrayType::combineArrayTypesOverriding($right_type, $old_type, true);
+    }
+
+    /**
+     * After `$x->prop = expr;` or `$x->prop[] = expr;` (for a variable $x) where the property has a declared type,
+     * `$x->prop` has the type of the value in the rest of the scope, as `$this->prop` does (handleThisPropertyAssignmentInLocalScopeByName()):
+     * `if (!isset($x->prop)) { $x->prop = new Foo(); } $x->prop->method();`, `$x->items[] = 1; count($x->items);`,
+     * and `$box->value = new Derived(); $box->value->derivedOnly();`.
+     * The declared type of the property is not changed by assignments (see addTypesToProperty()).
+     * A value that is not compatible with the declared type (reported by analyzePropAssignment()) is not used:
+     * what was inferred about `$x->prop` is forgotten, and the declared type is used.
+     * (What is inferred is forgotten again when $x is assigned, or when a method that may assign the property is called on $x)
+     */
+    private function recordAssignmentToDeclaredPropertyOfVariable(Node|string|int|float|null $expr_node, Property $property, Node $node): void
+    {
+        if ($this->is_conditional_check || !($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR) {
             return;
         }
         $variable_name = $expr_node->children['name'];
         if (!\is_string($variable_name) || $variable_name === 'this') {
             return;
         }
-        if ($this->right_type->isEmpty() || $this->right_type->containsNullableOrUndefined() || !$property->getUnionType()->containsNullable()) {
+        if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+            // An untyped property: see updateNarrowedTypeOfVariableProperty()
             return;
         }
-        $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $this->right_type);
+        if ($this->dim_depth > 0) {
+            $old_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node);
+            $new_type = $this->computeTypeOfDimAssignmentToContainer($old_type, $node);
+        } else {
+            $new_type = $this->right_type;
+        }
+        $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, $property, $new_type);
+    }
+
+    /**
+     * Uses $new_type as the type of `$variable_name->prop` in the rest of the scope if it is known and compatible with the declared type,
+     * and forgets what was inferred about it otherwise.
+     */
+    private function recordTypeOfDeclaredPropertyOfVariable(string $variable_name, Property $property, UnionType $new_type): void
+    {
+        $property_name = $property->getName();
+        if ($new_type->isEmpty() || $new_type->hasMixedOrNonEmptyMixedType()
+            || !$new_type->canCastToUnionType($property->getUnionType(), $this->code_base)) {
+            $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
+            return;
+        }
+        $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $new_type);
+    }
+
+    /**
+     * After `[$this->prop] = $values;` or `[$x->prop] = $values;` for a property with a declared type,
+     * the property has the type of the element in the rest of the scope, as after `$this->prop = $value;`.
+     */
+    private function recordDestructuredValueOfDeclaredProperty(Node $value_node, Property $property, UnionType $element_type): void
+    {
+        if ($this->is_conditional_check) {
+            return;
+        }
+        $expr_node = $value_node->children['expr'] ?? null;
+        if (!($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR) {
+            return;
+        }
+        $variable_name = $expr_node->children['name'];
+        if (!\is_string($variable_name)) {
+            return;
+        }
+        if ($variable_name === 'this') {
+            $property_name = $property->getName();
+            $this->context = $this->context->withThisPropertySetToTypeByName(
+                $property_name,
+                $this->narrowTypeToDeclaredPropertyType($element_type, $property_name)
+            );
+            return;
+        }
+        $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, $property, $element_type);
     }
 
     /**
