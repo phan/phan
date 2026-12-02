@@ -85,7 +85,11 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     or a builder (declared, or each `return` returns its builder parameter or calls on it); otherwise it is not known.
     The `#[Scope]` form no longer gives `PhanAccessMethodProtectedWithCallMagicMethod`, `PhanStaticCallToNonStatic` and `PhanParamTooFew`.
   - A relation property, `$user->posts` for a method `posts()` that returns a relation, is the result of `getResults()` of that relation
-    (`HasMany<Post, User>` → `Collection<int, Post>`, `BelongsTo<Team, User>` and `HasOne` → `?Team`, `MorphTo` → `?Model`).
+    (`HasMany<Post, User>` → `Collection<int, Post>`). For a relation to a single model (`BelongsTo`, `HasOne`, `MorphOne`, `HasOneThrough`),
+    which the framework declares as `?Team`, the property is `Team` without null: whether there can be no related row depends on the schema,
+    which Phan does not see, so the plugin does not report a possible null (declare `@property Team|null $team` on the model to check it).
+    A `MorphTo` relation (declared with the related model `Model`) gets no type from the plugin: the property is what it is without the plugin
+    (`mixed`), unless the model declares it with `@property`.
     The relation is the declared return type of the method if it has template arguments (`@return HasMany<Post, $this>`), or else the relation
     that its body creates, if the body is `return $this->hasMany(Post::class, ...);` with literal arguments (calls on the relation may follow it,
     when the method declares the class of the relation that the call creates). Writes are not checked.
