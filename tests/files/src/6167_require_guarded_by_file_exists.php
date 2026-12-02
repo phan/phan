@@ -1,4 +1,5 @@
 <?php
+namespace {
 // An include of an optional file is only reached where the code checked that the same path exists:
 // no PhanMissingRequireFile for the include itself.
 if (file_exists($maintenance = __DIR__ . '/6167_missing_maintenance.php')) {
@@ -72,4 +73,76 @@ function reported_6167(bool $flag, string $unknown): mixed {
         require $unknown;
     }
     return file_exists(__DIR__ . '/6167_missing_l.php') ? [] : require __DIR__ . '/6167_missing_l.php';
+}
+
+function more_6167(string $param): void {
+    !file_exists(__DIR__ . '/6167_missing_m.php') || require __DIR__ . '/6167_missing_m.php';
+    if (is_file(filename: __DIR__ . '/6167_missing_n.php')) {
+        require __DIR__ . '/6167_missing_n.php';
+    }
+    $once = __DIR__ . '/6167_missing_o.php';
+    if (!file_exists($once)) {
+        return;
+    }
+    require $once;
+    // The path cannot be resolved: not checked
+    if (file_exists($param)) {
+        require $param;
+    }
+}
+
+// Still reported: the variable of the check is assigned again before the include
+function reassigned_6167(): void {
+    $p = __FILE__;
+    if (!file_exists($p)) {
+        return;
+    }
+    $p = __DIR__ . '/6167_missing_p.php';
+    require $p;
+}
+
+function reassigned_in_branch_6167(): void {
+    $f = __FILE__;
+    if (file_exists($f)) {
+        $f = __DIR__ . '/6167_missing_q.php';
+        require $f;
+    }
+}
+
+// In the global scope, a variable that the file assigns once outside of the check may have another value
+// at the check (from the file that includes this one): still reported
+$t = __FILE__;
+if (file_exists($t)) {
+    $t = __DIR__ . '/6167_missing_r.php';
+    require $t;
+}
+$cfg = __DIR__ . '/6167_missing_s.php';
+$config_6167 = file_exists($cfg) ? require $cfg : [];
+}
+
+namespace NS6167 {
+    function file_exists(string $p): bool { return $p !== ''; }
+    function ns_6167(): void {
+        // Still reported: this calls NS6167\file_exists()
+        if (file_exists(__DIR__ . '/6167_missing_t.php')) {
+            require __DIR__ . '/6167_missing_t.php';
+        }
+        if (\file_exists(__DIR__ . '/6167_missing_u.php')) {
+            require __DIR__ . '/6167_missing_u.php';
+        }
+    }
+}
+
+namespace NS6167b {
+    use function file_exists as path_exists;
+    use function NS6167\file_exists;
+    function alias_6167(): void {
+        if (path_exists(__DIR__ . '/6167_missing_v.php')) {
+            require __DIR__ . '/6167_missing_v.php';
+        }
+        // Still reported: this calls NS6167\file_exists()
+        if (file_exists(__DIR__ . '/6167_missing_w.php')) {
+            require __DIR__ . '/6167_missing_w.php';
+        }
+    }
 }

@@ -22,7 +22,7 @@ use Phan\Language\Context;
  * - `references`: the variables that are references or that something refers to
  *   (`=&` on either side, `foreach (... as &$v)`, `[&$a] = ...`, `use (&$x)`, `static`, `global`)
  * - `calls`: for each variable passed to a call (or an element or property of it), the calls, which may take it by reference
- * - `all`: whether the code may modify any variable (`$$name`, `extract()`, `parse_str()`, `eval()`, `include`, `goto`)
+ * - `all`: whether the code may modify any variable (`$$name`, `extract()`, `parse_str()`, `eval()`, `include` (unless the caller says not to), `goto`)
  *
  * @phan-type ScanResult = array{written:array<string,true>,write_counts:array<string,int>,unset:array<string,true>,references:array<string,true>,calls:array<string,list<Node>>,all:bool}
  */
@@ -43,18 +43,20 @@ final class VariableWriteScanner
 
     private function __construct(
         private readonly ?Context $context,
-        private readonly ?CodeBase $code_base
+        private readonly ?CodeBase $code_base,
+        private readonly bool $include_modifies_any_variable
     ) {
     }
 
     /**
      * Returns what $node may modify (see the description of this class).
      * @param ?Context $context the context of the code, to resolve the names of called functions (`use function`)
+     * @param bool $include_modifies_any_variable false to not treat `include`/`require` as modifying any variable
      * @return ScanResult
      */
-    public static function scan(Node $node, ?Context $context = null, ?CodeBase $code_base = null): array
+    public static function scan(Node $node, ?Context $context = null, ?CodeBase $code_base = null, bool $include_modifies_any_variable = true): array
     {
-        $scanner = new self($context, $code_base);
+        $scanner = new self($context, $code_base, $include_modifies_any_variable);
         $scanner->visit($node);
         return [
             'written' => $scanner->written,
@@ -139,6 +141,10 @@ final class VariableWriteScanner
                 }
                 break;
             case ast\AST_INCLUDE_OR_EVAL:
+                if ($this->include_modifies_any_variable || $node->flags === ast\flags\EXEC_EVAL) {
+                    $this->all = true;
+                }
+                break;
             case ast\AST_GOTO:
             case ast\AST_LABEL:
                 $this->all = true;
