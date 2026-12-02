@@ -1762,4 +1762,23 @@ final class InitializerProjectTest extends TestBase
             'without installed.json' => [['vendor/acme/lib/composer.json' => self::json(['autoload' => ['psr-4' => ['Acme\\' => 'src/']]])]],
         ];
     }
+
+    /**
+     * The stubs of polyfills (classes of PHP itself, declared for older PHP versions) don't make a require-dev polyfill "used".
+     */
+    public function testPolyfillStubsDoNotSelectPackages(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['symfony/polyfill-php80' => '*'], 'autoload' => ['classmap' => ['src/']]]),
+            'src/f.php' => "<?php\nfunction f(\\Stringable \$s) { throw new ValueError('x'); }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'symfony/polyfill-php80', 'install-path' => '../symfony/polyfill-php80', 'autoload' => ['classmap' => ['Resources/stubs']]],
+            ])),
+            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'Stringable' => \$vendorDir . '/symfony/polyfill-php80/Resources/stubs/Stringable.php',\n    'ValueError' => \$vendorDir . '/symfony/polyfill-php80/Resources/stubs/ValueError.php',\n);\n",
+            'vendor/symfony/polyfill-php80/Resources/stubs/Stringable.php' => "<?php\n",
+            'vendor/symfony/polyfill-php80/Resources/stubs/ValueError.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src'], $settings['directory_list'], $output);
+    }
 }

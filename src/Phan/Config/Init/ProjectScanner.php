@@ -1707,7 +1707,7 @@ final class ProjectScanner
             return [];
         }
         $contents = self::readFile($this->absolute($this->vendor_dir) . '/composer/autoload_classmap.php');
-        if ($contents === null || !\preg_match_all("@^\\s*'((?:[^'\\\\]|\\\\.)+)' => \\\$vendorDir \\. '/([^/']+/[^/']+)/@m", $contents, $matches, \PREG_SET_ORDER)) {
+        if ($contents === null || !\preg_match_all("@^\\s*'((?:[^'\\\\]|\\\\.)+)' => \\\$vendorDir \\. '/([^/']+/[^/']+)/([^']*)'@m", $contents, $matches, \PREG_SET_ORDER)) {
             return [];
         }
         $packages_by_directory = [];
@@ -1718,9 +1718,11 @@ final class ProjectScanner
             }
         }
         $result = [];
-        foreach ($matches as [, $class, $directory]) {
+        foreach ($matches as [, $class, $directory, $file]) {
             $package = $packages_by_directory[$directory] ?? null;
-            if ($package !== null) {
+            // (Not the stubs of polyfills such as symfony/polyfill-php80/Resources/stubs/Stringable.php: code that names
+            // Stringable or ValueError doesn't need the polyfill, which only declares them for older PHP versions)
+            if ($package !== null && !\str_contains($file, 'Resources/stubs/')) {
                 $result[\strtolower(\str_replace('\\\\', '\\', $class))] = $package;
             }
         }
