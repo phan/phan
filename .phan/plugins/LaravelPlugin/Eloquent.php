@@ -901,6 +901,187 @@ final class Eloquent
     }
 
     /**
+     * The issue types of a write of a value to a property that does not have the property's type,
+     * mapped to the index of the property (`\App\Models\User->name`) in the issue's parameters. The value's type is parameter 1.
+     */
+    public const ATTRIBUTE_WRITE_ISSUE_TYPES = [
+        'PhanTypeMismatchProperty' => 2,
+        'PhanTypeMismatchPropertyReal' => 3,
+        'PhanTypeMismatchPropertyProbablyReal' => 3,
+        'PhanPossiblyNullTypeMismatchProperty' => 2,
+        'PhanPossiblyFalseTypeMismatchProperty' => 2,
+        'PhanPartialTypeMismatchProperty' => 2,
+    ];
+
+    /** @var array<string,?array<string,true>> model FQSEN => the attributes with a cast or a set mutator (null if the casts are not known) */
+    private array $cast_attribute_cache = [];
+
+    /**
+     * Returns true if an issue of a type of ATTRIBUTE_WRITE_ISSUE_TYPES is about a write to an attribute of an Eloquent model that
+     * Eloquent converts when it is set: a property of the model's doc comment (`(at)property int $count`, e.g. from laravel-ide-helper),
+     * which PHP sets through `Model::__set()` → `setAttribute()`, written with a value that Eloquent stores or converts:
+     * null, a bool, an int, a float, a string or a DateTimeInterface (or anything, for an attribute with a cast or a set mutator).
+     * A real declared property, an array, or an object of another class is not a write of this kind.
+     *
+     * @param list<mixed> $parameters the parameters of the issue
+     */
+    public function isConvertedAttributeWrite(CodeBase $code_base, string $issue_type, array $parameters): bool
+    {
+        $property_index = self::ATTRIBUTE_WRITE_ISSUE_TYPES[$issue_type] ?? null;
+        if ($property_index === null) {
+            return false;
+        }
+        $property_string = $parameters[$property_index] ?? null;
+        $value_type_string = $parameters[1] ?? null;
+        if (!\is_string($property_string) || !\is_string($value_type_string)) {
+            return false;
+        }
+        $parts = \explode('->', $property_string);
+        if (\count($parts) !== 2 || $parts[1] === '') {
+            // (A static property is not an attribute)
+            return false;
+        }
+        [$class_name, $property_name] = $parts;
+        $class = self::getClass($code_base, $class_name);
+        if (!$class || !$this->isModel($code_base, $class) || !$class->hasPropertyWithName($code_base, $property_name)) {
+            return false;
+        }
+        $property = $class->getPropertyByName($code_base, $property_name);
+        if (!$property->isFromPHPDoc() || $property->isStatic()) {
+            // A real property of the model: PHP sets it, Eloquent does not see the write
+            return false;
+        }
+        // Model::__set() → setAttribute() of the framework
+        foreach (['__set', 'setAttribute'] as $method_name) {
+            $method = self::getRealMethod($code_base, $class, $method_name);
+            if (!$method || !\str_starts_with(\strtolower($method->getRealDefiningFQSEN()->__toString()), '\illuminate\database\eloquent\\')) {
+                return false;
+            }
+        }
+        $cast_attributes = $this->getCastAttributes($code_base, $class);
+        if (($cast_attributes !== null && isset($cast_attributes[$property_name])) || self::hasAttributeMutator($code_base, $class, $property_name)) {
+            // A cast or a mutator converts the value
+            return true;
+        }
+        return self::isStorableAttributeValueType($code_base, $value_type_string);
+    }
+
+    /**
+     * Returns true if the model has a set mutator for the attribute `first_name`: `setFirstNameAttribute()`, or a method `firstName()`
+     * that is declared to return an `Illuminate\Database\Eloquent\Casts\Attribute` (an accessor and mutator of Laravel 9+).
+     */
+    private static function hasAttributeMutator(CodeBase $code_base, Clazz $model, string $property_name): bool
+    {
+        $studly = \str_replace(' ', '', \ucwords(\str_replace(['-', '_'], ' ', $property_name)));
+        if (self::getRealMethod($code_base, $model, 'set' . $studly . 'Attribute')) {
+            // setFirstNameAttribute() for `first_name`
+            return true;
+        }
+        $method = self::getRealMethod($code_base, $model, \lcfirst($studly));
+        if (!$method) {
+            return false;
+        }
+        $return_type = ($method->getPHPDocReturnType() ?? UnionType::empty())->withUnionType($method->getRealReturnType());
+        foreach ($return_type->getTypeSet() as $type) {
+            if ($type->isObjectWithKnownFQSEN() && \strcasecmp(FullyQualifiedClassName::fromType($type)->__toString(), '\Illuminate\Database\Eloquent\Casts\Attribute') === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if each type of the value (as written in an issue message) is null, bool, int, float, string or a DateTimeInterface:
+     * values that setAttribute() stores in an attribute without a cast (a DateTimeInterface for a date attribute).
+     */
+    private static function isStorableAttributeValueType(CodeBase $code_base, string $type_string): bool
+    {
+        // (Issue messages describe a literal int as `int (value: 1)`)
+        $type_string = (string)\preg_replace('/\s*\(value: [^()]*\)/', '', $type_string);
+        try {
+            $union_type = UnionType::fromStringInContext($type_string, new Context(), Type::FROM_PHPDOC, $code_base);
+            $date_time_type = Type::fromFullyQualifiedString('\DateTimeInterface');
+        } catch (\Throwable) {
+            return false;
+        }
+        if ($union_type->isEmpty()) {
+            return false;
+        }
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type instanceof NullType || $type->isScalar()) {
+                continue;
+            }
+            if ($type->isObjectWithKnownFQSEN() && $type->asExpandedTypes($code_base)->hasType($date_time_type)) {
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Returns the attributes of a model that have a cast (`$casts`, or a `casts()` method that returns a literal array),
+     * or null if the casts cannot be read.
+     *
+     * @return ?array<string,true>
+     */
+    private function getCastAttributes(CodeBase $code_base, Clazz $model): ?array
+    {
+        $key = $model->getFQSEN()->__toString();
+        if (\array_key_exists($key, $this->cast_attribute_cache)) {
+            return $this->cast_attribute_cache[$key];
+        }
+        $result = [];
+        if ($model->hasPropertyWithName($code_base, 'casts')) {
+            $property = $model->getPropertyByName($code_base, 'casts');
+            if ($property->getRealDefiningFQSEN()->getFullyQualifiedClassName() !== $this->model_class->getFQSEN()) {
+                $value = self::readPropertyDefault($property->getRealDefiningFQSEN()->getFullyQualifiedClassName(), $property->getFileRef()->getFile(), 'casts');
+                if (!\is_array($value)) {
+                    return $this->cast_attribute_cache[$key] = null;
+                }
+                foreach ($value as $attribute => $_) {
+                    $result[(string)$attribute] = true;
+                }
+            }
+        }
+        $casts_method = self::getRealMethod($code_base, $model, 'casts');
+        if ($casts_method && $casts_method->getRealDefiningFQSEN()->getFullyQualifiedClassName() !== $this->model_class->getFQSEN()) {
+            $value = self::readMethodReturnedArray($casts_method);
+            if ($value === null) {
+                return $this->cast_attribute_cache[$key] = null;
+            }
+            foreach ($value as $attribute => $_) {
+                $result[(string)$attribute] = true;
+            }
+        }
+        return $this->cast_attribute_cache[$key] = $result;
+    }
+
+    /**
+     * Returns the array that a method returns, if its body is `return [...];` with literal keys, or null.
+     *
+     * @return ?array<mixed>
+     */
+    private static function readMethodReturnedArray(Method $method): ?array
+    {
+        $root = StaticEvaluator::parseFile(Config::projectPath($method->getFileRef()->getFile()));
+        if (!$root) {
+            return null;
+        }
+        $found = StaticEvaluator::findMethodStatements($root, \ltrim($method->getRealDefiningFQSEN()->getFullyQualifiedClassName()->__toString(), '\\'), $method->getName());
+        if (!$found) {
+            return null;
+        }
+        [$evaluator, $stmts] = $found;
+        $return = $stmts->children[0] ?? null;
+        if (\count($stmts->children) !== 1 || !($return instanceof Node) || $return->kind !== ast\AST_RETURN) {
+            return null;
+        }
+        $value = $evaluator->evaluate($return->children['expr']);
+        return \is_array($value) ? $value : null;
+    }
+
+    /**
      * Reads the default value of a property from the file that declares it (parsed, never run).
      *
      * @return array<mixed>|string|int|float|bool|null|UnresolvedValue

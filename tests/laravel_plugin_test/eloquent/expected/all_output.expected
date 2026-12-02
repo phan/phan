@@ -61,3 +61,9 @@ src/003_relations.php:27 PhanDebugAnnotation @phan-debug-var requested for varia
 src/003_relations.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string
 src/003_relations.php:29 PhanDebugAnnotation @phan-debug-var requested for variable $nothing - it has union type mixed
 src/003_relations.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $server_team - it has union type \Illuminate\Support\Collection|mixed
+src/004_attribute_writes.php:41 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type int
+src/004_attribute_writes.php:44 PhanTypeMismatchPropertyProbablyReal Assigning ['x'] of type array{0:'x'} to property but \App\Models\Account->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/004_attribute_writes.php:45 PhanTypeMismatchPropertyProbablyReal Assigning new \stdClass() of type \stdClass to property but \App\Models\Account->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/004_attribute_writes.php:46 PhanTypeMismatchPropertyProbablyReal Assigning [1,2] of type array{0:1,1:2} to property but \App\Models\Order->total is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/004_attribute_writes.php:47 PhanTypeMismatchPropertyReal Assigning '3' of type string to property but \App\Models\Account->real_count is int
+src/004_attribute_writes.php:48 PhanTypeMismatchProperty Assigning '3' of type string to property but \NotAModel->count is int

@@ -27,6 +27,8 @@ use Phan\PluginV3\BeforeAnalyzeCapability;
 use Phan\PluginV3\MagicMethodCapability;
 use Phan\PluginV3\MagicPropertyCapability;
 use Phan\PluginV3\ReturnTypeOverrideCapability;
+use Phan\PluginV3\SuppressionCapability;
+use Phan\Suggestion;
 
 require_once __DIR__ . '/LaravelPlugin/StaticEvaluator.php';
 require_once __DIR__ . '/LaravelPlugin/ProjectReader.php';
@@ -46,7 +48,9 @@ require_once __DIR__ . '/LaravelPlugin/Eloquent.php';
  * - Eloquent: a call that a model forwards to its query builder (`User::where(...)`, `User::find(1)`, `$user->where(...)`), a local scope
  *   (`User::active()`, `User::query()->active()`) and a dynamic where are the method of the builder, the scope or the base query builder
  *   that handles it, with the builder's template type TModel substituted (MagicMethodCapability); a relation property (`$user->posts`)
- *   is the result of the relation that the method of that name returns (MagicPropertyCapability). See LaravelPlugin/Eloquent.php.
+ *   is the result of the relation that the method of that name returns (MagicPropertyCapability); a write of a scalar, null or a date
+ *   to an attribute that the model's doc comment declares (`(at)property int $count`) is not a type mismatch, since Eloquent converts it
+ *   (SuppressionCapability). See LaravelPlugin/Eloquent.php.
  *
  * Everything is read statically: the configuration files and the framework's files are parsed, never included or run.
  * The plugin does nothing if the code base does not have the classes of laravel/framework.
@@ -58,7 +62,8 @@ final class LaravelPlugin extends PluginV3 implements
     BeforeAnalyzeCapability,
     MagicMethodCapability,
     MagicPropertyCapability,
-    ReturnTypeOverrideCapability
+    ReturnTypeOverrideCapability,
+    SuppressionCapability
 {
     private const AUTH_HELPER = 'auth helper';
     private const DEFAULT_GUARD_USER = 'default guard user';
@@ -701,6 +706,47 @@ final class LaravelPlugin extends PluginV3 implements
             self::debug("failed to resolve the property $property_name of {$class->getFQSEN()}: " . $e->getMessage());
             return null;
         }
+    }
+
+    /**
+     * Suppresses the type mismatches of writes to the attributes of Eloquent models that Eloquent converts
+     * (see Eloquent::isConvertedAttributeWrite()).
+     * @unused-param $context
+     * @unused-param $lineno
+     * @unused-param $suggestion
+     */
+    public function shouldSuppressIssue(
+        CodeBase $code_base,
+        Context $context,
+        string $issue_type,
+        int $lineno,
+        array $parameters,
+        ?Suggestion $suggestion
+    ): bool {
+        if (!isset(Eloquent::ATTRIBUTE_WRITE_ISSUE_TYPES[$issue_type])) {
+            return false;
+        }
+        $eloquent = $this->getEloquent($code_base);
+        if (!$eloquent) {
+            return false;
+        }
+        try {
+            return $eloquent->isConvertedAttributeWrite($code_base, $issue_type, $parameters);
+        } catch (\Throwable $e) {
+            self::debug("failed to check a write to an attribute: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * (The suppressions do not come from comments: there is nothing for UnusedSuppressionPlugin to check)
+     * @unused-param $code_base
+     * @unused-param $file_path
+     * @return array<string,list<int>>
+     */
+    public function getIssueSuppressionList(CodeBase $code_base, string $file_path): array
+    {
+        return [];
     }
 
     /**
