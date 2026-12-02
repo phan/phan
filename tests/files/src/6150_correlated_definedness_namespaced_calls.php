@@ -1,14 +1,14 @@
 <?php
 // The class of a static call and the function of a call are resolved with their namespace and `use` imports.
 namespace {
-    class Foo6146 {
+    class Foo6150 {
         public static function mutate(&$x): void { $x = 1; }
     }
-    function by_value6146($x): void {}
+    function by_value6150($x): void {}
 }
 
-namespace NS6146 {
-    final class Foo6146 {
+namespace NS6150 {
+    final class Foo6150 {
         public static function mutate($x): void {}
     }
     function make(): \stdClass { return new \stdClass(); }
@@ -18,9 +18,9 @@ namespace NS6146 {
             if ($x === 1) {
                 $v = 1;
             }
-            \Foo6146::mutate($x);
+            \Foo6150::mutate($x);
             if ($x === 1) {
-                echo $v;  // should warn: the global Foo6146::mutate() takes $x by reference
+                echo $v;  // should warn: the global Foo6150::mutate() takes $x by reference
             }
         }
 
@@ -28,9 +28,9 @@ namespace NS6146 {
             if ($x === 1) {
                 $v = 1;
             }
-            Foo6146::mutate($x);
+            Foo6150::mutate($x);
             if ($x === 1) {
-                echo $v;  // NS6146\Foo6146::mutate() takes $x by value
+                echo $v;  // NS6150\Foo6150::mutate() takes $x by value
             }
         }
 
@@ -38,14 +38,14 @@ namespace NS6146 {
             if ($x === 1) {
                 $v = 1;
             }
-            namespace\Foo6146::mutate($x);
+            namespace\Foo6150::mutate($x);
             if ($x === 1) {
-                echo $v;  // NS6146\Foo6146::mutate() takes $x by value
+                echo $v;  // NS6150\Foo6150::mutate() takes $x by value
             }
         }
     }
 
-    function redundant6146(): void {
+    function redundant6150(): void {
         if (make()) {  // should warn: make() is always truthy (a function of the namespace is not a special case)
             echo 1;
         }
