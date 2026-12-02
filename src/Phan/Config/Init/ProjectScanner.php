@@ -907,9 +907,8 @@ final class ProjectScanner
                 $names[] = $this->composer['name'];
             }
             if (is_array($this->composer['replace'] ?? null)) {
-                foreach ($this->composer['replace'] as $replaced => $_) {
-                    $replaced = (string)$replaced;
-                    $names[] = (string)$replaced;
+                foreach (self::stringKeys($this->composer['replace']) as $replaced) {
+                    $names[] = $replaced;
                 }
             }
             $vendors = [];
@@ -1119,8 +1118,8 @@ final class ProjectScanner
     {
         $result = [];
         foreach ($this->files as $file => $source) {
-            $file = (string)$file;
             if (str_starts_with($source, 'autoload') || str_starts_with($source, 'included by') || $source === '--init-analyze-file') {
+                // (A file named 2025 is an int key)
                 $result[] = (string)$file;
             }
         }
@@ -1803,6 +1802,7 @@ final class ProjectScanner
      * and the `files` of its autoload. Returns null for a package that is not huge (all of its autoload paths are used).
      *
      * @param array<string,mixed> $package the entry of installed.json
+     * @param array<string,bool> $needed the packages that are parsed (needed outside of development, or used by the code)
      * @return ?list<array{0:string,1:string}> [absolute path, autoload section]
      */
     private function getUsedPartsOfHugePackage(string $name, array $package, string $path, InstalledPackages $installed, array $needed): ?array
@@ -1842,7 +1842,8 @@ final class ProjectScanner
             $other_path = $installed->getInstallPath($other);
             foreach (self::autoloadPaths($installed->getPackage($other)['autoload'] ?? null, $other_path) as [$absolute, $_]) {
                 if (!self::addReferencesOfPath($absolute, $referenced, $imported)) {
-                    return $this->keepWholeHugePackage($name, 'the packages that require it are too large to scan');
+                    $this->keepWholeHugePackage($name, 'the packages that require it are too large to scan');
+                    return null;
                 }
             }
         }
@@ -1852,7 +1853,8 @@ final class ProjectScanner
                 if ($imported_name === $prefix || \str_starts_with($prefix, $imported_name . '\\')) {
                     // An import of the package's namespace (or of a namespace containing it) doesn't tell which parts are used:
                     // `use Google\Service as S; new S\Gmail()` is not resolved further. Parse all of it.
-                    return $this->keepWholeHugePackage($name, "a file imports its namespace $imported_name");
+                    $this->keepWholeHugePackage($name, "a file imports its namespace $imported_name");
+                    return null;
                 }
             }
         }
@@ -1874,7 +1876,7 @@ final class ProjectScanner
         // a kept part can extend or return a class of another part)
         $kept = [];
         $queue = [];
-        $add_references = static function (array $names) use ($prefixes, $parts, &$kept, &$queue): void {
+        $add_references = /** @param array<string,true> $names */ static function (array $names) use ($prefixes, $parts, &$kept, &$queue): void {
             foreach ($names as $referenced_name => $_) {
                 $referenced_name = (string)$referenced_name;
                 foreach ($prefixes as $prefix) {
@@ -1896,7 +1898,8 @@ final class ProjectScanner
             $part_imported = [];
             foreach ($parts[$component] as $part_path) {
                 if (!self::addReferencesOfPath($part_path, $part_referenced, $part_imported, $scanned_files)) {
-                    return $this->keepWholeHugePackage($name, 'the parts that the code uses are too large to scan');
+                    $this->keepWholeHugePackage($name, 'the parts that the code uses are too large to scan');
+                    return null;
                 }
             }
             $add_references($part_referenced);
@@ -1912,7 +1915,10 @@ final class ProjectScanner
                 $used[(string)\preg_replace('/\.php$/iD', '', \basename($part_path))] = true;
             }
         }
-        \usort($result, static fn(array $a, array $b): int => \strcmp($a[0], $b[0]));
+        \usort($result, /**
+             * @param array{0:string,1:string} $a
+             * @param array{0:string,1:string} $b
+             */ static fn(array $a, array $b): int => \strcmp($a[0], $b[0]));
         \ksort($used, \SORT_STRING);
         $this->huge_packages[] = "$name (more than " . \number_format(self::$huge_package_files) . ' PHP files): only ' .
             (count($used) > 0 ? 'the parts that the parsed code uses (' . \implode(', ', self::stringKeys($used)) . ')' : 'its autoload files, since the parsed code does not use its namespace');
@@ -1959,13 +1965,12 @@ final class ProjectScanner
     }
 
     /**
-     * Parses all of a huge package (with a hint that it can be narrowed by hand), and returns null.
+     * Records that all of a huge package is parsed (with a hint that it can be narrowed by hand).
      */
-    private function keepWholeHugePackage(string $name, string $reason): ?array
+    private function keepWholeHugePackage(string $name, string $reason): void
     {
         $this->huge_packages[] = "$name (more than " . \number_format(self::$huge_package_files) .
             " PHP files): all of it, since $reason (narrow its entries of directory_list by hand to the parts that the code uses)";
-        return null;
     }
 
     /**

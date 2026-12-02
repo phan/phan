@@ -1361,7 +1361,7 @@ final class InitializerProjectTest extends TestBase
     private static function generateTree(int $seed): array
     {
         \mt_srand($seed);
-        $pick = static fn(array $list) => $list[\mt_rand(0, \count($list) - 1)];
+        $pick = /** @param list<string> $list */ static fn(array $list): string => $list[\mt_rand(0, \count($list) - 1)];
         $names = ['src', 'lib', 'app', '2025', '0', '007', 'spec', 'test', 'legacy', 'Module'];
         $tree = [];
         $dirs = [];
