@@ -14,7 +14,7 @@
 %s:54 PhanAccessGetOnlyVirtualProperty Cannot write to get-only virtual property \GetOnlyWrite\Circle->area defined at %s:9
 %s:58 PhanAccessGetOnlyVirtualProperty Cannot write to get-only virtual property \GetOnlyWrite\Circle->label defined at %s:13
 %s:59 PhanAccessGetOnlyVirtualProperty Cannot write to get-only virtual property \GetOnlyWrite\Circle->list defined at %s:22
-%s:64 PhanRedundantCondition Redundant attempt to cast $c->area of type float (value: 1.0) to isset
+%s:64 PhanRedundantCondition Redundant attempt to cast $c->area of type float to isset
 %s:70 PhanWriteOnlyPublicProperty Possibly zero read references to public property \GetOnlyWrite\Base->n
 %s:79 PhanUnreferencedClass Possibly zero references to class \GetOnlyWrite\Writable
 %s:90 PhanWriteOnlyPublicProperty Possibly zero read references to public property \GetOnlyWrite\HasN->n

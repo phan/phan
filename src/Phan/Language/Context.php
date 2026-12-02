@@ -1242,6 +1242,19 @@ class Context extends FileRef
         }
         $this->scope->addVariable(new Variable($this, $name, $type->withIsPossiblyUndefined(false), 0));
         $this->scope->addVariable(new Variable($this, self::VAR_NAME_HAS_UNKNOWN_VARIABLES, UnionType::empty(), 0));
+        // Any variable (with the prefix) may have been given another value: what was inferred about the properties of its value no longer applies
+        foreach ($this->scope->getVariableMap() as $variable_name => $_) {
+            $variable_name = (string)$variable_name;
+            if (\str_starts_with($variable_name, "phan\0\$") && \str_ends_with($variable_name, '->properties')) {
+                $name = \substr($variable_name, 6, -\strlen('->properties'));
+                if ($prefix === null || \str_starts_with($name, $prefix)) {
+                    $no_overrides = $this->variableWithoutPropertyOverrides($name);
+                    if ($no_overrides) {
+                        $this->scope->addVariable($no_overrides);
+                    }
+                }
+            }
+        }
         // The variables unset before may be defined again
         foreach ($this->scope->getVariableMap() as $variable_name => $_) {
             $variable_name = (string)$variable_name;
@@ -1659,20 +1672,53 @@ class Context extends FileRef
      */
     public function withoutVariableMethodsKnownToExist(string $variable_name): Context
     {
-        $known_var_name = "phan\0\$" . $variable_name . "->methods";
-        if (!$this->scope->hasVariableWithName($known_var_name) || $this->hasNoMethodsKnownToExist($known_var_name)) {
-            return $this;
+        $context = $this;
+        $no_property_overrides = $this->variableWithoutPropertyOverrides($variable_name);
+        if ($no_property_overrides) {
+            $context = $context->withScopeVariable($no_property_overrides);
         }
-        return $this->withScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
+        $known_var_name = "phan\0\$" . $variable_name . "->methods";
+        if (!$context->scope->hasVariableWithName($known_var_name) || $context->hasNoMethodsKnownToExist($known_var_name)) {
+            return $context;
+        }
+        return $context->withScopeVariable($context->variableForNoMethodsKnownToExist($known_var_name));
     }
 
     /**
-     * Forget what is known about the methods of the variable, in the scope of this context:
+     * When a variable is assigned another value, what was inferred about the properties of the object it held (`$x->prop`) no longer applies.
+     * @return ?Variable the replacement for the variable holding those types, or null if nothing was inferred
+     * (The variable is replaced, and not removed: it can be a variable of a parent scope of a branch)
+     */
+    private function variableWithoutPropertyOverrides(string $variable_name): ?Variable
+    {
+        if (\str_starts_with($variable_name, 'this->')) {
+            return null;
+        }
+        $override_var_name = "phan\0\$" . $variable_name . "->properties";
+        if (!$this->scope->hasVariableWithName($override_var_name)) {
+            return null;
+        }
+        $variable = $this->scope->getVariableByName($override_var_name);
+        $empty = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+        if ($variable->getUnionType()->isIdenticalTo($empty)) {
+            return null;
+        }
+        $variable = clone($variable);
+        $variable->setUnionType($empty);
+        return $variable;
+    }
+
+    /**
+     * Forget what is known about the methods of the variable and the types inferred for its properties, in the scope of this context:
      * the variable is assigned another value by something that adds the variable to the scope
      * (an element of `[$a, $b] = ...`, an argument that is passed by reference, the variable of a `catch`).
      */
     public function forgetVariableMethodsKnownToExist(string $variable_name): void
     {
+        $no_property_overrides = $this->variableWithoutPropertyOverrides($variable_name);
+        if ($no_property_overrides) {
+            $this->addScopeVariable($no_property_overrides);
+        }
         $known_var_name = "phan\0\$" . $variable_name . "->methods";
         if ($this->scope->hasVariableWithName($known_var_name) && !$this->hasNoMethodsKnownToExist($known_var_name)) {
             $this->addScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
@@ -1740,6 +1786,26 @@ class Context extends FileRef
             }
         }
         return \array_values($names);
+    }
+
+    /**
+     * Sets (or with null, forgets) the type of `$this->prop` (for $variable_name 'this') or `$variable_name->prop` in the scope of this context,
+     * modifying this context (for the effects of a call on the arguments it is passed by reference).
+     */
+    public function setPropertyTypeInPlace(string $variable_name, string $property_name, ?UnionType $type): void
+    {
+        if ($variable_name === 'this') {
+            $override_var_name = self::VAR_NAME_THIS_PROPERTIES;
+            $new_context = $type !== null ? $this->withThisPropertySetToTypeByName($property_name, $type) : $this->withoutThisPropertyOverrides([$property_name]);
+        } else {
+            $override_var_name = "phan\0\$" . $variable_name . "->properties";
+            $new_context = $type !== null
+                ? $this->withVariablePropertySetToTypeByName($variable_name, $property_name, $type)
+                : $this->withoutVariablePropertyOverrides($variable_name, [$property_name]);
+        }
+        if ($new_context !== $this && $new_context->scope->hasVariableWithName($override_var_name)) {
+            $this->addScopeVariable($new_context->scope->getVariableByName($override_var_name));
+        }
     }
 
     /**

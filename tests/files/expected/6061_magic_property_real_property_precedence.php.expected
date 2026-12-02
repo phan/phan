@@ -9,7 +9,7 @@
 %s:58 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->public_prop defined at %s:11
 %s:59 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->promoted defined at %s:12
 %s:60 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\C->magic_only defined at %s:10
-%s:62 PhanTypeMismatchReturn Returning $c->counter of type int (value: 2) but outside() is declared to return bool
+%s:62 PhanTypeMismatchReturn Returning $c->counter of type int but outside() is declared to return bool
 %s:81 PhanTypeMismatchReturn Returning $box->value of type int but templated() is declared to return string
 %s:95 PhanAccessReadOnlyMagicProperty Cannot modify read-only magic property \NS6061\ChildWithReal->declared_in_parent_doc defined at %s:84
 %s:111 PhanTypeMismatchReturn Returning $this->item->count() of type int but count() is declared to return string

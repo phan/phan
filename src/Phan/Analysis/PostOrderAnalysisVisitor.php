@@ -333,7 +333,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // (An `$a` that is undefined on every path is still reported: it is probably a typo)
             $this->createReferenceTarget($expr_node, true);
         }
-        return $this->visitAssign($node);
+        $context = $this->visitAssign($node);
+        // After `$r = &$x->prop` or `$x->prop = &$r`, the property can be written through the reference:
+        // the type inferred for it is forgotten (the declared type is used)
+        $context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $expr_node);
+        return AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $node->children['var']);
     }
 
     /**
@@ -520,7 +524,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // (The context is replaced when what was narrowed about a property is forgotten)
             $context = $this->context;
         } elseif ($kind === ast\AST_PROP) {
-            return $this->analyzeUnsetProp($var_node);
+            // (For `unset($this->prop)`, analyzeUnsetProp() records that the property was unset)
+            $context = $this->analyzeUnsetProp($var_node);
+            $receiver = $var_node->children['expr'];
+            return $receiver instanceof Node && $receiver->kind === ast\AST_VAR && $receiver->children['name'] !== 'this'
+                ? AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $var_node)
+                : $context;
         } elseif ($kind === ast\AST_STATIC_PROP) {
             // unset(self::$prop) (or any other class) always throws Error: "Attempt to unset static property"
             $this->emitIssue(
@@ -1192,6 +1201,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
         // Note that we're not creating a new scope, just
         // adding variables to the existing scope
+        $this->context->forgetVariableMethodsKnownToExist($variable_name);
         $this->context->addScopeVariable($scope_global_variable);
 
         return $this->context;
@@ -1264,6 +1274,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
         // Note that we're not creating a new scope, just
         // adding variables to the existing scope
+        $this->context->forgetVariableMethodsKnownToExist($variable->getName());
         $this->context->addScopeVariable($variable);
 
         return $this->context;
@@ -6673,8 +6684,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     AssignmentVisitor::analyzeSetUnionTypeInContext($code_base, $context, $variable, $new_type, $argument);
                     $context->addScopeVariable($variable);
                 } else {
-                    // This is a Property. Add any compatible new types to the type of the property.
+                    // This is a Property. Add any compatible new types to the type of the property (unless it has a declared type),
+                    // and use the new type in the rest of the scope.
                     AssignmentVisitor::addTypesToPropertyStandalone($code_base, $context, $variable, $new_type);
+                    AssignmentVisitor::recordPropertyAssignedByReference($code_base, $context, $argument, $variable, $new_type);
                 }
             };
             if ($variable instanceof Property) {
