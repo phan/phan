@@ -1,0 +1,6 @@
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $arr - it has union type array{k:string}(real=array{k:string})
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type string
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $w - it has union type string
+%s:84 PhanTypeMismatchArgument Argument 1 ($out) is $s of type string but \ParamOut6164\fa() takes array defined at %s:8

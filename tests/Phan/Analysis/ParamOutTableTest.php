@@ -39,6 +39,28 @@ final class ParamOutTableTest extends TestBase
         'callees with different annotations' => ['$r = \rand(0, 1) ? new S() : new SB();', '$r->iA(ARG);', 'replace', self::A . '|' . self::B],
         'a callee without an annotation' => ['$r = \rand(0, 1) ? new S() : new SN();', '$r->iA(ARG);', 'fallback', self::A],
         'generator' => ['', '$g = gA(ARG);', 'deferred', self::A],
+        'generator method that may be overridden' => ['$obj = new S();', '$g = $obj->gA(ARG);', 'deferred', self::A],
+        'new with several classes' => ['$class = \rand(0, 1) ? N::class : N2::class;', '$n = new $class(ARG);', 'replace', self::A],
+        'dynamic method name' => ["\$obj = new S();\n        \$name = \\rand(0, 1) ? 'iA' : 'iA2';", '$obj->$name(ARG);', 'replace', self::A],
+    ];
+
+    /**
+     * The calls of several functions or methods that take an array by reference and give it the type string:
+     * each of them checks the argument as it is passed (not with the type that another one assigns to it): [statement before the call, the call]
+     */
+    private const INPUT_FORMS = [
+        'union of closures' => ['$f = \rand(0, 1) ? takesArrayA(...) : takesArrayB(...);', '$f(ARG);'],
+        'union of objects' => ['$r = \rand(0, 1) ? new TA() : new TB();', '$r->take(ARG);'],
+        'new with several classes' => ['$class = \rand(0, 1) ? TA::class : TB::class;', '$n = new $class(ARG);'],
+        'dynamic method name' => ["\$r = new TA();\n        \$name = \\rand(0, 1) ? 'take' : 'take2';", '$r->$name(ARG);'],
+    ];
+
+    /** The arguments for INPUT_FORMS: [statement before the call, the argument, the expression whose type is checked, whether it is read through a copy] */
+    private const INPUT_TARGETS = [
+        'variable' => ['$o = [];', '$o', '$o', false],
+        'array element' => ["\$a = ['k' => []];", "\$a['k']", '$a', false],
+        'property' => ['', '$this->u', '$this->u', true],
+        'static property' => ['', 'self::$su', 'self::$su', true],
     ];
 
     /** The arguments: [statement before the call, the argument, the expression whose type is checked, whether it is read through a copy] */
@@ -47,6 +69,7 @@ final class ParamOutTableTest extends TestBase
         'defined variable' => ['$o = [];', '$o', '$o', false],
         'possibly undefined variable' => ['if (\rand(0, 1)) { $o = []; }', '$o', '$o', false],
         'array element' => ["\$a = ['k' => []];", "\$a['k']", '$a', false],
+        'null array element' => ["\$a = ['k' => null];", "\$a['k']", '$a', false],
         'nullable property' => ['', '$this->p', '$this->p', true],
         'non-null property' => ['', '$this->q', '$this->q', true],
         'static property' => ['', 'self::$sp', 'self::$sp', true],
@@ -74,6 +97,49 @@ final class ParamOutTableTest extends TestBase
     }
 
     /**
+     * @return array<string,array{0:string,1:string}>
+     */
+    public static function inputCombinationProvider(): array
+    {
+        $result = [];
+        foreach (self::INPUT_FORMS as $form_name => $_) {
+            foreach (self::INPUT_TARGETS as $target_name => $_) {
+                $result["$form_name, $target_name"] = [$form_name, $target_name];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * @dataProvider inputCombinationProvider
+     */
+    public function testInputCheckedBeforeOutputs(string $form_name, string $target_name): void
+    {
+        $issues_by_line = self::getIssuesByLine();
+        $cell = self::$cells["input: $form_name, $target_name"];
+        $label = "($form_name, $target_name)";
+        $this->assertDoesNotMatchRegularExpression('/PhanTypeMismatch/', \implode("\n", $issues_by_line[$cell['call']] ?? []), "each function checks the argument as it is passed $label");
+        $this->assertSame(self::normalize($target_name === 'array element' ? 'array{k:string}' : 'string'), self::normalize(self::getDebugType($issues_by_line, $cell, $label)), "the type after the call $label");
+    }
+
+    /**
+     * @param array<int,list<string>> $issues_by_line
+     * @param array{call:int,debug:int} $cell
+     */
+    private static function getDebugType(array $issues_by_line, array $cell, string $label): string
+    {
+        // (Phan reports the annotation at the line of the statement before it, or at its own line)
+        $debug = '';
+        for ($line = $cell['call']; $line <= $cell['debug']; $line++) {
+            $debug .= \implode("\n", \preg_grep('/^PhanDebugAnnotation/', $issues_by_line[$line] ?? [])) . "\n";
+        }
+        if (!\preg_match('/^PhanDebugAnnotation .* union type (.*)$/m', $debug, $match)) {
+            throw new RuntimeException("no type for $label: $debug");
+        }
+        return $match[1];
+    }
+
+    /**
      * @dataProvider combinationProvider
      */
     public function testCall(string $form_name, string $target_name): void
@@ -82,15 +148,7 @@ final class ParamOutTableTest extends TestBase
         $cell = self::$cells["$form_name, $target_name"];
         [, , $mode, $out] = self::FORMS[$form_name];
         $label = "($form_name, $target_name)";
-        // (Phan reports the annotation at the line of the statement before it, or at its own line)
-        $debug = '';
-        for ($line = $cell['call']; $line <= $cell['debug']; $line++) {
-            $debug .= \implode("\n", \preg_grep('/^PhanDebugAnnotation/', $issues_by_line[$line] ?? [])) . "\n";
-        }
-        if (!\preg_match('/^PhanDebugAnnotation .* union type (.*)$/m', $debug, $match)) {
-            $this->fail("no type for $label: " . $debug);
-        }
-        $actual = self::normalize($match[1]);
+        $actual = self::normalize(self::getDebugType($issues_by_line, $cell, $label));
         $call_issues = \implode("\n", $issues_by_line[$cell['call']] ?? []);
         if ($mode === 'fallback') {
             // As without the annotations: not the type of the annotation (what the bodies assign, and what the argument was)
@@ -116,6 +174,7 @@ final class ParamOutTableTest extends TestBase
         if ($mode === 'replace' || $mode === 'fallback') {
             switch ($target_name) {
                 case 'array element':
+                case 'null array element':
                     return "array{k:$out}";
                 case 'property of another type':
                     return 'int';
@@ -134,6 +193,8 @@ final class ParamOutTableTest extends TestBase
                 return "$out|array{}" . $undefined;
             case 'array element':
                 return "array{k:$out|array{}}";
+            case 'null array element':
+                return "array{k:$out|null}";
             case 'nullable property':
             case 'static property':
                 // A write that is not tracked: the declared type
@@ -204,6 +265,10 @@ final class ParamOutTableTest extends TestBase
             '    public static function sA(&$o): void { $o = [\'a\' => 1]; }',
             '    /** @param-out array{a:int} $o */',
             '    public function iA(&$o): void { $o = [\'a\' => 1]; }',
+            '    /** @param-out array{a:int} $o */',
+            '    public function iA2(&$o): void { $o = [\'a\' => 1]; }',
+            '    /** @param-out array{a:int} $o */',
+            '    public function gA(&$o): \Generator { $o = [\'a\' => 1]; yield 1; }',
             '}',
             'class S2 {',
             '    /** @param-out array{a:int} $o */',
@@ -221,20 +286,44 @@ final class ParamOutTableTest extends TestBase
             '    /** @param-out array{a:int} $o */',
             '    public function __construct(&$o) { $o = [\'a\' => 1]; }',
             '}',
+            'class N2 {',
+            '    /** @param-out array{a:int} $o */',
+            '    public function __construct(&$o) { $o = [\'a\' => 1]; }',
+            '}',
+            '/** @param-out string $o */',
+            'function takesArrayA(array &$o): void { $o = \'a\'; }',
+            '/** @param-out string $o */',
+            'function takesArrayB(array &$o): void { $o = \'b\'; }',
+            'class TA {',
+            '    /** @param-out string $o */',
+            '    public function __construct(array &$o) { $o = \'a\'; }',
+            '    /** @param-out string $o */',
+            '    public function take(array &$o): void { $o = \'a\'; }',
+            '    /** @param-out string $o */',
+            '    public function take2(array &$o): void { $o = \'b\'; }',
+            '}',
+            'class TB {',
+            '    /** @param-out string $o */',
+            '    public function __construct(array &$o) { $o = \'b\'; }',
+            '    /** @param-out string $o */',
+            '    public function take(array &$o): void { $o = \'b\'; }',
+            '}',
             'class T {',
             '    public ?array $p = null;',
             '    public array $q = [];',
             '    public static ?array $sp = null;',
             '    public int $n = 0;',
+            '    public array|string $u = [];',
+            '    public static array|string $su = [];',
         ];
         $i = 0;
         foreach (self::FORMS as $form_name => [$setup, $call]) {
             foreach (self::TARGETS as $target_name => [$target_setup, $argument, $read, $read_copy]) {
                 $i++;
                 $lines[] = "    public function m$i(): void {";
-                foreach ([$setup, $target_setup] as $statement) {
-                    if ($statement !== '') {
-                        $lines[] = "        $statement";
+                foreach ([$setup, $target_setup] as $statements) {
+                    foreach ($statements !== '' ? \explode("\n", $statements) : [] as $statement) {
+                        $lines[] = '        ' . \trim($statement);
                     }
                 }
                 $lines[] = '        ' . \str_replace('ARG', $argument, $call);
@@ -245,6 +334,26 @@ final class ParamOutTableTest extends TestBase
                 }
                 $lines[] = "        '@phan-debug-var $read';";
                 self::$cells["$form_name, $target_name"] = ['call' => $call_line, 'debug' => \count($lines)];
+                $lines[] = '    }';
+            }
+        }
+        foreach (self::INPUT_FORMS as $form_name => [$setup, $call]) {
+            foreach (self::INPUT_TARGETS as $target_name => [$target_setup, $argument, $read, $read_copy]) {
+                $i++;
+                $lines[] = "    public function m$i(): void {";
+                foreach ([$setup, $target_setup] as $statements) {
+                    foreach ($statements !== '' ? \explode("\n", $statements) : [] as $statement) {
+                        $lines[] = '        ' . \trim($statement);
+                    }
+                }
+                $lines[] = '        ' . \str_replace('ARG', $argument, $call);
+                $call_line = \count($lines);
+                if ($read_copy) {
+                    $lines[] = "        \$read = $read;";
+                    $read = '$read';
+                }
+                $lines[] = "        '@phan-debug-var $read';";
+                self::$cells["input: $form_name, $target_name"] = ['call' => $call_line, 'debug' => \count($lines)];
                 $lines[] = '    }';
             }
         }

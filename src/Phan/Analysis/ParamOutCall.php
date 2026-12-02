@@ -34,6 +34,12 @@ final class ParamOutCall
     /** @var ?array<int,UnionType> the type of each argument after the call that has one (by spl_object_id()), see PostOrderAnalysisVisitor::getParamOutTypesOfArguments() */
     public $types_of_arguments = null;
 
+    /**
+     * @var array<int,array{0:\Closure(UnionType):void,1:UnionType}> the types to assign to the arguments (by spl_object_id()) once the call
+     * has been analyzed for every function or method that it may call (see PostOrderAnalysisVisitor::applyParamOutWrites())
+     */
+    public $pending_writes = [];
+
     public function __construct(Node $node)
     {
         $this->node = $node;

@@ -3280,6 +3280,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         } catch (CodeBaseException) {
             // ignore it.
         }
+        // (After every function that the call may call has checked the arguments as they are passed)
+        $this->applyParamOutWrites($node);
 
         $this->analyzeSpecialFunctionCall($node);
 
@@ -3405,6 +3407,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     $method,
                     $node
                 );
+                $this->applyParamOutWrites($node);
             }
 
             foreach ($class_list as $class) {
@@ -3727,6 +3730,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $method,
                 $node
             );
+            $this->applyParamOutWrites($node);
 
             // Check if method has #[NoDiscard] attribute and return value is ignored
             $this->checkNoDiscardAttribute($node, $method);
@@ -5484,6 +5488,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $method,
             $node
         );
+        $this->applyParamOutWrites($node);
 
         // Check if method has #[NoDiscard] attribute and return value is ignored
         $this->checkNoDiscardAttribute($node, $method);
@@ -6941,6 +6946,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 self::checkPassingPropertyByReference($code_base, $context, $method, $parameter, $argument, $variable, $parameter_offset, $param_out_type);
             }
             $variable_type = $variable->getUnionType();
+            $type_before_call = $variable_type;
         } elseif ($kind === ast\AST_DIM && self::getBaseVariableNodeOfDim($argument)) {
             // `$var[$k]`: createPassByReferenceArgumentInCall() created `$var` and the offset `$k` if they did not exist.
             try {
@@ -6948,6 +6954,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             } catch (IssueException) {
                 return;
             }
+            // (A call that may not run the body keeps what the offset was, null included)
+            $type_before_call = $variable_type;
             if ($variable_type->isNull()) {
                 // The offset is null because the reference created it (or it was null before): the function is expected to assign it,
                 // so null is not kept as one of the types, the same as for a variable that the reference creates.
@@ -6967,9 +6975,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if ($may_not_run && $param_out_call !== null) {
                 $param_out_type = $kind === ast\AST_VAR && $variable instanceof Variable
                     ? $param_out_call->withTypeBeforeCall($variable->getName(), $param_out_type)
-                    : $param_out_type->withUnionType($variable_type);
+                    : $param_out_type->withUnionType($type_before_call);
             }
-            $set_variable_type($param_out_type);
+            if ($param_out_call !== null) {
+                // Assigned after every function or method that the call may call has checked the arguments as they are passed
+                // (see applyParamOutWrites())
+                $param_out_call->pending_writes[\spl_object_id($argument)] = [$set_variable_type, $param_out_type];
+            } else {
+                $set_variable_type($param_out_type);
+            }
             return;
         }
         switch ($parameter->getReferenceType()) {
@@ -7027,7 +7041,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $runs_now = true;
         $is_deferred = false;
         foreach ($this->getPossibleCalleesOfCall($node) as $callee) {
-            if (!$this->callRunsBodyNow($node, $callee)) {
+            // (Also a generator method that may be overridden by one that is not a generator: the argument may keep what it was in either case)
+            if ($callee->hasYield()) {
                 // A generator: the body runs when the generator is iterated, which may be later or never
                 $runs_now = false;
                 $is_deferred = true;
@@ -7060,6 +7075,23 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         return $state;
     }
 
+    /**
+     * Assigns the types of the (at)param-out annotations to the arguments of the call $node, after it was analyzed for every function or method
+     * that it may call. (Assigning them while the call is analyzed for the first one would check the arguments for the next one with them)
+     */
+    private function applyParamOutWrites(Node $node): void
+    {
+        $state = $this->param_out_call;
+        if ($state === null || $state->node !== $node || !$state->pending_writes) {
+            return;
+        }
+        $writes = $state->pending_writes;
+        $state->pending_writes = [];
+        foreach ($writes as [$set_variable_type, $type]) {
+            $set_variable_type($type);
+        }
+    }
+
     /** @var ?ParamOutCall the state of the call that is analyzed (see getParamOutCallState()) */
     private $param_out_call = null;
 
@@ -7080,11 +7112,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 case ast\AST_METHOD_CALL:
                 case ast\AST_NULLSAFE_METHOD_CALL:
                 case ast\AST_STATIC_CALL:
+                    // (A method name that is an expression: the methods of its known string values)
                     $method_name = $node->children['method'];
-                    if (!\is_string($method_name)) {
+                    if (!\is_string($method_name) && !$method_name instanceof Node) {
                         return [];
                     }
                     return (new ContextNode($this->code_base, $this->context, $node))->getMethodList($method_name, $node->kind === ast\AST_STATIC_CALL, true);
+                case ast\AST_NEW:
+                    // `new $class(...)`: the constructor of each class that it may be
+                    return (new ContextNode($this->code_base, $this->context, $node))->getMethodList('__construct', false, false, true);
             }
         } catch (Exception) {
         }
@@ -7221,7 +7257,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         array $argument_list,
         Node $call_node
     ): ?UnionType {
-        $type = $method->getParamOutTypeMap()[$parameter->getName()] ?? null;
+        $is_call_on_object = $call_node->kind === ast\AST_METHOD_CALL || $call_node->kind === ast\AST_NULLSAFE_METHOD_CALL;
+        $type = ($method instanceof Method && $is_call_on_object ? $method->getParamOutTypeMapForReceiver() : $method->getParamOutTypeMap())[$parameter->getName()] ?? null;
         if ($type === null || !($method instanceof Method || $method instanceof Func)) {
             return null;
         }

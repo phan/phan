@@ -2182,10 +2182,11 @@ final class Builder
                 return $this->parameterFromCommentLine($line, false, $i);
             }, $line);
             $this->has_ignored_phpstan_annotation = $has_ignored_phpstan_annotation;
-            if ($param instanceof Parameter && $precedence === self::PARAM_OUT_PLAIN && DeclaredClassIndex::hasUndeclaredClass($this->code_base, $param->getUnionType())) {
-                // As for `(at)phpstan-`: e.g. a type alias of phpstan.neon
-                return;
-            }
+        }
+        if ($param instanceof Parameter && DeclaredClassIndex::hasUndeclaredClass($this->code_base, $param->getUnionType())) {
+            // A class that is not declared (or a type alias that Phan does not know, e.g. of phpstan.neon): the argument would get a type
+            // that every use of it reports. The argument is analyzed as without the annotation. (For all of the forms: the class is not reported here)
+            return;
         }
         // (Without a name, the type was not followed by the variable)
         if (!($param instanceof Parameter) || $param->getName() === '' || $param->getUnionType()->isEmpty()) {
