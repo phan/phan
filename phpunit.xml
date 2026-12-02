@@ -39,6 +39,9 @@
     <testsuite name="IntlTest">
       <file>tests/Phan/IntlTest.php</file>
     </testsuite>
+    <testsuite name="UnloadedExtensionTest">
+      <file>tests/Phan/UnloadedExtensionTest.php</file>
+    </testsuite>
     <testsuite name="LanguageTest">
       <directory>tests/Phan/Language</directory>
     </testsuite>
