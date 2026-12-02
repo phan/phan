@@ -825,7 +825,7 @@ class ContextNode
 
     /**
      * Returns true if $type (the object or class of a call or property read) is empty, or has an alternative other than null,
-     * `static`/`self`, and a class of the code base (or a class-string of one): e.g. `object`, `mixed`, an undeclared class or a template type.
+     * `static`/`self`, and a class of the code base (or a class-string or literal string naming one): e.g. `object`, `mixed`, an undeclared class or a template type.
      * @internal
      */
     public static function hasAlternativeThatIsNotAKnownClass(CodeBase $code_base, UnionType $type): bool
@@ -842,6 +842,17 @@ class ContextNode
                     return true;
                 }
                 continue;
+            }
+            if ($alternative instanceof LiteralStringType) {
+                // `$class::where()` where `$class` is one of the class names of a literal array
+                try {
+                    if ($code_base->hasClassWithFQSEN(FullyQualifiedClassName::fromFullyQualifiedString($alternative->getValue()))) {
+                        continue;
+                    }
+                } catch (Exception) {
+                    // Not a class name
+                }
+                return true;
             }
             if ($alternative instanceof TemplateType || !$alternative->isObjectWithKnownFQSEN() ||
                     !$code_base->hasClassWithFQSEN(FullyQualifiedClassName::fromType($alternative))) {
