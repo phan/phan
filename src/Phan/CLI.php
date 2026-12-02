@@ -1740,8 +1740,8 @@ class CLI
         try {
             foreach ($relative_parts as $i => $part) {
                 $path .= $separator . $part;
-                $candidate = self::normalizePathForExcludeFileRegex($i === $last ? $path : $path . '/', $separator);
-                if (\preg_match($exclude_file_regex, $candidate) > 0) {
+                $candidate = self::findMatchedPathForExcludeFileRegex($exclude_file_regex, $i === $last ? $path : $path . '/', $separator);
+                if ($candidate !== null) {
                     return $candidate;
                 }
             }
@@ -1804,28 +1804,55 @@ class CLI
    [--init-analyze-file=path/to/file.php]
    [--init-no-composer]
 
-  Generates a `.phan/config.php` in the current directory
-  based on the project's composer.json.
-  The logic used to generate the config file is currently very simple.
-  If the directories to analyze contain PHP files with the extensions
-  .inc, .module, .install, .profile, .theme or .engine (e.g. Drupal 7),
-  these extensions are added to 'analyzed_file_extensions'.
-  Some third party classes (e.g. in vendor/)
-  will need to be manually added to 'directory_list' or excluded,
-  and you may end up with a large number of issues to be manually suppressed.
-  See https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base
+  Generates a `.phan/config.php` in the current directory, from the project's
+  composer.json, vendor/composer/installed.json and directory tree
+  (no project code is run, and composer is not invoked):
+
+  - First-party code (analyzed): the "autoload" paths of composer.json,
+    including "files" and the files and glob() directories that those
+    require with paths known without running them; for Laravel, also
+    config/, routes/, bootstrap/ and database/; for Symfony, config/
+    and migrations/; and the PHP scripts of "bin".
+    If composer.json has no usable "autoload" (or covers less than two
+    thirds of the project's PHP files), or there is no composer.json,
+    the top-level directories with PHP files are used instead.
+  - Composer packages (parsed, not analyzed): every package installed in
+    the vendor directory (from installed.json, also those of
+    "require-dev"). Of a huge package required indirectly (more than
+    5,000 PHP files, e.g. google/apiclient-services), only the namespaces
+    the code uses are parsed.
+  - Tests are excluded with exclude_file_regex: the "autoload-dev"
+    directories, the "exclude-from-classmap" patterns that name test,
+    fixture or third-party directories, and directories named tests/Tests
+    (or test/spec with test files) in the project's directories.
+  - Copies of other projects in the project's directories (nested vendor/
+    directories, 3rdparty/, Composer packages of other vendors,
+    well-known libraries such as lib/tcpdf) are added to
+    exclude_analysis_directory_list; --init prints what it classified.
+  - minimum_target_php_version and target_php_version come from the
+    "php" requirement (the oldest allowed version, and the newest one up
+    to the PHP version running Phan).
+  - PHP files with the extensions .inc, .module, .install, .profile,
+    .theme, .engine and .phtml are detected and added to
+    'analyzed_file_extensions'.
+  - 'enable_class_alias_support' is set if the code calls class_alias()
+    with literal class names.
+
+  phan --init prints a summary of what it found. Look at the generated file,
+  and see https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base
 
   [--init-level <level>] affects the generated settings in `.phan/config.php`
     (e.g. null_casts_as_array).
     `--init-level` can be set to 1 (strictest) to 5 (least strict)
   [--init-analyze-dir <dir>] can be used as a relative path alongside directories
     that Phan infers from composer.json's "autoload" settings
+    (directories are then not discovered for a project without autoload)
   [--init-analyze-file <file>] can be used as a relative path alongside files
     that Phan infers from composer.json's "bin" settings
   [--init-no-composer] can be used to tell Phan that the project
     is not a composer project.
-    Phan will not check for composer.json or vendor/,
-    and will not include those paths in the generated config.
+    Phan will not use composer.json (except for the "php" requirement)
+    or the packages of vendor/: the top-level directories are used.
   [--init-overwrite] will allow 'phan --init' to overwrite .phan/config.php.
 
 EOT;
@@ -2723,11 +2750,40 @@ EOB
         string $exclude_file_regex,
         string $path_name
     ): bool {
-        return \preg_match($exclude_file_regex, self::normalizePathForExcludeFileRegex($path_name)) > 0;
+        return self::findMatchedPathForExcludeFileRegex($exclude_file_regex, $path_name) !== null;
     }
 
     /**
-     * Makes exclude_file_regex behave the same way on Linux/Unix and on Windows: on Windows, '\' is replaced with '/'.
+     * Returns the normalized form of $path_name that $exclude_file_regex matches, or null if it matches none of them.
+     *
+     * The path is first matched without its leading `./` (see normalizePathForExcludeFileRegex()).
+     * For compatibility with configs written for older Phan versions, a path that starts with `./`
+     * (from a directory_list entry such as `.` or `./src`) is then also matched as it is (e.g. by `@^\./skip/@`).
+     *
+     * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
+     * @internal
+     */
+    public static function findMatchedPathForExcludeFileRegex(string $exclude_file_regex, string $path_name, string $separator = DIRECTORY_SEPARATOR): ?string
+    {
+        $normalized = self::normalizePathForExcludeFileRegex($path_name, $separator);
+        if (\preg_match($exclude_file_regex, $normalized) > 0) {
+            return $normalized;
+        }
+        if ($separator === '\\') {
+            $path_name = \str_replace('\\', '/', $path_name);
+        }
+        if ($path_name !== $normalized && \preg_match($exclude_file_regex, $path_name) > 0) {
+            return $path_name;
+        }
+        return null;
+    }
+
+    /**
+     * Makes exclude_file_regex behave the same way on Linux/Unix and on Windows, and for every spelling of directory_list:
+     *
+     * - on Windows, '\' is replaced with '/';
+     * - leading `./` is removed, so that the files found through the directory_list entry `.` (`./src/a.php`) or `./src`
+     *   are matched as `src/a.php`, the same relative path as for the entry `src` (and as printed by --dump-parsed-file-list).
      *
      * @param string $separator the directory separator of the platform (a parameter so that tests can check Windows paths)
      * @internal
@@ -2735,9 +2791,9 @@ EOB
     public static function normalizePathForExcludeFileRegex(string $path_name, string $separator = DIRECTORY_SEPARATOR): string
     {
         if ($separator === '\\') {
-            return \str_replace('\\', '/', $path_name);
+            $path_name = \str_replace('\\', '/', $path_name);
         }
-        return $path_name;
+        return \preg_replace('@^(?:\./+)+(?=[^/])@', '', $path_name);
     }
 
     // Bound the percentage to [0, 1]
