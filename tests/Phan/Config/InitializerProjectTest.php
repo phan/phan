@@ -965,6 +965,31 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * File-level patterns of exclude-from-classmap in a psr-4 root: a file that Composer still autoloads through psr-4 is parsed
+     * (`/src/Legacy.php`, `src/Old*.php`); test files and bundled third-party code are excluded.
+     */
+    public function testFileLevelExcludeFromClassmapInPsr4Root(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['autoload' => [
+                'psr-4' => ['App\\' => 'src/'],
+                'exclude-from-classmap' => ['/src/Legacy.php', 'src/Old*.php', 'src/*Test.php', 'src/ThirdParty/Kint/Kint.php'],
+            ]]),
+            'src/App.php' => "<?php\n",
+            'src/Legacy.php' => "<?php\nnamespace App;\nclass Legacy {}\n",
+            'src/OldThing.php' => "<?php\nnamespace App;\nclass OldThing {}\n",
+            'src/AppTest.php' => "<?php\n",
+            'src/ThirdParty/Kint/Kint.php' => "<?php\nnamespace Kint;\nclass Kint {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
+        ]);
+        [$settings] = $this->runInit($root);
+        $this->assertSame(
+            ['src/App.php', 'src/Legacy.php', 'src/OldThing.php'],
+            self::parsedAmong($settings, ['src/App.php', 'src/Legacy.php', 'src/OldThing.php', 'src/AppTest.php', 'src/ThirdParty/Kint/Kint.php'])
+        );
+    }
+
+    /**
      * No pattern that --init generates excludes a directory or file that non-dev autoload maps (or a file that autoload.files includes):
      * test-directory names, path lists, exclude-from-classmap, templates, bootstrap/cache and the tests of nested vendor directories.
      */
