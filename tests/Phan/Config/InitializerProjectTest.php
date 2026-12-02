@@ -1086,7 +1086,8 @@ final class InitializerProjectTest extends TestBase
             'vendor/composer/installed.json' => self::json(self::installedJson([
                 ['name' => 'acme/fns', 'install-path' => '../acme/fns', 'autoload' => ['files' => ['loader.php']]],
             ])),
-            'vendor/acme/fns/loader.php' => "<?php\nrequire_once __DIR__ . '/lib/bootstrap.php';\n",
+            'vendor/acme/fns/loader.php' => "<?php\nrequire_once __DIR__ . '/lib/bootstrap.php';\nrequire_once __DIR__ . '/vendor/autoload.php';\n",
+            'vendor/acme/fns/vendor/autoload.php' => "<?php\n",
             'vendor/acme/fns/lib/bootstrap.php' => "<?php\nrequire_once __DIR__ . '/functions.php';\nrequire_once __DIR__ . '/../../other/x.php';\n",
             'vendor/acme/fns/lib/functions.php' => "<?php\nrequire_once __DIR__ . '/../loader.php';\nfunction acme() {}\n",
             'vendor/acme/other/x.php' => "<?php\n",

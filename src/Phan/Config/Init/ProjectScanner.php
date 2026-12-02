@@ -2061,7 +2061,8 @@ final class ProjectScanner
                 $package_prefix = InstalledPackages::normalizeAbsolutePath($package_path) . '/';
                 foreach (StaticIncludeResolver::findIncludes($node, $absolute)[0] as $included) {
                     $included = InstalledPackages::normalizeAbsolutePath($included);
-                    if (str_starts_with($included, $package_prefix)) {
+                    // (Not into a vendor directory bundled in the package, such as rector/rector's vendor/autoload.php)
+                    if (str_starts_with($included, $package_prefix) && !\str_contains(\substr($included, \strlen($package_prefix) - 1), '/vendor/')) {
                         $this->addVendorPath($included, $tests_regex, $directories, $files, $package_path, $depth + 1);
                     }
                 }
