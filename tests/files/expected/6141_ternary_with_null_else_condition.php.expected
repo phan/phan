@@ -6,3 +6,12 @@
 %s:79 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $deployment of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
 %s:86 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $d->next of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
 %s:93 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $a of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:98 PhanCoalescingAlwaysNull Using ($d = null) of type null as the left hand side of a null coalescing (??) operation. The left hand side may be unnecessary.
+%s:100 PhanTypeMismatchArgumentReal Argument 1 ($d) is $d of type null but \take6141() takes \Deployment6141 defined at %s:9
+%s:116 PhanPossiblyInfiniteLoop The loop condition $source does not seem to change within the loop and nothing seems to exit the loop
+%s:117 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $d of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:125 PhanUnusedVariable Unused definition of variable $ok
+%s:133 PhanUnusedVariable Unused definition of variable $ok
+%s:136 PhanTypeMismatchArgumentNullable Argument 1 ($f) is $b of type ?\Foo6141 but \takeFoo6141() takes \Foo6141 defined at %s:123 (expected type to be non-nullable)
+%s:141 PhanUnusedVariable Unused definition of variable $ok
+%s:144 PhanTypeMismatchArgumentNullable Argument 1 ($f) is $b of type ?\Foo6141 but \takeFoo6141() takes \Foo6141 defined at %s:123 (expected type to be non-nullable)

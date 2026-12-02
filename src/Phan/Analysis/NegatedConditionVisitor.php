@@ -326,13 +326,13 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
             $this->checkRedundantOrImpossibleTruthyCondition($node, $this->context, null, false);
             return $this->context;
         }
-        $raw_function_name = self::getFunctionName($node);
-        if (!\is_string($raw_function_name)) {
+        // (Not for a function of the namespace with the same name as the global function)
+        $function_name = self::getGlobalFunctionName($node, $this->context, $this->code_base);
+        if (!\is_string($function_name)) {
             return $this->context;
         }
         $args = $args_node->children;
 
-        $function_name = \strtolower(\ltrim($raw_function_name, '\\'));
         if ($function_name === 'array_key_exists') {
             // @phan-suppress-next-line PhanPartialTypeMismatchArgument
             return $this->analyzeArrayKeyExistsNegation($args);

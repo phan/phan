@@ -3219,11 +3219,10 @@ class ContextNode
         if (\count($arg_list) !== 1 || !isset($arg_list[0])) {
             return $node;
         }
-        $raw_function_name = ConditionVisitor::getFunctionName($node);
+        $raw_function_name = ConditionVisitor::getGlobalFunctionName($node, $this->context, $this->code_base);
         if (!is_string($raw_function_name)) {
             return $node;
         }
-        $raw_function_name = \strtolower($raw_function_name);
         if (!isset(self::TYPE_CHECK_SET[$raw_function_name])) {
             return $node;
         }

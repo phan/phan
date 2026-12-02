@@ -742,8 +742,12 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 if (($variable->phan_condition_scope ?? null) === PostOrderAnalysisVisitor::getConditionScopeKey($this->context)) {
                     $cond_expr = $variable->phan_condition_expr;
                     $lineage = $variable->phan_condition_lineage ?? null;
+                    $token = $variable->phan_condition_token ?? null;
                     if (\is_array($lineage) && !CorrelatedDefinedness::isLineageOfConditionCurrent($lineage, $this->context)) {
                         // (Recorded for `$x = cond ? expr : null`, and $x or a variable of cond has another value now)
+                        $cond_expr = null;
+                    } elseif ($token instanceof LineageToken && !CorrelatedDefinedness::hasLineage($variable, $token)) {
+                        // (The variable was assigned another value, e.g. by `[$x] = ...` or a reference, which copied the expression)
                         $cond_expr = null;
                     }
                 }
@@ -1676,7 +1680,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         // TODO: Also implement this for visitStaticCall, visitMethodCall, etc?
         $this->context = (new BlockAnalysisVisitor($this->code_base, $this->context))->__invoke($node);
 
-        $raw_function_name = self::getFunctionName($node);
+        // (Not for a function of the namespace with the same name as the global function)
+        $raw_function_name = self::getGlobalFunctionName($node, $this->context, $this->code_base);
         if (!\is_string($raw_function_name)) {
             return $this->context;
         }

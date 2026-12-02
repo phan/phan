@@ -199,13 +199,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!$variable) {
             return;
         }
-        $lineage = CorrelatedDefinedness::lineageOfCondition($cond, $variable, $context, $code_base);
+        $lineage = CorrelatedDefinedness::lineageOfCondition($cond, $expr_node, $variable, $context, $code_base);
         if ($lineage === null) {
             return;
         }
         $variable->phan_condition_expr = $cond;
         $variable->phan_condition_scope = self::getConditionScopeKey($context);
         $variable->phan_condition_lineage = $lineage;
+        unset($variable->phan_condition_token);
     }
 
     /**
@@ -337,6 +338,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     // The variables in $expr_node are those of this function-like scope:
                     // a closure or arrow function capturing this variable must not re-apply it (see ConditionVisitor::visitVar())
                     $variable->phan_condition_scope = self::getConditionScopeKey($context);
+                    // Only while the variable has this value (not after another assignment that copies this variable, see ConditionVisitor::visitVar())
+                    $variable->phan_condition_token = CorrelatedDefinedness::lineageOfAssignedVariable($variable);
+                    unset($variable->phan_condition_lineage);
                 }
             }
         } elseif ($var_node->kind === ast\AST_VAR && $expr_node instanceof Node && $expr_node->kind === ast\AST_CONDITIONAL) {

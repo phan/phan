@@ -312,3 +312,223 @@ function nested_closure_variables6140(string $kind): void {
     };
     $f('a');
 }
+
+// Values that change without an assignment of the variable in the function body
+
+function internal_reference6140(string $kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    settype($kind, 'string');
+    if ($kind === 'a') {
+        use6140($value);  // should warn: settype() takes $kind by reference
+    }
+}
+
+function unknown_method6140(string $kind, $object): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $object->unknownMethod($kind);
+    if ($kind === 'a') {
+        use6140($value);  // should warn: the method may take $kind by reference
+    }
+}
+
+function reference_parameter6140(string &$kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    may_throw6140();
+    if ($kind === 'a') {
+        use6140($value);  // should warn: the caller's variable may be modified by the call
+    }
+}
+
+function global_variable6140(): void {
+    global $kind6140;
+    if ($kind6140 === 'a') {
+        $value = 1;
+    }
+    $GLOBALS['kind6140'] = 'a';
+    if ($kind6140 === 'a') {
+        use6140($value);  // should warn: a global variable
+    }
+}
+
+function static_variable6140(bool $recurse): void {
+    static $kind = null;
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    if ($recurse) {
+        static_variable6140(false);
+    }
+    if ($kind === 'a') {
+        use6140($value);  // should warn: the recursive call may modify the static variable
+    }
+}
+
+function foreach_reference6140(array $kinds): void {
+    foreach ($kinds as &$kind) {
+    }
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $kinds[0] = 'a';
+    if ($kind === 'a') {
+        use6140($value);  // should warn: $kind refers to an element of $kinds
+    }
+}
+
+function list_reference6140(array $kinds): void {
+    [&$kind] = $kinds;
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $kinds[0] = 'a';
+    if ($kind === 'a') {
+        use6140($value);  // should warn: $kind refers to an element of $kinds
+    }
+}
+
+function closure_body_reference6140(string $kind): void {
+    $f = function () use (&$kind): void {
+        if ($kind === 'a') {
+            $value = 1;
+        }
+        may_throw6140();
+        if ($kind === 'a') {
+            use6140($value);  // should warn: $kind is a reference to a variable of the function
+        }
+    };
+    $f();
+}
+
+function variable_variable6140(string $kind, string $name): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $$name = 'a';
+    if ($kind === 'a') {
+        use6140($value);  // should warn
+    }
+}
+
+function extract6140(string $kind, array $vars): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    extract($vars);
+    if ($kind === 'a') {
+        use6140($value);  // should warn
+    }
+}
+
+function eval6140(string $kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    eval('$kind = "a";');
+    if ($kind === 'a') {
+        use6140($value);  // should warn
+    }
+}
+
+function include6140(string $kind, string $path): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    include $path;
+    if ($kind === 'a') {
+        use6140($value);  // should warn
+    }
+}
+
+function goto6140(string $kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    again:
+    if ($kind === 'a') {
+        use6140($value);  // should warn: a backward goto is a loop
+    }
+    if ($kind !== 'a') {
+        $kind = 'a';
+        goto again;
+    }
+}
+
+function &reference_generator6140(string $kind): Generator {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    yield $kind;
+    if ($kind === 'a') {
+        use6140($value);  // should warn: the consumer may have modified $kind through the reference
+    }
+}
+
+function finally6140(string $kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    try {
+        $kind = 'a';
+        may_throw6140();
+    } finally {
+        if ($kind === 'a') {
+            use6140($value);  // should warn
+        }
+    }
+}
+
+function side_effect_in_condition6140(string $kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    if ($kind !== 'a' && settype($kind, 'string')) {
+        return;
+    }
+    if ($kind === 'a') {
+        use6140($value);  // should warn: settype() may have modified $kind
+    }
+}
+
+class Methods6140 {
+    public function plain(string $kind): void {}
+    public function byReference(string &$kind): void { $kind = 'a'; }
+    public function __call(string $name, array $args): void {}
+    public static function staticPlain(string $kind): void {}
+
+    public function passedToMethods(string $kind): void {
+        if ($kind === 'a') {
+            $value = 1;
+        }
+        $this->plain($kind);
+        self::staticPlain($kind);
+        if ($kind === 'a') {
+            use6140($value);  // defined: these methods take $kind by value
+        }
+    }
+
+    public function passedByReference(string $kind): void {
+        if ($kind === 'a') {
+            $value = 1;
+        }
+        $this->byReference($kind);
+        if ($kind === 'a') {
+            use6140($value);  // should warn
+        }
+    }
+
+    public function passedToMagicMethod(string $kind): void {
+        if ($kind === 'a') {
+            $value = 1;
+        }
+        $this->undeclared($kind);
+        if ($kind === 'a') {
+            use6140($value);  // should warn: __call() is not the method that is called
+        }
+    }
+}

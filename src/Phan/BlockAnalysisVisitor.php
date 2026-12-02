@@ -1171,6 +1171,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             );
         }
         $context = $context->withEnterLoop($node);
+        // (Before the condition of the loop is analyzed: it is evaluated again after an iteration has modified the variables)
+        CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node, $this->code_base);
 
         $condition_node = $node->children['cond'];
         if ($condition_node instanceof Node) {
@@ -1257,7 +1259,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $node
         );
 
-        CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node);
         $context = $this->analyzeAndGetUpdatedContext(
             LoopCarriedVariables::addToContext(
                 $context->withScope(
@@ -1350,6 +1351,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $context = $this->context->withLineNumberStart(
             $node->lineno
         )->withEnterLoop($node);
+        // (Before the condition of the loop is analyzed: it is evaluated again after an iteration has modified the variables)
+        CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node, $this->code_base);
 
         // Let any configured plugins do a pre-order
         // analysis of the node.
@@ -1416,7 +1419,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             $node
         );
 
-        CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node);
         $context = $this->analyzeAndGetUpdatedContext(
             LoopCarriedVariables::addToContext(
                 $context->withScope(
@@ -1572,6 +1574,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $code_base = $this->code_base;
         $context = $this->context;
         $context->setLineNumberStart($node->lineno);
+        // (Before the loop is analyzed)
+        CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node, $this->code_base);
 
         $expr_node = $node->children['expr'];
 
@@ -1657,7 +1661,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $stmts_node = $node->children['stmts'];
         if ($stmts_node instanceof Node) {
-            CorrelatedDefinedness::forgetVariablesWrittenInLoop($inner_context, $node);
             $inner_context = $this->analyzeAndGetUpdatedContext(LoopCarriedVariables::addToContext($inner_context, $node, [$stmts_node]), $node, $stmts_node);
         }
 
@@ -2006,6 +2009,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $context = $this->context;
         $context->setLineNumberStart($node->lineno);
         $context = $context->withEnterLoop($node);
+        // (Before the loop is analyzed)
+        CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node, $this->code_base);
 
 
         // Visit the given node populating the code base
@@ -2031,7 +2036,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         // (copied from visit(), this ensures plugins and other code get called)
         $stmts_node = $node->children['stmts'];
         if ($stmts_node instanceof Node) {
-            CorrelatedDefinedness::forgetVariablesWrittenInLoop($context, $node);
             $context = $this->analyzeAndGetUpdatedContext(LoopCarriedVariables::addToContext($context, $node, [$stmts_node, $node->children['cond']]), $node, $stmts_node);
         }
         $cond_node = $node->children['cond'];

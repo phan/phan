@@ -29,3 +29,25 @@
 %s:300 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
 %s:306 PhanUnusedVariable Unused definition of variable $value
 %s:310 PhanUndeclaredVariable Variable $value is undeclared
+%s:324 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:334 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:344 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:355 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:368 PhanUndeclaredVariable Variable $value is undeclared
+%s:375 PhanPossiblyUndeclaredVariable Variable $kind is possibly undeclared
+%s:378 PhanUnusedVariable Unused definition of variable $kinds
+%s:379 PhanPossiblyUndeclaredVariable Variable $kind is possibly undeclared
+%s:380 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:389 PhanUnusedVariable Unused definition of variable $kinds
+%s:391 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:402 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:414 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:434 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:444 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:454 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:457 PhanUnusedVariable Unused definition of variable $kind
+%s:468 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:481 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:494 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:521 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:531 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
