@@ -1234,7 +1234,14 @@ final class ProjectScanner
                     break;
                 }
             }
-            if ($protected || $this->matchesProductionCodeInPsrRoot($regex, $this->isFilePattern($base, $pattern))) {
+            $is_file_pattern = $this->isFilePattern($base, $pattern);
+            // (The directories that can have the files of a file pattern: those that the pattern of its directory part matches)
+            $directory_part = \dirname('/' . \trim(\str_replace('\\', '/', $pattern), '/'));
+            $directory_regex = $is_file_pattern && $directory_part !== '/' ? self::convertExcludeFromClassmapPattern($base, $directory_part) : null;
+            if ($directory_regex === null && $is_file_pattern) {
+                $directory_regex = $base === '.' ? '^$' : '^' . \preg_quote($base, '@') . '$';
+            }
+            if ($protected || $this->matchesProductionCodeInPsrRoot($regex, $is_file_pattern, $directory_regex)) {
                 // (exclude-from-classmap only affects the classmap: Composer still autoloads the classes of a psr-4 or psr-0 root.
                 // Only patterns of tests are applied there, as everywhere else in a psr-4 root.)
                 continue;
@@ -1250,7 +1257,7 @@ final class ProjectScanner
      * Returns true if the regex matches a walked directory (or a file directly in one) in a psr-4 or psr-0 root of autoload
      * that is not below a directory of tests, fixtures or dependencies (EXCLUDABLE_IN_PSR_ROOT) of that root, and not third-party code.
      */
-    private function matchesProductionCodeInPsrRoot(string $regex, bool $file_level = false): bool
+    private function matchesProductionCodeInPsrRoot(string $regex, bool $file_level = false, ?string $directory_regex = null): bool
     {
         $walker = $this->walker;
         if (!$walker || count($this->psr_roots) === 0) {
@@ -1280,7 +1287,8 @@ final class ProjectScanner
                 if (\preg_match("@$regex@", $prefix . 'Probe.php') || ($prefix !== '' && \preg_match("@$regex@", $prefix))) {
                     return true;
                 }
-                if ($file_level && (($walker->php_files[$dir] ?? 0) > 0 || isset($walker->other_files[$dir]))) {
+                if ($file_level && (($walker->php_files[$dir] ?? 0) > 0 || isset($walker->other_files[$dir])) &&
+                    ($directory_regex === null || \preg_match("@$directory_regex@", $dir === '' ? '' : $dir))) {
                     // A pattern of files (`/src/Legacy.php`, `src/Old*.php`): check the files of the directory
                     // (except files of tests, which --init excludes anyway). Too many directories to read: don't apply the pattern.
                     if (++$scanned_directories > self::MAX_DIRECTORIES_FOR_FILE_PATTERNS) {
@@ -1301,8 +1309,8 @@ final class ProjectScanner
     public const MAX_DIRECTORIES_FOR_FILE_PATTERNS = 5000;
 
     /**
-     * Returns true if a pattern of exclude-from-classmap is about files: its last component has a `.` or a `*` and it doesn't end with `/`,
-     * or it names an existing file.
+     * Returns true if a pattern of exclude-from-classmap is about files: its last component has a `.` or a `*` (but is not `**`)
+     * and it doesn't end with `/`, or it names an existing file.
      */
     private function isFilePattern(string $base, string $pattern): bool
     {
@@ -1311,6 +1319,10 @@ final class ProjectScanner
             return false;
         }
         $last = \basename($pattern);
+        if ($last === '**') {
+            // (`**/Test/Unit/**`: everything below the directories)
+            return false;
+        }
         if (\str_contains($last, '.') || \str_contains($last, '*')) {
             return true;
         }
