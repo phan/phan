@@ -1825,9 +1825,11 @@ class Context extends FileRef
      * (`$b = $a; $b->data = [...];` changes `$a->data`). Modifies this context:
      * the type inferred for `->$property_name` of the other receivers also gets $written_type (the type the property may have after the write),
      * or, for null (anything may have been written), is forgotten.
+     * A receiver whose classes cannot be those of the written object (unrelated classes, a final class) is left as it is.
      */
-    public function widenPropertyOverridesOfOtherReceiversInPlace(string $receiver, string $property_name, ?UnionType $written_type): void
+    public function widenPropertyOverridesOfOtherReceiversInPlace(CodeBase $code_base, string $receiver, string $property_name, ?UnionType $written_type): void
     {
+        $receiver_type = $this->scope->getVariableByNameOrNull($receiver)?->getUnionType();
         foreach ($this->scope->getVariableMap() as $variable_name => $variable) {
             $variable_name = (string)$variable_name;
             if ($variable_name === self::VAR_NAME_THIS_PROPERTIES) {
@@ -1838,6 +1840,9 @@ class Context extends FileRef
                 continue;
             }
             if ($other === $receiver) {
+                continue;
+            }
+            if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $this->scope->getVariableByNameOrNull($other)?->getUnionType())) {
                 continue;
             }
             $type = $variable->getUnionType();
@@ -1857,6 +1862,62 @@ class Context extends FileRef
             $variable->setUnionType($new_type->isEmpty() ? ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType() : $new_type);
             $this->addScopeVariable($variable);
         }
+    }
+
+    /**
+     * Returns false if no object can have a type of $a and a type of $b: each pair of their classes is unrelated
+     * (neither is a subtype of the other) and either both are classes or one is a final class or an enum.
+     * When in doubt (a type that is not a known class, an interface that a subclass may implement), returns true:
+     * the other receiver is widened, which can only make its type less precise, not stale.
+     */
+    private static function mayBeSameObject(CodeBase $code_base, UnionType $a, ?UnionType $b): bool
+    {
+        if ($b === null) {
+            return true;
+        }
+        $classes_a = self::getClassesOfObjectType($code_base, $a);
+        $classes_b = self::getClassesOfObjectType($code_base, $b);
+        if ($classes_a === null || $classes_b === null) {
+            return true;
+        }
+        foreach ($classes_a as [$type_a, $class_a]) {
+            foreach ($classes_b as [$type_b, $class_b]) {
+                if ($type_a->asExpandedTypes($code_base)->hasType($type_b) || $type_b->asExpandedTypes($code_base)->hasType($type_a)) {
+                    return true;
+                }
+                $is_class_a = !$class_a->isInterface() && !$class_a->isTrait();
+                $is_class_b = !$class_b->isInterface() && !$class_b->isTrait();
+                $is_final_a = $is_class_a && ($class_a->isFinal() || $class_a->isEnum());
+                $is_final_b = $is_class_b && ($class_b->isFinal() || $class_b->isEnum());
+                if (!(($is_class_a && $is_class_b) || $is_final_a || $is_final_b)) {
+                    // e.g. an interface and a class that is not final: a subclass may implement it
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @return ?list<array{0:Type,1:Clazz}> the classes of the object types (not null), or null if a type is not a known class
+     */
+    private static function getClassesOfObjectType(CodeBase $code_base, UnionType $union_type): ?array
+    {
+        $result = [];
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type->isNullable() && $type instanceof \Phan\Language\Type\NullType) {
+                continue;
+            }
+            if (!$type->isObjectWithKnownFQSEN()) {
+                return null;
+            }
+            $fqsen = FullyQualifiedClassName::fromType($type);
+            if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                return null;
+            }
+            $result[] = [$type->withIsNullable(false), $code_base->getClassByFQSEN($fqsen)];
+        }
+        return $result ?: null;
     }
 
     /**

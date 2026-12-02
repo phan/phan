@@ -4038,7 +4038,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $property = null;
             }
             if ($property) {
-                PropertyWrites::applyContentsWriteToStaticPropertyInPlace($context, $key, $property);
+                PropertyWrites::applyContentsWriteToStaticPropertyInPlace($this->code_base, $context, $key, $property);
             } else {
                 $context->forgetStaticPropertyOverridesInPlace([$key]);
             }
@@ -6483,7 +6483,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         // What the call may assign: before the arguments passed by reference get the types that the call assigns to them
-        if (!$this->isStaticCallOnClassInScope($node)) {
+        // (Calling a generator function only creates the generator: its body runs later)
+        if (!$method->hasYield() && !$this->isStaticCallOnClassInScope($node)) {
             $widened_keys = $this->widenStaticPropertyOverridesAssignedByCallee($context, $method);
             if (!$method->isPHPInternal()) {
                 // The static properties of other classes may be assigned by the functions that this one calls, which are not looked at:

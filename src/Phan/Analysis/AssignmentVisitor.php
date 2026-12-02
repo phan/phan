@@ -1429,7 +1429,7 @@ class AssignmentVisitor extends AnalysisVisitor
             $this->recordAssignmentToDeclaredPropertyOfVariable($expr_node, $candidate_properties, $node);
             if ($receiver_variable_name !== null) {
                 // Another variable (or `$this`) may refer to the same object
-                PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->context, $receiver_variable_name, $property_name);
+                PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->code_base, $this->context, $receiver_variable_name, $property_name);
             }
             try {
                 return $this->analyzePropAssignment($class_with_property, $property, $node);
@@ -1440,7 +1440,7 @@ class AssignmentVisitor extends AnalysisVisitor
 
         if ($receiver_variable_name !== null) {
             // Another variable (or `$this`) may refer to the same object
-            $this->context->widenPropertyOverridesOfOtherReceiversInPlace($receiver_variable_name, $property_name, null);
+            $this->context->widenPropertyOverridesOfOtherReceiversInPlace($this->code_base, $receiver_variable_name, $property_name, null);
         }
         // Check if it is a built in class with dynamic properties but (possibly) no __set, such as SimpleXMLElement or stdClass or V8Js
         $is_class_with_arbitrary_types = isset($class_list[0]) ? $class_list[0]->hasDynamicProperties($this->code_base) : false;
@@ -1988,27 +1988,55 @@ class AssignmentVisitor extends AnalysisVisitor
     private function recordTypeOfDeclaredPropertyOfVariable(string $variable_name, array $properties, UnionType $new_type): void
     {
         $property_name = $properties[0]->getName();
-        /** @var ?UnionType $result */
-        $result = null;
-        foreach ($properties as $property) {
-            if ($new_type->isEmpty() || $new_type->hasMixedOrNonEmptyMixedType()
-                || !$new_type->canCastToUnionType($property->getUnionType(), $this->code_base)) {
-                $result = null;
-                break;
-            }
-            $stored_type = self::getTypeStoredByAssignmentToProperty($this->code_base, $this->context, $property, $new_type, false);
-            if ($stored_type === null) {
-                $result = null;
-                break;
-            }
-            // (`int|float`: 1 is stored as 1 or as 1.0)
-            $result = $result !== null ? $result->withUnionType($stored_type) : $stored_type;
-        }
+        $result = self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $new_type, false);
         if ($result === null) {
             $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
             return;
         }
         $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $result);
+    }
+
+    /**
+     * The type stored by an assignment of $new_type to the property, for each of the candidates (one per class that the receiver may be
+     * an instance of): `int|float` stores 1 as 1 or as 1.0. Null if the type is not known, not compatible, or what is stored is not known.
+     * @param non-empty-list<Property> $properties
+     */
+    private static function getTypeStoredInCandidateProperties(CodeBase $code_base, Context $context, array $properties, UnionType $new_type, bool $is_this_receiver): ?UnionType
+    {
+        /** @var ?UnionType $result */
+        $result = null;
+        foreach ($properties as $property) {
+            if ($new_type->isEmpty() || $new_type->hasMixedOrNonEmptyMixedType()
+                || !$new_type->canCastToUnionType($property->getUnionType(), $code_base)) {
+                return null;
+            }
+            $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $new_type, $is_this_receiver);
+            if ($stored_type === null) {
+                return null;
+            }
+            $result = $result !== null ? $result->withUnionType($stored_type) : $stored_type;
+        }
+        return $result;
+    }
+
+    /**
+     * The property with the name of $property of each class that the receiver $expr_node may be an instance of ([$property] if not known)
+     * @return non-empty-list<Property>
+     */
+    private static function getCandidateProperties(CodeBase $code_base, Context $context, Node $expr_node, Property $property): array
+    {
+        try {
+            $class_list = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr_node, false)->asClassList($code_base, $context);
+            $result = [];
+            foreach ($class_list as $clazz) {
+                if ($clazz->hasPropertyWithName($code_base, $property->getName())) {
+                    $result[] = $clazz->getPropertyByName($code_base, $property->getName());
+                }
+            }
+        } catch (\Exception) {
+            return [$property];
+        }
+        return $result ?: [$property];
     }
 
     /**
@@ -2035,10 +2063,10 @@ class AssignmentVisitor extends AnalysisVisitor
                 ? $this->context->withThisPropertySetToTypeByName($property_name, $new_type)
                 : $this->context->withoutThisPropertyOverrides([$property_name]);
         } else {
-            $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, [$property], $element_type);
+            $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, self::getCandidateProperties($this->code_base, $this->context, $expr_node, $property), $element_type);
         }
         // Another variable (or `$this`) may refer to the same object
-        PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->context, $variable_name, $property->getName());
+        PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->code_base, $this->context, $variable_name, $property->getName());
     }
 
     /**
@@ -2978,13 +3006,11 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
             return;
         }
-        $stored_type = null;
-        if (!$type->isEmpty() && !$type->hasMixedOrNonEmptyMixedType() && $type->canCastToUnionType($property->getUnionType(), $code_base)) {
-            $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type, $variable_name === 'this');
-        }
+        $properties = $variable_name === 'this' ? [$property] : self::getCandidateProperties($code_base, $context, $expr, $property);
+        $stored_type = self::getTypeStoredInCandidateProperties($code_base, $context, $properties, $type, $variable_name === 'this');
         $context->setPropertyTypeInPlace($variable_name, $property->getName(), $stored_type);
         // Another variable (or `$this`) may refer to the same object
-        PropertyWrites::widenOtherReceiversToTypeAfterWrite($context, $variable_name, $property->getName());
+        PropertyWrites::widenOtherReceiversToTypeAfterWrite($code_base, $context, $variable_name, $property->getName());
     }
 
     /**

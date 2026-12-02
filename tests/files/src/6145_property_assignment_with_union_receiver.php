@@ -23,3 +23,18 @@ function unionReceiverNullable(IntBox|FloatBox $box): void {
     $box->s = null;
     takesString($box->s);  // reported
 }
+
+// Destructuring and a by-reference output store the value in the property of either class, as an assignment does
+function unionReceiverDestructuring(IntBox|FloatBox $box): void {
+    [$box->p] = [1];
+    if ($box instanceof IntBox) {
+        takesInt($box->p);  // not reported: 1 (or 1.0 for a FloatBox)
+    }
+}
+
+class Matches1 { public array $m = []; }
+class Matches2 { public ?array $m = null; }
+function unionReceiverByReference(Matches1|Matches2 $box): int {
+    \preg_match('/x/', 'x', $box->m);
+    return \count($box->m);  // not reported: an array in either class
+}

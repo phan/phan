@@ -66,7 +66,7 @@ final class PropertyWrites
     public static function withWrite(CodeBase $code_base, Context $context, Node|string|int|float|null $node, int $kind): Context
     {
         foreach (self::getTargets($code_base, $context, $node) as $target) {
-            $context = self::applyToTarget($context, $target, $kind, false);
+            $context = self::applyToTarget($code_base, $context, $target, $kind, false);
         }
         return $context;
     }
@@ -78,7 +78,7 @@ final class PropertyWrites
     public static function applyWriteInPlace(CodeBase $code_base, Context $context, Node|string|int|float|null $node, int $kind): void
     {
         foreach (self::getTargets($code_base, $context, $node) as $target) {
-            self::applyToTarget($context, $target, $kind, true);
+            self::applyToTarget($code_base, $context, $target, $kind, true);
         }
     }
 
@@ -87,7 +87,7 @@ final class PropertyWrites
      *        the name of the property (or the key of a static property), or null for all of them, the property if known,
      *        whether something inside the property is written (an offset of it)]
      */
-    private static function applyToTarget(Context $context, array $target, int $kind, bool $in_place): Context
+    private static function applyToTarget(CodeBase $code_base, Context $context, array $target, int $kind, bool $in_place): Context
     {
         [$receiver, $name, $property, $is_inside] = $target;
         if ($name === null) {
@@ -112,6 +112,7 @@ final class PropertyWrites
             // Another variable (or `$this`) may refer to the same object: it may have any value after a reference to the whole property,
             // and it is not null if it was not null after the other writes.
             $context->widenPropertyOverridesOfOtherReceiversInPlace(
+                $code_base,
                 $receiver,
                 $name,
                 $property && $kind !== self::WRITE_FORGET && ($is_inside || $kind !== self::WRITE_REFERENCE) ? self::getTypeAfterUntrackedWrite($property) : null
@@ -135,9 +136,10 @@ final class PropertyWrites
      * After a write to `$receiver->$name` (not static): another variable (or `$this`) may refer to the same object,
      * so what was inferred about its property also gets the type of `$receiver->$name` after the write. Modifies $context.
      */
-    public static function widenOtherReceiversToTypeAfterWrite(Context $context, string $receiver, string $name): void
+    public static function widenOtherReceiversToTypeAfterWrite(CodeBase $code_base, Context $context, string $receiver, string $name): void
     {
         $context->widenPropertyOverridesOfOtherReceiversInPlace(
+            $code_base,
             $receiver,
             $name,
             $receiver === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($receiver, $name)
@@ -147,9 +149,9 @@ final class PropertyWrites
     /**
      * A call may have assigned the static property $key (of another class): see WRITE_CONTENTS. Modifies $context.
      */
-    public static function applyContentsWriteToStaticPropertyInPlace(Context $context, string $key, Property $property): void
+    public static function applyContentsWriteToStaticPropertyInPlace(CodeBase $code_base, Context $context, string $key, Property $property): void
     {
-        self::applyToTarget($context, ['', $key, $property, false], self::WRITE_CONTENTS, true);
+        self::applyToTarget($code_base, $context, ['', $key, $property, false], self::WRITE_CONTENTS, true);
     }
 
     /**
