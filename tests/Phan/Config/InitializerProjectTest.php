@@ -948,9 +948,11 @@ final class InitializerProjectTest extends TestBase
         $root = $this->createTemporaryFileTree([
             'composer.json' => self::json(['autoload' => [
                 'psr-4' => ['App\\' => 'src/'],
-                'exclude-from-classmap' => ['src/Legacy/', 'src/Module/Tests/'],
+                'exclude-from-classmap' => ['src/Legacy/', 'src/Module/Tests/', 'src/ThirdParty/'],
             ]]),
             'src/App.php' => "<?php\n",
+            // (A bundled copy of another project, with its own namespace: excluded as composer.json says)
+            'src/ThirdParty/Kint/Kint.php' => "<?php\nnamespace Kint;\nclass Kint {}\n",
             'src/Legacy/Old.php' => "<?php\n",
             'src/Module/Tests/Helper.php' => "<?php\n",
             'vendor/composer/installed.json' => self::json(self::installedJson([])),
@@ -958,7 +960,7 @@ final class InitializerProjectTest extends TestBase
         [$settings] = $this->runInit($root);
         $this->assertSame(
             ['src/App.php', 'src/Legacy/Old.php'],
-            self::parsedAmong($settings, ['src/App.php', 'src/Legacy/Old.php', 'src/Module/Tests/Helper.php'])
+            self::parsedAmong($settings, ['src/App.php', 'src/Legacy/Old.php', 'src/Module/Tests/Helper.php', 'src/ThirdParty/Kint/Kint.php'])
         );
     }
 

@@ -1212,7 +1212,7 @@ final class ProjectScanner
 
     /**
      * Returns true if the regex matches a walked directory (or a file directly in one) in a psr-4 or psr-0 root of autoload
-     * that is not below a directory of tests, fixtures or dependencies (EXCLUDABLE_IN_PSR_ROOT) of that root.
+     * that is not below a directory of tests, fixtures or dependencies (EXCLUDABLE_IN_PSR_ROOT) of that root, and not third-party code.
      */
     private function matchesProductionCodeInPsrRoot(string $regex): bool
     {
@@ -1228,7 +1228,8 @@ final class ProjectScanner
                     continue;
                 }
                 $below_root = $root === '.' ? $path : \substr($path, \strlen($root) + 1);
-                $excludable = false;
+                // (A copy of another project in the root, such as CodeIgniter's system/ThirdParty/Kint, has its own namespaces)
+                $excludable = $this->isInThirdParty($path);
                 foreach ($below_root === '' || $below_root === false || $below_root === '.' ? [] : \explode('/', $below_root) as $part) {
                     if (in_array($part, self::EXCLUDABLE_IN_PSR_ROOT, true)) {
                         $excludable = true;
