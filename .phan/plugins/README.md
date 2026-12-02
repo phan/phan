@@ -93,6 +93,14 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     The relation is the declared return type of the method if it has template arguments (`@return HasMany<Post, $this>`), or else the relation
     that its body creates, if the body is `return $this->hasMany(Post::class, ...);` with literal arguments (calls on the relation may follow it,
     when the method declares the class of the relation that the call creates). Writes are not checked.
+  - **Writes to attributes**: a write to a property that the model's doc comment declares (`@property int $count`, as laravel-ide-helper
+    generates them from the column types, also through `@mixin`) goes through `Model::__set()` → `setAttribute()`, which stores scalars and null
+    and converts dates. So a write of null, a bool, an int, a float, a string or a `DateTimeInterface` to such a property is not reported as
+    `PhanTypeMismatchProperty`, `PhanTypeMismatchPropertyReal`, `PhanTypeMismatchPropertyProbablyReal`, `PhanPossiblyNullTypeMismatchProperty`,
+    `PhanPossiblyFalseTypeMismatchProperty` or `PhanPartialTypeMismatchProperty`; nor is any value for an attribute with a cast
+    (`$casts`, or `casts()` returning a literal array) or a set mutator (`setCountAttribute()`, or `count(): Attribute`).
+    An array or an object of another class is still reported without a cast or mutator, as are writes to real declared properties of a model,
+    writes to other classes, and reads (which keep the declared type).
   - **Precedence**: as in PHP, a method that the model has (declared, inherited, or a `@method` of the model's doc comment) is called, not forwarded,
     and keeps its own type: `Team::create()` declared on the model is that method. A method that the model only has as a copy for a `@mixin`
     (e.g. `@mixin \Illuminate\Support\Collection` on a trait of the model, as spatie/laravel-schemaless-attributes has, or `@mixin Builder` or the
