@@ -1703,7 +1703,7 @@ final class ProjectScanner
         $used = [];
         foreach (\array_diff_key($referenced, $declared) as $name => $_) {
             $name = (string)$name;
-            if (isset($functions[$name])) {
+            if (isset($functions[$name]) && !self::isInNamespaceWithoutDevPackages($name, $prefixes)) {
                 $used[$functions[$name]] = true;
             }
             $package = $classmap[$name] ?? null;
@@ -1737,6 +1737,25 @@ final class ProjectScanner
         $result = \array_map('strval', \array_keys($used));
         \sort($result, \SORT_STRING);
         return $result;
+    }
+
+    /**
+     * Returns true if the namespace of a function is in the project's own namespace or in one of a package that is needed anyway
+     * (the longest psr-4/psr-0 prefix of it maps to no dev package): Filament's `Filament\Support\get_model_label()` is in
+     * `packages/support`, which directory_list has, although the dev package filament/support (a symlink in vendor/) declares it too.
+     *
+     * @param array<string,list<string>> $prefixes
+     */
+    private static function isInNamespaceWithoutDevPackages(string $function, array $prefixes): bool
+    {
+        $parts = \explode('\\', $function);
+        for ($i = count($parts) - 1; $i >= 1; $i--) {
+            $prefix = \implode('\\', \array_slice($parts, 0, $i));
+            if (isset($prefixes[$prefix])) {
+                return count($prefixes[$prefix]) === 0;
+            }
+        }
+        return false;
     }
 
     /**

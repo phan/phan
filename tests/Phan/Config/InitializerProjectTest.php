@@ -855,20 +855,24 @@ final class InitializerProjectTest extends TestBase
     /**
      * A require-dev package with only autoload.files is used if the code imports or calls one of the functions or constants that
      * those files (or the files that they include) declare: `use function Acme\Helpers\format;`, `\Acme\Assert\check()`.
-     * A function of another package's namespace that the package doesn't declare selects nothing.
+     * A function of another package's namespace that the package doesn't declare selects nothing, and so does a function of the
+     * project's own namespace (Filament's filament/support, a path package symlinked into vendor/, whose code is in directory_list).
      */
     public function testFilesOnlyDevPackagesUsedThroughFunctions(): void
     {
         $root = $this->createTemporaryFileTree([
             'composer.json' => self::json([
-                'require-dev' => ['acme/helpers' => '*', 'acme/assert' => '*', 'acme/unused' => '*'],
+                'require-dev' => ['acme/helpers' => '*', 'acme/assert' => '*', 'acme/unused' => '*', 'app/support' => '*'],
                 'autoload' => ['psr-4' => ['App\\' => 'src/']],
             ]),
-            'src/A.php' => "<?php\nnamespace App;\nuse function Acme\\Helpers\\format;\nuse const Acme\\Unused\\OTHER;\nclass A { public function f() { \\Acme\\Assert\\check(format('x')); } }\n",
+            'src/A.php' => "<?php\nnamespace App;\nuse function Acme\\Helpers\\format;\nuse function App\\Support\\helper;\nuse const Acme\\Unused\\OTHER;\nclass A { public function f() { \\Acme\\Assert\\check(format('x')); } }\n",
+            'src/Support/helpers.php' => "<?php\nnamespace App\\Support;\n\nfunction helper() {}\n",
+            'vendor/app/support/helpers.php' => "<?php\nnamespace App\\Support;\n\nfunction helper() {}\n",
             'vendor/composer/installed.json' => self::json(self::installedJson([
                 ['name' => 'acme/helpers', 'install-path' => '../acme/helpers', 'autoload' => ['files' => ['src/functions.php']]],
                 ['name' => 'acme/assert', 'install-path' => '../acme/assert', 'autoload' => ['files' => ['bootstrap.php']]],
                 ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['files' => ['unused.php']]],
+                ['name' => 'app/support', 'install-path' => '../app/support', 'autoload' => ['files' => ['helpers.php']]],
             ])),
             'vendor/acme/helpers/src/functions.php' => "<?php\nnamespace Acme\\Helpers;\n\nfunction format(string \$s): string { return \$s; }\n",
             'vendor/acme/assert/bootstrap.php' => "<?php\nrequire __DIR__ . '/lib/assert.php';\n",
