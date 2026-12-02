@@ -151,6 +151,11 @@ trait ConditionVisitorUtil
                 return $contains_truthy;
             },
             function (UnionType $union_type) use ($var_node, $context): UnionType {
+                if ($union_type->hasRealTypeSet() && !$union_type->isPossiblyUndefined() && !$union_type->getRealUnionType()->containsFalsey()) {
+                    // The value is defined and its real type cannot be falsey (e.g. `Foo $x`): this branch cannot be taken,
+                    // and the value keeps its type there (instead of the fallback falsey types, which would widen its type after the branches merge).
+                    return $union_type;
+                }
                 $result = $union_type->nonTruthyClone();
                 if ($result->isEmpty()) {
                     return $this->getFalseyTypesFallback($var_node, $context);
