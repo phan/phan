@@ -88,7 +88,10 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     than calls declared to return that same builder (`$query->where(...)`) or a returned expression (e.g. `$query->setModel(new Post());`, passing it
     to a function or method, a closure that uses it) may change the builder's model, so its result is not known, even when it is declared void.
     An untyped scope that can reach the end of its body (returning null) also gives the builder. A scope declared (or inferred) to return a builder of
-    another model (`@return Builder<Post>`, `return $query->setModel(new Post());`) gives that builder. Otherwise the result is not known,
+    another model (`@return Builder<Post>`, `return $query->setModel(new Post());`), or of another builder class of the same model
+    (`@return UserBuilder` for a scope called on a `Builder<User>`), gives that builder; a builder declared as the receiver's builder class or a parent
+    class of it (`@return Builder` for a scope called on a `UserBuilder`) is the receiver's builder, and a builder of another class whose model is not
+    known (it does not bind `TModel`) makes the result unknown. Otherwise the result is not known,
     as for a scope that calls itself or another scope. As in `Model::callNamedScope()`, a `#[Scope]` method is used before `scopeX()`, and, as in `Builder::__call()`,
     a scope is used before a method of the base query builder with the same name (`scopeLimit()` for `User::query()->limit('small')`).
     The `#[Scope]` form no longer gives `PhanAccessMethodProtectedWithCallMagicMethod`, `PhanStaticCallToNonStatic` and `PhanParamTooFew`.
