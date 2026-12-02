@@ -1671,11 +1671,13 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         // TODO: Also implement this for visitStaticCall, visitMethodCall, etc?
         $this->context = (new BlockAnalysisVisitor($this->code_base, $this->context))->__invoke($node);
 
-        // (Not for a function of the namespace with the same name as the global function)
-        $raw_function_name = self::getGlobalFunctionName($node, $this->context, $this->code_base);
+        $raw_function_name = self::getFunctionName($node);
         if (!\is_string($raw_function_name)) {
             return $this->context;
         }
+        // The special cases below are for global functions, not for a function of the namespace with the same name.
+        // (Any other function, such as `NS\make()`, gets the checks of a function without a special case)
+        $raw_function_name = self::getGlobalFunctionName($node, $this->context, $this->code_base) ?? "\\$raw_function_name";
         $args = $node->children['args']->children;
         $first_arg = $args[0] ?? null;
 

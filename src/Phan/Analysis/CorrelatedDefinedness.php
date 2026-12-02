@@ -7,7 +7,6 @@ namespace Phan\Analysis;
 use ast;
 use ast\Node;
 use Exception;
-use Phan\AST\ContextNode;
 use Phan\CodeBase;
 use Phan\Language\Context;
 use Phan\Language\Element\Flags;
@@ -15,6 +14,7 @@ use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\Scope;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
@@ -76,7 +76,12 @@ final class CorrelatedDefinedness
     /** The maximum number of tests in a case */
     private const MAX_TESTS = 12;
 
-    /** @var ?WeakMap<Variable,list<list<array{0:string,1:int,2:int|string|bool|null}>>> the cases in which a possibly undefined variable is undefined */
+    /**
+     * @var ?WeakMap<Variable,array{0:int,1:list<list<array{0:string,1:int,2:int|string|bool|null}>>}>
+     * for a possibly undefined variable object, the cases in which it is undefined, and the state version of the object
+     * when they were recorded. They are only valid for that state (see getCases()): a merge that modifies the object
+     * in place (e.g. ContextMergeVisitor::mergeCatchContext()) makes them invalid, and a copy of the object doesn't have them.
+     */
     private static $records = null;
 
     /** @var ?WeakMap<Node,array{constant:array<string,true>,unset:array<string,true>,none:bool}> see getFunctionInfo(), for each declaration node */
@@ -205,7 +210,13 @@ final class CorrelatedDefinedness
             }
         }
         // Local variables assigned once, by an assignment statement of the function body, before any other use of them
+        // (Not parameters: a parameter passed by reference that is assigned once is not a local variable)
         $uses = [];
+        foreach ($node->children['params']->children ?? [] as $param) {
+            if ($param instanceof Node && \is_string($param->children['name'])) {
+                $uses[$param->children['name']] = true;
+            }
+        }
         $closure_uses = $node->kind === ast\AST_CLOSURE ? $node->children['uses'] : null;
         if ($closure_uses instanceof Node) {
             foreach ($closure_uses->children as $use) {
@@ -326,25 +337,15 @@ final class CorrelatedDefinedness
                     if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
                         return false;
                     }
-                    $functions = [];
-                    foreach ((new ContextNode($code_base, $context, $name_node))->getFunctionFromNode() as $function) {
-                        $functions[] = $function;
-                    }
-                    if (\count($functions) !== 1) {
-                        return false;
-                    }
-                    return self::areParametersByValue($functions[0], $positions);
+                    $function = self::getCalledFunction($name_node, $context, $code_base);
+                    return $function !== null && self::areParametersByValue($function, $positions);
                 case ast\AST_STATIC_CALL:
                     $class_node = $call->children['class'];
                     $method_name = $call->children['method'];
                     if (!$class_node instanceof Node || $class_node->kind !== ast\AST_NAME || !\is_string($method_name)) {
                         return false;
                     }
-                    $class_name = $class_node->children['name'];
-                    if (!\is_string($class_name)) {
-                        return false;
-                    }
-                    $method = self::getMethodOfClass($class_name, $method_name, $context, $code_base);
+                    $method = self::getMethodOfClass($class_node, $method_name, $context, $code_base);
                     return $method !== null && self::areParametersByValue($method, $positions);
                 case ast\AST_METHOD_CALL:
                     $receiver = $call->children['expr'];
@@ -352,7 +353,7 @@ final class CorrelatedDefinedness
                     if (!$receiver instanceof Node || $receiver->kind !== ast\AST_VAR || $receiver->children['name'] !== 'this' || !\is_string($method_name)) {
                         return false;
                     }
-                    $method = self::getMethodOfClass('self', $method_name, $context, $code_base);
+                    $method = self::getMethodOfClass(null, $method_name, $context, $code_base);
                     return $method !== null && self::areParametersByValue($method, $positions);
             }
         } catch (Exception) {
@@ -361,12 +362,55 @@ final class CorrelatedDefinedness
     }
 
     /**
-     * @param string $class_name `self` (also for `$this->`), `parent` or the name of a class (not `static`)
+     * @return ?FunctionInterface the function that a call with the name node $name_node calls, if it is known and declared once
+     * (This does not emit issues: it only looks up the function in the code base)
+     */
+    private static function getCalledFunction(Node $name_node, Context $context, CodeBase $code_base): ?FunctionInterface
+    {
+        $name = $name_node->children['name'];
+        if (!\is_string($name) || $name === '') {
+            return null;
+        }
+        $namespace = \ltrim($context->getNamespace(), '\\');
+        $flags = $name_node->flags;
+        try {
+            if ($flags === ast\flags\NAME_FQ) {
+                $fqsen = FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . \ltrim($name, '\\'));
+            } elseif ($flags === ast\flags\NAME_RELATIVE) {
+                $fqsen = FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . ($namespace !== '' ? $namespace . '\\' : '') . $name);
+            } elseif (\str_contains($name, '\\')) {
+                // (A qualified name, relative to the namespace or to an imported namespace)
+                return null;
+            } elseif ($context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $name)) {
+                $fqsen = $context->getNamespaceMapFor(ast\flags\USE_FUNCTION, $name);
+                if (!$fqsen instanceof FullyQualifiedFunctionName) {
+                    return null;
+                }
+            } else {
+                $fqsen = FullyQualifiedFunctionName::make($namespace, $name);
+                if ($namespace !== '' && !$code_base->hasFunctionWithFQSEN($fqsen)) {
+                    // (PHP falls back to the global function)
+                    $fqsen = FullyQualifiedFunctionName::make('', $name);
+                }
+            }
+            if (!$code_base->hasFunctionWithFQSEN($fqsen) || $code_base->hasFunctionWithFQSEN($fqsen->withAlternateId(1))) {
+                // (Unknown, or declared more than once, e.g. conditionally)
+                return null;
+            }
+            return $code_base->getFunctionByFQSEN($fqsen);
+        } catch (Exception) {
+            return null;
+        }
+    }
+
+    /**
+     * @param ?Node $class_node the name of the class of a static call (`self`, `parent`, or the name of a class), or null for `$this->`
      * @return ?Method the method $method_name of that class, if a call of it can only call that method:
      * a method that is declared (not `__call()` or `@method`), and private or final, or of a final class.
-     * (Not in a trait, whose `self` and `$this` are the classes using it, which may declare a method with that name)
+     * Not for `static::`, nor in a trait, whose `self` and `$this` are the classes using it, which may declare a method with that name.
+     * (This does not emit issues: it only looks up the class and method in the code base)
      */
-    private static function getMethodOfClass(string $class_name, string $method_name, Context $context, CodeBase $code_base): ?Method
+    private static function getMethodOfClass(?Node $class_node, string $method_name, Context $context, CodeBase $code_base): ?Method
     {
         if (!$context->isInClassScope()) {
             return null;
@@ -375,13 +419,19 @@ final class CorrelatedDefinedness
         if ($class->isTrait()) {
             return null;
         }
-        switch (\strtolower($class_name)) {
-            case 'static':
+        if ($class_node) {
+            $class_name = $class_node->children['name'];
+            if (!\is_string($class_name) || $class_name === '') {
+                return null;
+            }
+            $flags = $class_node->flags;
+            $lower = \strtolower($class_name);
+            if ($flags === ast\flags\NAME_NOT_FQ && $lower === 'static') {
                 // (Late static binding may call a method of a subclass)
                 return null;
-            case 'self':
-                break;
-            case 'parent':
+            } elseif ($flags === ast\flags\NAME_NOT_FQ && $lower === 'self') {
+                // $class
+            } elseif ($flags === ast\flags\NAME_NOT_FQ && $lower === 'parent') {
                 if (!$class->hasParentType()) {
                     return null;
                 }
@@ -390,10 +440,17 @@ final class CorrelatedDefinedness
                     return null;
                 }
                 $class = $code_base->getClassByFQSEN($fqsen);
-                break;
-            default:
+            } else {
                 try {
-                    $fqsen = FullyQualifiedClassName::fromStringInContext($class_name, $context);
+                    if ($flags === ast\flags\NAME_FQ) {
+                        $fqsen = FullyQualifiedClassName::fromFullyQualifiedString('\\' . \ltrim($class_name, '\\'));
+                    } elseif ($flags === ast\flags\NAME_RELATIVE) {
+                        $namespace = \ltrim($context->getNamespace(), '\\');
+                        $fqsen = FullyQualifiedClassName::fromFullyQualifiedString('\\' . ($namespace !== '' ? $namespace . '\\' : '') . $class_name);
+                    } else {
+                        // (Uses the `use` imports of the file and the namespace)
+                        $fqsen = FullyQualifiedClassName::fromStringInContext($class_name, $context);
+                    }
                 } catch (Exception) {
                     return null;
                 }
@@ -401,7 +458,7 @@ final class CorrelatedDefinedness
                     return null;
                 }
                 $class = $code_base->getClassByFQSEN($fqsen);
-                break;
+            }
         }
         if (!$class->hasMethodWithName($code_base, $method_name, false)) {
             return null;
@@ -501,7 +558,7 @@ final class CorrelatedDefinedness
         $same_cases = null;
         foreach ($scope_list as $scope) {
             $variable = $scope->getVariableByNameOrNull($name);
-            $variable_cases = $variable ? ($records[$variable] ?? null) : null;
+            $variable_cases = $variable ? self::getCases($variable) : null;
             if ($variable_cases === null || ($same_cases !== null && $same_cases !== $variable_cases)) {
                 $same_cases = null;
                 break;
@@ -509,7 +566,7 @@ final class CorrelatedDefinedness
             $same_cases = $variable_cases;
         }
         if ($same_cases !== null) {
-            $records[$merged] = $same_cases;
+            $records[$merged] = [$merged->getStateVersion(), $same_cases];
             return;
         }
         $cases = [];
@@ -524,7 +581,7 @@ final class CorrelatedDefinedness
                     if (LoopCarriedVariables::isSeedType($variable_type)) {
                         return;
                     }
-                    $previous_cases = $records[$variable] ?? null;
+                    $previous_cases = self::getCases($variable);
                     if ($previous_cases === null) {
                         return;
                     }
@@ -567,7 +624,20 @@ final class CorrelatedDefinedness
         if (!$cases || \count($cases) > self::MAX_CASES) {
             return;
         }
-        $records[$merged] = $cases;
+        $records[$merged] = [$merged->getStateVersion(), $cases];
+    }
+
+    /**
+     * @return ?list<list<array{0:string,1:int,2:int|string|bool|null}>> the cases in which the possibly undefined $variable is undefined,
+     * if they were recorded for this object in its current state (records are only carried explicitly, by recordMerge())
+     */
+    private static function getCases(Variable $variable): ?array
+    {
+        $record = self::$records[$variable] ?? null;
+        if ($record === null || $record[0] !== $variable->getStateVersion()) {
+            return null;
+        }
+        return $record[1];
     }
 
     /**
@@ -576,11 +646,7 @@ final class CorrelatedDefinedness
      */
     public static function isDefined(Variable $variable, Context $context, CodeBase $code_base): bool
     {
-        $records = self::$records;
-        if ($records === null) {
-            return false;
-        }
-        $cases = $records[$variable] ?? null;
+        $cases = self::getCases($variable);
         if ($cases === null) {
             return false;
         }
@@ -764,7 +830,12 @@ final class CorrelatedDefinedness
             return [$node];
         }
         if ($node instanceof Node && $node->kind === ast\AST_CONST) {
-            $name = $node->children['name']->children['name'] ?? null;
+            $name_node = $node->children['name'];
+            if (!$name_node instanceof Node || $name_node->flags === ast\flags\NAME_RELATIVE) {
+                // (`namespace\false` is a constant of the namespace)
+                return false;
+            }
+            $name = $name_node->children['name'];
             if (\is_string($name)) {
                 switch (\strtolower(\ltrim($name, '\\'))) {
                     case 'null':

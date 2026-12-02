@@ -1,0 +1,2 @@
+%s:23 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:49 PhanRedundantCondition Redundant attempt to cast make() of type \stdClass to truthy
