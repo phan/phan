@@ -578,12 +578,22 @@ final class Eloquent
                 $result = $result->withType($builder_type);
             }
             $model = $this->getModelOfBuilderType($code_base, $type->withIsNullable(false));
-            if ($model === null || $model === $receiver_model) {
-                // The builder it was given (or a builder of an unspecified model: `(at)return Builder`)
+            // Is the class of the returned builder the class of the receiver's builder, or one of its parent classes?
+            $receiver_class_fqsen = FullyQualifiedClassName::fromType($builder_type);
+            $cache = [];
+            $is_receiver_class_or_ancestor = $code_base->hasClassWithFQSEN($receiver_class_fqsen) &&
+                self::extendsClass($code_base, $code_base->getClassByFQSEN($receiver_class_fqsen), $code_base->getClassByFQSEN($fqsen), $cache);
+            if ($is_receiver_class_or_ancestor && ($model === null || $model === $receiver_model)) {
+                // The builder it was given, typed as such or more loosely (`(at)return Builder` for a UserBuilder)
                 $result = $result->withType($builder_type);
                 continue;
             }
-            // A builder of another model (`return Post::query();` with `(at)return Builder<Post>`)
+            if ($model === null) {
+                // Another builder class, whose model is not known (no template arguments, and its parent's TModel is not bound)
+                return null;
+            }
+            // A builder of another model (`return Post::query();` with `(at)return Builder<Post>`), or another builder class of the
+            // same model (`(at)return UserBuilder` for a scope called on a `Builder<User>`): Builder::callScope() returns it
             $result = $result->withType($type->withIsNullable(false));
         }
         return $result->isEmpty() ? null : $result;

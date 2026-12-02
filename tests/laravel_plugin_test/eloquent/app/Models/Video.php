@@ -15,4 +15,13 @@ class Video extends Model
     {
         return new VideoBuilder($query);
     }
+
+    /**
+     * Returns the builder it was given, typed loosely: the model's builder
+     * @return \Illuminate\Database\Eloquent\Builder<self>
+     */
+    public function scopeRecent($query)
+    {
+        return $query;
+    }
 }

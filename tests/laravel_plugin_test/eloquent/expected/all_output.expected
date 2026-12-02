@@ -111,3 +111,9 @@ src/007_review3.php:26 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/007_review3.php:31 PhanAccessMethodProtectedWithCallMagicMethod Cannot access protected method \App\Models\OwnCall::mark defined at app/Models/OwnCall.php:13 (if this call should be handled by __call, consider adding a @method tag to the class)
 src/007_review3.php:32 PhanAccessMethodProtectedWithCallMagicMethod Cannot access protected method \App\Models\OwnCall::mark defined at app/Models/OwnCall.php:13 (if this call should be handled by __call, consider adding a @method tag to the class)
 src/007_review3.php:35 PhanParamTooFew Call with 0 arg(s) to \App\Models\NeedsArg::scopeMark(int $n) which requires 1 arg(s) defined at app/Models/NeedsArg.php:9
+src/008_review4.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $custom - it has union type \App\Builders\LibraryBuilder(real=\App\Builders\LibraryBuilder)
+src/008_review4.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $loose - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Library>
+src/008_review4.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $recent - it has union type \App\Builders\VideoBuilder
+src/008_review4.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $unbound - it has union type (empty union type)
+src/008_review4.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $page_builder - it has union type \App\Builders\UnboundBuilder
+src/008_review4.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $page - it has union type mixed|null
