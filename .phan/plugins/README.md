@@ -99,7 +99,9 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     (`HasMany<Post, User>` → `Collection<int, Post>`). For a relation to a single model (`BelongsTo`, `HasOne`, `MorphOne`, `HasOneThrough`),
     which the framework declares as `?Team`, the property is `Team` without null: whether there can be no related row depends on the schema,
     which Phan does not see, so the plugin does not report a possible null (declare `@property Team|null $team` on the model to check it).
-    For the same reason, `isset($user->team)`, `$user->team ?? $default`, `empty($user->team)` and `$user->team?->name()` are not reported as redundant.
+    The type of a relation property is not a real type (the real type is that of `Model::__get()`, none), as for a `@property`, so with
+    `redundant_condition_detection` checks such as `isset($user->team)`, `$user->team ?? $default`, `empty($user->team)`, `$user->team !== null` and
+    `$user?->team?->name()` are not reported as redundant (`(bool)$user->team?->isActive()` is, as on a property declared with `@property Team $team`).
     A `MorphTo` relation (declared with the related model `Model`) gets no type from the plugin: the property is what it is without the plugin
     (`mixed`), unless the model declares it with `@property`.
     The relation is the declared return type of the method if it has template arguments (`@return HasMany<Post, $this>`), or else the relation
