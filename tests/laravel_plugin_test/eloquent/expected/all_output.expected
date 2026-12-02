@@ -67,3 +67,23 @@ src/004_attribute_writes.php:45 PhanTypeMismatchPropertyProbablyReal Assigning n
 src/004_attribute_writes.php:46 PhanTypeMismatchPropertyProbablyReal Assigning [1,2] of type array{0:1,1:2} to property but \App\Models\Order->total is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
 src/004_attribute_writes.php:47 PhanTypeMismatchPropertyReal Assigning '3' of type string to property but \App\Models\Account->real_count is int
 src/004_attribute_writes.php:48 PhanTypeMismatchProperty Assigning '3' of type string to property but \NotAModel->count is int
+src/005_review.php:19 PhanDebugAnnotation @phan-debug-var requested for variable $depth - it has union type (empty union type)
+src/005_review.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $ping - it has union type (empty union type)
+src/005_review.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $pong - it has union type (empty union type)
+src/005_review.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $through_model - it has union type (empty union type)
+src/005_review.php:25 PhanDebugAnnotation @phan-debug-var requested for variable $magic_static - it has union type (empty union type)
+src/005_review.php:26 PhanDebugAnnotation @phan-debug-var requested for variable $magic_instance - it has union type (empty union type)
+src/005_review.php:27 PhanDebugAnnotation @phan-debug-var requested for variable $invoice_static - it has union type (empty union type)
+src/005_review.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $invoice_instance - it has union type (empty union type)
+src/005_review.php:29 PhanDebugAnnotation @phan-debug-var requested for variable $ticket_scope - it has union type (empty union type)
+src/005_review.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $ticket_where - it has union type \App\Builders\OwnCallBuilder
+src/005_review.php:34 PhanDebugAnnotation @phan-debug-var requested for variable $limit - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Shirt>
+src/005_review.php:35 PhanDebugAnnotation @phan-debug-var requested for variable $limit_query - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Shirt>
+src/005_review.php:41 PhanDebugAnnotation @phan-debug-var requested for variable $ids - it has union type (empty union type)
+src/005_review.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $destructured - it has union type (empty union type)
+src/005_review.php:43 PhanDebugAnnotation @phan-debug-var requested for variable $captured - it has union type (empty union type)
+src/005_review.php:44 PhanDebugAnnotation @phan-debug-var requested for variable $by_reference - it has union type (empty union type)
+src/005_review.php:45 PhanDebugAnnotation @phan-debug-var requested for variable $by_value - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Report>
+src/005_review.php:48 PhanDebugAnnotation @phan-debug-var requested for variable $mark - it has union type (empty union type)
+src/005_review.php:53 PhanTypeMismatchPropertyProbablyReal Assigning $maybe_array of type ?array to property but \App\Models\Account->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/005_review.php:55 PhanTypeMismatchArgument Argument 1 ($name) is 42 of type int (value: 42) but \App\Models\Shirt::color() takes string defined at app/Models/Shirt.php:29

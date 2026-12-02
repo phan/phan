@@ -197,6 +197,10 @@ final class Eloquent
                 // `new static` in __callStatic() fails for an abstract class, and the builder of `$this` is that of a subclass
                 return null;
             }
+            if (!self::isFrameworkMethod($code_base, $class, '__call') || ($is_static && !self::isFrameworkMethod($code_base, $class, '__callStatic'))) {
+                // The model (or a parent class or trait of the application) handles calls itself: what it does is not known
+                return null;
+            }
             if ($method && !($method->getPhanFlags() & Flags::IS_FROM_MIXIN) && !$this->isScopeWithAttribute($method)) {
                 // A method that is not accessible here: Model::__callStatic() calls it on a new instance, and Model::__call()
                 // handles a few of them itself. Only a local scope with the Scope attribute is forwarded to the builder.
@@ -208,10 +212,19 @@ final class Eloquent
                 return $this->magic_method_cache[$key];
             }
             $builder_type = $this->getBuilderType($code_base, $class);
+            // (Not known while it is being resolved: resolving a scope may analyze a call of the same name)
+            $this->magic_method_cache[$key] = null;
             return $this->magic_method_cache[$key] = $builder_type ? $this->getBuilderMethod($code_base, $class, $builder_type, $method_name, $is_static) : null;
         }
-        if (!$is_static && !$method && $this->isBuilder($code_base, $class)) {
-            return $this->getMethodOfBuilderObject($code_base, $class, $object_type, $method_name);
+        if (!$is_static && $this->isBuilder($code_base, $class) && self::isFrameworkMethod($code_base, $class, '__call')) {
+            if (!$method) {
+                return $this->getMethodOfBuilderObject($code_base, $class, $object_type, $method_name, false);
+            }
+            if ($method->getPhanFlags() & Flags::IS_FROM_MIXIN) {
+                // A method of the base query builder (the builder's (at)mixin): Builder::__call() calls a local scope of the model
+                // with that name first (`scopeLimit()` for `limit()`)
+                return $this->getMethodOfBuilderObject($code_base, $class, $object_type, $method_name, true);
+            }
         }
         return null;
     }
@@ -230,6 +243,10 @@ final class Eloquent
                 return null;
             }
             return self::makeForwardedMethod($code_base, $builder_method, $builder_type->asPHPDocUnionType(), $method_name, $is_static);
+        }
+        if (!self::isFrameworkMethod($code_base, $builder, '__call')) {
+            // A builder of the application that handles the other calls itself
+            return null;
         }
         // 2. A local scope of the model (Builder::__call() checks for them before it forwards the call to the base query builder)
         $scope = $this->getScope($code_base, $model, $method_name);
@@ -279,7 +296,7 @@ final class Eloquent
      * Returns the method of a builder that is called on an object of $object_type ($class) that does not have $method_name:
      * a local scope of the builder's model, or a dynamic where.
      */
-    private function getMethodOfBuilderObject(CodeBase $code_base, Clazz $class, UnionType $object_type, string $method_name): ?Method
+    private function getMethodOfBuilderObject(CodeBase $code_base, Clazz $class, UnionType $object_type, string $method_name, bool $only_scope): ?Method
     {
         $class_fqsen = $class->getFQSEN();
         $builder_type = null;
@@ -302,6 +319,9 @@ final class Eloquent
         $scope = $this->getScope($code_base, $model, $method_name);
         if ($scope) {
             return $this->makeScopeMethod($code_base, $scope, $builder_type, false);
+        }
+        if ($only_scope) {
+            return null;
         }
         if (\strcasecmp($method_name, 'macro') === 0 || !$this->query_builder_class || $this->getPassthru($code_base, $class) === null) {
             return null;
@@ -362,6 +382,16 @@ final class Eloquent
     /**
      * Returns the method $method_name of $class if it is a real method (not a copy for (at)mixin), else null.
      */
+    /**
+     * Returns true if the method $method_name of $class is declared by a class or trait of Eloquent (`Illuminate\Database\Eloquent\...`),
+     * not overridden by the application or a package.
+     */
+    private static function isFrameworkMethod(CodeBase $code_base, Clazz $class, string $method_name): bool
+    {
+        $method = self::getRealMethod($code_base, $class, $method_name);
+        return $method !== null && \str_starts_with(\strtolower($method->getRealDefiningFQSEN()->__toString()), '\\illuminate\\database\\eloquent\\');
+    }
+
     private static function getRealMethod(CodeBase $code_base, Clazz $class, string $method_name): ?Method
     {
         if (!$class->hasMethodWithName($code_base, $method_name, true)) {
@@ -392,13 +422,12 @@ final class Eloquent
      */
     private function getScope(CodeBase $code_base, Clazz $model, string $name): ?Method
     {
-        $scope = self::getRealMethod($code_base, $model, 'scope' . \ucfirst($name));
-        if (!$scope) {
-            $scope = self::getRealMethod($code_base, $model, $name);
-            if ($scope && !$this->isScopeWithAttribute($scope)) {
-                $scope = null;
-            }
+        // Model::callNamedScope() calls the method with the Scope attribute if there is one, and scopeName() otherwise
+        $scope = self::getRealMethod($code_base, $model, $name);
+        if ($scope && (!$this->isScopeWithAttribute($scope) || $scope->isPrivate())) {
+            $scope = null;
         }
+        $scope ??= self::getRealMethod($code_base, $model, 'scope' . \ucfirst($name));
         if (!$scope || $scope->isPrivate() || $scope->isStatic() || !$scope->getParameterList()) {
             // Model::callNamedScope() can't call a private method of a subclass, and passes the builder as the first argument
             return null;
@@ -435,7 +464,14 @@ final class Eloquent
     private function scopeReturnsBuilder(CodeBase $code_base, Method $scope, Type $builder_type): bool
     {
         $key = $scope->getFQSEN()->__toString() . ' ' . $builder_type->__toString();
-        return $this->scope_result_cache[$key] ??= $this->computeScopeReturnsBuilder($code_base, $scope, $builder_type);
+        if (\array_key_exists($key, $this->scope_result_cache)) {
+            return $this->scope_result_cache[$key];
+        }
+        // A scope that calls itself, or scopes that call each other (`return $query->depth($n - 1);`), are not known to return the builder:
+        // the entry exists (as unknown) while the body is inspected, so that inspecting the call of the scope in its own body does not
+        // inspect the body again.
+        $this->scope_result_cache[$key] = false;
+        return $this->scope_result_cache[$key] = $this->computeScopeReturnsBuilder($code_base, $scope, $builder_type);
     }
 
     private function computeScopeReturnsBuilder(CodeBase $code_base, Method $scope, Type $builder_type): bool
@@ -464,6 +500,10 @@ final class Eloquent
         if (!$returns) {
             return false;
         }
+        if ($parameter->isPassByReference() || self::mayChangeVariable($code_base, $defining_scope, $stmts, $parameter->getName())) {
+            // `$query = $query->pluck('id'); return $query;` does not return the builder
+            return false;
+        }
         $context = $defining_scope->getContext()->withScope(new BranchScope($defining_scope->getContext()->getScope()));
         $context = $context->withScopeVariable(new Variable($context, $parameter->getName(), $builder_type->asPHPDocUnionType(), 0));
         foreach ($returns as $expr) {
@@ -485,6 +525,221 @@ final class Eloquent
             }
         }
         return true;
+    }
+
+    /**
+     * Returns true if the statements of $method may change the variable $name: an assignment to it (also in a list, with an operator,
+     * or by reference), `++`/`--`, `unset()`, `global`, `static`, a `foreach` that writes it, a reference to it (`&$name`, a closure's
+     * `use (&$name)`), a variable variable, `extract()`/`parse_str()`, or a call that it is passed to whose parameter is (or may be)
+     * by reference. (Closures, arrow functions, functions and classes in the body are other scopes, except for `use (&$name)`.)
+     */
+    private static function mayChangeVariable(CodeBase $code_base, Method $method, Node $node, string $name): bool
+    {
+        foreach ($node->children as $child) {
+            if (!($child instanceof Node)) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLASS:
+                case ast\AST_ARROW_FUNC:
+                    continue 2;
+                case ast\AST_CLOSURE:
+                    foreach ($child->children['uses']->children ?? [] as $use) {
+                        if ($use instanceof Node && $use->children['name'] === $name && ($use->flags & ast\flags\CLOSURE_USE_REF)) {
+                            return true;
+                        }
+                    }
+                    continue 2;
+                case ast\AST_VAR:
+                    if (!\is_string($child->children['name'])) {
+                        // $$name
+                        return true;
+                    }
+                    continue 2;
+                case ast\AST_ASSIGN:
+                case ast\AST_ASSIGN_OP:
+                    if (self::writesVariable($child->children['var'], $name)) {
+                        return true;
+                    }
+                    break;
+                case ast\AST_ASSIGN_REF:
+                    if (self::writesVariable($child->children['var'], $name) || self::isVariable($child->children['expr'], $name)) {
+                        return true;
+                    }
+                    break;
+                case ast\AST_PRE_INC:
+                case ast\AST_PRE_DEC:
+                case ast\AST_POST_INC:
+                case ast\AST_POST_DEC:
+                case ast\AST_UNSET:
+                case ast\AST_GLOBAL:
+                case ast\AST_STATIC:
+                    if (self::writesVariable($child->children['var'], $name)) {
+                        return true;
+                    }
+                    break;
+                case ast\AST_FOREACH:
+                    if (self::writesVariable($child->children['value'], $name) || self::writesVariable($child->children['key'], $name)) {
+                        return true;
+                    }
+                    break;
+                case ast\AST_CALL:
+                case ast\AST_METHOD_CALL:
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                case ast\AST_STATIC_CALL:
+                case ast\AST_NEW:
+                    if (self::passesVariableByReference($code_base, $method, $child, $name)) {
+                        return true;
+                    }
+                    break;
+            }
+            if (self::mayChangeVariable($code_base, $method, $child, $name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     */
+    private static function isVariable(Node|string|int|float|null $node, string $name): bool
+    {
+        return $node instanceof Node && $node->kind === ast\AST_VAR && $node->children['name'] === $name;
+    }
+
+    /**
+     * Returns true if $node, the target of a write, is the variable $name or contains it (in a list `[$name] = ...`)
+     *
+     * @param Node|string|int|float|null $node
+     */
+    private static function writesVariable(Node|string|int|float|null $node, string $name): bool
+    {
+        if (!($node instanceof Node)) {
+            return false;
+        }
+        if ($node->kind === ast\AST_VAR) {
+            return !\is_string($node->children['name']) || $node->children['name'] === $name;
+        }
+        if ($node->kind === ast\AST_ARRAY || $node->kind === ast\AST_ARRAY_ELEM || $node->kind === ast\AST_REF) {
+            foreach ($node->children as $child) {
+                if ($child instanceof Node && self::writesVariable($child, $name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if the call $call passes the variable $name as an argument to a parameter that is by reference,
+     * or to a callee that is not known.
+     */
+    private static function passesVariableByReference(CodeBase $code_base, Method $method, Node $call, string $name): bool
+    {
+        $args = $call->children['args'] ?? null;
+        if (!($args instanceof Node) || $args->kind !== ast\AST_ARG_LIST) {
+            return false;
+        }
+        $positions = [];
+        foreach ($args->children as $i => $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG && self::isVariable($arg->children['expr'], $name)) {
+                return true;
+            }
+            if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                continue;
+            }
+            if (self::isVariable($arg, $name)) {
+                $positions[] = $i;
+            }
+        }
+        if ($call->kind === ast\AST_CALL) {
+            $function_name = $call->children['expr']->children['name'] ?? null;
+            if (\is_string($function_name) && \in_array(\strtolower(\ltrim($function_name, '\\')), ['extract', 'parse_str', 'compact'], true)) {
+                return true;
+            }
+        }
+        if (!$positions) {
+            return false;
+        }
+        $callee = self::findCallee($code_base, $method, $call);
+        if (!$callee) {
+            return true;
+        }
+        $parameters = $callee->getParameterList();
+        foreach ($positions as $i) {
+            $parameter = $parameters[$i] ?? null;
+            if ($parameter === null && $parameters) {
+                // An argument after the last parameter: only a variadic parameter takes it
+                $last = $parameters[\count($parameters) - 1];
+                $parameter = $last->isVariadic() ? $last : null;
+            }
+            if ($parameter && $parameter->isPassByReference()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the function or method called by $call in the body of $method, if it is simple to find: a function by name,
+     * or a method of the class of $method called on `$this`, `self`, `static` or `parent`, or of a named class.
+     */
+    private static function findCallee(CodeBase $code_base, Method $method, Node $call): ?FunctionInterface
+    {
+        try {
+            $context = $method->getContext();
+            switch ($call->kind) {
+                case ast\AST_CALL:
+                    $expr = $call->children['expr'];
+                    if (!($expr instanceof Node) || $expr->kind !== ast\AST_NAME) {
+                        return null;
+                    }
+                    $name = (string)$expr->children['name'];
+                    $fqsen = \Phan\Language\FQSEN\FullyQualifiedFunctionName::fromStringInContext($name, $context);
+                    if (!$code_base->hasFunctionWithFQSEN($fqsen) && !($expr->flags & ast\flags\NAME_FQ)) {
+                        $fqsen = \Phan\Language\FQSEN\FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . $name);
+                    }
+                    return $code_base->hasFunctionWithFQSEN($fqsen) ? $code_base->getFunctionByFQSEN($fqsen) : null;
+                case ast\AST_METHOD_CALL:
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                    if (!self::isVariable($call->children['expr'], 'this')) {
+                        return null;
+                    }
+                    $class_fqsen = $method->getClassFQSEN();
+                    break;
+                case ast\AST_STATIC_CALL:
+                    $class_node = $call->children['class'];
+                    if (!($class_node instanceof Node) || $class_node->kind !== ast\AST_NAME) {
+                        return null;
+                    }
+                    $class_name = (string)$class_node->children['name'];
+                    $lower = \strtolower($class_name);
+                    if ($lower === 'self' || $lower === 'static') {
+                        $class_fqsen = $method->getClassFQSEN();
+                    } elseif ($lower === 'parent') {
+                        $class = $code_base->getClassByFQSEN($method->getClassFQSEN());
+                        if (!$class->hasParentType()) {
+                            return null;
+                        }
+                        $class_fqsen = $class->getParentClassFQSEN();
+                    } else {
+                        $class_fqsen = FullyQualifiedClassName::fromStringInContext($class_name, $context);
+                    }
+                    break;
+                default:
+                    return null;
+            }
+            $method_name = $call->children['method'];
+            if (!\is_string($method_name) || !$code_base->hasClassWithFQSEN($class_fqsen)) {
+                return null;
+            }
+            $class = $code_base->getClassByFQSEN($class_fqsen);
+            return $class->hasMethodWithName($code_base, $method_name, true) ? $class->getMethodByName($code_base, $method_name) : null;
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /**
@@ -726,6 +981,7 @@ final class Eloquent
         if (\array_key_exists($key, $this->builder_type_cache)) {
             return $this->builder_type_cache[$key];
         }
+        $this->builder_type_cache[$key] = null;
         $type = $this->computeBuilderType($code_base, $model);
         if (!$type) {
             self::debug("the query builder of $key is not known");
@@ -1011,7 +1267,8 @@ final class Eloquent
             if ($type instanceof NullType || $type->isScalar()) {
                 continue;
             }
-            if ($type->isObjectWithKnownFQSEN() && $type->asExpandedTypes($code_base)->hasType($date_time_type)) {
+            // (null is always stored: `?DateTime` is a DateTimeInterface or null)
+            if ($type->isObjectWithKnownFQSEN() && $type->withIsNullable(false)->asExpandedTypes($code_base)->hasType($date_time_type)) {
                 continue;
             }
             return false;
@@ -1108,6 +1365,8 @@ final class Eloquent
         if (\array_key_exists($key, $this->relation_property_cache)) {
             return $this->relation_property_cache[$key];
         }
+        // (Not known while it is being computed, if computing it reads the same property again)
+        $this->relation_property_cache[$key] = null;
         return $this->relation_property_cache[$key] = $this->computeRelationPropertyType($code_base, $class, $property_name);
     }
 
