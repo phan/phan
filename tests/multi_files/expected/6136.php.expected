@@ -1,0 +1,1 @@
+%s:4 PhanTypeMismatchArgumentNullable Argument 1 ($foo) is make6136() of type ?\Foo6136|?object but \takes6136() takes \Foo6136 defined at %s:2 (expected type to be non-nullable)

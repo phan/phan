@@ -1,0 +1,1 @@
+%s:30 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Registry::$items of type ?array|?array{} but \NS6153\takesArray() takes array defined at %s:4 (expected type to be non-nullable)

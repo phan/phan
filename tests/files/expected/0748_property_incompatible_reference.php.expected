@@ -2,7 +2,7 @@
 %s:25 PhanTypeMismatchArgumentPropertyReferenceReal Argument 3 is property \MyClass->x with type 'default' but \fn16b() takes a reference of type array (no real type)
 %s:31 PhanTypeMismatchArgumentPropertyReference Argument 3 is property \MyClass->x with type string but \fn16() takes a reference of type array
 %s:32 PhanTypeMismatchArgumentPropertyReference Argument 3 is property \MyClass::$phpdocString with type string but \fn16() takes a reference of type array
+%s:34 PhanTypeMismatchArgumentProbablyReal Argument 3 ($x) is $m->x of type string but \fn16b() takes array (no real type) defined at %s:13 (the inferred real argument type has nothing in common with the parameter's phpdoc type)
 %s:34 PhanTypeMismatchArgumentPropertyReference Argument 3 is property \MyClass->x with type string but \fn16b() takes a reference of type array
-%s:34 PhanTypeMismatchArgument Argument 3 ($x) is $m->x of type string but \fn16b() takes array defined at %s:13
 %s:35 PhanTypeMismatchArgumentPropertyReference Argument 3 is property \MyClass::$phpdocString with type string but \fn16b() takes a reference of type array
 %s:35 PhanTypeMismatchArgument Argument 3 ($x) is MyClass::$phpdocString of type string but \fn16b() takes array defined at %s:13

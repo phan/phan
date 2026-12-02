@@ -1,0 +1,13 @@
+%s:21 PhanUnusedVariable Unused definition of variable $b
+%s:22 PhanUnusedVariable Unused definition of variable $c
+%s:23 PhanUnusedVariable Unused definition of variable $d
+%s:26 PhanUnusedVariable Unused definition of variable $e
+%s:29 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Reg::$items of type ?array|?array{} but \NS6155\takesArray() takes array defined at %s:4 (expected type to be non-nullable)
+%s:34 PhanUnusedVariable Unused definition of variable $g1
+%s:35 PhanUnusedVariable Unused definition of variable $g2
+%s:36 PhanUnusedVariable Unused definition of variable $g3
+%s:39 PhanUnusedVariable Unused definition of variable $g4
+%s:45 PhanUnusedVariable Unused definition of variable $f
+%s:46 PhanUnusedVariable Unused definition of variable $g
+%s:49 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $this->p of type ?array|?array{} but \NS6155\takesArray() takes array defined at %s:4 (expected type to be non-nullable)
+%s:103 PhanTypeMismatchArgumentNullableInternal Argument 1 ($value) is self::$items of type ?array|?array{} but \count() takes \Countable|\ResourceBundle|\SimpleXMLElement|array (expected type to be non-nullable)

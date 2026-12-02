@@ -154,7 +154,9 @@ class ParameterTypesAnalyzer
                 }
             }
             $generic_class = null;
-            if ($method->getName() === '__construct') {
+            if ($method->getName() === '__construct' && !$method->isFakeConstructor()) {
+                // (A class without a constructor reports the template types that can't be inferred at each instantiation:
+                // whether a placeholder constructor was created before this is analyzed does not matter)
                 $class = $method->getClass($code_base);
                 if ($class->isGeneric()) {
                     $class->hydrate($code_base);

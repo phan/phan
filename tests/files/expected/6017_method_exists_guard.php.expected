@@ -23,8 +23,11 @@
 %s:172 PhanUndeclaredStaticMethod Static call to undeclared method \Other6017::optional
 %s:178 PhanUndeclaredMethod Call to undeclared method \Other6017::m1
 %s:195 PhanUndeclaredMethod Call to undeclared method \Offsets6017::a (Did you mean expr->append() or expr->asort())
+%s:199 PhanTypeMismatchArgumentNullableInternal Argument 1 ($object_or_class) is $this->driver of type ?\Offsets6017 but \method_exists() takes class-string|object (expected type to be non-nullable)
 %s:201 PhanUndeclaredMethod Call to undeclared method \Offsets6017::b
+%s:203 PhanTypeMismatchArgumentNullableInternal Argument 1 ($object_or_class) is $this->driver of type ?\Offsets6017 but \method_exists() takes class-string|object (expected type to be non-nullable)
 %s:205 PhanUndeclaredMethod Call to undeclared method \Offsets6017::c (Did you mean expr->count())
 %s:209 PhanUndeclaredStaticMethod Static call to undeclared method \Other6017::d
+%s:212 PhanTypeMismatchArgumentNullableInternal Argument 1 ($object_or_class) is $this->driver of type ?\Offsets6017 but \method_exists() takes class-string|object (expected type to be non-nullable)
 %s:241 PhanUndeclaredMethod Call to undeclared method \Other6017::a
 %s:246 PhanUndeclaredMethod Call to undeclared method \Other6017::b

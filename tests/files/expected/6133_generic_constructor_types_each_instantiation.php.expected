@@ -1,0 +1,11 @@
+%s:19 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \NS6133\UnusedInConstructor defined at %s:17
+%s:48 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \NS6133\NoConstructor defined at %s:10
+%s:48 PhanUnusedVariable Unused definition of variable $a
+%s:49 PhanUnusedVariable Unused definition of variable $b
+%s:50 PhanUnusedVariable Unused definition of variable $c
+%s:51 PhanUnusedVariable Unused definition of variable $d
+%s:55 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \NS6133\NoConstructor defined at %s:10
+%s:55 PhanUnusedVariable Unused definition of variable $a
+%s:56 PhanUnusedVariable Unused definition of variable $b
+%s:61 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \NS6133\NoConstructor defined at %s:10
+%s:61 PhanUnusedVariable Unused definition of variable $a

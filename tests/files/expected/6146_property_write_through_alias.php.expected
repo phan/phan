@@ -1,0 +1,10 @@
+%s:17 PhanTypeInvalidDimOffset Invalid offset "other" of $a->data of array type array{new:'y'}|array{old:'x'}
+%s:17 PhanTypeSuspiciousEcho Suspicious argument $a->data['other'] of type null for an echo/print statement
+%s:23 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $a->maybe of type ?array{0:'x'} but \NS6146\takesArray() takes array defined at %s:4 (expected type to be non-nullable)
+%s:36 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $a->maybe of type ?array but \NS6146\takesArray() takes array defined at %s:4 (expected type to be non-nullable)
+%s:44 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $this->p of type ?array{0:'x'} but \NS6146\takesArray() takes array defined at %s:4 (expected type to be non-nullable)
+%s:67 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $base->p of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:80 PhanTypeInvalidDimOffset Invalid offset "new" of $a->data of array type array{old:'x'}
+%s:80 PhanTypeSuspiciousEcho Suspicious argument $a->data['new'] of type null for an echo/print statement
+%s:86 PhanTypeInvalidDimOffset Invalid offset "new" of $a->data of array type array{old:'x'}
+%s:86 PhanTypeSuspiciousEcho Suspicious argument $a->data['new'] of type null for an echo/print statement
