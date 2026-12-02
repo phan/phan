@@ -19,6 +19,7 @@ use Phan\Analysis\LoopConditionVisitor;
 use Phan\Analysis\NegatedConditionVisitor;
 use Phan\Analysis\PHPVersionGuard;
 use Phan\Analysis\PostOrderAnalysisVisitor;
+use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\PreOrderAnalysisVisitor;
 use Phan\Analysis\RedundantCondition;
 use Phan\AST\AnalysisVisitor;
@@ -1633,8 +1634,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             // (`foreach ($values as $x->prop)`: analyzeForeachIteration() assigned the type of the elements to the property)
             if ($value_node->kind === ast\AST_REF) {
                 // `foreach ($x->prop as &$value)`, or `foreach ($values as &$x->prop)`: the property is written through the reference
-                $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($code_base, $inner_context, $value_node);
-                $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($code_base, $inner_context, $expr_node);
+                $inner_context = PropertyWrites::withWrite($code_base, $inner_context, $value_node, PropertyWrites::WRITE_UNTRACKED);
+                $inner_context = PropertyWrites::withWrite($code_base, $inner_context, $expr_node, PropertyWrites::WRITE_UNTRACKED);
             }
             $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $value_node);
         }
@@ -1748,7 +1749,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             }
             return $context;
         }
-        return AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($code_base, $context, $node);
+        return PropertyWrites::withWrite($code_base, $context, $node, PropertyWrites::WRITE_FORGET);
     }
 
     /**

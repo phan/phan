@@ -2050,25 +2050,6 @@ class Context extends FileRef
     }
 
     /**
-     * Forgets, modifying this context, the types inferred for the static properties accessed as `ClassName::$prop`
-     * that are not properties of the class in scope (their keys are FQSENs: see AssignmentVisitor::getStaticPropertyOverrideKey()):
-     * a call of a function or method that is not internal may assign them.
-     */
-    public function forgetStaticPropertyOverridesOfOtherClassesInPlace(): void
-    {
-        if (!$this->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
-            return;
-        }
-        $keys = \array_values(\array_filter(
-            $this->getStaticPropertyOverrideNames(),
-            static fn(string $key): bool => \str_contains($key, '::')
-        ));
-        if ($keys) {
-            $this->forgetStaticPropertyOverridesInPlace($keys);
-        }
-    }
-
-    /**
      * Returns a clone of this context without overrides for the provided static property names.
      * If no property names are provided, removes all static property overrides.
      *

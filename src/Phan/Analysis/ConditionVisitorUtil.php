@@ -1133,7 +1133,7 @@ trait ConditionVisitorUtil
         Closure $filter_union_type_cb,
         bool $suppress_issues
     ): Context {
-        if (AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $context, $node) === null) {
+        if (PropertyWrites::getStaticPropertyKey($this->code_base, $context, $node) === null) {
             return $context;
         }
         return $this->modifyStaticPropertySimple(
@@ -1763,7 +1763,7 @@ trait ConditionVisitorUtil
             return $this->removeNullFromNullsafeReceivers($var_node, $this->context);
         }
         $static_property_key = $var_node->kind === ast\AST_STATIC_PROP
-            ? AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $this->context, $var_node)
+            ? PropertyWrites::getStaticPropertyKey($this->code_base, $this->context, $var_node)
             : null;
         '@phan-var ConditionVisitorUtil|ConditionVisitorInterface $this';
         $kind = $var_node->kind;
@@ -2352,8 +2352,8 @@ trait ConditionVisitorUtil
      */
     protected function modifyStaticPropertyOfSelfOrStatic(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
     {
-        // (Also `ClassName::$prop`: see AssignmentVisitor::getStaticPropertyOverrideKey())
-        $property_name = AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $context, $node);
+        // (Also `ClassName::$prop`: see PropertyWrites::getStaticPropertyKey())
+        $property_name = PropertyWrites::getStaticPropertyKey($this->code_base, $context, $node);
         if ($property_name === null) {
             return $context;
         }
@@ -2506,8 +2506,8 @@ trait ConditionVisitorUtil
      */
     protected function modifyStaticPropertySimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {
-        // (Also `ClassName::$prop`: see AssignmentVisitor::getStaticPropertyOverrideKey())
-        $property_name = AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $context, $node);
+        // (Also `ClassName::$prop`: see PropertyWrites::getStaticPropertyKey())
+        $property_name = PropertyWrites::getStaticPropertyKey($this->code_base, $context, $node);
         if ($property_name === null) {
             return $context;
         }

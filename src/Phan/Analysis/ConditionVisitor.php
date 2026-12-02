@@ -870,7 +870,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
      */
     public function visitStaticProp(Node $node): Context
     {
-        if (AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $this->context, $node) === null) {
+        if (PropertyWrites::getStaticPropertyKey($this->code_base, $this->context, $node) === null) {
             return $this->context;
         }
         return $this->modifyStaticPropertySimple(

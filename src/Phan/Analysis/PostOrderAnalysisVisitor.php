@@ -44,6 +44,7 @@ use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedFunctionLikeName;
 use Phan\Language\FQSEN\FullyQualifiedGlobalConstantName;
+use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\ArrayShapeType;
@@ -268,7 +269,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $expr_node = $node->children['expr'];
         if ($var_node->kind === ast\AST_ARRAY && $expr_node instanceof Node && self::hasReferenceElement($var_node)) {
             // `['k' => &$r] = $x->prop`: $r is a reference to an offset of the property, what is written through it is not tracked
-            $context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($this->code_base, $context, $expr_node);
+            $context = PropertyWrites::withWrite($this->code_base, $context, $expr_node, PropertyWrites::WRITE_UNTRACKED);
         }
         if ($expr_node instanceof Node
             && $expr_node->kind === ast\AST_CLOSURE
@@ -341,11 +342,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // After `$r = &$x->prop['k']` or `$x->prop = &$r`, the property can be written through the reference:
         // the type inferred for it is forgotten (the declared type is used). (After the type of the right side was used)
         if ($expr_node instanceof Node) {
-            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->code_base, $context, $expr_node);
+            PropertyWrites::applyWriteInPlace($this->code_base, $context, $expr_node, PropertyWrites::WRITE_UNTRACKED);
         }
         $var_node = $node->children['var'];
         if ($var_node instanceof Node) {
-            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->code_base, $context, $var_node);
+            PropertyWrites::applyWriteInPlace($this->code_base, $context, $var_node, PropertyWrites::WRITE_UNTRACKED);
         }
         return $context;
     }
@@ -391,7 +392,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // (A property passed by reference itself gets the type that the function assigns: see analyzePassByReferenceArgument().
         // For `=&`, visitAssignRef() forgets it after the assignment)
         if ($forget_property_type && !($is_argument && $node->kind === ast\AST_PROP && \is_string($node->children['prop']))) {
-            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->code_base, $this->context, $node);
+            PropertyWrites::applyWriteInPlace($this->code_base, $this->context, $node, PropertyWrites::WRITE_UNTRACKED);
         }
         $kind = $node->kind;
         if ($kind === ast\AST_VAR) {
@@ -565,7 +566,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $context = $this->analyzeUnsetProp($var_node);
             $receiver = $var_node->children['expr'];
             return $receiver instanceof Node && $receiver->kind === ast\AST_VAR && ($receiver->children['name'] !== 'this' || !\is_string($var_node->children['prop']))
-                ? AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($this->code_base, $context, $var_node)
+                ? PropertyWrites::withWrite($this->code_base, $context, $var_node, PropertyWrites::WRITE_FORGET)
                 : $context;
         } elseif ($kind === ast\AST_STATIC_PROP) {
             // unset(self::$prop) (or any other class) always throws Error: "Attempt to unset static property"
@@ -3839,41 +3840,46 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if (!$this->doesStaticOverrideMatchTargetClass($property_name, $target_class_fqsen, $calling_class, $is_late_static)) {
                     continue;
                 }
+                // (The key of the property of the class in scope with this name: see PropertyWrites)
+                $key = PropertyWrites::getStaticPropertyKeyOfClassInScope($this->code_base, $this->context, (string)$property_name);
+                if ($key === null) {
+                    continue;
+                }
                 $is_old_override_possibly_undefined = false;
-                $old_override = $this->context->getStaticPropertyIfOverridden($property_name, $is_old_override_possibly_undefined);
+                $old_override = $this->context->getStaticPropertyIfOverridden($key, $is_old_override_possibly_undefined);
                 if ($old_override === null) {
-                    if (\in_array($property_name, $this->context->getStaticPropertyOverrideNames(), true)) {
+                    if (\in_array($key, $this->context->getStaticPropertyOverrideNames(), true)) {
                         // A type was inferred on only some of the branches that lead here: on the others, the property has its declared type.
-                        $property = $this->getStaticPropertyOfClassInScope($property_name);
-                        $overrides_to_clear[] = $property_name;
+                        $property = $this->getStaticPropertyOfClassInScope((string)$property_name);
+                        $overrides_to_clear[] = $key;
                         if ($property !== null) {
-                            $updates[$property_name] = $property->getUnionType()->withStaticResolvedInContext($property->getContext())->withUnionType($property_type);
+                            $updates[$key] = $property->getUnionType()->withStaticResolvedInContext($property->getContext())->withUnionType($property_type);
                         }
                         continue;
                     }
                     if (!$may_create_override) {
                         continue;
                     }
-                    $updates[$property_name] = $property_type;
+                    $updates[$key] = $property_type;
                     continue;
                 }
-                $overrides_to_clear[] = $property_name;
+                $overrides_to_clear[] = $key;
                 if ($is_old_override_possibly_undefined) {
                     // The type was narrowed only on some of the branches that lead here: on the others, the property has its declared type.
-                    $property = $this->getStaticPropertyOfClassInScope($property_name);
+                    $property = $this->getStaticPropertyOfClassInScope((string)$property_name);
                     if ($property === null) {
                         continue;
                     }
                     $old_override = $old_override->withUnionType($property->getUnionType()->withStaticResolvedInContext($property->getContext()));
                 }
-                $updates[$property_name] = $old_override->withUnionType($property_type);
+                $updates[$key] = $old_override->withUnionType($property_type);
             }
             if ($overrides_to_clear) {
                 $this->context = $this->context->withoutStaticPropertyOverrides($overrides_to_clear);
             }
             if ($updates) {
-                foreach ($updates as $property_name => $property_type) {
-                    $this->context = $this->context->withStaticPropertySetToTypeByName($property_name, $property_type);
+                foreach ($updates as $key => $property_type) {
+                    $this->context = $this->context->withStaticPropertySetToTypeByName((string)$key, $property_type);
                 }
                 $applied = true;
             }
@@ -3901,6 +3907,43 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!($method_node instanceof Node)) {
             return;
         }
+        $nodes = self::getAssignedStaticPropertyNodes($method_node);
+        if (!$nodes) {
+            return;
+        }
+        $applied = $this->getAppliedStaticPropertyModifications($method);
+        $widened = [];
+        foreach ($nodes as [$node, $may_assign_null]) {
+            $name = $node->children['prop'];
+            if (\is_string($name)) {
+                $recorded_class = $applied ? self::getClassOfRecordedStaticPropertyModification($node, $method, $this->code_base) : null;
+                if ($recorded_class !== null && isset($applied[$recorded_class][$name])) {
+                    // The type recorded for this assignment was applied.
+                    continue;
+                }
+                $names = [$name];
+            } else {
+                // `self::$$name = $v` may assign any of the properties, and no type is recorded for it.
+                // (The keys are FQSENs of properties: see PropertyWrites)
+                $names = \array_map(
+                    static fn(string $key): string => \substr($key, (int)\strrpos($key, '::') + 2),
+                    $this->context->getStaticPropertyOverrideNames()
+                );
+            }
+            foreach ($names as $name) {
+                if (!isset($widened[$name]) && $this->widenStaticPropertyOverrideAssignedByNode($name, $node, $method, $may_assign_null)) {
+                    $widened[$name] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * @return list<array{0:Node,1:bool}> the AST_STATIC_PROP nodes that are assigned in the body of the function-like $method_node,
+     * with whether the assignment may make the property null (those come first)
+     */
+    private static function getAssignedStaticPropertyNodes(Node $method_node): array
+    {
         self::$assigned_static_property_nodes ??= new WeakMap();
         if (!self::$assigned_static_property_nodes->offsetExists($method_node)) {
             $nodes = [];
@@ -3919,31 +3962,100 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             );
             self::$assigned_static_property_nodes[$method_node] = $nodes;
         }
-        $nodes = self::$assigned_static_property_nodes[$method_node];
-        if (!$nodes) {
-            return;
+        return self::$assigned_static_property_nodes[$method_node];
+    }
+
+    /**
+     * A call of $function_like (other than `self::m()`, `static::m()`, `parent::m()` or `ClassName::m()` for the class in scope,
+     * see visitStaticCall()) may assign the static properties whose types were inferred in this scope:
+     * as for those calls, the type of each one that its body assigns is widened to what was inferred and its declared type
+     * (with null if the assignment may make it null). A static property with a dynamic name or class forgets them all.
+     * This modifies $context (the context of the call).
+     * @return array<string,true> the keys of the static properties whose types were widened or forgotten
+     */
+    private function widenStaticPropertyOverridesAssignedByCallee(Context $context, FunctionInterface $function_like): array
+    {
+        if (!$context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES) || $function_like->isPHPInternal()) {
+            return [];
         }
-        $applied = $this->getAppliedStaticPropertyModifications($method);
-        $widened = [];
-        foreach ($nodes as [$node, $may_assign_null]) {
-            $name = $node->children['prop'];
-            if (\is_string($name)) {
-                $recorded_class = $applied ? self::getClassOfRecordedStaticPropertyModification($node, $method, $this->code_base) : null;
-                if ($recorded_class !== null && isset($applied[$recorded_class][$name])) {
-                    // The type recorded for this assignment was applied.
-                    continue;
-                }
-                $names = [$name];
-            } else {
-                // `self::$$name = $v` may assign any of the properties, and no type is recorded for it.
-                $names = $this->context->getStaticPropertyOverrideNames();
-            }
-            foreach ($names as $name) {
-                if (!isset($widened[$name]) && $this->widenStaticPropertyOverrideAssignedByNode($name, $node, $method, $may_assign_null)) {
-                    $widened[$name] = true;
-                }
-            }
+        $function_node = $function_like->getNode();
+        if (!$function_node instanceof Node) {
+            return [];
         }
+        $widened_keys = [];
+        foreach (self::getAssignedStaticPropertyNodes($function_node) as [$node, $may_assign_null]) {
+            $class_node = $node->children['class'];
+            if (!\is_string($node->children['prop']) || !$class_node instanceof Node || $class_node->kind !== ast\AST_NAME) {
+                $context->forgetStaticPropertyOverridesInPlace();
+                return [];
+            }
+            $resolved = PropertyWrites::resolveStaticProperty($this->code_base, $function_like->getContext(), $node);
+            if ($resolved === null) {
+                continue;
+            }
+            [$key, $property] = $resolved;
+            if (isset($widened_keys[$key])) {
+                continue;
+            }
+            $old_override = $context->getStaticPropertyIfOverridden($key);
+            if ($old_override === null) {
+                if (\in_array($key, $context->getStaticPropertyOverrideNames(), true)) {
+                    // Inferred on only some of the branches
+                    $context->forgetStaticPropertyOverridesInPlace([$key]);
+                    $widened_keys[$key] = true;
+                }
+                continue;
+            }
+            $declared_type = self::getDeclaredTypeOfProperty($property);
+            $context->setStaticPropertyTypeInPlace(
+                $key,
+                $declared_type !== null ? self::withAssignedValueOfDeclaredType($old_override, $declared_type, $may_assign_null) : null
+            );
+            $widened_keys[$key] = true;
+        }
+        return $widened_keys;
+    }
+
+    /**
+     * The static properties that are not properties of the class in scope (accessed as `ClassName::$prop`), other than $widened_keys,
+     * get the type after a write that is not tracked (see PropertyWrites::getTypeAfterUntrackedWrite()), modifying $context.
+     * @param array<string,true> $widened_keys
+     */
+    private function applyUntrackedWriteToStaticPropertiesOfOtherClasses(Context $context, array $widened_keys): void
+    {
+        foreach ($context->getStaticPropertyOverrideNames() as $key) {
+            if (isset($widened_keys[$key])) {
+                continue;
+            }
+            $name = \substr($key, (int)\strrpos($key, '::') + 2);
+            if (PropertyWrites::getStaticPropertyKeyOfClassInScope($this->code_base, $context, $name) === $key) {
+                continue;
+            }
+            try {
+                $fqsen = FullyQualifiedPropertyName::fromFullyQualifiedString($key);
+                $property = $this->code_base->hasPropertyWithFQSEN($fqsen) ? $this->code_base->getPropertyByFQSEN($fqsen) : null;
+            } catch (Exception) {
+                $property = null;
+            }
+            $context->setStaticPropertyTypeInPlace($key, $property ? PropertyWrites::getTypeAfterUntrackedWrite($property) : null);
+        }
+    }
+
+    /**
+     * Returns true if $node is a call that visitStaticCall() handles as a call on the class in scope (see widenStaticPropertyOverridesAssignedByCallee())
+     */
+    private function isStaticCallOnClassInScope(Node $node): bool
+    {
+        if ($node->kind !== ast\AST_STATIC_CALL) {
+            return false;
+        }
+        $class_node = $node->children['class'];
+        if (!$class_node instanceof Node || $class_node->kind !== ast\AST_NAME) {
+            return false;
+        }
+        $class_name = $class_node->children['name'];
+        return \is_string($class_name)
+            && (\in_array(\strtolower($class_name), ['self', 'static', 'parent'], true) || $this->isClassInScopeOrAncestor($class_node));
     }
 
     /**
@@ -3954,7 +4066,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function widenStaticPropertyOverrideAssignedByNode(string $name, Node $node, Method $method, bool $may_assign_null): bool
     {
-        $old_override = $this->context->getStaticPropertyIfOverridden($name);
+        $key = PropertyWrites::getStaticPropertyKeyOfClassInScope($this->code_base, $this->context, $name);
+        if ($key === null) {
+            return false;
+        }
+        $old_override = $this->context->getStaticPropertyIfOverridden($key);
         if ($old_override === null) {
             return false;
         }
@@ -3963,14 +4079,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // e.g. `Other::$prop = $v`, or `self::$prop = $v` in a parent class when the class in scope declares its own $prop.
             return false;
         }
-        $this->context = $this->context->withoutStaticPropertyOverrides([$name]);
+        $this->context = $this->context->withoutStaticPropertyOverrides([$key]);
         if ($property === null) {
             return true;
         }
         $declared_type = self::getDeclaredTypeOfProperty($property);
         // Without a declared type, the type after the call is unknown.
         $this->context = $this->context->withStaticPropertySetToTypeByName(
-            $name,
+            $key,
             $declared_type !== null ? self::withAssignedValueOfDeclaredType($old_override, $declared_type, $may_assign_null) : UnionType::empty()
         );
         return true;
@@ -6311,21 +6427,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         FunctionInterface $method,
         Node $node
     ): void {
-        try {
-            $this->analyzeCallToFunctionLikeInner($method, $node);
-        } finally {
-            if (!$method->isPHPInternal()) {
-                // The function or method may assign the static properties of other classes (`ClassName::$prop`) whose types were inferred in this scope.
-                // (Those of the class in scope are handled as for `self::$prop`, see applyStaticPropertyModificationsFromMethod())
-                $this->context->forgetStaticPropertyOverridesOfOtherClassesInPlace();
-            }
-        }
-    }
-
-    private function analyzeCallToFunctionLikeInner(
-        FunctionInterface $method,
-        Node $node
-    ): void {
         $code_base = $this->code_base;
         $context = $this->context;
 
@@ -6374,6 +6475,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if (Config::get_track_references() && Config::getValue('dead_code_detection_prefer_false_negative')) {
                     $this->trackReferencesToClosuresInArray($argument);
                 }
+            }
+        }
+
+        // What the call may assign: before the arguments passed by reference get the types that the call assigns to them
+        if (!$this->isStaticCallOnClassInScope($node)) {
+            $widened_keys = $this->widenStaticPropertyOverridesAssignedByCallee($context, $method);
+            if (!$method->isPHPInternal()) {
+                // The static properties of other classes may be assigned by the functions that this one calls, which are not looked at:
+                // they get the type after a write that is not tracked. (For those of the class in scope, as for `self::$prop`)
+                $this->applyUntrackedWriteToStaticPropertiesOfOtherClasses($context, $widened_keys);
             }
         }
 
@@ -6739,18 +6850,26 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $context->forgetMethodsKnownToExistOfThisPropertyNode($argument);
         }
         if ($variable) {
-            $set_variable_type = static function (UnionType $new_type) use ($code_base, $context, $variable, $argument): void {
+            $is_write_only = $parameter->getReferenceType() === Parameter::REFERENCE_WRITE_ONLY;
+            $set_variable_type = static function (UnionType $new_type) use ($code_base, $context, $variable, $argument, $is_write_only): void {
                 if ($variable instanceof Variable) {
                     $variable = clone $variable;
                     AssignmentVisitor::analyzeSetUnionTypeInContext($code_base, $context, $variable, $new_type, $argument);
                     $context->addScopeVariable($variable);
                 } else {
-                    // This is a Property. Add any compatible new types to the type of the property (unless it has a declared type),
-                    // and use the new type in the rest of the scope.
+                    // This is a Property. Add any compatible new types to the type of the property (unless it has a declared type).
                     AssignmentVisitor::addTypesToPropertyStandalone($code_base, $context, $variable, $new_type);
-                    AssignmentVisitor::recordPropertyAssignedByReference($code_base, $context, $argument, $variable, $new_type);
+                    if ($is_write_only) {
+                        // A parameter with a specific output type (`preg_match($re, $s, $x->matches)`): the property has that type in the rest of the scope.
+                        // (For the other reference parameters, see below)
+                        AssignmentVisitor::recordPropertyAssignedByReference($code_base, $context, $argument, $variable, $new_type);
+                    }
                 }
             };
+            if ($variable instanceof Property && !$is_write_only && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
+                // `sort($x->prop)`, `function f(&$a)`: the function may change the value in a way that is not tracked
+                PropertyWrites::applyWriteInPlace($code_base, $context, $argument, PropertyWrites::WRITE_UNTRACKED);
+            }
             if ($variable instanceof Property) {
                 // TODO: If @param-out is ever supported, then use that type to check
                 self::checkPassingPropertyByReference($code_base, $context, $method, $parameter, $argument, $variable, $parameter_offset);

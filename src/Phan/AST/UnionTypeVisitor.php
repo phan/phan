@@ -9,7 +9,7 @@ use ast;
 use ast\Node;
 use Closure;
 use Phan\Analysis\ArgumentType;
-use Phan\Analysis\AssignmentVisitor;
+use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\AssignOperatorFlagVisitor;
 use Phan\Analysis\BinaryOperatorFlagVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
@@ -3860,9 +3860,9 @@ class UnionTypeVisitor extends AnalysisVisitor
 
             // Check for narrowed static property types (e.g., after `if (self::$prop !== null)`)
             if ($is_static) {
-                // (`self::$prop`, `static::$prop`, `parent::$prop`, and `ClassName::$prop`: see AssignmentVisitor::getStaticPropertyOverrideKey())
+                // (`self::$prop`, `static::$prop`, `parent::$prop`, and `ClassName::$prop`: see PropertyWrites::getStaticPropertyKey())
                 $override_key = $this->context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES)
-                    ? AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $this->context, $node)
+                    ? PropertyWrites::getStaticPropertyKey($this->code_base, $this->context, $node)
                     : null;
                 if ($override_key !== null) {
                     $is_override_possibly_undefined = false;
