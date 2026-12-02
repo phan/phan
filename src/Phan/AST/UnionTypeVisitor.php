@@ -4037,7 +4037,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                 if (!$type) {
                     return null;
                 }
-                $result = $result ? $result->withUnionType($type) : $type;
+                $result = $result instanceof UnionType ? $result->withUnionType($type) : $type;
             }
         } catch (Exception) {
             return null;
@@ -4590,7 +4590,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     if ($magic_method) {
                         $has_magic_method_type = true;
                         $union_type = $this->getDependentReturnTypeOfCall($magic_method, $node);
-                        $combined_union_type = $combined_union_type ? $combined_union_type->withUnionType($union_type) : $union_type;
+                        $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                     } elseif ($asked) {
                         $has_unknown_magic_method = true;
                     }
@@ -4607,7 +4607,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     if ($magic_method) {
                         $has_magic_method_type = true;
                         $union_type = $this->getDependentReturnTypeOfCall($magic_method, $node);
-                        $combined_union_type = $combined_union_type ? $combined_union_type->withUnionType($union_type) : $union_type;
+                        $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                         continue;
                     } elseif ($asked) {
                         // (Phan's type for a method that PHP may not call: kept, as without the plugin)
