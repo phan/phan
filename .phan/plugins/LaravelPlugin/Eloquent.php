@@ -6,6 +6,7 @@ namespace LaravelPlugin;
 
 use ast;
 use ast\Node;
+use Phan\Analysis\BlockExitStatusChecker;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
 use Phan\Config;
@@ -479,14 +480,6 @@ final class Eloquent
     private function computeScopeResultType(CodeBase $code_base, Method $scope, Type $builder_type): ?UnionType
     {
         $receiver_model = $this->getModelOfBuilderType($code_base, $builder_type);
-        $phpdoc_type = $scope->getPHPDocReturnType();
-        $declared_type = $phpdoc_type && !$phpdoc_type->isEmpty() ? $phpdoc_type : $scope->getRealReturnType();
-        if (!$declared_type->isEmpty()) {
-            return $this->getScopeResultForReturnedType($code_base, $declared_type, $builder_type, $receiver_model, true);
-        }
-        if (!$scope->hasReturn()) {
-            return $builder_type->asPHPDocUnionType();
-        }
         $defining_scope = $scope;
         $real_fqsen = $scope->getRealDefiningFQSEN();
         if ($real_fqsen !== $scope->getFQSEN() && $code_base->hasMethodWithFQSEN($real_fqsen)) {
@@ -495,7 +488,25 @@ final class Eloquent
         $node = $defining_scope->getNode();
         $stmts = $node?->children['stmts'] ?? null;
         $parameter = $defining_scope->getParameterList()[0] ?? null;
-        if (!($stmts instanceof Node) || !$parameter) {
+        $context = null;
+        if ($stmts instanceof Node && $parameter) {
+            $context = $defining_scope->getContext()->withScope(new BranchScope($defining_scope->getContext()->getScope()));
+            $context = $context->withScopeVariable(new Variable($context, $parameter->getName(), $builder_type->asPHPDocUnionType(), 0));
+        }
+        $phpdoc_type = $scope->getPHPDocReturnType();
+        $declared_type = $phpdoc_type && !$phpdoc_type->isEmpty() ? $phpdoc_type : $scope->getRealReturnType();
+        if (!$declared_type->isEmpty() || !$scope->hasReturn()) {
+            $result = $declared_type->isEmpty()
+                ? $builder_type->asPHPDocUnionType()
+                : $this->getScopeResultForReturnedType($code_base, $declared_type, $builder_type, $receiver_model, true);
+            if ($result && $result->hasType($builder_type) && $context && $stmts instanceof Node && $parameter &&
+                !self::usesBuilderParameterOnlyInWaysThatKeepItsModel($code_base, $context, $stmts, $parameter->getName(), $builder_type)) {
+                // The builder that the scope was given is the result, but the body may change its model (`$query->setModel(new Post());`)
+                return null;
+            }
+            return $result;
+        }
+        if (!($stmts instanceof Node) || !$parameter || !$context) {
             return null;
         }
         $returns = [];
@@ -507,9 +518,14 @@ final class Eloquent
             // `$query = $query->pluck('id'); return $query;` does not return the builder
             return null;
         }
-        $context = $defining_scope->getContext()->withScope(new BranchScope($defining_scope->getContext()->getScope()));
-        $context = $context->withScopeVariable(new Variable($context, $parameter->getName(), $builder_type->asPHPDocUnionType(), 0));
-        $result = null;
+        if (!self::usesBuilderParameterOnlyInWaysThatKeepItsModel($code_base, $context, $stmts, $parameter->getName(), $builder_type)) {
+            // `$query->setModel(new Post()); return $query;`, or a call it is passed to, may change the model of the builder
+            return null;
+        }
+        // Falling off the end returns null, for which Builder::callScope() returns the builder
+        $result = ((new BlockExitStatusChecker($code_base, $context))->check($stmts) & BlockExitStatusChecker::STATUS_MAYBE_PROCEED)
+            ? $builder_type->asPHPDocUnionType()
+            : null;
         foreach ($returns as $expr) {
             // The parameter, or calls on it
             $base = $expr;
@@ -571,6 +587,105 @@ final class Eloquent
             $result = $result->withType($type->withIsNullable(false));
         }
         return $result->isEmpty() ? null : $result;
+    }
+
+    /**
+     * Returns true if the statements of a scope only use its builder parameter $name in ways that do not change the model of the builder,
+     * as far as the declarations tell: in calls on it (also in chains) that are each declared to return that same builder
+     * (`$query->where(...)`: `$this`, `static`, or the same class with the same template arguments), and as (the start of) a returned expression,
+     * whose type is checked separately. Any other use (`$query->setModel(new Post());`, `$query->count();`, passing it to a function or
+     * a method, `$other = $query`, a closure that uses it, a property of it) may change its model, or is not known not to.
+     */
+    private static function usesBuilderParameterOnlyInWaysThatKeepItsModel(CodeBase $code_base, Context $context, Node $node, string $name, Type $builder_type): bool
+    {
+        foreach ($node->children as $child) {
+            if (!($child instanceof Node)) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_FUNC_DECL:
+                case ast\AST_CLASS:
+                    continue 2;
+                case ast\AST_CLOSURE:
+                    foreach ($child->children['uses']->children ?? [] as $use) {
+                        if ($use instanceof Node && $use->children['name'] === $name) {
+                            return false;
+                        }
+                    }
+                    continue 2;
+                case ast\AST_ARROW_FUNC:
+                    // (An arrow function captures the variables it uses)
+                    if (self::containsVariable($child, $name)) {
+                        return false;
+                    }
+                    continue 2;
+                case ast\AST_RETURN:
+                    $expr = $child->children['expr'];
+                    $base = $expr;
+                    while ($base instanceof Node && $base->kind === ast\AST_METHOD_CALL) {
+                        $base = $base->children['expr'];
+                    }
+                    if (self::isVariable($base, $name)) {
+                        // The type of the returned expression is checked by computeScopeResultType(); check the arguments of the calls
+                        for ($call = $expr; $call instanceof Node && $call->kind === ast\AST_METHOD_CALL; $call = $call->children['expr']) {
+                            $args = $call->children['args'];
+                            if ($args instanceof Node && !self::usesBuilderParameterOnlyInWaysThatKeepItsModel($code_base, $context, $args, $name, $builder_type)) {
+                                return false;
+                            }
+                        }
+                        continue 2;
+                    }
+                    break;
+                case ast\AST_METHOD_CALL:
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                    $base = $child;
+                    $calls = [];
+                    while ($base instanceof Node && ($base->kind === ast\AST_METHOD_CALL || $base->kind === ast\AST_NULLSAFE_METHOD_CALL)) {
+                        $calls[] = $base;
+                        $base = $base->children['expr'];
+                    }
+                    if (self::isVariable($base, $name)) {
+                        foreach ($calls as $call) {
+                            try {
+                                $call_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $call, false);
+                            } catch (\Exception) {
+                                return false;
+                            }
+                            if ($call_type->typeCount() !== 1 || $call_type->getTypeSet()[0]->__toString() !== $builder_type->__toString()) {
+                                return false;
+                            }
+                            $args = $call->children['args'];
+                            if ($args instanceof Node && !self::usesBuilderParameterOnlyInWaysThatKeepItsModel($code_base, $context, $args, $name, $builder_type)) {
+                                return false;
+                            }
+                        }
+                        continue 2;
+                    }
+                    break;
+                case ast\AST_VAR:
+                    if (!\is_string($child->children['name']) || $child->children['name'] === $name) {
+                        return false;
+                    }
+                    continue 2;
+            }
+            if (!self::usesBuilderParameterOnlyInWaysThatKeepItsModel($code_base, $context, $child, $name, $builder_type)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static function containsVariable(Node $node, string $name): bool
+    {
+        if ($node->kind === ast\AST_VAR) {
+            return !\is_string($node->children['name']) || $node->children['name'] === $name;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && self::containsVariable($child, $name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1220,7 +1335,7 @@ final class Eloquent
      *
      * @param list<mixed> $parameters the parameters of the issue
      */
-    public function isConvertedAttributeWrite(CodeBase $code_base, string $issue_type, array $parameters): bool
+    public function isConvertedAttributeWrite(CodeBase $code_base, Context $context, string $issue_type, array $parameters): bool
     {
         $property_index = self::ATTRIBUTE_WRITE_ISSUE_TYPES[$issue_type] ?? null;
         if ($property_index === null) {
@@ -1242,8 +1357,17 @@ final class Eloquent
             return false;
         }
         $property = $class->getPropertyByName($code_base, $property_name);
-        if (!$property->isFromPHPDoc() || $property->isStatic()) {
-            // A real property of the model: PHP sets it, Eloquent does not see the write
+        if ($property->isStatic()) {
+            return false;
+        }
+        // A native property of the model, a parent class or a trait that is accessible where it is written: PHP sets it
+        // (a TypeError for a value of another type), Eloquent does not see the write. One that is not accessible there goes to __set().
+        $native_property = self::findNativeProperty($code_base, $class, $property_name);
+        if ($native_property) {
+            if ($native_property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull())) {
+                return false;
+            }
+        } elseif (!$property->isFromPHPDoc()) {
             return false;
         }
         // Model::__set() → setAttribute() of the framework
@@ -1400,6 +1524,33 @@ final class Eloquent
             return true;
         }
         return $single->isObjectWithKnownFQSEN() && FullyQualifiedClassName::fromType($single) === $attribute_class->getFQSEN();
+    }
+
+    /**
+     * Returns the native (declared, non-static) property $name of $class or of its closest parent class that declares one
+     * (also from a trait), even if a `(at)property` of a subclass shadows it in Phan's code base, or null.
+     */
+    private static function findNativeProperty(CodeBase $code_base, Clazz $class, string $name): ?\Phan\Language\Element\Property
+    {
+        $current = $class;
+        for ($depth = 0; $depth < 50; $depth++) {
+            $fqsen = \Phan\Language\FQSEN\FullyQualifiedPropertyName::make($current->getFQSEN(), $name);
+            if ($code_base->hasPropertyWithFQSEN($fqsen)) {
+                $property = $code_base->getPropertyByFQSEN($fqsen);
+                if (!$property->isFromPHPDoc() && !$property->isStatic() && !$property->isDynamicProperty()) {
+                    return $property;
+                }
+            }
+            if (!$current->hasParentType()) {
+                break;
+            }
+            $parent_fqsen = $current->getParentClassFQSEN();
+            if (!$code_base->hasClassWithFQSEN($parent_fqsen)) {
+                break;
+            }
+            $current = $code_base->getClassByFQSENWithoutHydrating($parent_fqsen);
+        }
+        return null;
     }
 
     /**

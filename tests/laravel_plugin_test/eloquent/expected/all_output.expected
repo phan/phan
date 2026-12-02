@@ -1,3 +1,7 @@
+app/Models/Counter.php:25 PhanTypeMismatchPropertyProbablyReal Assigning 'bad' of type string to property but \App\Models\Counter->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+app/Models/Counter.php:26 PhanTypeMismatchPropertyProbablyReal Assigning 'bad' of type string to property but \App\Models\Counter->visible is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+app/Models/Counter.php:27 PhanTypeMismatchPropertyReal Assigning 'bad' of type string to property but \App\Models\Counter->own is int
+app/Models/Counter.php:28 PhanTypeMismatchPropertyReal Assigning 'bad' of type string to property but \App\Models\Counter->tally is int
 src/001_static_calls.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $query - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
 src/001_static_calls.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
 src/001_static_calls.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \App\Models\User|null
@@ -83,7 +87,7 @@ src/005_review.php:41 PhanDebugAnnotation @phan-debug-var requested for variable
 src/005_review.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $destructured - it has union type (empty union type)
 src/005_review.php:43 PhanDebugAnnotation @phan-debug-var requested for variable $captured - it has union type (empty union type)
 src/005_review.php:44 PhanDebugAnnotation @phan-debug-var requested for variable $by_reference - it has union type (empty union type)
-src/005_review.php:45 PhanDebugAnnotation @phan-debug-var requested for variable $by_value - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Report>
+src/005_review.php:45 PhanDebugAnnotation @phan-debug-var requested for variable $by_value - it has union type (empty union type)
 src/005_review.php:48 PhanDebugAnnotation @phan-debug-var requested for variable $mark - it has union type (empty union type)
 src/005_review.php:53 PhanTypeMismatchPropertyProbablyReal Assigning $maybe_array of type ?array to property but \App\Models\Account->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
 src/005_review.php:55 PhanTypeMismatchArgument Argument 1 ($name) is 42 of type int (value: 42) but \App\Models\Shirt::color() takes string defined at app/Models/Shirt.php:29
@@ -98,3 +102,12 @@ src/006_review2.php:26 PhanTypeMismatchPropertyProbablyReal Assigning ['x'] of t
 src/006_review2.php:27 PhanTypeMismatchPropertyProbablyReal Assigning ['x'] of type array{0:'x'} to property but \App\Models\Gadget->cached_get is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
 src/006_review2.php:36 PhanDebugAnnotation @phan-debug-var requested for variable $author - it has union type mixed
 src/006_review2.php:37 PhanDebugAnnotation @phan-debug-var requested for variable $post - it has union type \App\Models\Post
+src/007_review3.php:14 PhanTypeMismatchPropertyProbablyReal Assigning 'bad' of type string to property but \App\Models\Counter->visible is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/007_review3.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $separate - it has union type (empty union type)
+src/007_review3.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $void_switch - it has union type (empty union type)
+src/007_review3.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $fall_through - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Post>|\Illuminate\Database\Eloquent\Builder<\App\Models\Shop>
+src/007_review3.php:25 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Shop>
+src/007_review3.php:26 PhanDebugAnnotation @phan-debug-var requested for variable $all_paths - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Shop>
+src/007_review3.php:31 PhanAccessMethodProtectedWithCallMagicMethod Cannot access protected method \App\Models\OwnCall::mark defined at app/Models/OwnCall.php:13 (if this call should be handled by __call, consider adding a @method tag to the class)
+src/007_review3.php:32 PhanAccessMethodProtectedWithCallMagicMethod Cannot access protected method \App\Models\OwnCall::mark defined at app/Models/OwnCall.php:13 (if this call should be handled by __call, consider adding a @method tag to the class)
+src/007_review3.php:35 PhanParamTooFew Call with 0 arg(s) to \App\Models\NeedsArg::scopeMark(int $n) which requires 1 arg(s) defined at app/Models/NeedsArg.php:9

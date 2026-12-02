@@ -711,7 +711,6 @@ final class LaravelPlugin extends PluginV3 implements
     /**
      * Suppresses the type mismatches of writes to the attributes of Eloquent models that Eloquent converts
      * (see Eloquent::isConvertedAttributeWrite()).
-     * @unused-param $context
      * @unused-param $lineno
      * @unused-param $suggestion
      */
@@ -731,7 +730,7 @@ final class LaravelPlugin extends PluginV3 implements
             return false;
         }
         try {
-            return $eloquent->isConvertedAttributeWrite($code_base, $issue_type, $parameters);
+            return $eloquent->isConvertedAttributeWrite($code_base, $context, $issue_type, $parameters);
         } catch (\Throwable $e) {
             self::debug("failed to check a write to an attribute: " . $e->getMessage());
             return false;
