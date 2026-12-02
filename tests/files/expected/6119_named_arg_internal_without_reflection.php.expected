@@ -1,5 +1,0 @@
-%s:7 PhanUndeclaredNamedArgumentInternal Saw a call with undeclared named argument (postion: 1) to \yaml_parse(string $input, int $pos = unknown, int &$ndocs = unknown, array $callbacks = unknown)
-%s:8 PhanTypeMismatchArgumentInternalProbablyReal Argument 2 ($pos) is 'x' of type string but \yaml_parse() takes int
-%s:12 PhanMissingNamedArgumentInternal Missing named argument for string $input in call to \yaml_parse(string $input, int $pos = unknown, int &$ndocs = unknown, array $callbacks = unknown)
-%s:14 PhanMissingNamedArgumentInternal Missing named argument for string $input in call to \yaml_parse(string $input, int $pos = unknown, int &$ndocs = unknown, array $callbacks = unknown)
-%s:19 PhanMissingNamedArgumentInternal Missing named argument for string $input in call to \yaml_parse(string $input, int $pos = unknown, int &$ndocs = unknown, array $callbacks = unknown)

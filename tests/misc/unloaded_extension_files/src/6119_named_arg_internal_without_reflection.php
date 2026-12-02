@@ -1,6 +1,7 @@
 <?php
-// yaml_parse() is in Phan's signature map, but the yaml extension is not loaded in the PHP that runs the tests,
-// so the parameter names come from the signature map.
+// Requires that the PHP extension yaml is not loaded
+// yaml_parse() is in Phan's signature map; without the yaml extension in the PHP that runs the tests,
+// the parameter names come from the signature map.
 function named_args_6119(string $s): mixed {
     $a = yaml_parse($s, callbacks: []);
     $b = yaml_parse(input: $s, pos: 1);
