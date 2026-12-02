@@ -1659,7 +1659,7 @@ final class ProjectScanner
                 break;
             }
         }
-        $functions = $this->readFunctionsOfDevPackages($installed, $needed);
+        $functions = self::readFunctionsOfDevPackages($installed, $needed);
         if (!$has_dev_prefix && !$has_dev_class && count($underscore_prefixes) === 0 && count($functions) === 0) {
             return [];
         }
@@ -1724,7 +1724,7 @@ final class ProjectScanner
      * @param array<string,bool> $needed
      * @return array<string,string> maps the lowercase fully qualified names of namespaced functions and constants to their packages
      */
-    private function readFunctionsOfDevPackages(InstalledPackages $installed, array $needed): array
+    private static function readFunctionsOfDevPackages(InstalledPackages $installed, array $needed): array
     {
         $result = [];
         foreach ($installed->getNames() as $name) {
