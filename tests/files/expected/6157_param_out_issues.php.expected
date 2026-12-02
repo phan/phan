@@ -1,0 +1,13 @@
+%s:6 PhanCommentParamOutOnNonReferenceParam Saw an @param-out annotation for $value of \ParamOut6157\bad_annotations(), but that parameter is not passed by reference
+%s:7 PhanCommentParamOutWithoutRealParam Saw an @param-out annotation for $missing, but it was not found in the param list of \ParamOut6157\bad_annotations()
+%s:8 PhanUnextractableAnnotationElementName Saw possibly unextractable annotation for a fragment of comment '* @phan-param-out array< $broken (Phan cannot read the type)': after array, did not see an element name (will guess based on comment order)
+%s:8 PhanUnextractableAnnotationSuffix Saw a token Phan may have failed to parse after '* @phan-param-out array< $broken (Phan cannot read the type)': after array, saw '<'
+%s:17 PhanTypeMismatchDeclaredParamNullable Doc-block of $matches in nullable_out is phpdoc param type mixed[] which is not a permitted replacement of the nullable param type ?array declared in the signature ('?T' should be documented as 'T|null' or '?T')
+%s:27 PhanTypeMismatchDeclaredParamNullable Doc-block of $matches in no_annotation is phpdoc param type mixed[] which is not a permitted replacement of the nullable param type ?array declared in the signature ('?T' should be documented as 'T|null' or '?T')
+%s:58 PhanInvalidCommentForDeclarationType The phpdoc comment for @phan-param-out cannot occur on a property
+%s:67 PhanTypeArraySuspiciousNullable Suspicious array access to $m1 of nullable type ?array<int,string>
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $arr - it has union type string
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $ignored - it has union type 'str'
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $output - it has union type int
+%s:82 PhanPossiblyUndeclaredVariable Variable $maybe is possibly undeclared
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $broken - it has union type int|mixed

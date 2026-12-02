@@ -5254,6 +5254,22 @@ Expected @param annotation for ${PARAMETER} to be before the @param annotation f
 
 e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/0520_spaces_in_union_type.php.expected#L2) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/0520_spaces_in_union_type.php#L5).
 
+## PhanCommentParamOutOnNonReferenceParam
+
+```
+Saw an @param-out annotation for ${PARAMETER} of {FUNCTIONLIKE}, but that parameter is not passed by reference
+```
+
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6157_param_out_issues.php.expected#L1) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6157_param_out_issues.php#L6).
+
+## PhanCommentParamOutWithoutRealParam
+
+```
+Saw an @param-out annotation for ${PARAMETER}, but it was not found in the param list of {FUNCTIONLIKE}
+```
+
+e.g. [this issue](https://github.com/phan/phan/tree/v6/tests/files/expected/6157_param_out_issues.php.expected#L2) is emitted when analyzing [this PHP file](https://github.com/phan/phan/tree/v6/tests/files/src/6157_param_out_issues.php#L7).
+
 ## PhanCommentParamWithoutRealParam
 
 ```

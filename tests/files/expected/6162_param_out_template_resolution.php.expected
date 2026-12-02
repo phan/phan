@@ -1,0 +1,5 @@
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $from_bound - it has union type \ArrayObject|\Countable
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $from_default - it has union type int|string
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type mixed
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type T
+%s:87 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type mixed

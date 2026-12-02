@@ -1799,6 +1799,22 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
+     * @var ?array<string,UnionType> for a clone made by resolveTemplateType() for the object of a call, the (at)param-out types
+     * before the template types of the class were substituted
+     */
+    private $param_out_type_map_of_receiver = null;
+
+    /**
+     * @return array<string,UnionType> the (at)param-out types to resolve for a call on an object: for a clone made by resolveTemplateType(),
+     * those of the method it was cloned from (the template types of the class are resolved from each class of the object)
+     * @internal
+     */
+    public function getParamOutTypeMapForReceiver(): array
+    {
+        return $this->param_out_type_map_of_receiver ?? $this->getParamOutTypeMap();
+    }
+
+    /**
      * Attempt to convert this template method into a method with concrete types
      * Either returns the original method or a clone of the method with more type information.
      */
@@ -1809,6 +1825,11 @@ class Method extends ClassElement implements FunctionInterface
         if ($this->hasTemplateType()) {
             $template_type_map = $object_union_type->getTemplateParameterTypeMap($code_base, true);
             $clone = $this->cloneWithTemplateParameterTypeMap($template_type_map);
+            if ($clone->param_out_type_map !== null) {
+                // The (at)param-out types resolve the template types of the class from each class of the object of a call
+                // (see PostOrderAnalysisVisitor::getClassTemplateTypesOfCall()): `DBox<int>|DBox` is not only `DBox<int>`.
+                $clone->param_out_type_map_of_receiver = $this->getParamOutTypeMap();
+            }
             if (!$clone->hasTemplateType()) {
                 // If resolved all of the template types, return the clone with concrete types.
                 if (Config::get_track_references()) {
@@ -1942,6 +1963,12 @@ class Method extends ClassElement implements FunctionInterface
         // Early exit: if no template types to substitute, return clone
         if (!$template_type_map) {
             return $method;
+        }
+        if ($this->getParamOutTypeMap()) {
+            // The types of the arguments after a call ((at)param-out)
+            $method->param_out_type_map = \array_map(static function (UnionType $type) use ($template_type_map): UnionType {
+                return $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($template_type_map) : $type;
+            }, $this->getParamOutTypeMap());
         }
         if ($method->template_specialization_map) {
             foreach ($method->template_specialization_map as $name => $type) {

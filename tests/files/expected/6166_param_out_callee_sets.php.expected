@@ -1,0 +1,10 @@
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type int|string
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type int|string
+%s:82 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type mixed
+%s:82 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type mixed
+%s:82 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type mixed
+%s:94 PhanTypeMissingReturn Method \ParamOut6166\DBox::get is declared to return T in phpdoc but has no return value
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $b_out - it has union type int|string
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $s_out - it has union type string
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $u_out - it has union type int|string
+%s:117 PhanDebugAnnotation @phan-debug-var requested for variable $v_out - it has union type int|string

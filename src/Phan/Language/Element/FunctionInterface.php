@@ -236,6 +236,12 @@ interface FunctionInterface extends AddressableElementInterface
     public function getOutputReferenceParamNames(): array;
 
     /**
+     * @return array<string,UnionType> the types that the arguments of the parameters passed by reference have after a call,
+     * from (at)param-out annotations, by the names of the parameters. Usually empty.
+     */
+    public function getParamOutTypeMap(): array;
+
+    /**
      * @return \Generator<static>
      * The set of all alternates to this function
      */

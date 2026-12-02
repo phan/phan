@@ -163,6 +163,7 @@ final class StateVersionTest extends CodeBaseAwareTestBase
             'clearParameterList' => static fn(Method $m) => $m->clearParameterList(),
             'setPHPDocParameterTypeMap' => static fn(Method $m) => $m->setPHPDocParameterTypeMap(['x' => self::intType()]),
             'recordOutputReferenceParamName' => static fn(Method $m) => $m->recordOutputReferenceParamName('x'),
+            'setParamOutType' => static fn(Method $m) => $m->setParamOutType('x', self::intType()),
             'setPHPDocReturnType' => static fn(Method $m) => $m->setPHPDocReturnType(self::intType()),
             'setDependentReturnTypeClosure' => static fn(Method $m) => $m->setDependentReturnTypeClosure(static fn(): UnionType => UnionType::empty()),
             'setConditionalReturnType' => static fn(Method $m) => $m->setConditionalReturnType(null),
