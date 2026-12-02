@@ -784,6 +784,11 @@ class ContextNode
         if (!$plugin_set->hasMagicMethodPlugins()) {
             return null;
         }
+        $call_kind = $call_node->kind;
+        if ($call_kind !== ast\AST_METHOD_CALL && $call_kind !== ast\AST_NULLSAFE_METHOD_CALL && $call_kind !== ast\AST_STATIC_CALL) {
+            // (e.g. `new Foo()` with a constructor that is not accessible: PHP does not send construction to __call())
+            return null;
+        }
         if ($method !== null && !($method->getPhanFlags() & Flags::IS_FROM_MIXIN)) {
             // A real method (or a magic method of the class's own doc comment): PHP calls it if it is accessible here
             if ($method->isPublic() || $method->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull())) {
@@ -796,9 +801,17 @@ class ContextNode
         $asked = true;
         $class_node = $call_node->children['class'] ?? $call_node->children['expr'] ?? null;
         try {
-            $object_type = $is_static && $class_node instanceof Node && $class_node->kind === ast\AST_NAME
-                ? UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node)
-                : UnionTypeVisitor::unionTypeFromNode($code_base, $context, $class_node, false);
+            if ($is_static && $class_node instanceof Node && $class_node->kind === ast\AST_NAME) {
+                if ($context->isInClassScope() && \in_array(\strtolower((string)$class_node->children['name']), ['parent', 'self', 'static'], true)) {
+                    // `parent::x()`, `self::x()` and `static::x()` forward the called class (late static binding):
+                    // `__callStatic()` (or `__call()`) runs for the class that `static` is here, not for the class of the method
+                    $object_type = $context->getClassFQSEN()->asType()->asPHPDocUnionType();
+                } else {
+                    $object_type = UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node);
+                }
+            } else {
+                $object_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $class_node, false);
+            }
         } catch (Exception) {
             $object_type = UnionType::empty();
         }

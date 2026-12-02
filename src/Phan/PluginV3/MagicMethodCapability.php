@@ -22,6 +22,8 @@ use Phan\Language\UnionType;
  *   that is a doc comment, and PHP calls the magic method, or
  * - the class has `name`, but it is not accessible from the caller (a protected or private method).
  *
+ * Only method calls and static calls are asked about (not `new Foo()`, which PHP never sends to a magic method).
+ *
  * The first plugin that returns a method wins. Without one, Phan does what it does without the plugin
  * (the `(at)mixin` copy, the method that is not accessible, or the magic method itself).
  */
@@ -32,7 +34,9 @@ interface MagicMethodCapability
      * @param Clazz $class the class of the object (or the class) that the method is called on
      * (for a union type, this is called for each class of the union)
      * @param UnionType $object_type the type of the object for an instance call (all of its types, which may include other classes),
-     * or the type of the class name expression for a static call (e.g. a class-string type for `$class::name()`)
+     * or the type of the class name expression for a static call (e.g. a class-string type for `$class::name()`).
+     * For `parent::name()`, `self::name()` and `static::name()` in a class, it is the class of the call's context, as PHP forwards
+     * the called class (`static`) to the magic method; $class is then the class whose method or magic method is looked up.
      * @param string $method_name the name of the called method
      * @param bool $is_static true for a static call (`Cls::name()`), false for an instance call (`$obj->name()`)
      * @param ?Method $method the method `name` of $class that PHP does not call (a `(at)mixin` copy, or a method that is not accessible),
