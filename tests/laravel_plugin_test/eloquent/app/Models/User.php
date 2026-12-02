@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
  * @property string $name
+ * @property Team|Profile|null $owner a polymorphic relation that the model declares
  */
 class User extends Model
 {
@@ -42,6 +43,11 @@ class User extends Model
     }
 
     public function imageable(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function owner(): MorphTo
     {
         return $this->morphTo();
     }

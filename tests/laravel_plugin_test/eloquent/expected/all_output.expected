@@ -47,16 +47,17 @@ src/002_scopes.php:15 PhanDebugAnnotation @phan-debug-var requested for variable
 src/002_scopes.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $verified2 - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
 src/002_scopes.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $where_email - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
 src/002_scopes.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $weird - it has union type (empty union type)
-src/002_scopes.php:23 PhanParamTooFew Call with 0 arg(s) to \App\Models\User::scopeOfRole(string $role) which requires 1 arg(s) defined at app/Models/User.php:86
-src/002_scopes.php:24 PhanTypeMismatchArgumentReal Argument 1 ($role) is ['not a string'] of type array{0:'not a string'} but \App\Models\User::scopeOfRole() takes string defined at app/Models/User.php:86
-src/003_relations.php:11 PhanDebugAnnotation @phan-debug-var requested for variable $posts - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Post>
-src/003_relations.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $profile - it has union type ?\App\Models\Profile
-src/003_relations.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $team - it has union type ?\App\Models\Team
-src/003_relations.php:14 PhanDebugAnnotation @phan-debug-var requested for variable $roles - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Role>
-src/003_relations.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $imageable - it has union type ?\Illuminate\Database\Eloquent\Model
-src/003_relations.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $nullsafe - it has union type ?\App\Models\Profile
-src/003_relations.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $latest_thing - it has union type mixed
-src/003_relations.php:19 PhanDebugAnnotation @phan-debug-var requested for variable $avatar - it has union type mixed
-src/003_relations.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string
-src/003_relations.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $nothing - it has union type mixed
-src/003_relations.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $server_team - it has union type \Illuminate\Support\Collection|mixed
+src/002_scopes.php:23 PhanParamTooFew Call with 0 arg(s) to \App\Models\User::scopeOfRole(string $role) which requires 1 arg(s) defined at app/Models/User.php:92
+src/002_scopes.php:24 PhanTypeMismatchArgumentReal Argument 1 ($role) is ['not a string'] of type array{0:'not a string'} but \App\Models\User::scopeOfRole() takes string defined at app/Models/User.php:92
+src/003_relations.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $posts - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Post>
+src/003_relations.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $profile - it has union type \App\Models\Profile
+src/003_relations.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $team - it has union type \App\Models\Team
+src/003_relations.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $roles - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Role>
+src/003_relations.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $imageable - it has union type mixed
+src/003_relations.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $owner - it has union type \App\Models\Profile|\App\Models\Team|null
+src/003_relations.php:24 PhanDebugAnnotation @phan-debug-var requested for variable $nullsafe - it has union type ?\App\Models\Profile
+src/003_relations.php:26 PhanDebugAnnotation @phan-debug-var requested for variable $latest_thing - it has union type mixed
+src/003_relations.php:27 PhanDebugAnnotation @phan-debug-var requested for variable $avatar - it has union type mixed
+src/003_relations.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string
+src/003_relations.php:29 PhanDebugAnnotation @phan-debug-var requested for variable $nothing - it has union type mixed
+src/003_relations.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $server_team - it has union type \Illuminate\Support\Collection|mixed

@@ -35,7 +35,8 @@ use Phan\Language\UnionType;
  *   returns the result of the base query builder for the methods in its `$passthru` list, and returns itself for the other methods
  *   of the base query builder and for dynamic wheres (`whereEmail()`).
  * - A call of a local scope on a builder (`User::query()->active()`).
- * - A read of a relation property (`$user->posts`) is the result of `getResults()` of the relation that the method `posts()` returns.
+ * - A read of a relation property (`$user->posts`) is the result of `getResults()` of the relation that the method `posts()` returns
+ *   (without null for a relation to a single model, nothing for MorphTo).
  *
  * The result types are those that the framework declares for the method that handles the call, with the template types
  * of the builder (TModel) or the relation substituted. Whatever is not known statically keeps the type that Phan infers without the plugin.
@@ -50,6 +51,7 @@ final class Eloquent
     public const BUILDER_CONTRACT = '\Illuminate\Contracts\Database\Eloquent\Builder';
     public const QUERY_BUILDER_CLASS = '\Illuminate\Database\Query\Builder';
     public const RELATION_CLASS = '\Illuminate\Database\Eloquent\Relations\Relation';
+    public const MORPH_TO_CLASS = '\Illuminate\Database\Eloquent\Relations\MorphTo';
     public const SCOPE_ATTRIBUTE = '\Illuminate\Database\Eloquent\Attributes\Scope';
     public const USE_ELOQUENT_BUILDER_ATTRIBUTE = '\Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder';
 
@@ -1030,8 +1032,15 @@ final class Eloquent
         if (!$code_base->hasClassWithFQSEN($fqsen)) {
             return null;
         }
+        $relation_type_class = $code_base->getClassByFQSEN($fqsen);
         $cache = [];
-        if (!self::extendsClass($code_base, $code_base->getClassByFQSEN($fqsen), $relation_class, $cache)) {
+        if (!self::extendsClass($code_base, $relation_type_class, $relation_class, $cache)) {
+            return null;
+        }
+        $morph_to_class = self::getClass($code_base, self::MORPH_TO_CLASS);
+        $cache = [];
+        if ($morph_to_class && self::extendsClass($code_base, $relation_type_class, $morph_to_class, $cache)) {
+            // The related model of a polymorphic relation is declared as Model: not a type to check the uses of the property against
             return null;
         }
         $result = self::typeOfMethodCall($code_base, $context, $type->asPHPDocUnionType(), 'getResults', []);
@@ -1040,6 +1049,34 @@ final class Eloquent
         })) {
             return null;
         }
+        if ($result->containsNullable() && $this->isNullableModelType($code_base, $result)) {
+            // A relation to a single model (BelongsTo, HasOne, ...) is declared to give null when there is no related row.
+            // Whether there can be none depends on the schema, which is not known here: the property is the model, without null.
+            // (No real type: the framework declares none)
+            $result = UnionType::of($result->nonNullableClone()->getTypeSet(), []);
+        }
         return $result;
+    }
+
+    /**
+     * Returns true if $union_type is null and models (the result of a relation to a single model)
+     */
+    private function isNullableModelType(CodeBase $code_base, UnionType $union_type): bool
+    {
+        $has_model = false;
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type instanceof NullType) {
+                continue;
+            }
+            if (!$type->isObjectWithKnownFQSEN()) {
+                return false;
+            }
+            $fqsen = FullyQualifiedClassName::fromType($type);
+            if (!$code_base->hasClassWithFQSEN($fqsen) || !$this->isModel($code_base, $code_base->getClassByFQSEN($fqsen))) {
+                return false;
+            }
+            $has_model = true;
+        }
+        return $has_model;
     }
 }
