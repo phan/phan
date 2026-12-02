@@ -7,4 +7,6 @@ return [
     'directory_list' => ['src', 'app', '../framework'],
     'exclude_analysis_directory_list' => ['../framework/'],
     'plugins' => ['LaravelPlugin'],
+    // (A relation property is not known to be non-null: no PhanRedundantCondition for `$user->profile?->isPublic()`)
+    'redundant_condition_detection' => true,
 ];

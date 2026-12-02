@@ -302,7 +302,16 @@ final class Eloquent
         if ($scope) {
             return $this->makeScopeMethod($code_base, $scope, $builder_type, $is_static);
         }
+        if (self::overridesBaseQueryBuilder($code_base, $model)) {
+            // The base query builder is another class (newBaseQueryBuilder()): its methods are not known here
+            return null;
+        }
         return $this->getQueryBuilderMethod($code_base, $builder, $builder_type, $method_name, $is_static);
+    }
+
+    private static function overridesBaseQueryBuilder(CodeBase $code_base, Clazz $model): bool
+    {
+        return self::getRealMethod($code_base, $model, 'newBaseQueryBuilder') !== null && !self::isFrameworkMethod($code_base, $model, 'newBaseQueryBuilder');
     }
 
     /**
@@ -369,7 +378,7 @@ final class Eloquent
         if ($scope) {
             return $this->makeScopeMethod($code_base, $scope, $builder_type, false);
         }
-        if ($only_scope) {
+        if ($only_scope || self::overridesBaseQueryBuilder($code_base, $model)) {
             return null;
         }
         if (\strcasecmp($method_name, 'macro') === 0 || !$this->query_builder_class || $this->getPassthru($code_base, $class) === null) {
@@ -398,20 +407,21 @@ final class Eloquent
                 $model_type = $type->getTemplateParameterTypeMap($code_base)[$this->builder_template_name] ?? null;
                 break;
             }
-            if ($class->getTemplateTypeMap()) {
-                // A generic builder class of the application: its template types are not those of Builder
-                $arguments = $type->getTemplateParameterTypeList();
-                if (\count($arguments) !== 1) {
-                    return null;
-                }
-                $model_type = $arguments[0];
-                break;
-            }
             $parent = $class->getParentTypeOption();
             if (!$parent->isDefined()) {
                 return null;
             }
-            $type = $parent->get();
+            if ($class->getTemplateTypeMap()) {
+                // A generic builder class of the application: its parent declaration (`(at)extends Builder<TModel>` or `Builder<User>`)
+                // with this type's template arguments, which may or may not be the model (`CustomBuilder<TExtra>` of `Builder<User>`)
+                $parent_types = $parent->get()->withTemplateParameterTypeMap($type->getTemplateParameterTypeMap($code_base))->getTypeSet();
+                if (\count($parent_types) !== 1) {
+                    return null;
+                }
+                $type = \reset($parent_types);
+            } else {
+                $type = $parent->get();
+            }
         }
         if (!$model_type || $model_type->typeCount() !== 1) {
             return null;
