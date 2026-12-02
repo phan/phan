@@ -18,8 +18,8 @@ use function substr;
  *
  * Directories whose names start with `.`, `node_modules` and `bower_components`, symlinked directories and the directories passed as
  * skipped are not entered. A symlinked directory that is a configured root (an autoload directory, which Phan follows), or that contains
- * one, is entered once: not if it leads to a directory that is walked anyway (in the project, or another root), or to one containing the
- * project. The walk stops after MAX_ENTRIES directory entries.
+ * one, is entered under its configured name, unless it leads to a directory that contains the project. (The configured paths are
+ * finite, so this ends.) The walk stops after MAX_ENTRIES directory entries.
  * Nothing here emits PHP warnings (Phan's error handler treats a warning as a crash).
  *
  * @internal
@@ -101,13 +101,10 @@ final class ProjectWalker
     /** @var ?string the real path of the project (with a trailing `/`) */
     private ?string $real_root = null;
 
-    /** @var list<string> the real paths of the outside roots and the symlinks that were entered (with a trailing `/`) */
-    private array $walked_real_paths = [];
-
     /**
-     * Returns true if the symlinked directory is to be entered: it is a configured root (or contains one), and its target
-     * is neither in a directory that is walked anyway (in the project, or in another root or followed symlink) nor a directory
-     * that contains the project.
+     * Returns true if the symlinked directory is to be entered: it is a configured root (or contains one), and its target doesn't
+     * contain the project. It is walked under its configured name even if its target is walked too (as Phan parses it under that
+     * name: the code is scanned and the coverage is computed for the configured path).
      */
     private function shouldFollowLink(string $relative, string $absolute): bool
     {
@@ -115,35 +112,7 @@ final class ProjectWalker
             return false;
         }
         $target = self::realPath($absolute);
-        if ($target === null || $this->real_root === null || \str_starts_with($this->real_root, $target)) {
-            return false;
-        }
-        if (\str_starts_with($target, $this->real_root) && $this->isWalkedPath(\substr($target, \strlen($this->real_root)))) {
-            return false;
-        }
-        foreach ($this->walked_real_paths as $walked) {
-            if (\str_starts_with($target, $walked) || \str_starts_with($walked, $target)) {
-                return false;
-            }
-        }
-        $this->walked_real_paths[] = $target;
-        return true;
-    }
-
-    /**
-     * Returns true if the walk enters a directory of the project without symlinks (relative, with a trailing `/`): none of its
-     * components starts with `.`, is skipped by name or is a skipped directory.
-     */
-    private function isWalkedPath(string $relative): bool
-    {
-        $path = '';
-        foreach (\explode('/', \rtrim($relative, '/')) as $part) {
-            $path = $path === '' ? $part : "$path/$part";
-            if ($part === '' || $part[0] === '.' || isset(self::SKIPPED_DIRECTORY_NAMES[$part]) || isset($this->skipped[$path])) {
-                return false;
-            }
-        }
-        return true;
+        return $target !== null && $this->real_root !== null && !\str_starts_with($this->real_root, $target);
     }
 
     /**
@@ -162,12 +131,6 @@ final class ProjectWalker
     {
         $remaining = $this->max_entries;
         $this->real_root = self::realPath($this->root);
-        foreach ($this->outside_roots as $walked_root) {
-            $real = self::realPath(Paths::isAbsolutePath($walked_root) ? $walked_root : $this->root . '/' . $walked_root);
-            if ($real !== null) {
-                $this->walked_real_paths[] = $real;
-            }
-        }
         // (The project first, then the directories outside of it)
         /** @var list<string> $stack */
         $stack = \array_merge(\array_reverse($this->outside_roots), ['']);

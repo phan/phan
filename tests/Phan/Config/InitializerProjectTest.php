@@ -1518,8 +1518,9 @@ final class InitializerProjectTest extends TestBase
     /**
      * An autoload directory that is a symlink (`lib` → `../shared/lib`, and `src/Module` → `../../modules/module` inside a regular
      * directory) is walked like Phan follows it: its tests are excluded and its code selects dev packages, also when it leads to a
-     * directory of the project that is not walked (`hidden` → `.store/hidden`). Other symlinks are not followed (`src/linked`), and
-     * a configured symlink to a directory that is walked anyway (`again` → `src`, `loop` → `.`) is walked once.
+     * directory of the project that is not walked (`hidden` → `.store/hidden`). Other symlinks are not followed (`src/linked`, and
+     * `again/Module` in `again` → `src`, which is walked under its own name), nor a symlink to a directory that contains the project
+     * (`loop` → `.`).
      */
     public function testSymlinkedAutoloadRoots(): void
     {
@@ -1553,8 +1554,27 @@ final class InitializerProjectTest extends TestBase
         [$settings, $output] = $this->runInit("$root/app");
         $this->assertSame(['again', 'hidden', 'lib', 'loop', 'src', 'vendor/acme/dev/src', 'vendor/acme/other/src'], $settings['directory_list'], $output);
         $this->assertSame(['hidden/H.php', 'lib/Lib.php'], self::parsedAmong($settings, ['hidden/H.php', 'hidden/tests/HTest.php', 'lib/Lib.php', 'lib/Tests/LibTest.php']), $output);
-        // (src/App.php, src/Module/M.php, lib/Lib.php and hidden/H.php)
-        $this->assertStringContainsString('with 4 PHP files', $output);
+        // (src/App.php, src/Module/M.php, lib/Lib.php, hidden/H.php and again/App.php)
+        $this->assertStringContainsString('with 5 PHP files', $output);
+    }
+
+    /**
+     * An autoload directory that is a symlink to a directory of the project that is walked anyway but not configured (`src` → `actual`)
+     * is walked under its configured name, so that its code is scanned: it selects the dev package that it imports.
+     */
+    public function testSymlinkedAutoloadRootToUncoveredDirectory(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['acme/dev' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'actual/Main.php' => "<?php\nnamespace App;\nuse Acme\\Dev\\Tool;\nclass Main {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
+            ])),
+            'vendor/acme/dev/src/Tool.php' => "<?php\n",
+        ]);
+        $this->createSymlinkOrSkip("$root/actual", "$root/src");
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src', 'vendor/acme/dev/src'], $settings['directory_list'], $output);
     }
 
     /**
