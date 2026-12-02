@@ -393,6 +393,25 @@ final class UnionTypeTest extends TestBase
         $this->assertSame(ObjectType::instance(true), \reset($type_set));
     }
 
+    /**
+     * A nullable intersection type (`(A&B)|null`) must survive serialize() (used by the fork pool and the disk cache)
+     * and parsing its own string representation.
+     */
+    public function testNullableIntersectionTypeRoundTrip(): void
+    {
+        $intersection = UnionType::fromFullyQualifiedPHPDocString('\A&\B')->nullableClone();
+        $this->assertTrue($intersection->containsNullable());
+        foreach ([unserialize(serialize($intersection)), UnionType::fromFullyQualifiedPHPDocString((string)$intersection)] as $copy) {
+            $this->assertInstanceOf(UnionType::class, $copy);
+            $types = $copy->getTypeSet();
+            $this->assertCount(1, $types);
+            $type = \reset($types);
+            $this->assertInstanceOf(IntersectionType::class, $type);
+            $this->assertTrue($type->isNullable());
+            $this->assertSame((string)$intersection, (string)$copy);
+        }
+    }
+
     public function testAlternateArrayTypes(): void
     {
         // array keys are integers, values are strings

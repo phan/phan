@@ -3985,8 +3985,10 @@ class Type implements Stringable
     protected function canCastToNonNullableType(Type $type, CodeBase $code_base): bool
     {
         if ($type instanceof IntersectionType) {
-            return self::matchesAllOtherTypeParts(function (Type $part) use ($code_base): bool {
-                return $this->canCastToNonNullableType($part, $code_base);
+            // The caller already checked nullability. Compare the non-null source with each part (?Book can cast to ?(Model&Ownable)).
+            $source = $this->withIsNullable(false);
+            return self::matchesAllOtherTypeParts(static function (Type $part) use ($source, $code_base): bool {
+                return $source->canCastToNonNullableType($part, $code_base);
             }, $type);
         }
         // can't cast native types (includes iterable or array) to object. ObjectType overrides this function.
@@ -4097,8 +4099,10 @@ class Type implements Stringable
     protected function canCastToNonNullableTypeWithoutConfig(Type $type, CodeBase $code_base): bool
     {
         if ($type instanceof IntersectionType) {
-            return self::matchesAllOtherTypeParts(function (Type $part) use ($code_base): bool {
-                return $this->canCastToNonNullableTypeWithoutConfig($part, $code_base);
+            // The caller already checked nullability. Compare the non-null source with each part (?Book can cast to ?(Model&Ownable)).
+            $source = $this->withIsNullable(false);
+            return self::matchesAllOtherTypeParts(static function (Type $part) use ($source, $code_base): bool {
+                return $source->canCastToNonNullableTypeWithoutConfig($part, $code_base);
             }, $type);
         }
 
