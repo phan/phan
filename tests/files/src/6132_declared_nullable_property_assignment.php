@@ -77,4 +77,32 @@ class Holder {
             takesString($this->real);
         }
     }
+
+    private function initReal(): void {
+        $this->real = 'x';
+    }
+
+    // Not reported: a method that may initialize the property is called when it is null
+    public function initializedByMethod(): bool {
+        if ($this->real === null) {
+            $this->initReal();
+        }
+        return takesString($this->real);
+    }
+
+    // Not reported: the property is assigned when it is null
+    public function initializedHere(): bool {
+        if ($this->real === null) {
+            $this->real = 'y';
+        }
+        return takesString($this->real);
+    }
+
+    // Not reported: the same for a property of another object
+    public function initializedOnOther(Holder $other): bool {
+        if (!isset($other->real)) {
+            $other->real = 'z';
+        }
+        return takesString($other->real);
+    }
 }

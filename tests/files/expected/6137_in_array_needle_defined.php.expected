@@ -1,0 +1,4 @@
+%s:16 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared
+%s:33 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared
+%s:46 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared
+%s:49 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared
