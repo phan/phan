@@ -1319,6 +1319,10 @@ class AssignmentVisitor extends AnalysisVisitor
 
         // Things like $foo->$bar
         if (!\is_string($property_name)) {
+            if (!$this->is_conditional_check) {
+                // What was inferred about the property (or, if the name is not known, every property of the object) no longer applies
+                $this->context = self::withoutLocalTypeOfWrittenPropertyNode($this->code_base, $this->context, $node);
+            }
             return $this->context;
         }
         $expr_node = $node->children['expr'];
@@ -2896,52 +2900,20 @@ class AssignmentVisitor extends AnalysisVisitor
 
     /**
      * Forgets the type inferred in this scope for the property `$this->prop` or `$x->prop` (for a variable $x) that $node writes to,
-     * also for the elements of `[$x->a, $x->b]`, when what is written is not tracked:
-     * `foreach ($values as $x->prop)`, a reference to the property (`$r = &$x->prop`, `$x->prop = &$r`), `unset($x->prop)`.
+     * also for the elements of `[$x->a, $x->b]` and for the property that an offset `$x->prop['k']` belongs to, when what is written is not tracked:
+     * a reference to the property or to an offset of it (`$r = &$x->prop['k']`, `$x->prop = &$r`), `unset($x->prop)`,
+     * an assignment to a property with a dynamic name (`$x->$name = v`).
+     * A dynamic name is resolved if it is a known string; otherwise what was inferred about every property of the object is forgotten.
      * The declared type of the property is then used.
      */
-    public static function withoutLocalTypeOfWrittenPropertyNode(Context $context, Node|string|int|float|null $node): Context
+    public static function withoutLocalTypeOfWrittenPropertyNode(CodeBase $code_base, Context $context, Node|string|int|float|null $node): Context
     {
-        if (!$node instanceof Node) {
-            return $context;
+        foreach (self::getPropertyOverridesOfWrittenNode($code_base, $context, $node) as [$variable_name, $property_names]) {
+            $context = $variable_name === 'this'
+                ? $context->withoutThisPropertyOverrides($property_names)
+                : $context->withoutVariablePropertyOverrides($variable_name, $property_names);
         }
-        if ($node->kind === ast\AST_ARRAY) {
-            foreach ($node->children as $elem) {
-                if ($elem instanceof Node) {
-                    $context = self::withoutLocalTypeOfWrittenPropertyNode($context, $elem->children['value'] ?? null);
-                }
-            }
-            return $context;
-        }
-        if ($node->kind === ast\AST_REF) {
-            return self::withoutLocalTypeOfWrittenPropertyNode($context, $node->children['var']);
-        }
-        // `$x->prop['k']['j']` (a reference to an offset, or an offset that is written in a way that is not tracked) changes `$x->prop`
-        while ($node->kind === ast\AST_DIM) {
-            $node = $node->children['expr'];
-            if (!$node instanceof Node) {
-                return $context;
-            }
-        }
-        if ($node->kind !== ast\AST_PROP) {
-            return $context;
-        }
-        $expr = $node->children['expr'];
-        $property_name = $node->children['prop'];
-        if (!$expr instanceof Node || $expr->kind !== ast\AST_VAR || !\is_string($property_name)) {
-            return $context;
-        }
-        $variable_name = $expr->children['name'];
-        if (!\is_string($variable_name)) {
-            return $context;
-        }
-        if ($variable_name === 'this') {
-            return $context->getThisPropertyIfOverridden($property_name) !== null ? $context->withoutThisPropertyOverrides([$property_name]) : $context;
-        }
-        if (!\in_array($property_name, $context->getVariablePropertyOverrideNames($variable_name), true)) {
-            return $context;
-        }
-        return $context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
+        return $context;
     }
 
     /**
@@ -2949,25 +2921,76 @@ class AssignmentVisitor extends AnalysisVisitor
      * or to an offset of which (`$r = &$x->prop['k']`, `[&$x->prop]`, `f($x->prop['k'])` for a reference parameter).
      * Writes through the reference are not tracked, so the declared type of the property is used.
      */
-    public static function forgetLocalTypeOfReferencedProperty(Context $context, Node $node): void
+    public static function forgetLocalTypeOfReferencedProperty(CodeBase $code_base, Context $context, Node $node): void
     {
-        $new_context = self::withoutLocalTypeOfWrittenPropertyNode($context, $node);
-        if ($new_context === $context) {
-            return;
-        }
-        while ($node->kind === ast\AST_DIM || $node->kind === ast\AST_REF) {
-            $inner = $node->kind === ast\AST_REF ? $node->children['var'] : $node->children['expr'];
-            if (!$inner instanceof Node) {
-                return;
+        foreach (self::getPropertyOverridesOfWrittenNode($code_base, $context, $node) as [$variable_name, $property_names]) {
+            foreach ($property_names as $property_name) {
+                $context->setPropertyTypeInPlace($variable_name, $property_name, null);
             }
-            $node = $inner;
         }
-        $expr = $node->children['expr'] ?? null;
-        $property_name = $node->children['prop'] ?? null;
-        $variable_name = $expr instanceof Node ? ($expr->children['name'] ?? null) : null;
-        if (\is_string($variable_name) && \is_string($property_name)) {
-            $context->setPropertyTypeInPlace($variable_name, $property_name, null);
+    }
+
+    /**
+     * @return list<array{0:string,1:non-empty-list<string>}> the receivers ('this' or the name of a variable) and the names of their properties
+     * whose types inferred in this scope are changed by a write to $node (only the ones that have such a type)
+     */
+    private static function getPropertyOverridesOfWrittenNode(CodeBase $code_base, Context $context, Node|string|int|float|null $node): array
+    {
+        if (!$node instanceof Node) {
+            return [];
         }
+        if ($node->kind === ast\AST_ARRAY) {
+            $result = [];
+            foreach ($node->children as $elem) {
+                if ($elem instanceof Node) {
+                    $result = \array_merge($result, self::getPropertyOverridesOfWrittenNode($code_base, $context, $elem->children['value'] ?? null));
+                }
+            }
+            return $result;
+        }
+        if ($node->kind === ast\AST_REF) {
+            return self::getPropertyOverridesOfWrittenNode($code_base, $context, $node->children['var']);
+        }
+        // `$x->prop['k']['j']` (a reference to an offset, or an offset that is written in a way that is not tracked) changes `$x->prop`
+        while ($node->kind === ast\AST_DIM) {
+            $node = $node->children['expr'];
+            if (!$node instanceof Node) {
+                return [];
+            }
+        }
+        if ($node->kind !== ast\AST_PROP) {
+            return [];
+        }
+        $expr = $node->children['expr'];
+        if (!$expr instanceof Node || $expr->kind !== ast\AST_VAR) {
+            return [];
+        }
+        $variable_name = $expr->children['name'];
+        if (!\is_string($variable_name)) {
+            return [];
+        }
+        $overridden_names = $variable_name === 'this' ? $context->getThisPropertyOverrideNames() : $context->getVariablePropertyOverrideNames($variable_name);
+        if (!$overridden_names) {
+            return [];
+        }
+        $property_name = $node->children['prop'];
+        if ($property_name instanceof Node) {
+            // `$x->$name`: the name, if it is a known string
+            $was_discarding_issues = Issue::$is_discarding_issues;
+            Issue::$is_discarding_issues = true;
+            try {
+                $property_name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $property_name)->asSingleScalarValueOrNull();
+            } catch (\Exception) {
+                $property_name = null;
+            } finally {
+                Issue::$is_discarding_issues = $was_discarding_issues;
+            }
+        }
+        if (!\is_string($property_name)) {
+            // Any of the properties may be written
+            return [[$variable_name, $overridden_names]];
+        }
+        return \in_array($property_name, $overridden_names, true) ? [[$variable_name, [$property_name]]] : [];
     }
 
     /**
@@ -2977,6 +3000,24 @@ class AssignmentVisitor extends AnalysisVisitor
      */
     public static function recordPropertyAssignedByReference(CodeBase $code_base, Context $context, Node $node, Property $property, UnionType $type): void
     {
+        if ($node->kind === ast\AST_STATIC_PROP) {
+            // `self::$prop`, `static::$prop` and `parent::$prop` have types inferred in the scope, as for a plain assignment.
+            // (`ClassName::$prop` has none: the declared type is used)
+            $class_node = $node->children['class'];
+            $class_name = $class_node instanceof Node && $class_node->kind === ast\AST_NAME ? $class_node->children['name'] : null;
+            if (!\is_string($class_name) || !\in_array(\strtolower($class_name), ['self', 'static', 'parent'], true)) {
+                return;
+            }
+            if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+                return;
+            }
+            $stored_type = null;
+            if (!$type->isEmpty() && !$type->hasMixedOrNonEmptyMixedType() && $type->canCastToUnionType($property->getUnionType(), $code_base)) {
+                $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type);
+            }
+            $context->setStaticPropertyTypeInPlace($property->getName(), $stored_type);
+            return;
+        }
         if ($node->kind !== ast\AST_PROP) {
             return;
         }

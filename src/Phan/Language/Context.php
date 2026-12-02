@@ -1789,6 +1789,18 @@ class Context extends FileRef
     }
 
     /**
+     * Sets (or with null, forgets) the type of `self::$prop` (also `static::$prop` and `parent::$prop`) in the scope of this context,
+     * modifying this context (for the effects of a call on the arguments it is passed by reference).
+     */
+    public function setStaticPropertyTypeInPlace(string $property_name, ?UnionType $type): void
+    {
+        $new_context = $type !== null ? $this->withStaticPropertySetToTypeByName($property_name, $type) : $this->withoutStaticPropertyOverrides([$property_name]);
+        if ($new_context !== $this && $new_context->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
+            $this->addScopeVariable($new_context->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
+        }
+    }
+
+    /**
      * Sets (or with null, forgets) the type of `$this->prop` (for $variable_name 'this') or `$variable_name->prop` in the scope of this context,
      * modifying this context (for the effects of a call on the arguments it is passed by reference).
      */

@@ -268,7 +268,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $expr_node = $node->children['expr'];
         if ($var_node->kind === ast\AST_ARRAY && $expr_node instanceof Node && self::hasReferenceElement($var_node)) {
             // `['k' => &$r] = $x->prop`: $r is a reference to an offset of the property, what is written through it is not tracked
-            $context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $expr_node);
+            $context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($this->code_base, $context, $expr_node);
         }
         if ($expr_node instanceof Node
             && $expr_node->kind === ast\AST_CLOSURE
@@ -341,11 +341,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // After `$r = &$x->prop['k']` or `$x->prop = &$r`, the property can be written through the reference:
         // the type inferred for it is forgotten (the declared type is used). (After the type of the right side was used)
         if ($expr_node instanceof Node) {
-            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($context, $expr_node);
+            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->code_base, $context, $expr_node);
         }
         $var_node = $node->children['var'];
         if ($var_node instanceof Node) {
-            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($context, $var_node);
+            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->code_base, $context, $var_node);
         }
         return $context;
     }
@@ -390,8 +390,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // is not tracked, so the type inferred for the property in this scope no longer applies.
         // (A property passed by reference itself gets the type that the function assigns: see analyzePassByReferenceArgument().
         // For `=&`, visitAssignRef() forgets it after the assignment)
-        if ($forget_property_type && !($is_argument && $node->kind === ast\AST_PROP)) {
-            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->context, $node);
+        if ($forget_property_type && !($is_argument && $node->kind === ast\AST_PROP && \is_string($node->children['prop']))) {
+            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->code_base, $this->context, $node);
         }
         $kind = $node->kind;
         if ($kind === ast\AST_VAR) {
@@ -564,8 +564,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // (For `unset($this->prop)`, analyzeUnsetProp() records that the property was unset)
             $context = $this->analyzeUnsetProp($var_node);
             $receiver = $var_node->children['expr'];
-            return $receiver instanceof Node && $receiver->kind === ast\AST_VAR && $receiver->children['name'] !== 'this'
-                ? AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $var_node)
+            return $receiver instanceof Node && $receiver->kind === ast\AST_VAR && ($receiver->children['name'] !== 'this' || !\is_string($var_node->children['prop']))
+                ? AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($this->code_base, $context, $var_node)
                 : $context;
         } elseif ($kind === ast\AST_STATIC_PROP) {
             // unset(self::$prop) (or any other class) always throws Error: "Attempt to unset static property"
@@ -6586,6 +6586,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($argument->kind === ast\AST_DIM) {
             // `preg_match($re, $s, $out['m'])` creates `$out` and the offset 'm'.
             // (`$out[]` only creates `$out`: the element is appended when the type of the parameter is assigned)
+            $this->createReferenceTarget($argument, false, true);
+            return;
+        }
+        if ($argument->kind === ast\AST_PROP && !\is_string($argument->children['prop'])) {
+            // `f($x->$name)`: the type that the function assigns is not recorded for a property with a dynamic name
             $this->createReferenceTarget($argument, false, true);
             return;
         }

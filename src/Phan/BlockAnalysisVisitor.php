@@ -1630,17 +1630,16 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $value_node = $node->children['value'];
         if ($value_node instanceof Node) {
-            // `foreach ($values as $x->prop)` assigns the property: the type inferred for it before no longer applies
-            $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($inner_context, $value_node);
+            // (`foreach ($values as $x->prop)`: analyzeForeachIteration() assigned the type of the elements to the property)
             if ($value_node->kind === ast\AST_REF) {
-                // `foreach ($x->prop as &$value)`: the elements of the property are written through the reference
-                $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($inner_context, $expr_node);
+                // `foreach ($x->prop as &$value)`, or `foreach ($values as &$x->prop)`: the property is written through the reference
+                $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($code_base, $inner_context, $value_node);
+                $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($code_base, $inner_context, $expr_node);
             }
             $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $value_node);
         }
         $key_node = $node->children['key'];
         if ($key_node instanceof Node) {
-            $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($inner_context, $key_node);
             $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $key_node);
         }
         // Apply `/** (at)var T $value *\/` doc comments before the foreach statement to the key and value variables.
@@ -1708,10 +1707,48 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             // Combine the outer scope with the inner scope
             $context_list = [$context, $context_inside_loop_start];
             $context = (new ContextMergeVisitor($context, $context_list, $this->code_base))->combineChildContextList();
+            // `foreach ($values as $x->prop)` when the loop may not run: the property has the value it had or one of the elements.
+            $context = self::withNormalizedTypeOfLoopTargetProperty($code_base, $context, $value_node);
+            $context = self::withNormalizedTypeOfLoopTargetProperty($code_base, $context, $key_node);
         }
         $context = LoopCarriedVariables::removeUnassignedFromContext($context);
 
         return $this->postOrderAnalyze($context, $node);
+    }
+
+    /**
+     * After a loop that may not run, with `$x->prop` (or `$this->prop`) as its key or value: the type of the property merged from the branches
+     * (`'x'|?string`) is normalized (`?'x'|?string`), so that a non-null member does not hide that the property may be null.
+     * (Also for the elements of `[$x->a, $x->b]`.) For other targets that are properties (`$x->prop['k']`, `$x->$name`), what was inferred is forgotten.
+     */
+    private static function withNormalizedTypeOfLoopTargetProperty(CodeBase $code_base, Context $context, Node|string|int|float|null $node): Context
+    {
+        if (!$node instanceof Node || $node->kind === ast\AST_VAR) {
+            return $context;
+        }
+        if ($node->kind === ast\AST_ARRAY) {
+            foreach ($node->children as $elem) {
+                if ($elem instanceof Node) {
+                    $context = self::withNormalizedTypeOfLoopTargetProperty($code_base, $context, $elem->children['value'] ?? null);
+                }
+            }
+            return $context;
+        }
+        $expr = $node->children['expr'] ?? null;
+        $property_name = $node->children['prop'] ?? null;
+        if ($node->kind === ast\AST_PROP && $expr instanceof Node && $expr->kind === ast\AST_VAR && \is_string($property_name)) {
+            $variable_name = $expr->children['name'];
+            if ($variable_name === 'this') {
+                $type = $context->getThisPropertyIfOverridden($property_name);
+                return $type !== null ? $context->withThisPropertySetToTypeByName($property_name, $type->asNormalizedTypes()) : $context;
+            }
+            if (\is_string($variable_name)) {
+                $type = $context->getVariablePropertyIfOverridden($variable_name, $property_name);
+                return $type !== null ? $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $type->asNormalizedTypes()) : $context;
+            }
+            return $context;
+        }
+        return AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($code_base, $context, $node);
     }
 
     /**

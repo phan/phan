@@ -166,3 +166,94 @@ function referenceDestructuring(Container $obj): int {
     $r = [];
     return count($obj->data['a']);
 }
+
+// A property with a dynamic name: a known string name is resolved, an unknown one forgets what was inferred for every property
+function referenceThroughConstantName(Container $obj): int {
+    $obj->data = ['a' => 'x'];
+    $name = 'data';
+    $r = &$obj->$name['a'];
+    $r = [];
+    return count($obj->data['a']);
+}
+function dynamicNameWrite(Box $obj, string $name): void {
+    $obj->p = 'x';
+    $obj->$name = null;
+    takesString($obj->p);  // reported: $name may be 'p'
+}
+function dynamicNameByReference(Box $obj, string $name): void {
+    $obj->p = 'x';
+    setToNull($obj->$name);
+    takesString($obj->p);  // reported
+}
+function dynamicNameUnset(Box $obj, string $name): void {
+    $obj->p = 'x';
+    unset($obj->$name);
+    takesString($obj->p);  // reported
+}
+function dynamicNameForeach(Box $obj, string $name): void {
+    $obj->p = 'x';
+    foreach ([null] as $obj->$name) {
+    }
+    takesString($obj->p);  // reported
+}
+
+// An object that the declared type does not accept is not recorded (the assignment is reported)
+class Text implements \Stringable {
+    public function __toString(): string { return 'x'; }
+    public function only(): void {}
+}
+class Texts {
+    public string $s = '';
+    public int|string $is = '';
+    public ?string $ns = null;
+}
+function stringableIntoString(Texts $t): void {
+    $t->s = new Text();
+    $t->s->only();
+    $t->is = new Text();
+    $t->is->only();
+    $t->ns = new Text();
+    $t->ns->only();
+}
+
+// A property passed by reference: `self::$prop`, `static::$prop` and `parent::$prop` get the type assigned by the function.
+// (`ClassName::$prop` has no type inferred in the scope, also after `ClassName::$prop = []`: the declared type is used)
+class StaticMatches {
+    public static ?array $matches = null;
+    public function viaSelf(string $s): int { preg_match('/x/', $s, self::$matches); return count(self::$matches); }
+    public function viaStatic(string $s): int { preg_match('/x/', $s, static::$matches); return count(static::$matches); }
+}
+class StaticMatchesChild extends StaticMatches {
+    public function viaParent(string $s): int { preg_match('/x/', $s, parent::$matches); return count(parent::$matches); }
+}
+function viaClassName(string $s): int { preg_match('/x/', $s, StaticMatches::$matches); return count(StaticMatches::$matches); }  // reported
+
+// foreach into a property: in the loop body, the property has the type of the elements
+class ForeachTarget {
+    public ?string $p = null;
+    public ?string $q = null;
+    public function intoThis(): void { foreach (['x'] as $this->p) { takesString($this->p); } }
+}
+/** @param list<array{0:string,1:string}> $rows */
+function foreachTargets(ForeachTarget $obj, array $rows): void {
+    foreach (['x'] as $obj->p) { takesString($obj->p); }
+    foreach (['k' => 1] as $obj->p => $v) { takesString($obj->p); echo $v; }
+    foreach ($rows as [$obj->p, $obj->q]) { takesString($obj->p); takesString($obj->q); }
+    // Not reported: the loops over the non-empty literal arrays assigned a string, which the loop over $rows may replace with a string
+    takesString($obj->p);
+}
+/** @param list<?string> $values */
+function foreachNullableTargetMayNotRun(ForeachTarget $obj, array $values): void {
+    $obj->p = 'x';
+    foreach ($values as $obj->p) {
+    }
+    takesString($obj->p);  // reported: 'x' or an element, which may be null
+}
+/** @param list<string> $values */
+function foreachTargetMayNotRun(ForeachTarget $obj, array $values): void {
+    $obj->p = 'x';
+    foreach ($values as $obj->p) {
+        takesString($obj->p);
+    }
+    takesString($obj->p);  // not reported: 'x' or one of the elements, all strings
+}
