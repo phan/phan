@@ -1,0 +1,8 @@
+%s:39 PhanUnusedVariable Unused definition of variable $source
+%s:42 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $deployment of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:51 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $deployment of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:60 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $deployment of type ?\Deployment6141|null but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:69 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $deployment of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:79 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $deployment of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:86 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $d->next of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)
+%s:93 PhanTypeMismatchArgumentNullable Argument 1 ($d) is $a of type ?\Deployment6141 but \take6141() takes \Deployment6141 defined at %s:9 (expected type to be non-nullable)

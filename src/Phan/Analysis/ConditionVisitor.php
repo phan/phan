@@ -741,6 +741,11 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 // it refers to variables of the scope where it was assigned, which may not exist or may differ here.
                 if (($variable->phan_condition_scope ?? null) === PostOrderAnalysisVisitor::getConditionScopeKey($this->context)) {
                     $cond_expr = $variable->phan_condition_expr;
+                    $lineage = $variable->phan_condition_lineage ?? null;
+                    if (\is_array($lineage) && !CorrelatedDefinedness::isLineageOfConditionCurrent($lineage, $this->context)) {
+                        // (Recorded for `$x = cond ? expr : null`, and $x or a variable of cond has another value now)
+                        $cond_expr = null;
+                    }
                 }
             }
         }

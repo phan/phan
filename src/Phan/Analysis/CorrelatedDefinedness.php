@@ -778,6 +778,104 @@ final class CorrelatedDefinedness
     }
 
     /**
+     * @return ?list<array{0:string,1:LineageToken}> the values of $assigned and of the variables of $cond_node,
+     * if $cond_node only tests the truthiness, nullness or class of local variables
+     * (null if it is anything else, or if one of those variables can't be tracked)
+     */
+    public static function lineageOfCondition(Node $cond_node, Variable $assigned, Context $context, CodeBase $code_base): ?array
+    {
+        if ($context->isInGlobalScope()) {
+            return null;
+        }
+        $names = [];
+        if (!self::collectConditionVariables($cond_node, $names)) {
+            return null;
+        }
+        $untrackable = self::getUntrackableNames($context, $code_base);
+        if (isset($untrackable["\0all"]) || isset($untrackable[$assigned->getName()])) {
+            return null;
+        }
+        $scope = $context->getScope();
+        $result = [[$assigned->getName(), self::tokenOf($assigned)]];
+        foreach ($names as $name => $_) {
+            $name = (string)$name;
+            $variable = $scope->getVariableByNameOrNull($name);
+            if (!$variable || isset($untrackable[$name]) || !self::canTrack($variable, $context)) {
+                return null;
+            }
+            $result[] = [$name, self::tokenOf($variable)];
+        }
+        return $result;
+    }
+
+    /**
+     * @param array<string,true> $names
+     * @return bool false if $node is not `$x`, `!$x`, `$x !== null`, `isset($x)`, `$x instanceof C` or `&&` of those
+     */
+    private static function collectConditionVariables(Node $node, array &$names): bool
+    {
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $name = $node->children['name'];
+                if (!\is_string($name) || $name === 'this') {
+                    return false;
+                }
+                $names[$name] = true;
+                return true;
+            case ast\AST_UNARY_OP:
+                $expr = $node->children['expr'];
+                return $node->flags === ast\flags\UNARY_BOOL_NOT && $expr instanceof Node && self::collectConditionVariables($expr, $names);
+            case ast\AST_ISSET:
+                $var = $node->children['var'];
+                return $var instanceof Node && $var->kind === ast\AST_VAR && self::collectConditionVariables($var, $names);
+            case ast\AST_INSTANCEOF:
+                $expr = $node->children['expr'];
+                $class = $node->children['class'];
+                return $expr instanceof Node && $expr->kind === ast\AST_VAR && $class instanceof Node && $class->kind === ast\AST_NAME
+                    && self::collectConditionVariables($expr, $names);
+            case ast\AST_BINARY_OP:
+                $left = $node->children['left'];
+                $right = $node->children['right'];
+                switch ($node->flags) {
+                    case ast\flags\BINARY_BOOL_AND:
+                        return $left instanceof Node && $right instanceof Node
+                            && self::collectConditionVariables($left, $names) && self::collectConditionVariables($right, $names);
+                    case ast\flags\BINARY_IS_NOT_IDENTICAL:
+                    case ast\flags\BINARY_IS_NOT_EQUAL:
+                        if (self::literalValue($right) === [null]) {
+                            return $left instanceof Node && $left->kind === ast\AST_VAR && self::collectConditionVariables($left, $names);
+                        }
+                        if (self::literalValue($left) === [null]) {
+                            return $right instanceof Node && $right->kind === ast\AST_VAR && self::collectConditionVariables($right, $names);
+                        }
+                        return false;
+                }
+                return false;
+        }
+        return false;
+    }
+
+    /**
+     * @param list<array{0:string,1:LineageToken}> $lineage from lineageOfCondition()
+     * @return bool true if each of those variables still has the value it had
+     */
+    public static function isLineageOfConditionCurrent(array $lineage, Context $context): bool
+    {
+        $tokens = self::$lineage;
+        if ($tokens === null) {
+            return false;
+        }
+        $scope = $context->getScope();
+        foreach ($lineage as [$name, $token]) {
+            $variable = $scope->getVariableByNameOrNull($name);
+            if (!$variable || $token->dead || ($tokens[$variable] ?? null) !== $token || !self::canTrack($variable, $context)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * @return bool true if the possibly undefined variable $variable is known to be defined in $context:
      * each of the cases in which it is undefined is impossible for the current types of the variables that were tested.
      */
