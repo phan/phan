@@ -118,6 +118,41 @@ if (file_exists($t)) {
 }
 $cfg = __DIR__ . '/6167_missing_s.php';
 $config_6167 = file_exists($cfg) ? require $cfg : [];
+
+// Still reported: a property, a static property or an array element may have another value at the include
+class Loader6167 {
+    /** @var string */
+    public $path = __DIR__ . '/6167_missing_x.php';
+    /** @var string */
+    public static $static_path = __DIR__ . '/6167_missing_y.php';
+    /** @var array{file:string} */
+    public $paths = ['file' => __DIR__ . '/6167_missing_z.php'];
+
+    public function load(): void {
+        if (file_exists($this->path)) {
+            $this->path = __DIR__ . '/6167_missing_x.php';
+            require $this->path;
+        }
+        if (file_exists(self::$static_path)) {
+            self::$static_path = __DIR__ . '/6167_missing_y.php';
+            require self::$static_path;
+        }
+        $paths = ['file' => __DIR__ . '/6167_missing_z.php'];
+        if (file_exists($paths['file'])) {
+            require $paths['file'];
+        }
+    }
+}
+
+// Still reported: `goto` can skip the check
+function goto_6167(): void {
+    goto load;
+    if (!file_exists(__DIR__ . '/6167_missing_goto.php')) {
+        return;
+    }
+    load:
+    require __DIR__ . '/6167_missing_goto.php';
+}
 }
 
 namespace NS6167 {

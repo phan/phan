@@ -21,6 +21,7 @@ use Phan\Library\Paths;
 use Phan\PluginV3;
 use Phan\PluginV3\PluginAwarePostAnalysisVisitor;
 use Phan\PluginV3\PostAnalyzeNodeCapability;
+use WeakMap;
 
 use function file_exists;
 use function is_file;
@@ -47,6 +48,15 @@ class RequireExistsVisitor extends PluginAwarePostAnalysisVisitor
      * @suppress PhanReadOnlyProtectedProperty
      */
     protected $parent_node_list;
+
+    /** @var array<string,true> the local variables in the path of the include being checked */
+    private $include_variable_names = [];
+
+    /**
+     * @var ?WeakMap<Node,array{written:array<string,true>,write_counts:array<string,int>,unset:array<string,true>,references:array<string,true>,calls:array<string,list<Node>>,all:bool}>
+     * the writes of variables in a function or file body (see hasOneValueInScope())
+     */
+    private static $scans = null;
 
     /**
      * @override
@@ -157,6 +167,11 @@ class RequireExistsVisitor extends PluginAwarePostAnalysisVisitor
      */
     private function isGuardedByCheckThatPathExists(Node $node, string $path): bool
     {
+        $include_variable_names = self::getPathVariableNames($node->children['expr']);
+        if ($include_variable_names === null) {
+            return false;
+        }
+        $this->include_variable_names = $include_variable_names;
         $child = $node;
         for ($i = \count($this->parent_node_list) - 1; $i >= 0; $i--) {
             $parent = $this->parent_node_list[$i];
@@ -264,26 +279,75 @@ class RequireExistsVisitor extends PluginAwarePostAnalysisVisitor
             }
             $arg = $arg->children['expr'];
         }
-        if (!$arg instanceof Node) {
-            return $arg === $path;
-        }
-        // The argument is resolved in the context of the include: its variables must have the same values at the check
-        if (!$this->variablesHaveOneValue($arg)) {
+        $names = self::getPathVariableNames($arg);
+        if ($names === null) {
             return false;
         }
         // `file_exists($f = P)` checks P
-        while ($arg instanceof Node && $arg->kind === ast\AST_ASSIGN) {
-            $arg = $arg->children['expr'];
+        $value = $arg;
+        while ($value instanceof Node && $value->kind === ast\AST_ASSIGN) {
+            $value = $value->children['expr'];
         }
-        if ($arg instanceof Node) {
-            $arg = (new ContextNode($this->code_base, $this->context, $arg))->getEquivalentPHPScalarValue();
+        if ($value instanceof Node) {
+            $value = (new ContextNode($this->code_base, $this->context, $value))->getEquivalentPHPScalarValue();
         }
-        return $arg === $path;
+        return $value === $path && $this->hasOneValueInScope($arg, $names + $this->include_variable_names);
     }
 
     /**
-     * Returns true if each variable in the argument $arg of a check has the same value where it is checked
-     * and at the include (where Phan resolves the argument): it is written only once in the function (or the file).
+     * Returns the names of the local variables in the path $node of a check or of an include,
+     * or null if the path is not made only of these (and the check does not count). Accepted:
+     * literals, constants, magic constants (`__DIR__`), class constants of a named class, `.` and interpolated strings of those,
+     * and local variables (also assigned: `$f = P`), for which hasOneValueInScope() checks that they have one value.
+     * Anything else (a property, an array element, a call, `$this`, a superglobal, `$$name`) has no known value at the check.
+     * @return ?array<string,true>
+     */
+    private static function getPathVariableNames(Node|string|int|float|null $node): ?array
+    {
+        if (!$node instanceof Node) {
+            return [];
+        }
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $name = $node->children['name'];
+                return is_string($name) && $name !== 'this' && !Variable::isHardcodedGlobalVariableWithName($name) ? [$name => true] : null;
+            case ast\AST_MAGIC_CONST:
+            case ast\AST_CONST:
+                return [];
+            case ast\AST_CLASS_CONST:
+                $class = $node->children['class'];
+                return $class instanceof Node && $class->kind === ast\AST_NAME ? [] : null;
+            case ast\AST_ASSIGN:
+                $var = $node->children['var'];
+                $children = $var instanceof Node && $var->kind === ast\AST_VAR ? [$var, $node->children['expr']] : null;
+                break;
+            case ast\AST_BINARY_OP:
+                $children = $node->flags === ast\flags\BINARY_CONCAT ? $node->children : null;
+                break;
+            case ast\AST_ENCAPS_LIST:
+                $children = $node->children;
+                break;
+            default:
+                return null;
+        }
+        if ($children === null) {
+            return null;
+        }
+        $names = [];
+        foreach ($children as $child) {
+            $child_names = self::getPathVariableNames($child);
+            if ($child_names === null) {
+                return null;
+            }
+            $names += $child_names;
+        }
+        return $names;
+    }
+
+    /**
+     * Returns true if no `goto` in the function (or file) can skip the check, and each variable in $names
+     * has the same value at the check (with the argument $arg) and at the include, where Phan resolves the paths:
+     * it is written only once in the function (or the file).
      *
      * - A parameter or a variable of `use (...)` of a closure counts as written when the function is called.
      * - In a function, a variable that is written once has that value from the write on (before it, it is undefined).
@@ -293,16 +357,11 @@ class RequireExistsVisitor extends PluginAwarePostAnalysisVisitor
      *
      * An include in the function (or file) is not taken to modify its variables (VariableWriteScanner treats it as modifying any variable):
      * the scope of the include being checked has includes, and Phan does not see the variables that an included file assigns.
+     *
+     * @param array<string,true> $names
      */
-    private function variablesHaveOneValue(Node $arg): bool
+    private function hasOneValueInScope(Node|string|int|float|null $arg, array $names): bool
     {
-        $names = self::getVariableNames($arg);
-        if ($names === null) {
-            return false;
-        }
-        if (!$names) {
-            return true;
-        }
         $scope = null;
         foreach (\array_reverse($this->parent_node_list) as $parent) {
             if (\in_array($parent->kind, [ast\AST_FUNC_DECL, ast\AST_METHOD, ast\AST_CLOSURE, ast\AST_ARROW_FUNC], true)) {
@@ -314,28 +373,25 @@ class RequireExistsVisitor extends PluginAwarePostAnalysisVisitor
         if (!$body instanceof Node) {
             return false;
         }
-        $scan = VariableWriteScanner::scan($body, $this->context, $this->code_base, false);
+        // (Scanned once for each function or file with checks of missing files)
+        $scans = self::$scans ??= new WeakMap();
+        $scan = $scans[$body] ??= VariableWriteScanner::scan($body, $this->context, $this->code_base, false);
         if ($scan['all']) {
-            // `$$name`, `extract()`, `goto`
+            // `goto` can skip the check, and `$$name` and `extract()` can modify any variable
             return false;
         }
         $entry_names = [];
-        if ($scope) {
-            foreach ([$scope->children['params'] ?? null, $scope->children['uses'] ?? null] as $list) {
-                foreach ($list instanceof Node ? $list->children : [] as $param) {
-                    if ($param instanceof Node && is_string($param->children['name'])) {
-                        $entry_names[$param->children['name']] = true;
-                    }
+        foreach ($scope ? [$scope->children['params'], $scope->children['uses'] ?? null] : [] as $list) {
+            foreach ($list instanceof Node ? $list->children : [] as $param) {
+                if ($param instanceof Node && is_string($param->children['name'])) {
+                    $entry_names[$param->children['name']] = true;
                 }
             }
         }
-        $written_in_arg = VariableWriteScanner::scan($arg, $this->context, $this->code_base, false)['write_counts'];
+        $written_in_arg = $arg instanceof Node ? VariableWriteScanner::scan($arg)['write_counts'] : [];
         $values_from_outside = !$scope || $scope->kind === ast\AST_ARROW_FUNC;
         foreach ($names as $name => $_) {
-            if ($name === 'this') {
-                continue;
-            }
-            if (isset($scan['references'][$name]) || isset($scan['unset'][$name]) || Variable::isHardcodedGlobalVariableWithName($name)) {
+            if (isset($scan['references'][$name]) || isset($scan['unset'][$name])) {
                 return false;
             }
             $count = ($scan['write_counts'][$name] ?? 0) + (isset($entry_names[$name]) ? 1 : 0);
@@ -344,37 +400,12 @@ class RequireExistsVisitor extends PluginAwarePostAnalysisVisitor
             }
             foreach ($scan['calls'][$name] ?? [] as $call) {
                 // e.g. `preg_match($re, $s, $f)` may write $f
-                if (!CorrelatedDefinedness::isCallSafeForArgument($call, $name, $this->context, $this->code_base)) {
+                if (!CorrelatedDefinedness::isCallSafeForArgument($call, (string)$name, $this->context, $this->code_base)) {
                     return false;
                 }
             }
         }
         return true;
-    }
-
-    /**
-     * @return ?array<string,true> the names of the variables in $node, or null for a variable variable
-     */
-    private static function getVariableNames(Node $node): ?array
-    {
-        if ($node->kind === ast\AST_VAR) {
-            $name = $node->children['name'];
-            return is_string($name) ? [$name => true] : null;
-        }
-        if (\in_array($node->kind, [ast\AST_CLOSURE, ast\AST_ARROW_FUNC, ast\AST_CLASS], true)) {
-            return null;
-        }
-        $names = [];
-        foreach ($node->children as $child) {
-            if ($child instanceof Node) {
-                $child_names = self::getVariableNames($child);
-                if ($child_names === null) {
-                    return null;
-                }
-                $names += $child_names;
-            }
-        }
-        return $names;
     }
 
     /**
