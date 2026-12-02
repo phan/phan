@@ -1051,6 +1051,31 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * The files that a package's autoload.files include are followed recursively inside the package (loader.php → bootstrap.php →
+     * functions.php), without looping on cycles and without leaving the package.
+     */
+    public function testVendorFilesAreFollowedRecursively(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require' => ['acme/fns' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/fns', 'install-path' => '../acme/fns', 'autoload' => ['files' => ['loader.php']]],
+            ])),
+            'vendor/acme/fns/loader.php' => "<?php\nrequire_once __DIR__ . '/lib/bootstrap.php';\n",
+            'vendor/acme/fns/lib/bootstrap.php' => "<?php\nrequire_once __DIR__ . '/functions.php';\nrequire_once __DIR__ . '/../../other/x.php';\n",
+            'vendor/acme/fns/lib/functions.php' => "<?php\nrequire_once __DIR__ . '/../loader.php';\nfunction acme() {}\n",
+            'vendor/acme/other/x.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame([
+            'vendor/acme/fns/lib/bootstrap.php',
+            'vendor/acme/fns/lib/functions.php',
+            'vendor/acme/fns/loader.php',
+        ], $settings['file_list'], $output);
+    }
+
+    /**
      * A file that is kept in file_list although its directory is excluded (autoload.files in an exclude-from-classmap directory)
      * is scanned for the packages and the class_alias() calls it uses, once.
      */

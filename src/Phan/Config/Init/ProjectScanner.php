@@ -1989,8 +1989,11 @@ final class ProjectScanner
     /** The most files that are followed from the `files` of the autoload sections of packages */
     public const MAX_FOLLOWED_VENDOR_FILES = 3000;
 
-    /** @var int the number of files followed so far from the `files` of packages */
-    private int $followed_vendor_files = 0;
+    /** @var array<string,true> the files of packages whose includes were followed (absolute, normalized) */
+    private array $followed_vendor_paths = [];
+
+    /** How deep the includes of a package's autoload.files are followed (loader.php → bootstrap.php → functions.php is depth 2) */
+    public const MAX_VENDOR_INCLUDE_DEPTH = 5;
 
     /**
      * @param array<string,true> $directories
@@ -1998,17 +2001,20 @@ final class ProjectScanner
      * @param ?string $package_path for a file of `autoload.files`, the directory of its package: the files that it includes in that directory
      * (e.g. thecodingmachine/safe's `generated/json.php`, which requires `generated/8.1/json.php`) are added too
      */
-    private function addVendorPath(string $absolute, string $tests_regex, array &$directories, array &$files, ?string $package_path = null): void
+    private function addVendorPath(string $absolute, string $tests_regex, array &$directories, array &$files, ?string $package_path = null, int $depth = 0): void
     {
-        if ($package_path !== null && \is_file($absolute) && $this->followed_vendor_files < self::MAX_FOLLOWED_VENDOR_FILES) {
-            $this->followed_vendor_files++;
+        $normalized = InstalledPackages::normalizeAbsolutePath($absolute);
+        if ($package_path !== null && \is_file($absolute) && !isset($this->followed_vendor_paths[$normalized]) &&
+            $depth <= self::MAX_VENDOR_INCLUDE_DEPTH && count($this->followed_vendor_paths) < self::MAX_FOLLOWED_VENDOR_FILES) {
+            // (Each file once: this also ends cycles such as loader.php → functions.php → loader.php)
+            $this->followed_vendor_paths[$normalized] = true;
             $node = StaticIncludeResolver::parseFile($absolute, true);
             if ($node) {
                 $package_prefix = InstalledPackages::normalizeAbsolutePath($package_path) . '/';
                 foreach (StaticIncludeResolver::findIncludes($node, $absolute)[0] as $included) {
                     $included = InstalledPackages::normalizeAbsolutePath($included);
                     if (str_starts_with($included, $package_prefix)) {
-                        $this->addVendorPath($included, $tests_regex, $directories, $files);
+                        $this->addVendorPath($included, $tests_regex, $directories, $files, $package_path, $depth + 1);
                     }
                 }
             }
