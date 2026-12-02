@@ -1416,18 +1416,24 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * Generates a small random project tree (deterministic for a seed): directories with numeric and test-like names, nested tests,
-     * autoload psr-4/classmap/files/exclude-from-classmap/autoload-dev, and vendor packages needed and only needed by require-dev.
+     * Generates a small random project (deterministic for a seed): directories with numeric and test-like names, nested tests,
+     * autoload psr-4/classmap/files/exclude-from-classmap (directory and file patterns)/autoload-dev, vendor packages needed and only
+     * needed by require-dev, sometimes a vendor directory outside of the project (`../vendor`), a classmap root with an excluded file
+     * that imports a require-dev package, a huge indirect package whose kept part extends an unqualified sibling, and a vendor
+     * directory requested with --init-analyze-dir.
      *
-     * @return array{0:array<string,string>,1:list<string>,2:list<string>} [the tree, the files that non-dev autoload maps or loads,
-     * the test files that must not be parsed]
+     * @return array{tree:array<string,string>,project:string,opts:array<string,mixed>,parsed:list<string>,not_parsed:list<string>,tests:list<string>}
+     * the tree (relative to the temporary directory), the project directory in it ('' or 'p'), the options of --init, and paths relative
+     * to the project: the files that must be parsed (what non-dev autoload maps or loads, ...), those that must not, and the test files
      */
     private static function generateTree(int $seed): array
     {
         \mt_srand($seed);
         $pick = /** @param list<string> $list */ static fn(array $list): string => $list[\mt_rand(0, \count($list) - 1)];
         $names = ['src', 'lib', 'app', '2025', '0', '007', 'spec', 'test', 'legacy', 'Module'];
-        $tree = [];
+        $external_vendor = \mt_rand(0, 3) === 0;
+        $vendor = $external_vendor ? '../vendor' : 'vendor';
+        $files = [];
         $dirs = [];
         for ($i = \mt_rand(2, 4); $i > 0; $i--) {
             $dir = $pick($names);
@@ -1435,15 +1441,16 @@ final class InitializerProjectTest extends TestBase
                 continue;
             }
             $dirs[] = $dir;
-            $tree["$dir/A$i.php"] = "<?php\nclass A{$i}_$seed {}\n";
+            $files["$dir/A$i.php"] = "<?php\nclass A{$i}_$seed {}\n";
             if (\mt_rand(0, 1)) {
-                $tree["$dir/" . $pick(['Sub', '1', 'Fixtures']) . "/B$i.php"] = "<?php\n";
+                $files["$dir/" . $pick(['Sub', '1', 'Fixtures']) . "/B$i.php"] = "<?php\n";
             }
             if (\mt_rand(0, 1)) {
-                $tree["$dir/" . $pick(['Tests', 'tests', 'Module/Tests']) . "/C{$i}Test.php"] = "<?php\n";
+                $files["$dir/" . $pick(['Tests', 'tests', 'Module/Tests']) . "/C{$i}Test.php"] = "<?php\n";
             }
         }
-        $mapped = [];
+        $parsed = [];
+        $not_parsed = [];
         $autoload = [];
         $autoload_dirs = \array_slice($dirs, 0, \mt_rand(1, \count($dirs)));
         foreach ($autoload_dirs as $i => $dir) {
@@ -1451,59 +1458,104 @@ final class InitializerProjectTest extends TestBase
         }
         if (\mt_rand(0, 2) === 0) {
             // A mapped directory below a directory named like tests
-            $tree['shared/Tests/src/S.php'] = "<?php\n";
+            $files['shared/Tests/src/S.php'] = "<?php\n";
             $autoload['psr-4']['Shared\\'] = 'shared/Tests/src/';
         }
         if (\mt_rand(0, 1)) {
-            $tree['helpers/functions.php'] = "<?php\nrequire_once __DIR__ . '/more.php';\n";
-            $tree['helpers/more.php'] = "<?php\n";
+            $files['helpers/functions.php'] = "<?php\nrequire_once __DIR__ . '/more.php';\n";
+            $files['helpers/more.php'] = "<?php\n";
             $autoload['files'] = ['helpers/functions.php'];
+            $parsed[] = 'helpers/functions.php';
+            $parsed[] = 'helpers/more.php';
         }
         if (\mt_rand(0, 1)) {
-            $autoload['exclude-from-classmap'] = [$pick(['**/Tests/', $dirs[0] . '/Sub/', 'helpers/'])];
+            // Directory and file patterns, also of files in a psr-4 root (which Composer still autoloads)
+            $autoload['exclude-from-classmap'][] = $pick(['**/Tests/', $dirs[0] . '/Sub/', 'helpers/', $dirs[0] . '/A*.php', '/' . $dirs[0] . '/A1.php']);
         }
-        $composer = ['autoload' => $autoload, 'require' => ['acme/lib' => '*'], 'require-dev' => ['acme/dev' => '*']];
+        if (\mt_rand(0, 1)) {
+            // A classmap root with an excluded file that imports a require-dev package
+            $files['cm/Real.php'] = "<?php\nclass CmReal {}\n";
+            $files['cm/XTest.php'] = "<?php\nuse Acme\\Dev\\Tool;\nclass XTest {}\n";
+            $autoload['classmap'] = ['cm/'];
+            $autoload['exclude-from-classmap'][] = 'cm/*Test.php';
+            $parsed[] = 'cm/Real.php';
+            $not_parsed[] = 'cm/XTest.php';
+        }
+        $require = ['acme/lib' => '*'];
+        $packages = [
+            ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/']]],
+            ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
+        ];
+        $files["$vendor/acme/lib/src/L.php"] = "<?php\n";
+        $files["$vendor/acme/lib/tests/LTest.php"] = "<?php\n";
+        $files["$vendor/acme/dev/src/D.php"] = "<?php\n";
+        $parsed[] = "$vendor/acme/lib/src/L.php";
+        $not_parsed[] = "$vendor/acme/dev/src/D.php";
+        if (\mt_rand(0, 1)) {
+            // A huge package required indirectly: the part that the code uses, and the sibling that the part extends, are parsed
+            $require['acme/client'] = '*';
+            $packages[] = ['name' => 'acme/client', 'install-path' => '../acme/client', 'require' => ['acme/huge' => '*'], 'autoload' => ['psr-4' => ['Acme\\Client\\' => 'src/']]];
+            $packages[] = ['name' => 'acme/huge', 'install-path' => '../acme/huge', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src']]];
+            $files["$vendor/acme/client/src/Client.php"] = "<?php\n";
+            $files[$autoload_dirs[0] . '/UsesHuge.php'] = "<?php\nnamespace N0;\nuse Huge\\Service\\Mail;\nclass UsesHuge {}\n";
+            $files["$vendor/acme/huge/src/Mail.php"] = "<?php\nnamespace Huge\\Service;\nclass Mail extends Base {}\n";
+            $files["$vendor/acme/huge/src/Base.php"] = "<?php\nnamespace Huge\\Service;\nabstract class Base {}\n";
+            for ($i = 1; $i <= 10; $i++) {
+                $files["$vendor/acme/huge/src/P$i.php"] = "<?php\n";
+            }
+            $parsed[] = "$vendor/acme/huge/src/Mail.php";
+            $parsed[] = "$vendor/acme/huge/src/Base.php";
+            $not_parsed[] = "$vendor/acme/huge/src/P1.php";
+        }
+        $composer = ['autoload' => $autoload, 'require' => $require, 'require-dev' => ['acme/dev' => '*']];
+        if ($external_vendor) {
+            $composer['config'] = ['vendor-dir' => '../vendor'];
+        }
         if (\mt_rand(0, 1)) {
             $composer['autoload-dev'] = ['psr-4' => ['T\\' => $dirs[0] . '/Tests/']];
         }
-        $tree['composer.json'] = self::json($composer);
-        $tree['vendor/composer/installed.json'] = self::json(self::installedJson([
-            ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/']]],
-            ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
-        ]));
-        $tree['vendor/acme/lib/src/L.php'] = "<?php\n";
-        $tree['vendor/acme/lib/tests/LTest.php'] = "<?php\n";
-        $tree['vendor/acme/dev/src/D.php'] = "<?php\n";
-        // The files that non-dev autoload maps or loads (with what autoload.files includes)
-        foreach ($tree as $path => $_) {
+        $files['composer.json'] = self::json($composer);
+        $files["$vendor/composer/installed.json"] = self::json(self::installedJson($packages));
+        $opts = [];
+        if (\mt_rand(0, 4) === 0) {
+            // A tests directory of a package, requested explicitly
+            $opts['init-analyze-dir'] = "$vendor/acme/lib/tests";
+            $parsed[] = "$vendor/acme/lib/tests/LTest.php";
+        } else {
+            $not_parsed[] = "$vendor/acme/lib/tests/LTest.php";
+        }
+        // The files that non-dev psr-4 maps (except the test directories below a mapped root, which --init excludes by design)
+        foreach ($files as $path => $_) {
             $path = (string)$path;
             foreach ($autoload['psr-4'] as $dir) {
-                if (\str_starts_with($path, $dir) && \str_ends_with($path, '.php') && !ProjectWalker::isTestFileName(\basename($path))) {
-                    // (Except the test directories below a mapped root, which --init excludes by design)
-                    if (!\preg_match('@(?:^|/)(?:Tests|tests)/@', \substr($path, \strlen($dir)))) {
-                        $mapped[] = $path;
-                    }
+                if (\str_starts_with($path, $dir) && \str_ends_with($path, '.php') && !ProjectWalker::isTestFileName(\basename($path)) &&
+                    !\preg_match('@(?:^|/)(?:Tests|tests)/@', \substr($path, \strlen($dir)))) {
+                    $parsed[] = $path;
                 }
             }
         }
-        if (isset($autoload['files'])) {
-            $mapped[] = 'helpers/functions.php';
-            $mapped[] = 'helpers/more.php';
+        $tests = \array_values(\array_filter(\array_map('strval', \array_keys($files)), static fn(string $path): bool =>
+            !\str_contains($path, 'vendor/') && ProjectWalker::isTestFileName(\basename($path)) && \str_contains($path, 'ests/')));
+        $project = $external_vendor ? 'p' : '';
+        $tree = [];
+        foreach ($files as $path => $contents) {
+            $path = (string)$path;
+            $tree[\str_starts_with($path, '../') ? \substr($path, 3) : ($project === '' ? $path : "$project/$path")] = $contents;
         }
-        $tests = \array_values(\array_filter(\array_map('strval', \array_keys($tree)), static fn(string $path): bool =>
-            !\str_starts_with($path, 'vendor/') && ProjectWalker::isTestFileName(\basename($path)) && \str_contains($path, 'ests/')));
-        \sort($mapped, \SORT_STRING);
-        return [$tree, \array_values(\array_unique($mapped)), $tests];
+        $parsed = \array_values(\array_unique($parsed));
+        \sort($parsed, \SORT_STRING);
+        return ['tree' => $tree, 'project' => $project, 'opts' => $opts, 'parsed' => $parsed, 'not_parsed' => $not_parsed, 'tests' => $tests];
     }
 
     /**
-     * Invariants of the generated config, over generated trees:
+     * Invariants of the generated config, over generated projects (see generateTree()):
      *
-     * - every PHP file that non-dev autoload maps or loads is parsed (except the test directories below a mapped root),
-     * - the test files in tests/Tests directories (not mapped) are not parsed,
+     * - every PHP file that non-dev autoload maps or loads is parsed (except the test directories below a mapped root), and so are the
+     *   needed packages, the used part of a huge package and the sibling it extends, and a directory requested with --init-analyze-dir,
+     * - the test files in tests/Tests directories (not mapped) are not parsed, nor the files of packages only needed by require-dev,
+     *   the unused parts of a huge package, the tests of packages and the files that exclude-from-classmap excludes in a classmap root,
      * - every directory of directory_list has a PHP file that is parsed (no entry is wholly excluded by exclude_file_regex),
      * - every entry of file_list exists, and every third-party directory is inside a directory of directory_list,
-     * - the packages only needed by require-dev and the tests of packages are not parsed, the needed packages are,
      * - generating the config twice gives the same file,
      * - the config is valid (runInit() checks it), and names such as `0`, `007` and `2025` don't crash anything.
      *
@@ -1511,14 +1563,36 @@ final class InitializerProjectTest extends TestBase
      */
     public function testInvariantsOnGeneratedTrees(int $seed): void
     {
-        [$tree, $mapped, $tests] = self::generateTree($seed);
-        $root = $this->createTemporaryFileTree($tree);
-        [$settings, $output, $first] = $this->runInit($root);
-        $all_php = \array_values(\array_filter(\array_map('strval', \array_keys($tree)), static fn(string $path): bool => \str_ends_with($path, '.php')));
+        $generated = self::generateTree($seed);
+        $tree = $generated['tree'];
+        $temporary = $this->createTemporaryFileTree($tree);
+        $root = $generated['project'] === '' ? $temporary : "$temporary/{$generated['project']}";
+        $old = ProjectScanner::$huge_package_files;
+        ProjectScanner::$huge_package_files = 10;
+        try {
+            [$settings, $output, $first] = $this->runInit($root, $generated['opts']);
+            [, , $second] = $this->runInit($root, $generated['opts'] + ['init-overwrite' => true]);
+        } finally {
+            ProjectScanner::$huge_package_files = $old;
+        }
+        // The PHP files, relative to the project
+        $all_php = [];
+        foreach ($tree as $path => $_) {
+            $path = (string)$path;
+            if (!\str_ends_with($path, '.php')) {
+                continue;
+            }
+            if ($generated['project'] === '') {
+                $all_php[] = $path;
+            } else {
+                $all_php[] = \str_starts_with($path, $generated['project'] . '/') ? \substr($path, \strlen($generated['project']) + 1) : "../$path";
+            }
+        }
         $parsed = self::parsedAmong($settings, $all_php);
-        $context = "seed $seed\n" . \json_encode($tree, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES) . "\n$output";
-        $this->assertSame([], \array_values(\array_diff($mapped, $parsed)), "not parsed although autoload maps them: $context");
-        $this->assertSame([], \array_values(\array_intersect($tests, $parsed)), "tests that are parsed: $context");
+        $context = "seed $seed\n" . \json_encode($generated, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES) . "\n$output";
+        $this->assertSame([], \array_values(\array_diff($generated['parsed'], $parsed)), "not parsed: $context");
+        $this->assertSame([], \array_values(\array_intersect($generated['not_parsed'], $parsed)), "parsed although it shouldn't be: $context");
+        $this->assertSame([], \array_values(\array_intersect($generated['tests'], $parsed)), "tests that are parsed: $context");
         foreach ($settings['directory_list'] as $dir) {
             $in_dir = \array_filter($all_php, static fn(string $path): bool => $dir === '.' || \str_starts_with($path, "$dir/"));
             $this->assertNotSame([], \array_intersect($in_dir, $parsed), "directory_list entry $dir is wholly excluded: $context");
@@ -1528,16 +1602,12 @@ final class InitializerProjectTest extends TestBase
         }
         foreach ($settings['exclude_analysis_directory_list'] as $excluded) {
             $excluded = \rtrim($excluded, '/');
-            if ($excluded === '.phan' || $excluded === 'vendor') {
+            if ($excluded === '.phan' || $excluded === 'vendor' || $excluded === '../vendor') {
                 continue;
             }
             $covered = \array_filter($settings['directory_list'], static fn(string $dir): bool => $dir === '.' || $excluded === $dir || \str_starts_with($excluded, "$dir/"));
             $this->assertNotSame([], $covered, "third-party directory $excluded is not parsed: $context");
         }
-        $this->assertContains('vendor/acme/lib/src/L.php', $parsed, $context);
-        $this->assertNotContains('vendor/acme/lib/tests/LTest.php', $parsed, $context);
-        $this->assertNotContains('vendor/acme/dev/src/D.php', $parsed, $context);
-        [, , $second] = $this->runInit($root, ['init-overwrite' => true]);
         $this->assertSame($first, $second, $context);
     }
 
@@ -1547,7 +1617,7 @@ final class InitializerProjectTest extends TestBase
     public static function generatedTreeProvider(): array
     {
         $result = [];
-        for ($seed = 1; $seed <= 40; $seed++) {
+        for ($seed = 1; $seed <= 60; $seed++) {
             $result["seed $seed"] = [$seed];
         }
         return $result;
