@@ -99,6 +99,7 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     (`HasMany<Post, User>` → `Collection<int, Post>`). For a relation to a single model (`BelongsTo`, `HasOne`, `MorphOne`, `HasOneThrough`),
     which the framework declares as `?Team`, the property is `Team` without null: whether there can be no related row depends on the schema,
     which Phan does not see, so the plugin does not report a possible null (declare `@property Team|null $team` on the model to check it).
+    For the same reason, `isset($user->team)`, `$user->team ?? $default`, `empty($user->team)` and `$user->team?->name()` are not reported as redundant.
     A `MorphTo` relation (declared with the related model `Model`) gets no type from the plugin: the property is what it is without the plugin
     (`mixed`), unless the model declares it with `@property`.
     The relation is the declared return type of the method if it has template arguments (`@return HasMany<Post, $this>`), or else the relation
@@ -133,6 +134,10 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     whose conditional return type the arguments do not decide (`User::find($id)` with an `$id` of type `mixed` or `int|array`), a result with a template type
     that is not resolved, a method name that the builder and the base query builder do not have (a macro: `User::nonsense()` is not reported, as before),
     a model with a builder that cannot be read (e.g. a `#[UseEloquentBuilder]` on a parent class, which Laravel 12 ignores and Laravel 13 uses),
+    a method of the base query builder for a model that overrides `newBaseQueryBuilder()` (scopes and methods of the Eloquent builder are still known),
+    a receiver with an alternative that is not a class of the code base (`User|object`, `User|mixed`, `object`, an undeclared class, a template type),
+    a builder class of the application whose model is not bound (`CustomBuilder<TExtra>` is a builder of the model that its `@extends Builder<...>`
+    binds, and of its own template argument only when that argument is passed to `Builder` as `TModel`),
     and a relation property of a model whose `__get()`, `getAttribute()` or `getRelationValue()` is not the framework's, of a relation whose related model
     is not a literal class name, or that a get mutator (`getPostsAttribute()`) shadows.
     Macros (`Builder::macro()`), dynamic relations (`resolveRelationUsing()`) and a column with the name of a relation method are not seen.
