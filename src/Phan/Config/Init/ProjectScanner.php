@@ -1797,21 +1797,21 @@ final class ProjectScanner
      * - the names imported by `use` statements, with groups expanded (`use A\{B, C as D, function E\f}` imports `A\B`, `A\C` and `A\E\f`),
      * - qualified names (`Tracy\Helpers`, `\Foo\Bar`), and for a relative name whose first component is an imported alias
      *   (`use Foo\Bar as Baz; new Baz\Qux()`), also the name it resolves to (`Foo\Bar\Qux`),
-     * - fully qualified names of global classes (`\TCPDF`),
-     * - unqualified class names: in a file without a namespace (global classes), and with $resolve_namespaced also in a namespaced file
-     *   (resolved through the imports or to the namespace: `class Mail extends Base` in `namespace Huge\Service;`). The closure of the
-     *   parts of a huge package needs those; the first-party code doesn't (a class of its own namespace is not in a package).
+     * - fully qualified names of global classes (`\TCPDF`).
+     *
+     * (The scan of the first-party code looks for the unqualified global class names of packages separately: prepareGlobalClassSearch().
+     * In a namespaced file, an unqualified class name is imported, or of the project's own namespace, which is not in a package.)
      *
      * @return array{0:array<string,true>,1:array<string,true>} [all referenced names, the imported names]
      * @internal
      */
-    public static function extractReferencedNames(string $contents, bool $resolve_namespaced = false): array
+    public static function extractReferencedNames(string $contents): array
     {
         $referenced = [];
         $imported = [];
         $aliases = [];
         $namespace = \preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ? \strtolower($namespace_match[1]) : '';
-        // (Not the `use (...)` of closures. A trait `use` is read as an import too, which does no harm.)
+        // (Not the `use (...)` of closures. A trait `use` is read as an import too, which does no harm here.)
         if (\preg_match_all('/\buse\s+(?!\()([^;]*);/', $contents, $statements)) {
             foreach ($statements[1] as $statement) {
                 foreach (self::parseUseStatement($statement) as [$name, $alias, $is_class]) {
@@ -1842,20 +1842,6 @@ final class ProjectScanner
                 }
             }
         }
-        if (!$resolve_namespaced) {
-            // (The scan of the first-party code looks for the global class names of packages separately: prepareGlobalClassSearch())
-        } elseif (!\preg_match('/^\s*namespace\s+[A-Za-z_\\\\{]/m', $contents)) {
-            // In a file without a namespace, an unqualified class name is a global class (`new TCPDF()`).
-            foreach (self::extractUnqualifiedClassNames($contents) as $name) {
-                $referenced[$name] = true;
-            }
-        } elseif ($namespace !== '') {
-            // In a namespaced file, an unqualified class name is an imported class, or a class of the namespace
-            // (`class Mail extends Base` in `namespace Huge\Service;` is Huge\Service\Base)
-            foreach (self::extractUnqualifiedClassNames($contents) as $name) {
-                $referenced[$aliases[$name] ?? ($namespace . '\\' . $name)] = true;
-            }
-        }
         return [$referenced, $imported];
     }
 
@@ -1867,43 +1853,187 @@ final class ProjectScanner
     ];
 
     /**
-     * Extracts the unqualified class names (lowercase) of PHP code without a namespace, textually: after `new`, before `::`,
-     * after `extends`, `implements` and `instanceof`, in `catch (...)`, in the types of parameters, return values and properties,
-     * and in attributes. Qualified names (`Foo\Bar`, `\Foo`) are left to extractReferencedNames().
+     * Extracts the class-like names that PHP code refers to, with PHP's tokenizer (lowercase, fully qualified), for the closure of the
+     * parts of a huge package. Unlike extractReferencedNames(), this resolves every name like PHP does: a `use` at the top level
+     * imports (the names of `imported`), a `use` in the body of a class uses traits (`use SharedTrait;` in `namespace Huge\Service;`
+     * is `Huge\Service\SharedTrait`), and closures' `use (...)` refers to nothing. Unqualified and relative names are resolved through
+     * the imports and the namespace. Comments are skipped, but doc comments count (Phan reads their types), and so do strings that
+     * are fully qualified class names (`'Huge\Service\Gmail'`). Function calls (`foo(`), member names and declared names are skipped.
+     * This over-approximates (an unqualified constant is read as a class name too), which only keeps more.
      *
-     * @return list<string>
+     * @return array{0:array<string,true>,1:array<string,true>} [all referenced names, the imported names]
+     * @internal
      */
-    public static function extractUnqualifiedClassNames(string $contents): array
+    public static function extractResolvedNames(string $contents): array
     {
-        $name = '\\\\?[A-Za-z_][\w\\\\]*';
-        $type = "\\??$name(?:\\s*[|&]\\s*\\??$name)*";
-        $patterns = [
-            "/\\bnew\\s+($name)/i",
-            "/(?<![\\w\\\\\\$>])($name)\\s*::/",
-            "/\\b(?:extends|instanceof)\\s+($name)/i",
-            "/\\bimplements\\s+($name(?:\\s*,\\s*$name)*)/i",
-            "/\\bcatch\\s*\\(\\s*($type)/i",
-            "/[(,]\\s*(?:(?:public|protected|private|readonly)\\s+)*($type)\\s+&?(?:\\.\\.\\.)?\\$/",
-            "/\\)\\s*:\\s*($type)/",
-            "/\\b(?:public|protected|private|var|readonly)\\s+(?:(?:static|readonly)\\s+)*($type)\\s+\\$/i",
-            "/#\\[\\s*($name)/",
-        ];
-        $result = [];
-        foreach ($patterns as $pattern) {
-            if (!\preg_match_all($pattern, $contents, $matches)) {
+        $referenced = [];
+        $imported = [];
+        $aliases = [];
+        $namespace = '';
+        $resolve = static function (string $name) use (&$aliases, &$namespace): string {
+            $name = \strtolower($name);
+            if ($name[0] === '\\') {
+                return \substr($name, 1);
+            }
+            if (\str_starts_with($name, 'namespace\\')) {
+                return \ltrim($namespace . \substr($name, 9), '\\');
+            }
+            $parts = \explode('\\', $name, 2);
+            if (isset($aliases[$parts[0]])) {
+                return $aliases[$parts[0]] . (isset($parts[1]) ? '\\' . $parts[1] : '');
+            }
+            return $namespace === '' ? $name : "$namespace\\$name";
+        };
+        $tokens = \token_get_all($contents);
+        $count = count($tokens);
+        $depth = 0;
+        // (The depths of the braces of the bodies of the classes, interfaces, traits and enums that are open)
+        $class_body_depths = [];
+        $class_keyword_seen = false;
+        $previous = null;
+        $next_significant = static function (int $i) use ($tokens, $count): int|string|null {
+            for ($j = $i + 1; $j < $count; $j++) {
+                $token = $tokens[$j];
+                if (is_string($token)) {
+                    return $token;
+                }
+                if ($token[0] !== \T_WHITESPACE && $token[0] !== \T_COMMENT && $token[0] !== \T_DOC_COMMENT) {
+                    return $token[0];
+                }
+            }
+            return null;
+        };
+        for ($i = 0; $i < $count; $i++) {
+            $token = $tokens[$i];
+            if (is_string($token)) {
+                if ($token === '{') {
+                    $depth++;
+                    if ($class_keyword_seen) {
+                        $class_body_depths[] = $depth;
+                        $class_keyword_seen = false;
+                    }
+                } elseif ($token === '}') {
+                    if (count($class_body_depths) > 0 && \end($class_body_depths) === $depth) {
+                        \array_pop($class_body_depths);
+                    }
+                    $depth--;
+                } elseif ($token === ';') {
+                    // (`class` in `$x instanceof class` can't happen; this ends `abstract class Foo;` typos and enum cases)
+                    $class_keyword_seen = false;
+                }
+                $previous = $token;
                 continue;
             }
-            foreach ($matches[1] as $list) {
-                foreach (\preg_split('/[\s|&,?]+/', $list) ?: [] as $candidate) {
-                    $candidate = \strtolower($candidate);
-                    if ($candidate === '' || \str_contains($candidate, '\\') || isset(self::NOT_CLASS_NAMES[$candidate])) {
-                        continue;
+            [$id, $text] = $token;
+            switch ($id) {
+                case \T_WHITESPACE:
+                case \T_COMMENT:
+                    continue 2;
+                case \T_DOC_COMMENT:
+                    foreach (self::extractDocCommentTypeNames($text) as $name) {
+                        $referenced[$resolve($name)] = true;
                     }
-                    $result[$candidate] = true;
+                    continue 2;
+                case \T_CURLY_OPEN:
+                case \T_DOLLAR_OPEN_CURLY_BRACES:
+                    $depth++;
+                    break;
+                case \T_CONSTANT_ENCAPSED_STRING:
+                    $value = \str_replace('\\\\', '\\', \substr($text, 1, -1));
+                    if (\str_contains($value, '\\') && \preg_match('/^\\\\?[A-Za-z_]\w*(?:\\\\[A-Za-z_]\w*)+$/D', $value)) {
+                        $referenced[\strtolower(\ltrim($value, '\\'))] = true;
+                    }
+                    break;
+                case \T_NAMESPACE:
+                    $next = $next_significant($i);
+                    if ($next === \T_STRING || $next === \T_NAME_QUALIFIED) {
+                        for ($i++; $i < $count && (!is_array($tokens[$i]) || ($tokens[$i][0] !== \T_STRING && $tokens[$i][0] !== \T_NAME_QUALIFIED)); $i++) {
+                        }
+                        $namespace = \strtolower((string)$tokens[$i][1]);
+                    } elseif ($next === '{') {
+                        $namespace = '';
+                    }
+                    $aliases = [];
+                    break;
+                case \T_CLASS:
+                case \T_INTERFACE:
+                case \T_TRAIT:
+                case \T_ENUM:
+                    if ($previous !== \T_DOUBLE_COLON) {
+                        $class_keyword_seen = true;
+                    }
+                    break;
+                case \T_USE:
+                    if ($previous === ')' || (count($class_body_depths) > 0 && \end($class_body_depths) === $depth)) {
+                        // The `use (...)` of a closure, or the use of traits, whose names are resolved below like other names
+                        break;
+                    }
+                    $statement = '';
+                    for ($i++; $i < $count && $tokens[$i] !== ';'; $i++) {
+                        $part = $tokens[$i];
+                        if (is_string($part)) {
+                            $statement .= $part;
+                        } else {
+                            $statement .= $part[0] === \T_WHITESPACE || $part[0] === \T_COMMENT || $part[0] === \T_DOC_COMMENT ? ' ' : $part[1];
+                        }
+                    }
+                    foreach (self::parseUseStatement($statement) as [$name, $alias, $is_class]) {
+                        $referenced[$name] = true;
+                        $imported[$name] = true;
+                        if ($is_class) {
+                            $aliases[$alias] = $name;
+                        }
+                    }
+                    $previous = ';';
+                    continue 2;
+                case \T_NAME_FULLY_QUALIFIED:
+                case \T_NAME_QUALIFIED:
+                case \T_NAME_RELATIVE:
+                    if ($id === \T_NAME_QUALIFIED && $previous !== \T_NAMESPACE) {
+                        // (Also the name as written, as extractReferencedNames() does)
+                        $referenced[\strtolower($text)] = true;
+                    }
+                    $referenced[$resolve($text)] = true;
+                    break;
+                case \T_STRING:
+                    if (in_array($previous, [\T_OBJECT_OPERATOR, \T_NULLSAFE_OBJECT_OPERATOR, \T_DOUBLE_COLON, \T_FUNCTION, \T_CONST, \T_CLASS, \T_INTERFACE,
+                        \T_TRAIT, \T_ENUM, \T_GOTO, \T_AS, \T_INSTEADOF, \T_CASE, '&'], true) ||
+                        isset(self::NOT_CLASS_NAMES[\strtolower($text)])) {
+                        break;
+                    }
+                    if ($previous !== \T_NEW && $next_significant($i) === '(') {
+                        // A call of a function
+                        break;
+                    }
+                    $referenced[$resolve($text)] = true;
+                    break;
+            }
+            $previous = $id;
+        }
+        return [$referenced, $imported];
+    }
+
+    /**
+     * @return list<string> the class-like names in the types of the tags of a doc comment (`@param`, `@return`, `@var`, `@throws`,
+     * `@property`, `@method`, `@mixin`, `@extends`, `@implements`, `@use`, also with a `phan-`, `psalm-` or `phpstan-` prefix), as written
+     * (the type is the text up to the first space outside of `<>`, `{}` and `()`, without the description)
+     */
+    private static function extractDocCommentTypeNames(string $comment): array
+    {
+        if (!\preg_match_all('/@(?:(?:phan|psalm|phpstan)-)?(?:param|return|var|throws|property(?:-read|-write)?|method|mixin|extends|implements|use|template-extends|template-implements|template-use)\s+(?:static\s+)?((?:[^\s<({]|<[^>\r\n]*>|\{[^}\r\n]*\}|\([^)\r\n]*\))+)/i', $comment, $matches)) {
+            return [];
+        }
+        $result = [];
+        foreach ($matches[1] as $type) {
+            if (\preg_match_all('/(?<![\w\\\\$-])\\\\?[A-Za-z_]\w*(?:\\\\[A-Za-z_]\w*)*(?![\w\\\\-])/', $type, $names)) {
+                foreach ($names[0] as $name) {
+                    if (!isset(self::NOT_CLASS_NAMES[\strtolower($name)])) {
+                        $result[] = $name;
+                    }
                 }
             }
         }
-        return \array_map('strval', \array_keys($result));
+        return $result;
     }
 
     /**
@@ -1993,6 +2123,15 @@ final class ProjectScanner
             foreach (self::autoloadPaths($installed->getPackage($other)['autoload'] ?? null, $other_path) as [$absolute, $_]) {
                 if (!self::addReferencesOfPath($absolute, $referenced, $imported)) {
                     $this->keepWholeHugePackage($name, 'the packages that require it are too large to scan');
+                    return null;
+                }
+            }
+        }
+        // Its autoload files, and the files that they include, are parsed too (`function make_mail(): Mail` in `namespace Huge\Service;`)
+        foreach (self::autoloadPaths(['files' => $autoload['files'] ?? []], $path) as [$absolute, $_]) {
+            foreach (self::findIncludedPackageFiles($absolute, $path) as $file) {
+                if (!self::addReferencesOfPath($file, $referenced, $imported)) {
+                    $this->keepWholeHugePackage($name, 'its autoload files are too large to scan');
                     return null;
                 }
             }
@@ -2107,11 +2246,41 @@ final class ProjectScanner
             if ($contents === null) {
                 continue;
             }
-            [$file_referenced, $file_imported] = self::extractReferencedNames($contents, true);
+            [$file_referenced, $file_imported] = self::extractResolvedNames($contents);
             $referenced += $file_referenced;
             $imported += $file_imported;
         }
         return true;
+    }
+
+    /**
+     * Returns a file of a package's autoload.files and the files of the package that it includes, recursively (as addVendorPath() follows them).
+     *
+     * @return list<string> absolute paths
+     */
+    private static function findIncludedPackageFiles(string $file, string $package_path): array
+    {
+        $package_prefix = InstalledPackages::normalizeAbsolutePath($package_path) . '/';
+        $result = [];
+        $queue = [[InstalledPackages::normalizeAbsolutePath($file), 0]];
+        while (count($queue) > 0 && count($result) < self::MAX_FOLLOWED_VENDOR_FILES) {
+            [$current, $depth] = \array_shift($queue);
+            if (isset($result[$current]) || !\is_file($current)) {
+                continue;
+            }
+            $result[$current] = true;
+            $node = $depth < self::MAX_VENDOR_INCLUDE_DEPTH ? StaticIncludeResolver::parseFile($current, true) : null;
+            if (!$node) {
+                continue;
+            }
+            foreach (StaticIncludeResolver::findIncludes($node, $current)[0] as $included) {
+                $included = InstalledPackages::normalizeAbsolutePath($included);
+                if (str_starts_with($included, $package_prefix) && !\str_contains(\substr($included, \strlen($package_prefix) - 1), '/vendor/')) {
+                    $queue[] = [$included, $depth + 1];
+                }
+            }
+        }
+        return \array_map('strval', \array_keys($result));
     }
 
     /**

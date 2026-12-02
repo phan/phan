@@ -1234,6 +1234,109 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Runs `phan --init` with a small threshold for huge packages, and returns the sorted entries of directory_list and file_list
+     * in vendor/huge/services/, and the output.
+     *
+     * @param array<string,string> $tree
+     * @return array{0:list<string>,1:string}
+     */
+    private function runInitWithHugePackage(array $tree): array
+    {
+        $root = $this->createTemporaryFileTree($tree);
+        $old = ProjectScanner::$huge_package_files;
+        ProjectScanner::$huge_package_files = 10;
+        try {
+            [$settings, $output] = $this->runInit($root);
+        } finally {
+            ProjectScanner::$huge_package_files = $old;
+        }
+        $huge = \array_values(\array_filter(\array_merge($settings['directory_list'], $settings['file_list']), static fn(string $path): bool => \str_starts_with($path, 'vendor/huge/services/')));
+        \sort($huge);
+        return [$huge, $output];
+    }
+
+    /**
+     * The autoload.files of a huge package (and the files that they include) are parsed, so the parts that they refer to are kept:
+     * `functions.php` declares `make_mail(): Mail` in `namespace Huge\Service;` and includes `more.php`, which uses Calendar.
+     */
+    public function testHugePackagePruningFollowsItsAutoloadFiles(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['huge/client' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'huge/client', 'install-path' => '../huge/client', 'require' => ['huge/services' => '*'], 'autoload' => ['psr-4' => ['Huge\\' => 'src/']]],
+                ['name' => 'huge/services', 'install-path' => '../huge/services', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src'], 'files' => ['functions.php']]],
+            ])),
+            'vendor/huge/client/src/Client.php' => "<?php\nnamespace Huge;\nclass Client {}\n",
+            'vendor/huge/services/functions.php' => "<?php\nnamespace Huge\\Service;\nrequire_once __DIR__ . '/lib/more.php';\nfunction make_mail(): Mail { return new Mail(); }\n",
+            'vendor/huge/services/lib/more.php' => "<?php\nnamespace Huge\\Service;\nfunction calendar(): Calendar\\Event {}\n",
+        ];
+        foreach (['Mail', 'Calendar', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+            $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
+            $tree["vendor/huge/services/src/$service/Thing.php"] = "<?php\n";
+        }
+        [$huge, $output] = $this->runInitWithHugePackage($tree);
+        $this->assertSame([
+            'vendor/huge/services/functions.php',
+            'vendor/huge/services/lib/more.php',
+            'vendor/huge/services/src/Calendar',
+            'vendor/huge/services/src/Calendar.php',
+            'vendor/huge/services/src/Mail',
+            'vendor/huge/services/src/Mail.php',
+        ], $huge, $output);
+    }
+
+    /**
+     * In the closure of the kept parts of a huge package, a `use` inside a class body uses a trait (resolved against the namespace
+     * and the imports), it doesn't import a name. Closures' `use (...)` and comments refer to nothing; doc comments (which Phan reads)
+     * resolve like code, and a string is a fully qualified name (`'Other5\Thing'` is not in `Huge\Service`).
+     */
+    public function testHugePackagePruningKeepsUsedTraits(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['huge/client' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nuse Huge\\Service\\Mail;\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'huge/client', 'install-path' => '../huge/client', 'require' => ['huge/services' => '*'], 'autoload' => ['psr-4' => ['Huge\\' => 'src/']]],
+                ['name' => 'huge/services', 'install-path' => '../huge/services', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src']]],
+            ])),
+            'vendor/huge/client/src/Client.php' => "<?php\nnamespace Huge;\nclass Client {}\n",
+            'vendor/huge/services/src/Mail.php' => <<<'PHP'
+                <?php
+                namespace Huge\Service;
+                use Huge\Service\Drive as D;
+                // Other1\Thing is mentioned in a comment
+                class Mail {
+                    use SharedTrait;
+                    use D\Sync;
+                    public function f() { $x = 1; return function () use ($x) { return $x; }; }
+                    /** @return Other3\Thing|Calendar the doc comments count, Phan reads them */
+                    public function g() { return ['Huge\Service\Other4\Thing', 'Other5\Thing']; }
+                }
+                PHP,
+        ];
+        foreach (['SharedTrait', 'Drive', 'Calendar', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+            $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
+            $tree["vendor/huge/services/src/$service/Thing.php"] = "<?php\n";
+        }
+        [$huge, $output] = $this->runInitWithHugePackage($tree);
+        $this->assertSame([
+            'vendor/huge/services/src/Calendar',
+            'vendor/huge/services/src/Calendar.php',
+            'vendor/huge/services/src/Drive',
+            'vendor/huge/services/src/Drive.php',
+            'vendor/huge/services/src/Mail.php',
+            'vendor/huge/services/src/Other3',
+            'vendor/huge/services/src/Other3.php',
+            'vendor/huge/services/src/Other4',
+            'vendor/huge/services/src/Other4.php',
+            'vendor/huge/services/src/SharedTrait',
+            'vendor/huge/services/src/SharedTrait.php',
+        ], $huge, $output);
+    }
+
+    /**
      * Unqualified class names in a file without a namespace are global classes: `new TCPDF()`, `Smarty::x()`, extends, implements,
      * instanceof, catch, parameter, return and property types and attributes select the require-dev packages that declare them.
      * In a namespaced file, an unqualified class name is relative to the namespace and selects nothing.
