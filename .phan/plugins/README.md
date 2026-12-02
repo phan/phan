@@ -84,7 +84,10 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     the parameters of the scope after the first one (by value: `__call()` gets the arguments in an array, so a reference parameter of the
     scope gets a copy). The result is the builder when the scope returns nothing (`void`, or no `return` with a value) or a builder of the same
     or an unspecified model (declared, or each `return` returns its builder parameter or calls on it, and the body does not change that parameter:
-    no assignment to it, no reference to it, and no call that takes it by reference). A scope declared (or inferred) to return a builder of
+    no assignment to it, no reference to it, and no call that takes it by reference). A scope that uses its builder parameter in any other way
+    than calls declared to return that same builder (`$query->where(...)`) or a returned expression (e.g. `$query->setModel(new Post());`, passing it
+    to a function or method, a closure that uses it) may change the builder's model, so its result is not known, even when it is declared void.
+    An untyped scope that can reach the end of its body (returning null) also gives the builder. A scope declared (or inferred) to return a builder of
     another model (`@return Builder<Post>`, `return $query->setModel(new Post());`) gives that builder. Otherwise the result is not known,
     as for a scope that calls itself or another scope. As in `Model::callNamedScope()`, a `#[Scope]` method is used before `scopeX()`, and, as in `Builder::__call()`,
     a scope is used before a method of the base query builder with the same name (`scopeLimit()` for `User::query()->limit('small')`).
@@ -100,7 +103,9 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     (`->latest()`, `->withPivot(...)`) when each of them is declared to return the same relation (`$this`, `static`, or the same class with the
     same template arguments) and the method declares the class of the relation; otherwise (`->getRelated()->owner()`) the property is not known. Writes are not checked.
   - **Writes to attributes**: a write to a property that the model's doc comment declares (`@property int $count`, as laravel-ide-helper
-    generates them from the column types, also through `@mixin`) goes through `Model::__set()` → `setAttribute()`, which stores scalars and null
+    generates them from the column types, also through `@mixin`) goes through `Model::__set()` → `setAttribute()` (unless a native property
+    of that name, of the model, a parent class or a trait, is accessible where it is written: PHP then writes that property, and a mismatch is
+    reported as usual), which stores scalars and null
     and converts dates. So a write of null, a bool, an int, a float, a string or a `DateTimeInterface` to such a property is not reported as
     `PhanTypeMismatchProperty`, `PhanTypeMismatchPropertyReal`, `PhanTypeMismatchPropertyProbablyReal`, `PhanPossiblyNullTypeMismatchProperty`,
     `PhanPossiblyFalseTypeMismatchProperty` or `PhanPartialTypeMismatchProperty`; nor is any value for an attribute with a cast
