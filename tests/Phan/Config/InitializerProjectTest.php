@@ -1513,17 +1513,19 @@ final class InitializerProjectTest extends TestBase
 
     /**
      * An autoload directory that is a symlink (`lib` → `../shared/lib`, and `src/Module` → `../../modules/module` inside a regular
-     * directory) is walked like Phan follows it: its tests are excluded and its code selects dev packages. Other symlinks are not
-     * followed (`src/linked`), and a configured symlink to a directory that is walked anyway (`again` → `src`, `loop` → `.`)
-     * is walked once.
+     * directory) is walked like Phan follows it: its tests are excluded and its code selects dev packages, also when it leads to a
+     * directory of the project that is not walked (`hidden` → `.store/hidden`). Other symlinks are not followed (`src/linked`), and
+     * a configured symlink to a directory that is walked anyway (`again` → `src`, `loop` → `.`) is walked once.
      */
     public function testSymlinkedAutoloadRoots(): void
     {
         $root = $this->createTemporaryFileTree([
             'app/composer.json' => self::json([
                 'require-dev' => ['acme/dev' => '*', 'acme/other' => '*', 'acme/unused' => '*'],
-                'autoload' => ['psr-4' => ['Lib\\' => 'lib/', 'App\\' => 'src/', 'Module\\' => 'src/Module/', 'Again\\' => 'again/', 'Loop\\' => 'loop/']],
+                'autoload' => ['psr-4' => ['Lib\\' => 'lib/', 'App\\' => 'src/', 'Module\\' => 'src/Module/', 'Again\\' => 'again/', 'Loop\\' => 'loop/', 'Hidden\\' => 'hidden/']],
             ]),
+            'app/.store/hidden/H.php' => "<?php\nnamespace Hidden;\nclass H {}\n",
+            'app/.store/hidden/tests/HTest.php' => "<?php\n",
             'app/src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
             'shared/lib/Lib.php' => "<?php\nnamespace Lib;\nuse Acme\\Dev\\Tool;\nclass Lib {}\n",
             'shared/lib/Tests/LibTest.php' => "<?php\n",
@@ -1543,11 +1545,12 @@ final class InitializerProjectTest extends TestBase
         $this->createSymlinkOrSkip("$root/elsewhere", "$root/app/src/linked");
         $this->createSymlinkOrSkip("$root/app/src", "$root/app/again");
         $this->createSymlinkOrSkip("$root/app", "$root/app/loop");
+        $this->createSymlinkOrSkip("$root/app/.store/hidden", "$root/app/hidden");
         [$settings, $output] = $this->runInit("$root/app");
-        $this->assertSame(['again', 'lib', 'loop', 'src', 'vendor/acme/dev/src', 'vendor/acme/other/src'], $settings['directory_list'], $output);
-        $this->assertSame(['lib/Lib.php'], self::parsedAmong($settings, ['lib/Lib.php', 'lib/Tests/LibTest.php']), $output);
-        // (src/App.php, src/Module/M.php and lib/Lib.php)
-        $this->assertStringContainsString('with 3 PHP files', $output);
+        $this->assertSame(['again', 'hidden', 'lib', 'loop', 'src', 'vendor/acme/dev/src', 'vendor/acme/other/src'], $settings['directory_list'], $output);
+        $this->assertSame(['hidden/H.php', 'lib/Lib.php'], self::parsedAmong($settings, ['hidden/H.php', 'hidden/tests/HTest.php', 'lib/Lib.php', 'lib/Tests/LibTest.php']), $output);
+        // (src/App.php, src/Module/M.php, lib/Lib.php and hidden/H.php)
+        $this->assertStringContainsString('with 4 PHP files', $output);
     }
 
     /**
