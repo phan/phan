@@ -2,6 +2,10 @@ app/Models/Counter.php:25 PhanTypeMismatchPropertyProbablyReal Assigning 'bad' o
 app/Models/Counter.php:26 PhanTypeMismatchPropertyProbablyReal Assigning 'bad' of type string to property but \App\Models\Counter->visible is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
 app/Models/Counter.php:27 PhanTypeMismatchPropertyReal Assigning 'bad' of type string to property but \App\Models\Counter->own is int
 app/Models/Counter.php:28 PhanTypeMismatchPropertyReal Assigning 'bad' of type string to property but \App\Models\Counter->tally is int
+app/Models/Moderator.php:10 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \App\Models\Moderator|null
+app/Models/Moderator.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $self - it has union type \App\Models\Moderator|null
+app/Models/Moderator.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $static - it has union type \App\Models\Moderator|null
+app/Models/Moderator.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $create - it has union type \App\Models\Moderator
 src/001_static_calls.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $query - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
 src/001_static_calls.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
 src/001_static_calls.php:23 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \App\Models\User|null
@@ -117,3 +121,6 @@ src/008_review4.php:16 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/008_review4.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $unbound - it has union type (empty union type)
 src/008_review4.php:20 PhanDebugAnnotation @phan-debug-var requested for variable $page_builder - it has union type \App\Builders\UnboundBuilder
 src/008_review4.php:21 PhanDebugAnnotation @phan-debug-var requested for variable $page - it has union type mixed|null
+src/009_review5.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type (empty union type)
+src/009_review5.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $instance - it has union type (empty union type)
+src/009_review5.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $user - it has union type \App\Models\User

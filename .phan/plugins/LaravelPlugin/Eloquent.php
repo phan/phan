@@ -194,7 +194,16 @@ final class Eloquent
         bool $is_static,
         ?Method $method
     ): ?Method {
+        if (self::hasTemplateTypeReceiver($object_type)) {
+            // `$class::create()` with `class-string<T>` (`(at)template T of User`), or `$model->where()` with a `T $model`:
+            // the model is T, not the class of its bound
+            return null;
+        }
         if ($this->isModel($code_base, $class)) {
+            if ($is_static) {
+                // `parent::first()` in a subclass: the magic method runs for the called class (late static binding)
+                $class = $this->getCalledModelClass($code_base, $class, $object_type) ?? $class;
+            }
             if ($class->isAbstract()) {
                 // `new static` in __callStatic() fails for an abstract class, and the builder of `$this` is that of a subclass
                 return null;
@@ -229,6 +238,44 @@ final class Eloquent
             }
         }
         return null;
+    }
+
+    /**
+     * Returns true if the receiver of a call is (or contains) a template type, or a class-string of one
+     */
+    private static function hasTemplateTypeReceiver(UnionType $object_type): bool
+    {
+        foreach ($object_type->getTypeSet() as $type) {
+            if ($type instanceof \Phan\Language\Type\TemplateType) {
+                return true;
+            }
+            if ($type instanceof \Phan\Language\Type\ClassStringType && $type->getClassUnionType()->hasTemplateTypeRecursive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * For a static call whose receiver ($object_type) is a model that extends $class (the class of `parent::`, `self::` or `static::`
+     * in that model's context, see MagicMethodCapability), returns that model; otherwise null.
+     */
+    private function getCalledModelClass(CodeBase $code_base, Clazz $class, UnionType $object_type): ?Clazz
+    {
+        if ($object_type->typeCount() !== 1) {
+            return null;
+        }
+        $type = $object_type->getTypeSet()[0];
+        if (!$type->isObjectWithKnownFQSEN()) {
+            return null;
+        }
+        $fqsen = FullyQualifiedClassName::fromType($type);
+        if ($fqsen === $class->getFQSEN() || !$code_base->hasClassWithFQSEN($fqsen)) {
+            return null;
+        }
+        $called = $code_base->getClassByFQSEN($fqsen);
+        $cache = [];
+        return $this->isModel($code_base, $called) && self::extendsClass($code_base, $called, $class, $cache) ? $called : null;
     }
 
     /**
