@@ -1947,9 +1947,10 @@ final class ProjectScanner
                 case \T_NAMESPACE:
                     $next = $next_significant($i);
                     if ($next === \T_STRING || $next === \T_NAME_QUALIFIED) {
-                        for ($i++; $i < $count && (!is_array($tokens[$i]) || ($tokens[$i][0] !== \T_STRING && $tokens[$i][0] !== \T_NAME_QUALIFIED)); $i++) {
+                        for ($j = $i + 1; $j < $count && (!is_array($tokens[$j]) || ($tokens[$j][0] !== \T_STRING && $tokens[$j][0] !== \T_NAME_QUALIFIED)); $j++) {
                         }
-                        $namespace = \strtolower((string)$tokens[$i][1]);
+                        $namespace = \strtolower((string)$tokens[$j][1]);
+                        $i = $j;
                     } elseif ($next === '{') {
                         $namespace = '';
                     }
@@ -1969,8 +1970,8 @@ final class ProjectScanner
                         break;
                     }
                     $statement = '';
-                    for ($i++; $i < $count && $tokens[$i] !== ';'; $i++) {
-                        $part = $tokens[$i];
+                    for ($j = $i + 1; $j < $count && $tokens[$j] !== ';'; $j++) {
+                        $part = $tokens[$j];
                         if (is_string($part)) {
                             $statement .= $part;
                         } else {
@@ -1984,8 +1985,9 @@ final class ProjectScanner
                             $aliases[$alias] = $name;
                         }
                     }
-                    $previous = ';';
-                    continue 2;
+                    // (The next token is the `;`)
+                    $i = $j - 1;
+                    break;
                 case \T_NAME_FULLY_QUALIFIED:
                 case \T_NAME_QUALIFIED:
                 case \T_NAME_RELATIVE:
@@ -2264,6 +2266,7 @@ final class ProjectScanner
         $result = [];
         $queue = [[InstalledPackages::normalizeAbsolutePath($file), 0]];
         while (count($queue) > 0 && count($result) < self::MAX_FOLLOWED_VENDOR_FILES) {
+            /** @var string $current */
             [$current, $depth] = \array_shift($queue);
             if (isset($result[$current]) || !\is_file($current)) {
                 continue;
