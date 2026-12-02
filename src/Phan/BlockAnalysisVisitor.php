@@ -13,6 +13,7 @@ use Phan\Analysis\AssignmentVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\ContextMergeVisitor;
+use Phan\Analysis\CorrelatedDefinedness;
 use Phan\Analysis\FallbackMethodTypesVisitor;
 use Phan\Analysis\LoopCarriedVariables;
 use Phan\Analysis\LoopConditionVisitor;
@@ -2923,6 +2924,12 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $first_unconditionally_true_index = null;
 
+        // The tests of variables that are true on the branch of each element of $child_context_list,
+        // and the ones that are true after each condition was false (see CorrelatedDefinedness)
+        $track_correlations = !$context->isInGlobalScope();
+        $child_branch_tests = [];
+        $false_tests = [];
+
         // With a context that is inside of the node passed
         // to this method, we analyze all children of the
         // node.
@@ -2970,8 +2977,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 // But we want to let BlockAnalysisVisitor modify the context for cases such as the below:
                 //
                 // $result = !($x instanceof User) || $x->meetsCondition()
-                [$child_context, $fallthrough_context] = $this->preAnalyzeIfElemCondition($child_node, $fallthrough_context);
                 $condition_node = $child_node->children['cond'];
+                if ($track_correlations) {
+                    $branch_tests = \array_merge($false_tests, CorrelatedDefinedness::testsForCondition($condition_node, true, $fallthrough_context, $this->code_base));
+                    $false_tests = \array_merge($false_tests, CorrelatedDefinedness::testsForCondition($condition_node, false, $fallthrough_context, $this->code_base));
+                } else {
+                    $branch_tests = [];
+                }
+                [$child_context, $fallthrough_context] = $this->preAnalyzeIfElemCondition($child_node, $fallthrough_context);
 
                 $stmts_node = $child_node->children['stmts'];
                 if (!$stmts_node instanceof Node) {
@@ -3029,6 +3042,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                     }
                 } else {
                     $child_context_list[] = $child_context;
+                    $child_branch_tests[] = $branch_tests;
                 }
 
                 if ($condition_node instanceof Node) {
@@ -3082,11 +3096,15 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             // on any possible branching structure
 
             // ContextMergeVisitor will include the incoming scope($context) if the if elements aren't comprehensive
-            $context = (new ContextMergeVisitor(
+            $merge_visitor = new ContextMergeVisitor(
                 $fallthrough_context,  // e.g. "if (!is_string($x)) { $x = ''; }" should result in inferring $x is a string.
                 $child_context_list,
                 $this->code_base
-            ))->visitIf($node);
+            );
+            if ($track_correlations) {
+                $merge_visitor->withBranchTests($child_branch_tests, $false_tests);
+            }
+            $context = $merge_visitor->visitIf($node);
         }
 
 

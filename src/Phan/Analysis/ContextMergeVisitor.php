@@ -42,6 +42,18 @@ class ContextMergeVisitor extends KindVisitorImplementation
     private $child_context_list;
 
     /**
+     * @var ?list<list<array{0:string,1:int,2:int|string|bool|null}>>
+     * For visitIf(): the tests of variables that are true on the branch of each child context (see CorrelatedDefinedness)
+     */
+    private $child_branch_tests = null;
+
+    /**
+     * @var list<array{0:string,1:int,2:int|string|bool|null}>
+     * For visitIf(): the tests of variables that are true when none of the branches is taken
+     */
+    private $fallthrough_branch_tests = [];
+
+    /**
      * @param Context $context
      * The context of the parser at the node for which we'd
      * like to determine a type
@@ -60,6 +72,19 @@ class ContextMergeVisitor extends KindVisitorImplementation
         $this->context = $context;
         $this->child_context_list = $child_context_list;
         $this->code_base = $code_base;
+    }
+
+    /**
+     * Sets the tests of variables that are true on each branch of an `if` statement, for visitIf() (see CorrelatedDefinedness)
+     *
+     * @param list<list<array{0:string,1:int,2:int|string|bool|null}>> $child_branch_tests one for each child context
+     * @param list<array{0:string,1:int,2:int|string|bool|null}> $fallthrough_branch_tests when no branch is taken
+     */
+    public function withBranchTests(array $child_branch_tests, array $fallthrough_branch_tests): self
+    {
+        $this->child_branch_tests = $child_branch_tests;
+        $this->fallthrough_branch_tests = $fallthrough_branch_tests;
+        return $this;
     }
 
     /**
@@ -295,11 +320,15 @@ class ContextMergeVisitor extends KindVisitorImplementation
         }, $this->child_context_list);
 
         $has_else = self::hasElse($node->children);
+        $branch_tests = $this->child_branch_tests;
 
         // If we're not guaranteed to hit at least one
         // branch, mark the incoming scope as a possibility
         if (!$has_else) {
             $scope_list[] = $this->context->getScope();
+            if ($branch_tests !== null) {
+                $branch_tests[] = $this->fallthrough_branch_tests;
+            }
         }
 
         // If there weren't multiple branches, continue on
@@ -309,7 +338,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
             return \reset($this->child_context_list);
         }
 
-        return $this->combineScopeList($scope_list);
+        return $this->combineScopeList($scope_list, $branch_tests);
     }
 
     /**
@@ -402,8 +431,10 @@ class ContextMergeVisitor extends KindVisitorImplementation
      * Returns a new scope which combines the parent scope with a list of 2 or more child scopes
      * (one of those scopes is permitted to be the parent scope)
      * @param list<Scope> $scope_list
+     * @param ?list<list<array{0:string,1:int,2:int|string|bool|null}>> $branch_tests
+     * the tests of variables that are true on the branch of each scope, if known (see CorrelatedDefinedness)
      */
-    public function combineScopeList(array $scope_list): Context
+    public function combineScopeList(array $scope_list, ?array $branch_tests = null): Context
     {
         if (\count($scope_list) < 2) {
             throw new AssertionError("Expected at least two child contexts in " . __METHOD__);
@@ -521,6 +552,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
         // Clone the incoming scope so we can modify it
         // with the outgoing merged scope
         $scope = clone($this->context->getScope());
+        $track_correlations = !$this->context->isInGlobalScope();
 
         foreach ($variable_map as $name => $variable) {
             $name = (string)$name;
@@ -555,6 +587,9 @@ class ContextMergeVisitor extends KindVisitorImplementation
                     // @phan-suppress-next-line PhanTypePossiblyInvalidCallable
                     (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, false);
                 }
+                if ($track_correlations) {
+                    CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests);
+                }
                 $scope->addVariable($variable);
                 continue;
             }
@@ -569,6 +604,9 @@ class ContextMergeVisitor extends KindVisitorImplementation
             if (ConfigPluginSet::$mergeVariableInfoClosure) {
                 // @phan-suppress-next-line PhanTypePossiblyInvalidCallable
                 (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, true);
+            }
+            if ($track_correlations) {
+                CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests);
             }
 
             // Add the variable to the outgoing scope

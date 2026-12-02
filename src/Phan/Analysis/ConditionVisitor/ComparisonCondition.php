@@ -51,7 +51,7 @@ class ComparisonCondition implements BinaryCondition
 
     public function analyzeCall(ConditionVisitorInterface $visitor, Node $call_node, $expr): ?Context
     {
-        $function_name = ConditionVisitor::getFunctionName($call_node);
+        $function_name = ConditionVisitor::getGlobalFunctionName($call_node, $visitor->getContext(), $visitor->getCodeBase());
         if (\is_string($function_name) && \strcasecmp($function_name, 'count') === 0) {
             $code_base = $visitor->getCodeBase();
             $context = $visitor->getContext();

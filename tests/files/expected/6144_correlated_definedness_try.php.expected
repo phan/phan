@@ -1,0 +1,24 @@
+%s:20 PhanPossiblyUndeclaredVariable Variable $s is possibly undeclared
+%s:20 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:33 PhanRedundantValueComparison Redundant comparison of $s of type string to 'a' of type string with operator '===' (the comparison is always true)
+%s:35 PhanPossiblyUndeclaredVariable Variable $s is possibly undeclared
+%s:35 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:43 PhanPossiblyUndeclaredVariable Variable $s is possibly undeclared
+%s:43 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:52 PhanPossiblyUndeclaredVariable Variable $s is possibly undeclared
+%s:52 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:59 PhanRedundantValueComparison Redundant comparison of $s of type string to 'a' of type string with operator '===' (the comparison is always true)
+%s:61 PhanPossiblyUndeclaredVariable Variable $s is possibly undeclared
+%s:61 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:69 PhanPossiblyUndeclaredVariable Variable $s is possibly undeclared
+%s:69 PhanRedundantValueComparison Redundant comparison of $s of type string to 'a' of type string with operator '===' (the comparison is always true)
+%s:71 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:80 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:87 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:96 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:105 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:133 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:137 PhanImpossibleCondition Impossible attempt to cast $s of type null to isset
+%s:141 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:151 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:151 PhanRedundantValueComparison Redundant comparison of $s of type string to 'a' of type string with operator '===' (the comparison is always true)

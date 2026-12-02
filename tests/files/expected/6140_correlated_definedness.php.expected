@@ -1,0 +1,66 @@
+%s:33 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:34 PhanPossiblyUndeclaredVariable Variable $action is possibly undeclared
+%s:50 PhanUnusedVariable Unused definition of variable $b
+%s:70 PhanPossiblyUndeclaredVariable Variable $c is possibly undeclared
+%s:74 PhanPossiblyUndeclaredVariable Variable $c is possibly undeclared
+%s:77 PhanPossiblyUndeclaredVariable Variable $password is possibly undeclared
+%s:89 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:101 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:115 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:124 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:137 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:148 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:160 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:171 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:183 PhanPossiblyUndeclaredVariable Variable $commit is possibly undeclared
+%s:197 PhanPossiblyUndeclaredVariable Variable $first is possibly undeclared
+%s:200 PhanPossiblyUndeclaredVariable Variable $first is possibly undeclared
+%s:213 PhanPossiblyUndeclaredVariable Variable $both is possibly undeclared
+%s:222 PhanPossiblyUndeclaredVariable Variable $either is possibly undeclared
+%s:231 PhanPossiblyUndeclaredVariable Variable $neither is possibly undeclared
+%s:234 PhanPossiblyUndeclaredVariable Variable $neither is possibly undeclared
+%s:248 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:250 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:261 PhanUnusedVariable Unused definition of variable $other (Did you mean $other2)
+%s:266 PhanPossiblyUndeclaredVariable Variable $other2 is possibly undeclared
+%s:275 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:277 PhanRedundantCondition Redundant attempt to cast $kind of type 'b' to truthy
+%s:281 PhanPossiblyUndeclaredVariable Variable $other is possibly undeclared
+%s:296 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:300 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:306 PhanUnusedVariable Unused definition of variable $value
+%s:310 PhanUndeclaredVariable Variable $value is undeclared
+%s:324 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:334 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:344 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:355 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:368 PhanUndeclaredVariable Variable $value is undeclared
+%s:375 PhanPossiblyUndeclaredVariable Variable $kind is possibly undeclared
+%s:378 PhanUnusedVariable Unused definition of variable $kinds
+%s:379 PhanPossiblyUndeclaredVariable Variable $kind is possibly undeclared
+%s:380 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:389 PhanUnusedVariable Unused definition of variable $kinds
+%s:391 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:402 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:414 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:434 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:444 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:454 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:457 PhanUnusedVariable Unused definition of variable $kind
+%s:468 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:481 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:494 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:511 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:521 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:531 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:537 PhanUnusedPrivateMethodParameter Parameter $kind is never used
+%s:539 PhanUnusedPrivateMethodParameter Parameter $kind is never used
+%s:549 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:559 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:583 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:597 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:607 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:618 PhanPossiblyUndeclaredVariable Variable $x is possibly undeclared
+%s:628 PhanPossiblyUndeclaredVariable Variable $value is possibly undeclared
+%s:652 PhanSideEffectFreeForeachBody Saw a foreach loop which probably has no side effects
+%s:653 PhanUnusedVariable Unused definition of variable $ok

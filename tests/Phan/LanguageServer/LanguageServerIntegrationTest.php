@@ -284,6 +284,50 @@ EOT;
         }
     }
 
+    /**
+     * The decisions about which variables of a function can be tracked (see CorrelatedDefinedness) are made again
+     * after the function is edited (e.g. to pass the variable by reference to settype()), also without pcntl.
+     * @dataProvider pcntlEnabledProvider
+     */
+    public function testCorrelatedDefinednessAfterEdit(bool $pcntlEnabled): void
+    {
+        [$proc, $proc_in, $proc_out] = $this->createPhanLanguageServer($pcntlEnabled);
+        try {
+            $this->writeInitializeRequestAndAwaitResponse($proc_in, $proc_out);
+            $this->writeInitializedNotification($proc_in);
+            self::writeDidChangeConfigurationNotification($proc_in);
+            $file_contents = <<<'EOT'
+<?php
+function correlated_example(string $kind): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $alias = $kind;
+    if ($kind === 'a') {
+        echo $value, $alias;
+    }
+}
+EOT;
+            self::writeDidChangeNotificationToDefaultFile($proc_in, $file_contents);
+            $this->assertHasEmptyPublishDiagnosticsNotification($proc_out);
+
+            self::writeDidChangeNotificationToDefaultFile($proc_in, \str_replace('$alias = $kind;', '$alias = $kind; settype($kind, "string");', $file_contents));
+            $diagnostics_response = self::awaitResponse($proc_out);
+            $this->assertSame('textDocument/publishDiagnostics', $diagnostics_response['method']);
+            $diagnostics = $diagnostics_response['params']['diagnostics'];
+            $this->assertCount(1, $diagnostics);
+            $this->assertSameDiagnostic($diagnostics[0], Issue::PossiblyUndeclaredVariable, 7, 'Variable $value is possibly undeclared');
+
+            self::writeDidChangeNotificationToDefaultFile($proc_in, $file_contents);
+            $this->assertHasEmptyPublishDiagnosticsNotification($proc_out);
+
+            $this->writeShutdownRequestAndAwaitResponse($proc_in, $proc_out);
+            $this->writeExitNotification($proc_in);
+        } finally {
+            $this->performCleanLanguageServerShutdown($proc, $proc_in, $proc_out);
+        }
+    }
+
     public function testDefinitionInSameFile(): void
     {
         // TODO: Move this into an OOP abstraction, add time limits, etc.
