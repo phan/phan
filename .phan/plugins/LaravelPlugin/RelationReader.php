@@ -27,8 +27,8 @@ final class RelationReader
 {
     /**
      * @param Node $stmts the AST_STMT_LIST of the method
-     * @return ?array{0:Node,1:bool} the AST_METHOD_CALL on `$this` that creates the relation, and true if further calls follow it.
-     * null if the body is not of that form.
+     * @return ?array{0:Node,1:bool,2:list<Node>} the AST_METHOD_CALL on `$this` that creates the relation, true if further calls follow it,
+     * and those calls (AST_METHOD_CALL, the first one first). null if the body is not of that form.
      */
     public static function findRelationCall(Node $stmts): ?array
     {
@@ -40,7 +40,7 @@ final class RelationReader
             return null;
         }
         $expr = $return->children['expr'];
-        $is_chained = false;
+        $chained_calls = [];
         // Go down the chain of calls to the call on `$this`
         while ($expr instanceof Node && $expr->kind === ast\AST_METHOD_CALL) {
             $receiver = $expr->children['expr'];
@@ -48,9 +48,9 @@ final class RelationReader
                 if (!\is_string($expr->children['method']) || !self::hasOnlyLiteralArguments($expr->children['args'])) {
                     return null;
                 }
-                return [$expr, $is_chained];
+                return [$expr, (bool)$chained_calls, \array_reverse($chained_calls)];
             }
-            $is_chained = true;
+            $chained_calls[] = $expr;
             $expr = $receiver;
         }
         return null;

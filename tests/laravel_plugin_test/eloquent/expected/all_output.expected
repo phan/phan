@@ -36,7 +36,7 @@ src/001_static_calls.php:65 PhanDebugAnnotation @phan-debug-var requested for va
 src/001_static_calls.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $video_builder - it has union type \App\Builders\VideoBuilder
 src/001_static_calls.php:69 PhanDebugAnnotation @phan-debug-var requested for variable $servers - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\Server>
 src/001_static_calls.php:71 PhanStaticCallToNonStatic Static call to non-static method \App\Models\Server::merge() defined at ../framework/src/Illuminate/Support/Collection.php:18. This would throw an Error.
-src/001_static_calls.php:74 PhanParamTooFew Call with 0 arg(s) to \Illuminate\Database\Eloquent\Builder::find($id, $columns = ['*']) which requires 1 arg(s) defined at ../framework/src/Illuminate/Database/Eloquent/Builder.php:94
+src/001_static_calls.php:74 PhanParamTooFew Call with 0 arg(s) to \Illuminate\Database\Eloquent\Builder::find($id, $columns = ['*']) which requires 1 arg(s) defined at ../framework/src/Illuminate/Database/Eloquent/Builder.php:104
 src/001_static_calls.php:75 PhanTypeMismatchArgumentReal Argument 1 ($value) is 'ten' of type string but \Illuminate\Database\Query\Builder::limit() takes int defined at ../framework/src/Illuminate/Database/Query/Builder.php:54
 src/001_static_calls.php:76 PhanParamTooMany Call with 1 arg(s) to \App\Models\User::save() which only takes 0 arg(s) defined at ../framework/src/Illuminate/Database/Eloquent/Model.php:27
 src/002_scopes.php:10 PhanDebugAnnotation @phan-debug-var requested for variable $active - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\User>
@@ -87,3 +87,14 @@ src/005_review.php:45 PhanDebugAnnotation @phan-debug-var requested for variable
 src/005_review.php:48 PhanDebugAnnotation @phan-debug-var requested for variable $mark - it has union type (empty union type)
 src/005_review.php:53 PhanTypeMismatchPropertyProbablyReal Assigning $maybe_array of type ?array to property but \App\Models\Account->count is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
 src/005_review.php:55 PhanTypeMismatchArgument Argument 1 ($name) is 42 of type int (value: 42) but \App\Models\Shirt::color() takes string defined at app/Models/Shirt.php:29
+src/006_review2.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $posts - it has union type \App\Models\Post|null
+src/006_review2.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $switched - it has union type \App\Models\Post|null
+src/006_review2.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $same - it has union type \App\Models\Catalog|null
+src/006_review2.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $plain - it has union type \App\Models\Catalog|null
+src/006_review2.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $maybe_posts - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Catalog>|\Illuminate\Database\Eloquent\Builder<\App\Models\Post>
+src/006_review2.php:22 PhanDebugAnnotation @phan-debug-var requested for variable $tag - it has union type 'mine'(real='mine')
+src/006_review2.php:25 PhanTypeMismatchPropertyProbablyReal Assigning ['x'] of type array{0:'x'} to property but \App\Models\Gadget->get_only is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/006_review2.php:26 PhanTypeMismatchPropertyProbablyReal Assigning ['x'] of type array{0:'x'} to property but \App\Models\Gadget->make_get is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/006_review2.php:27 PhanTypeMismatchPropertyProbablyReal Assigning ['x'] of type array{0:'x'} to property but \App\Models\Gadget->cached_get is int (no real type) (the inferred real assigned type has nothing in common with the declared phpdoc property type)
+src/006_review2.php:36 PhanDebugAnnotation @phan-debug-var requested for variable $author - it has union type mixed
+src/006_review2.php:37 PhanDebugAnnotation @phan-debug-var requested for variable $post - it has union type \App\Models\Post

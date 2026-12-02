@@ -53,6 +53,7 @@ final class Eloquent
     public const RELATION_CLASS = '\Illuminate\Database\Eloquent\Relations\Relation';
     public const MORPH_TO_CLASS = '\Illuminate\Database\Eloquent\Relations\MorphTo';
     public const SCOPE_ATTRIBUTE = '\Illuminate\Database\Eloquent\Attributes\Scope';
+    public const ATTRIBUTE_CLASS = '\Illuminate\Database\Eloquent\Casts\Attribute';
     public const USE_ELOQUENT_BUILDER_ATTRIBUTE = '\Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder';
 
     /** The name of the variable that holds the receiver of the calls whose types are inferred (it cannot be a PHP variable name) */
@@ -73,7 +74,7 @@ final class Eloquent
     /** @var array<string,?array<string,true>> builder FQSEN => the lowercase method names of its `$passthru` (null if not known) */
     private array $passthru_cache = [];
 
-    /** @var array<string,bool> scope FQSEN and builder type => whether the scope returns the builder it is called on */
+    /** @var array<string,?UnionType> scope FQSEN and builder type => the type of a call of the scope on that builder (null if not known) */
     private array $scope_result_cache = [];
 
     /** @var array<string,?UnionType> model FQSEN and property name => the type of the relation property (null if not known) */
@@ -441,7 +442,7 @@ final class Eloquent
      */
     private function makeScopeMethod(CodeBase $code_base, Method $scope, Type $builder_type, bool $is_static): Method
     {
-        $result_type = $this->scopeReturnsBuilder($code_base, $scope, $builder_type) ? $builder_type->asPHPDocUnionType() : UnionType::empty();
+        $result_type = $this->getScopeResultType($code_base, $scope, $builder_type) ?? UnionType::empty();
         return self::makeMethodReturning(
             $scope,
             \array_slice($scope->getParameterList(), 1),
@@ -456,33 +457,35 @@ final class Eloquent
 
     /**
      * Builder::callScope() returns the result of the scope, or the builder if that is null.
-     * Returns true if the scope returns nothing (void), or a builder, which is the builder that it was given:
-     * - the declared return type is void, null or Eloquent builders, or
-     * - without a declared return type, the scope has no `return` with a value, or each of them returns its first parameter
-     *   or the result of calls on it that Phan infers to be builders.
+     * Returns the type of a call of the scope on the builder $builder_type, or null if it is not known:
+     * - the declared return type, or without one the type of each `return` (its builder parameter or calls on it, when the body does not
+     *   change the parameter), with void and null as the builder, a builder of the same model or of an unspecified model as the builder,
+     *   and a builder of another model as that builder (`(at)return Builder<Post>`); anything else is not known;
+     * - the builder, for a scope without a `return` with a value.
      */
-    private function scopeReturnsBuilder(CodeBase $code_base, Method $scope, Type $builder_type): bool
+    private function getScopeResultType(CodeBase $code_base, Method $scope, Type $builder_type): ?UnionType
     {
         $key = $scope->getFQSEN()->__toString() . ' ' . $builder_type->__toString();
         if (\array_key_exists($key, $this->scope_result_cache)) {
             return $this->scope_result_cache[$key];
         }
-        // A scope that calls itself, or scopes that call each other (`return $query->depth($n - 1);`), are not known to return the builder:
+        // A scope that calls itself, or scopes that call each other (`return $query->depth($n - 1);`), are not known:
         // the entry exists (as unknown) while the body is inspected, so that inspecting the call of the scope in its own body does not
         // inspect the body again.
-        $this->scope_result_cache[$key] = false;
-        return $this->scope_result_cache[$key] = $this->computeScopeReturnsBuilder($code_base, $scope, $builder_type);
+        $this->scope_result_cache[$key] = null;
+        return $this->scope_result_cache[$key] = $this->computeScopeResultType($code_base, $scope, $builder_type);
     }
 
-    private function computeScopeReturnsBuilder(CodeBase $code_base, Method $scope, Type $builder_type): bool
+    private function computeScopeResultType(CodeBase $code_base, Method $scope, Type $builder_type): ?UnionType
     {
+        $receiver_model = $this->getModelOfBuilderType($code_base, $builder_type);
         $phpdoc_type = $scope->getPHPDocReturnType();
         $declared_type = $phpdoc_type && !$phpdoc_type->isEmpty() ? $phpdoc_type : $scope->getRealReturnType();
         if (!$declared_type->isEmpty()) {
-            return $this->isVoidOrBuilderType($code_base, $declared_type, true);
+            return $this->getScopeResultForReturnedType($code_base, $declared_type, $builder_type, $receiver_model, true);
         }
         if (!$scope->hasReturn()) {
-            return true;
+            return $builder_type->asPHPDocUnionType();
         }
         $defining_scope = $scope;
         $real_fqsen = $scope->getRealDefiningFQSEN();
@@ -493,19 +496,20 @@ final class Eloquent
         $stmts = $node?->children['stmts'] ?? null;
         $parameter = $defining_scope->getParameterList()[0] ?? null;
         if (!($stmts instanceof Node) || !$parameter) {
-            return false;
+            return null;
         }
         $returns = [];
         self::collectReturns($stmts, $returns);
         if (!$returns) {
-            return false;
+            return null;
         }
         if ($parameter->isPassByReference() || self::mayChangeVariable($code_base, $defining_scope, $stmts, $parameter->getName())) {
             // `$query = $query->pluck('id'); return $query;` does not return the builder
-            return false;
+            return null;
         }
         $context = $defining_scope->getContext()->withScope(new BranchScope($defining_scope->getContext()->getScope()));
         $context = $context->withScopeVariable(new Variable($context, $parameter->getName(), $builder_type->asPHPDocUnionType(), 0));
+        $result = null;
         foreach ($returns as $expr) {
             // The parameter, or calls on it
             $base = $expr;
@@ -513,18 +517,60 @@ final class Eloquent
                 $base = $base->children['expr'];
             }
             if (!($base instanceof Node) || $base->kind !== ast\AST_VAR || $base->children['name'] !== $parameter->getName()) {
-                return false;
+                return null;
             }
             try {
                 $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false);
             } catch (\Exception) {
-                return false;
+                return null;
             }
-            if ($type->isEmpty() || !$this->isVoidOrBuilderType($code_base, $type, false)) {
-                return false;
+            $type_result = $type->isEmpty() ? null : $this->getScopeResultForReturnedType($code_base, $type, $builder_type, $receiver_model, false);
+            if (!$type_result) {
+                return null;
             }
+            $result = $result ? $result->withUnionType($type_result) : $type_result;
         }
-        return true;
+        return $result;
+    }
+
+    /**
+     * Returns the result of a call of a scope that returns $union_type (declared, or of a `return`) on the builder $builder_type of
+     * the model $receiver_model, or null if it is not known: see getScopeResultType()
+     */
+    private function getScopeResultForReturnedType(CodeBase $code_base, UnionType $union_type, Type $builder_type, ?Clazz $receiver_model, bool $allow_contract): ?UnionType
+    {
+        $result = UnionType::empty();
+        foreach ($union_type->getTypeSet() as $type) {
+            if ($type instanceof VoidType || $type instanceof NullType) {
+                // (Builder::callScope() returns the builder for null)
+                $result = $result->withType($builder_type);
+                continue;
+            }
+            if (!$type->isObjectWithKnownFQSEN()) {
+                return null;
+            }
+            $fqsen = FullyQualifiedClassName::fromType($type);
+            if ($allow_contract && \strcasecmp($fqsen->__toString(), self::BUILDER_CONTRACT) === 0) {
+                $result = $result->withType($builder_type);
+                continue;
+            }
+            if (!$code_base->hasClassWithFQSEN($fqsen) || !$this->isBuilder($code_base, $code_base->getClassByFQSEN($fqsen))) {
+                return null;
+            }
+            if ($type->isNullable()) {
+                // (`?Builder<Post>`: null is the builder)
+                $result = $result->withType($builder_type);
+            }
+            $model = $this->getModelOfBuilderType($code_base, $type->withIsNullable(false));
+            if ($model === null || $model === $receiver_model) {
+                // The builder it was given (or a builder of an unspecified model: `(at)return Builder`)
+                $result = $result->withType($builder_type);
+                continue;
+            }
+            // A builder of another model (`return Post::query();` with `(at)return Builder<Post>`)
+            $result = $result->withType($type->withIsNullable(false));
+        }
+        return $result->isEmpty() ? null : $result;
     }
 
     /**
@@ -767,29 +813,6 @@ final class Eloquent
     }
 
     /**
-     * Returns true if each type of $union_type is void, null, or an Eloquent builder (or the Eloquent builder contract, if $allow_contract)
-     */
-    private function isVoidOrBuilderType(CodeBase $code_base, UnionType $union_type, bool $allow_contract): bool
-    {
-        foreach ($union_type->getTypeSet() as $type) {
-            if ($type instanceof VoidType || $type instanceof NullType) {
-                continue;
-            }
-            if (!$type->isObjectWithKnownFQSEN()) {
-                return false;
-            }
-            $fqsen = FullyQualifiedClassName::fromType($type);
-            if ($allow_contract && \strcasecmp($fqsen->__toString(), self::BUILDER_CONTRACT) === 0) {
-                continue;
-            }
-            if (!$code_base->hasClassWithFQSEN($fqsen) || !$this->isBuilder($code_base, $code_base->getClassByFQSEN($fqsen))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
      * Returns a method for a call that PHP sends to a magic method, with the parameters of $target (with the template types of the
      * class of $target that $receiver_type has substituted), whose result is the result of calling $method_name on $receiver_type.
      */
@@ -880,9 +903,9 @@ final class Eloquent
                 UnionType::empty(),
                 ast\flags\MODIFIER_PUBLIC | ($is_static ? ast\flags\MODIFIER_STATIC : 0),
                 \Phan\Language\FQSEN\FullyQualifiedMethodName::make($class->getFQSEN(), $method_name),
-                $parameters
+                self::byValue($parameters)
             );
-            $method->setRealParameterList($real_parameters);
+            $method->setRealParameterList(self::byValue($real_parameters));
             self::setParameterCounts($method, $parameters);
         }
         $method->setDependentReturnTypeClosure(
@@ -909,9 +932,9 @@ final class Eloquent
             UnionType::empty(),
             ast\flags\MODIFIER_PUBLIC | ($is_static ? ast\flags\MODIFIER_STATIC : 0),
             $source->getFQSEN(),
-            \array_map(static fn (Parameter $parameter): Parameter => clone($parameter), $parameters)
+            self::byValue($parameters)
         );
-        $method->setRealParameterList($real_parameters);
+        $method->setRealParameterList(self::byValue($real_parameters));
         // The counts of the source, which also allow more arguments for a method that uses func_get_args()
         $required = $source->getNumberOfRequiredParameters();
         $optional = $source->getNumberOfOptionalParameters();
@@ -926,6 +949,22 @@ final class Eloquent
         $method->setNumberOfOptionalParameters($optional);
         $method->setIsDeprecated($source->isDeprecated());
         return $method;
+    }
+
+    /**
+     * Returns copies of the parameters that take their arguments by value: `__call()` and `__callStatic()` get the arguments of the call
+     * in an array, so a reference parameter of the method that handles the call (`scopeX($query, &$value)`) gets a copy.
+     *
+     * @param list<Parameter> $parameters
+     * @return list<Parameter>
+     */
+    private static function byValue(array $parameters): array
+    {
+        return \array_map(static function (Parameter $parameter): Parameter {
+            $copy = clone($parameter);
+            $copy->setFlags($copy->getFlags() & ~ast\flags\PARAM_REF);
+            return $copy;
+        }, $parameters);
     }
 
     /**
@@ -1239,11 +1278,128 @@ final class Eloquent
         }
         $return_type = ($method->getPHPDocReturnType() ?? UnionType::empty())->withUnionType($method->getRealReturnType());
         foreach ($return_type->getTypeSet() as $type) {
-            if ($type->isObjectWithKnownFQSEN() && \strcasecmp(FullyQualifiedClassName::fromType($type)->__toString(), '\Illuminate\Database\Eloquent\Casts\Attribute') === 0) {
-                return true;
+            if ($type->isObjectWithKnownFQSEN() && \strcasecmp(FullyQualifiedClassName::fromType($type)->__toString(), self::ATTRIBUTE_CLASS) === 0) {
+                // An accessor (`Attribute::get(...)`) is not a mutator: setAttribute() only calls the `set` callable.
+                // When the body cannot be read, the method is taken to be a mutator (the write is not reported).
+                return self::attributeMethodHasSetter($code_base, $method) ?? true;
             }
         }
         return false;
+    }
+
+    /**
+     * Returns whether the Attribute that a method returns has a `set` callable, if its body is a single `return` of
+     * `Attribute::make(get: ..., set: ...)`, `Attribute::get(...)`, `Attribute::set(...)` or `new Attribute(..., ...)`, followed by calls
+     * of methods of Attribute that return the same object (declared to return `static`, `$this` or Attribute: `->withoutObjectCaching()`).
+     * Returns null if the body cannot be read in this way.
+     */
+    private static function attributeMethodHasSetter(CodeBase $code_base, Method $method): ?bool
+    {
+        $real_fqsen = $method->getRealDefiningFQSEN();
+        if ($real_fqsen !== $method->getFQSEN() && $code_base->hasMethodWithFQSEN($real_fqsen)) {
+            $method = $code_base->getMethodByFQSEN($real_fqsen);
+        }
+        $stmts = $method->getNode()?->children['stmts'] ?? null;
+        if (!($stmts instanceof Node) || \count($stmts->children) !== 1) {
+            return null;
+        }
+        $return = $stmts->children[0];
+        if (!($return instanceof Node) || $return->kind !== ast\AST_RETURN) {
+            return null;
+        }
+        $attribute_class = self::getClass($code_base, self::ATTRIBUTE_CLASS);
+        if (!$attribute_class) {
+            return null;
+        }
+        $context = $method->getContext();
+        $expr = $return->children['expr'];
+        // Calls on the Attribute that return the same object
+        while ($expr instanceof Node && $expr->kind === ast\AST_METHOD_CALL) {
+            $name = $expr->children['method'];
+            if (!\is_string($name) || !$attribute_class->hasMethodWithName($code_base, $name, true)) {
+                return null;
+            }
+            if (!self::returnsSameAttribute($attribute_class->getMethodByName($code_base, $name), $attribute_class)) {
+                return null;
+            }
+            $expr = $expr->children['expr'];
+        }
+        if (!($expr instanceof Node)) {
+            return null;
+        }
+        if ($expr->kind === ast\AST_NEW) {
+            $class_node = $expr->children['class'];
+            $method_name = '__construct';
+        } elseif ($expr->kind === ast\AST_STATIC_CALL) {
+            $class_node = $expr->children['class'];
+            $method_name = $expr->children['method'];
+        } else {
+            return null;
+        }
+        if (!($class_node instanceof Node) || $class_node->kind !== ast\AST_NAME || !\is_string($method_name)) {
+            return null;
+        }
+        try {
+            $class_fqsen = FullyQualifiedClassName::fromStringInContext((string)$class_node->children['name'], $context);
+        } catch (\Exception) {
+            return null;
+        }
+        if ($class_fqsen !== $attribute_class->getFQSEN()) {
+            return null;
+        }
+        $lower = \strtolower($method_name);
+        if ($lower === 'get') {
+            return false;
+        }
+        if ($lower === 'set') {
+            return true;
+        }
+        if ($lower !== 'make' && $lower !== '__construct') {
+            return null;
+        }
+        // make(?callable $get = null, ?callable $set = null) and the constructor: the second argument, or `set:`
+        $set_arg = null;
+        foreach ($expr->children['args']->children ?? [] as $i => $arg) {
+            if ($arg instanceof Node && $arg->kind === ast\AST_UNPACK) {
+                return null;
+            }
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                if (\strcasecmp((string)$arg->children['name'], 'set') === 0) {
+                    $set_arg = $arg->children['expr'];
+                }
+                continue;
+            }
+            if ($i === 1) {
+                $set_arg = $arg;
+            }
+        }
+        if ($set_arg === null) {
+            return false;
+        }
+        if ($set_arg instanceof Node && $set_arg->kind === ast\AST_CONST && \strcasecmp((string)($set_arg->children['name']->children['name'] ?? ''), 'null') === 0) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Returns true if a method of Attribute is declared to return the object it is called on (`static`, `$this`, or Attribute)
+     */
+    private static function returnsSameAttribute(Method $method, Clazz $attribute_class): bool
+    {
+        if ($method->isStatic()) {
+            return false;
+        }
+        $phpdoc_type = $method->getPHPDocReturnType();
+        $type = $phpdoc_type && !$phpdoc_type->isEmpty() ? $phpdoc_type : $method->getRealReturnType();
+        if ($type->typeCount() !== 1) {
+            return false;
+        }
+        $single = $type->getTypeSet()[0];
+        if ($single instanceof \Phan\Language\Type\StaticOrSelfType) {
+            return true;
+        }
+        return $single->isObjectWithKnownFQSEN() && FullyQualifiedClassName::fromType($single) === $attribute_class->getFQSEN();
     }
 
     /**
@@ -1421,7 +1577,7 @@ final class Eloquent
         if (!$found) {
             return null;
         }
-        [$call, $is_chained] = $found;
+        [$call, $is_chained, $chained_calls] = $found;
         $args_node = $call->children['args'];
         $method_name = $call->children['method'];
         if (!($args_node instanceof Node) || !\is_string($method_name)) {
@@ -1437,6 +1593,27 @@ final class Eloquent
         }
         $context = $defining_method->getContext()->withLineNumberStart($call->lineno);
         $base_relation_type = self::typeOfMethodCall($code_base, $context, $model_type, $method_name, $args);
+        // Each call that follows must be declared to return the same relation (`$this`, `static`, or the same class with the same
+        // template arguments): `->getRelated()->owner()` is another relation
+        foreach ($chained_calls as $chained_call) {
+            $chained_name = $chained_call->children['method'];
+            $chained_args_node = $chained_call->children['args'];
+            if (!\is_string($chained_name) || !($chained_args_node instanceof Node) || $chained_args_node->kind !== ast\AST_ARG_LIST) {
+                return null;
+            }
+            $chained_args = [];
+            foreach ($chained_args_node->children as $arg) {
+                if ($arg === null || ($arg instanceof Node && ($arg->kind === ast\AST_NAMED_ARG || $arg->kind === ast\AST_UNPACK))) {
+                    return null;
+                }
+                $chained_args[] = $arg;
+            }
+            $chained_type = self::typeOfMethodCall($code_base, $context->withLineNumberStart($chained_call->lineno), $base_relation_type, $chained_name, $chained_args);
+            if ($chained_type->typeCount() !== 1 || $base_relation_type->typeCount() !== 1 ||
+                $chained_type->getTypeSet()[0]->__toString() !== $base_relation_type->getTypeSet()[0]->__toString()) {
+                return null;
+            }
+        }
         if ($is_chained || !$relation_type->isEmpty()) {
             // The calls that follow, or the declared return type, must keep the relation class: the declared class must be that of the call
             $phpdoc_type = $method->getPHPDocReturnType();

@@ -24,6 +24,16 @@ abstract class Relation
     }
 
     /**
+     * Get the related model of the relation.
+     *
+     * @return TRelatedModel
+     */
+    public function getRelated()
+    {
+        return $this->query->getModel();
+    }
+
+    /**
      * Get the results of the relationship.
      *
      * @return TResult

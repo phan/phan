@@ -57,6 +57,16 @@ class Builder
     }
 
     /**
+     * Get the model instance being queried.
+     *
+     * @return TModel
+     */
+    public function getModel()
+    {
+        return $this->model;
+    }
+
+    /**
      * Add a basic where clause to the query.
      *
      * @param  (\Closure(static): mixed)|string|array  $column

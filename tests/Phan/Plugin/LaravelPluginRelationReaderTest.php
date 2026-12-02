@@ -37,7 +37,8 @@ final class LaravelPluginRelationReaderTest extends TestBase
         if ($result === null) {
             return null;
         }
-        [$call, $is_chained] = $result;
+        [$call, $is_chained, $chained_calls] = $result;
+        self::assertSame($is_chained, (bool)$chained_calls);
         self::assertSame(ast\AST_METHOD_CALL, $call->kind);
         $args = [];
         foreach ($call->children['args']->children as $arg) {
@@ -59,6 +60,21 @@ final class LaravelPluginRelationReaderTest extends TestBase
         $this->assertSame(['hasOne', ['App\M', null, -1, ['x' => [1, 2.5]]], false], self::read('return $this->hasOne(self::class, null, -1, ["x" => [1, 2.5]]);'));
         $this->assertSame(['belongsTo', ['App\Team', 'team_id'], false], self::read('return $this->belongsTo(Team::class, foreignKey: "team_id");'));
         $this->assertSame(['hasMany', ['App\Models\Post'], true], self::read('return $this->hasMany(Post::class)->latest()->where("a", $x);'));
+    }
+
+    public function testChainedCalls(): void
+    {
+        $root = StaticEvaluator::parseCode("<?php\nclass M {\n    public function rel() {\n        return \$this->belongsTo(Team::class)->getRelated()->owner();\n    }\n}\n");
+        self::assertInstanceOf(Node::class, $root);
+        $found = StaticEvaluator::findMethodStatements($root, 'M', 'rel');
+        self::assertNotNull($found);
+        $result = RelationReader::findRelationCall($found[1]);
+        self::assertNotNull($result);
+        [$call, $is_chained, $chained_calls] = $result;
+        $this->assertSame('belongsTo', $call->children['method']);
+        $this->assertTrue($is_chained);
+        // The calls that follow, the first one first
+        $this->assertSame(['getRelated', 'owner'], \array_map(static fn (Node $node): string => (string)$node->children['method'], $chained_calls));
     }
 
     public function testUnreadableBodies(): void
