@@ -263,6 +263,9 @@ final class ProjectScanner
         $this->excludeTemplates();
         $this->enforceProtectedPaths();
         $this->countFirstPartyFiles();
+        if ($installed) {
+            $this->prepareGlobalClassSearch($installed);
+        }
         // (Also counts the class_alias() calls)
         $this->scanFirstPartyCode();
 
@@ -1615,7 +1618,7 @@ final class ProjectScanner
             }
         }
         [$referenced, $declared] = $this->scanFirstPartyCode();
-        $referenced += $this->findGlobalClassNames($classmap, $needed, $underscore_prefixes);
+        $referenced += $this->global_class_names;
         $used = [];
         foreach (\array_diff_key($referenced, $declared) as $name => $_) {
             $name = (string)$name;
@@ -1652,47 +1655,44 @@ final class ProjectScanner
         return $result;
     }
 
+    /** @var list<string> regexes of the global class names of the packages that only require-dev needs (see prepareGlobalClassSearch()) */
+    private array $global_class_regexes = [];
+
+    /** @var array<string,true> the global class names of these packages that the first-party files without a namespace use (lowercase) */
+    private array $global_class_names = [];
+
     /**
-     * Finds the global class names of the packages that only require-dev needs (classes without a namespace in autoload_classmap.php,
-     * such as `TCPDF`, and the PEAR-style psr-0 prefixes such as `Less_`) that the first-party files without a namespace use unqualified
-     * (`new TCPDF()`). This is a search for these names only, which is much faster than collecting every unqualified class name.
-     * (In a namespaced file, an unqualified class name is relative to the namespace unless it is imported, and imports are read anyway.)
-     *
-     * @param array<string,string> $classmap
-     * @param array<string,bool> $needed
-     * @param array<string,list<string>> $underscore_prefixes
-     * @return array<string,true> the names found (lowercase)
+     * Prepares the search for the global class names of the packages that only require-dev needs (classes without a namespace in
+     * autoload_classmap.php, such as `TCPDF`, and PEAR-style psr-0 prefixes such as `Less_`) in the first-party files without a namespace,
+     * which use them unqualified (`new TCPDF()`). scanFirstPartyCode() searches for these names only, which is much faster than collecting
+     * every unqualified class name. (In a namespaced file, an unqualified class name is relative to the namespace unless it is imported,
+     * and imports are read anyway.)
      */
-    private function findGlobalClassNames(array $classmap, array $needed, array $underscore_prefixes): array
+    private function prepareGlobalClassSearch(InstalledPackages $installed): void
     {
+        $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
         $alternatives = [];
-        foreach ($classmap as $class => $package) {
+        foreach ($this->readClassmapPackages($installed) as $class => $package) {
             $class = (string)$class;
             if (!\str_contains($class, '\\') && !isset($needed[$package])) {
                 $alternatives[] = \preg_quote($class, '/');
             }
         }
-        foreach (self::stringKeys($underscore_prefixes) as $prefix) {
-            $alternatives[] = \preg_quote($prefix, '/') . '_\\w+';
-        }
-        if (count($alternatives) === 0) {
-            return [];
+        foreach ($installed->getNames() as $name) {
+            $entries = $installed->getPackage($name)['autoload']['psr-0'] ?? null;
+            if (isset($needed[$name]) || !is_array($entries)) {
+                continue;
+            }
+            foreach (self::stringKeys($entries) as $prefix) {
+                if ($prefix !== '' && !\str_contains($prefix, '\\')) {
+                    $alternatives[] = \preg_quote(\rtrim($prefix, '_'), '/') . '_\w+';
+                }
+            }
         }
         \sort($alternatives, \SORT_STRING);
-        $found = [];
-        foreach (\array_chunk($alternatives, 1000) as $chunk) {
-            $regex = '/(?<![\\w\\\\$>])(' . \implode('|', $chunk) . ')\\b/i';
-            $this->forEachFirstPartyFile(static function (string $path) use ($regex, &$found): void {
-                $contents = self::readFile($path);
-                if ($contents === null || \preg_match('/^\\s*namespace\\s+[A-Za-z_\\\\{]/m', $contents) || !\preg_match_all($regex, $contents, $matches)) {
-                    return;
-                }
-                foreach ($matches[1] as $name) {
-                    $found[\strtolower($name)] = true;
-                }
-            });
+        foreach (\array_chunk(\array_values(\array_unique($alternatives)), 1000) as $chunk) {
+            $this->global_class_regexes[] = '/(?<![\w\\\\$>])(' . \implode('|', $chunk) . ')\b/i';
         }
-        return $found;
     }
 
     /**
@@ -1754,7 +1754,9 @@ final class ProjectScanner
         $declared = [];
         $imported = [];
         $class_alias_count = 0;
-        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared, &$imported, &$class_alias_count): void {
+        $global_class_regexes = $this->global_class_regexes;
+        $global_class_names = [];
+        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared, &$imported, &$class_alias_count, $global_class_regexes, &$global_class_names): void {
             $contents = self::readFile($path);
             if ($contents === null) {
                 return;
@@ -1772,7 +1774,17 @@ final class ProjectScanner
             [$file_referenced, $file_imported] = self::extractReferencedNames($contents);
             $referenced += $file_referenced;
             $imported += $file_imported;
+            if (count($global_class_regexes) > 0 && !\preg_match('/^\s*namespace\s+[A-Za-z_\\\\{]/m', $contents)) {
+                foreach ($global_class_regexes as $regex) {
+                    if (\preg_match_all($regex, $contents, $matches)) {
+                        foreach ($matches[1] as $name) {
+                            $global_class_names[\strtolower($name)] = true;
+                        }
+                    }
+                }
+            }
         });
+        $this->global_class_names = $global_class_names;
         $this->class_alias_count = $class_alias_count;
         return $this->first_party_code = [$referenced, $declared, $imported];
     }
@@ -1809,7 +1821,7 @@ final class ProjectScanner
                 }
             }
         }
-        if (\preg_match_all('/(?<![\w\\\\$])(\\\\?)([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches, \PREG_SET_ORDER)) {
+        if (\str_contains($contents, '\\') && \preg_match_all('/(?<![\w\\\\$])(\\\\?)([A-Za-z_]\w*(?:\\\\\w+)+)|\\\\([A-Z]\w*)\b/', $contents, $matches, \PREG_SET_ORDER)) {
             foreach ($matches as $match) {
                 if (($match[3] ?? '') !== '') {
                     $referenced[\strtolower($match[3])] = true;
@@ -1829,7 +1841,7 @@ final class ProjectScanner
             }
         }
         if (!$resolve_namespaced) {
-            // (The scan of the first-party code looks for the global class names of packages separately: findGlobalClassNames())
+            // (The scan of the first-party code looks for the global class names of packages separately: prepareGlobalClassSearch())
         } elseif (!\preg_match('/^\s*namespace\s+[A-Za-z_\\\\{]/m', $contents)) {
             // In a file without a namespace, an unqualified class name is a global class (`new TCPDF()`).
             foreach (self::extractUnqualifiedClassNames($contents) as $name) {
