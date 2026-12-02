@@ -82,7 +82,10 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
   - A local scope, `scopeActive(Builder $query, ...)` or a method with `#[\Illuminate\Database\Eloquent\Attributes\Scope]`, is callable as
     `User::active(...)`, `$user->active(...)` and `User::query()->active(...)` (also on a builder of the model). The arguments are checked against
     the parameters of the scope after the first one. The result is the builder when the scope returns nothing (`void`, or no `return` with a value)
-    or a builder (declared, or each `return` returns its builder parameter or calls on it); otherwise it is not known.
+    or a builder (declared, or each `return` returns its builder parameter or calls on it, and the body does not change that parameter:
+    no assignment to it, no reference to it, and no call that takes it by reference); otherwise it is not known, as for a scope that calls
+    itself or another scope. As in `Model::callNamedScope()`, a `#[Scope]` method is used before `scopeX()`, and, as in `Builder::__call()`,
+    a scope is used before a method of the base query builder with the same name (`scopeLimit()` for `User::query()->limit('small')`).
     The `#[Scope]` form no longer gives `PhanAccessMethodProtectedWithCallMagicMethod`, `PhanStaticCallToNonStatic` and `PhanParamTooFew`.
   - A relation property, `$user->posts` for a method `posts()` that returns a relation, is the result of `getResults()` of that relation
     (`HasMany<Post, User>` → `Collection<int, Post>`). For a relation to a single model (`BelongsTo`, `HasOne`, `MorphOne`, `HasOneThrough`),
@@ -107,8 +110,10 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     `@mixin IdeHelperUser` of laravel-ide-helper on the model) is a doc comment, and the call goes to the builder: the forwarded method replaces the copy
     when the builder handles the name (otherwise the copy stays). A method that is not accessible from the caller is not forwarded, except a scope
     with the `#[Scope]` attribute. A declared property or a `@property` of the model always wins over a relation property.
-  - **Not known** (the type is what it is without the plugin, and nothing new is reported): a call on an abstract model or `Model` itself
-    (`BaseModel::where()`, `$class::where()` with `class-string<Model>`), on a union of models of which one is not known, a method of the builder
+  - **Not known** (the type is what it is without the plugin, and nothing new is reported): a call on a model whose `__call()` or
+    `__callStatic()` is not the framework's (overridden by the model, its base model or a trait), a call that a builder whose `__call()` is not
+    the framework's would handle there (a scope or a method of the base query builder), a call on an abstract model or `Model` itself
+    (`BaseModel::where()`, `$class::where()` with `class-string<Model>`), on a union of models of which one is not known (or has an unknown result), a method of the builder
     whose conditional return type the arguments do not decide (`User::find($id)` with an `$id` of type `mixed` or `int|array`), a result with a template type
     that is not resolved, a method name that the builder and the base query builder do not have (a macro: `User::nonsense()` is not reported, as before),
     a model with a builder that cannot be read (e.g. a `#[UseEloquentBuilder]` on a parent class, which Laravel 12 ignores and Laravel 13 uses),
