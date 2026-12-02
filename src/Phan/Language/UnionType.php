@@ -5002,7 +5002,7 @@ class UnionType implements Serializable, Stringable
         // representations of each type
         $type_name_list = [];
         foreach ($types as $type) {
-            if ($type instanceof IntersectionType && !$type->isNullable()) {
+            if ($type instanceof IntersectionType) {
                 // Avoid ambiguity such as (Closure():A&B)
                 $type_name_list[] = '(' . $type->__toString() . ')';
             } else {
@@ -5035,7 +5035,7 @@ class UnionType implements Serializable, Stringable
         }
         $type_name_list = [];
         foreach ($types as $type) {
-            if ($type instanceof IntersectionType && !$type->isNullable()) {
+            if ($type instanceof IntersectionType) {
                 $type_name_list[] = '(' . $type->toErrorMessageString() . ')';
             } else {
                 $type_name_list[] = $type->toErrorMessageString();

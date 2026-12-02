@@ -275,9 +275,7 @@ final class IntersectionType extends Type
     public function __toString(): string
     {
         return $this->getMemoizedForCurrentState(__METHOD__)
-            ?? ($this->memoized_data[__METHOD__] = $this->is_nullable
-                ? '?(' . implode('&', $this->withIsNullable(false)->type_parts) . ')'
-                : implode('&', $this->type_parts));
+            ?? ($this->memoized_data[__METHOD__] = implode('&', $this->type_parts));
     }
 
     /**
@@ -291,14 +289,10 @@ final class IntersectionType extends Type
         $string = $this->getMemoizedForCurrentState(__METHOD__);
         if ($string === null) {
             $parts = [];
-            // A nullable intersection type (each part is nullable) is shown as ?(A&B), like other nullable types
-            foreach ($this->withIsNullable(false)->type_parts as $part) {
+            foreach ($this->type_parts as $part) {
                 $parts[] = $part->toErrorMessageString();
             }
             $string = implode('&', $parts);
-            if ($this->is_nullable) {
-                $string = '?(' . $string . ')';
-            }
             $this->memoized_data[__METHOD__] = $string;
         }
         return $string;

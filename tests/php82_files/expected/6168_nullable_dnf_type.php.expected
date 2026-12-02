@@ -1,6 +1,6 @@
 %s:6 PhanUnreferencedClass Possibly zero references to class \OnlyModel6168
 %s:11 PhanUnreferencedFunction Possibly zero references to function \arguments_6168()
-%s:15 PhanTypeMismatchArgument Argument 2 ($ownable) is $only_model of type \OnlyModel6168 but \user_can_6168() takes ?(\Model6168&\Ownable6168) defined at %s:8
+%s:15 PhanTypeMismatchArgument Argument 2 ($ownable) is $only_model of type \OnlyModel6168 but \user_can_6168() takes ?\Model6168&?\Ownable6168 defined at %s:8
 %s:16 PhanTypeMismatchArgumentNullable Argument 1 ($o) is $parent of type ?\Book6168 but \strict_6168() takes \Model6168&\Ownable6168 defined at %s:9 (expected type to be non-nullable)
 %s:20 PhanUnreferencedFunction Possibly zero references to function \returns_6168()
 %s:27 PhanUnreferencedFunction Possibly zero references to function \returns_bad_6168()
@@ -8,11 +8,11 @@
 %s:31 PhanUnreferencedClass Possibly zero references to class \Holder6168
 %s:32 PhanWriteOnlyPublicProperty Possibly zero read references to public property \Holder6168->owner
 %s:33 PhanUnreferencedPublicMethod Possibly zero references to public method \Holder6168::set()
-%s:36 PhanTypeMismatchPropertyReal Assigning $only_model of type \OnlyModel6168 to property but \Holder6168->owner is ?(\Model6168&\Ownable6168)
-%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?(\Model6168&\Ownable6168)(real=?(\Model6168&\Ownable6168))
+%s:36 PhanTypeMismatchPropertyReal Assigning $only_model of type \OnlyModel6168 to property but \Holder6168->owner is ?\Model6168&?\Ownable6168
+%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\Model6168&?\Ownable6168(real=?\Model6168&?\Ownable6168)
 %s:40 PhanUnreferencedFunction Possibly zero references to function \narrowing_6168()
 %s:42 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Model6168&\Ownable6168(real=\Model6168&\Ownable6168)
-%s:50 PhanTypeMismatchArgumentNullable Argument 1 ($o) is $x of type ?(\Model6168&\Ownable6168) but \strict_6168() takes \Model6168&\Ownable6168 defined at %s:9 (expected type to be non-nullable)
+%s:50 PhanTypeMismatchArgumentNullable Argument 1 ($o) is $x of type ?\Model6168&?\Ownable6168 but \strict_6168() takes \Model6168&\Ownable6168 defined at %s:9 (expected type to be non-nullable)
 %s:51 PhanUndeclaredMethod Call to undeclared method \Model6168::asOwnable
-%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?(\Model6168&\Ownable6168)
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\Model6168&?\Ownable6168
 %s:55 PhanUnreferencedFunction Possibly zero references to function \phpdoc_6168()
