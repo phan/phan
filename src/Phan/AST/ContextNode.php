@@ -49,6 +49,7 @@ use Phan\Language\Type\LiteralStringType;
 use Phan\Language\Type\MixedType;
 use Phan\Language\Type\NullType;
 use Phan\Language\Type\ObjectType;
+use Phan\Language\Type\StaticOrSelfType;
 use Phan\Language\Type\StringType;
 use Phan\Language\Type\TemplateType;
 use Phan\Language\UnionType;
@@ -815,7 +816,39 @@ class ContextNode
         } catch (Exception) {
             $object_type = UnionType::empty();
         }
+        if (self::hasAlternativeThatIsNotAKnownClass($code_base, $object_type)) {
+            // `$x->where()` with `User|object`, `User|mixed`, or an undeclared class: not known for every alternative
+            return null;
+        }
         return $plugin_set->getMagicMethod($code_base, $context, $class, $object_type, $method_name, $is_static, $method);
+    }
+
+    /**
+     * Returns true if $type (the object or class of a call or property read) is empty, or has an alternative other than null,
+     * `static`/`self`, and a class of the code base (or a class-string of one): e.g. `object`, `mixed`, an undeclared class or a template type.
+     * @internal
+     */
+    public static function hasAlternativeThatIsNotAKnownClass(CodeBase $code_base, UnionType $type): bool
+    {
+        if ($type->isEmpty()) {
+            return true;
+        }
+        foreach ($type->getTypeSet() as $alternative) {
+            if ($alternative instanceof NullType || $alternative instanceof StaticOrSelfType) {
+                continue;
+            }
+            if ($alternative instanceof ClassStringType) {
+                if (self::hasAlternativeThatIsNotAKnownClass($code_base, $alternative->getClassUnionType())) {
+                    return true;
+                }
+                continue;
+            }
+            if ($alternative instanceof TemplateType || !$alternative->isObjectWithKnownFQSEN() ||
+                    !$code_base->hasClassWithFQSEN(FullyQualifiedClassName::fromType($alternative))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

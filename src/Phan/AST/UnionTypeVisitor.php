@@ -4017,6 +4017,28 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * Returns true if $node reads an instance property that no class of the object declares, through `__get()`
+     * (only when a plugin may give such properties a type: see MagicPropertyCapability)
+     */
+    private function isPropertyReadThroughMagicGetter(mixed $node): bool
+    {
+        if (!($node instanceof Node) || $node->kind !== ast\AST_PROP || !\is_string($node->children['prop']) ||
+                !($node->children['expr'] instanceof Node) || !ConfigPluginSet::instance()->hasMagicPropertyPlugins()) {
+            return false;
+        }
+        try {
+            foreach ($this->classListFromNode($node->children['expr']) as $class) {
+                if ($class->hasPropertyWithName($this->code_base, $node->children['prop']) || !$class->hasGetMethod($this->code_base)) {
+                    return false;
+                }
+            }
+        } catch (Exception) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Returns the type of a read of a property that PHP reads through `__get()` according to the plugins (MagicPropertyCapability),
      * or null if it is not known for every class of the object.
      *
@@ -4034,6 +4056,10 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
         try {
             $object_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $expr_node, false);
+            if (ContextNode::hasAlternativeThatIsNotAKnownClass($this->code_base, $object_type)) {
+                // `$x->author` with `Post|object`: not known for every alternative
+                return null;
+            }
             $result = null;
             foreach ($this->classListFromNode($expr_node) as $class) {
                 if ($class->hasPropertyWithName($this->code_base, $property_name) || !$class->hasGetMethod($this->code_base)) {
@@ -4447,7 +4473,8 @@ class UnionTypeVisitor extends AnalysisVisitor
         if ($expr_type->isNull()) {
             return NullType::instance(false)->asRealUnionType();
         }
-        if ($expr_type->containsNullableOrUndefined()) {
+        if ($expr_type->containsNullableOrUndefined() || $this->isPropertyReadThroughMagicGetter($node->children['expr'])) {
+            // (A property that only __get() has, e.g. a type that a plugin gives it, may be null: `$post->author?->name()`)
             return $result->nullableClone();
         }
         return $result;
