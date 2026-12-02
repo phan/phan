@@ -13,6 +13,7 @@ use Phan\Analysis\AssignOperatorFlagVisitor;
 use Phan\Analysis\BinaryOperatorFlagVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
+use Phan\Analysis\CorrelatedDefinedness;
 use Phan\Analysis\LoopCarriedVariables;
 use Phan\Analysis\NegatedConditionVisitor;
 use Phan\Analysis\PHPVersionGuard;
@@ -3340,6 +3341,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                     return UnionType::empty();
                 }
                 if (\Phan\Analysis\ConditionVisitor::isInRecursiveConditionalAnalysis()) {
+                    return $union_type->withIsPossiblyUndefined(false);
+                }
+                if (CorrelatedDefinedness::isDefined($variable, $this->context, $this->code_base)) {
+                    // e.g. `if ($a === 'x') { $v = 1; } ... if ($a === 'x') { use($v); }`
                     return $union_type->withIsPossiblyUndefined(false);
                 }
                 if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
