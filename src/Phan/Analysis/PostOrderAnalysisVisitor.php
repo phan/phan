@@ -269,7 +269,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $expr_node = $node->children['expr'];
         if ($var_node->kind === ast\AST_ARRAY && $expr_node instanceof Node && self::hasReferenceElement($var_node)) {
             // `['k' => &$r] = $x->prop`: $r is a reference to an offset of the property, what is written through it is not tracked
-            $context = PropertyWrites::withWrite($this->code_base, $context, $expr_node, PropertyWrites::WRITE_UNTRACKED);
+            $context = PropertyWrites::withWrite($this->code_base, $context, $expr_node, PropertyWrites::WRITE_CONTENTS);
         }
         if ($expr_node instanceof Node
             && $expr_node->kind === ast\AST_CLOSURE
@@ -342,11 +342,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // After `$r = &$x->prop['k']` or `$x->prop = &$r`, the property can be written through the reference:
         // the type inferred for it is forgotten (the declared type is used). (After the type of the right side was used)
         if ($expr_node instanceof Node) {
-            PropertyWrites::applyWriteInPlace($this->code_base, $context, $expr_node, PropertyWrites::WRITE_UNTRACKED);
+            PropertyWrites::applyWriteInPlace($this->code_base, $context, $expr_node, PropertyWrites::WRITE_REFERENCE);
         }
         $var_node = $node->children['var'];
         if ($var_node instanceof Node) {
-            PropertyWrites::applyWriteInPlace($this->code_base, $context, $var_node, PropertyWrites::WRITE_UNTRACKED);
+            PropertyWrites::applyWriteInPlace($this->code_base, $context, $var_node, PropertyWrites::WRITE_REFERENCE);
         }
         return $context;
     }
@@ -392,7 +392,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // (A property passed by reference itself gets the type that the function assigns: see analyzePassByReferenceArgument().
         // For `=&`, visitAssignRef() forgets it after the assignment)
         if ($forget_property_type && !($is_argument && $node->kind === ast\AST_PROP && \is_string($node->children['prop']))) {
-            PropertyWrites::applyWriteInPlace($this->code_base, $this->context, $node, PropertyWrites::WRITE_UNTRACKED);
+            PropertyWrites::applyWriteInPlace($this->code_base, $this->context, $node, PropertyWrites::WRITE_REFERENCE);
         }
         $kind = $node->kind;
         if ($kind === ast\AST_VAR) {
@@ -4018,7 +4018,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * The static properties that are not properties of the class in scope (accessed as `ClassName::$prop`), other than $widened_keys,
-     * get the type after a write that is not tracked (see PropertyWrites::getTypeAfterUntrackedWrite()), modifying $context.
+     * get the type after a write to their contents (see PropertyWrites::WRITE_CONTENTS), modifying $context.
      * @param array<string,true> $widened_keys
      */
     private function applyUntrackedWriteToStaticPropertiesOfOtherClasses(Context $context, array $widened_keys): void
@@ -4037,7 +4037,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             } catch (Exception) {
                 $property = null;
             }
-            $context->setStaticPropertyTypeInPlace($key, $property ? PropertyWrites::getTypeAfterUntrackedWrite($property) : null);
+            if ($property) {
+                PropertyWrites::applyContentsWriteToStaticPropertyInPlace($context, $key, $property);
+            } else {
+                $context->forgetStaticPropertyOverridesInPlace([$key]);
+            }
         }
     }
 
@@ -6713,15 +6717,17 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function createPassByReferenceArgumentInCall(FunctionInterface $method, Node $argument, Parameter $parameter, ?Parameter $real_parameter): void
     {
+        // (A parameter with (at)phan-ignore-reference does not change what it is passed: the types inferred for properties are kept)
+        $is_written = $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED;
         if ($argument->kind === ast\AST_DIM) {
             // `preg_match($re, $s, $out['m'])` creates `$out` and the offset 'm'.
             // (`$out[]` only creates `$out`: the element is appended when the type of the parameter is assigned)
-            $this->createReferenceTarget($argument, false, true);
+            $this->createReferenceTarget($argument, false, true, $is_written);
             return;
         }
         if ($argument->kind === ast\AST_PROP && !\is_string($argument->children['prop'])) {
             // `f($x->$name)`: the type that the function assigns is not recorded for a property with a dynamic name
-            $this->createReferenceTarget($argument, false, true);
+            $this->createReferenceTarget($argument, false, true, $is_written);
             return;
         }
         if ($argument->kind === ast\AST_VAR) {
@@ -6868,7 +6874,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             };
             if ($variable instanceof Property && !$is_write_only && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
                 // `sort($x->prop)`, `function f(&$a)`: the function may change the value in a way that is not tracked
-                PropertyWrites::applyWriteInPlace($code_base, $context, $argument, PropertyWrites::WRITE_UNTRACKED);
+                // (`sort()` throws for null: the property is an array after it. A user-defined function may assign anything, null included)
+                $non_nullable_internal = $method->isPHPInternal() && $real_parameter !== null
+                    && !$real_parameter->getUnionType()->isEmpty() && !$real_parameter->getUnionType()->containsNullableOrUndefined();
+                PropertyWrites::applyWriteInPlace(
+                    $code_base,
+                    $context,
+                    $argument,
+                    $non_nullable_internal ? PropertyWrites::WRITE_NON_NULL : PropertyWrites::WRITE_REFERENCE
+                );
             }
             if ($variable instanceof Property) {
                 // TODO: If @param-out is ever supported, then use that type to check

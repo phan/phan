@@ -1821,6 +1821,45 @@ class Context extends FileRef
     }
 
     /**
+     * A write to `$receiver->$property_name` may write the same object that another variable (or `$this`) refers to
+     * (`$b = $a; $b->data = [...];` changes `$a->data`). Modifies this context:
+     * the type inferred for `->$property_name` of the other receivers also gets $written_type (the type the property may have after the write),
+     * or, for null (anything may have been written), is forgotten.
+     */
+    public function widenPropertyOverridesOfOtherReceiversInPlace(string $receiver, string $property_name, ?UnionType $written_type): void
+    {
+        foreach ($this->scope->getVariableMap() as $variable_name => $variable) {
+            $variable_name = (string)$variable_name;
+            if ($variable_name === self::VAR_NAME_THIS_PROPERTIES) {
+                $other = 'this';
+            } elseif (\str_starts_with($variable_name, "phan\0\$") && \str_ends_with($variable_name, '->properties')) {
+                $other = \substr($variable_name, 6, -\strlen('->properties'));
+            } else {
+                continue;
+            }
+            if ($other === $receiver) {
+                continue;
+            }
+            $type = $variable->getUnionType();
+            $new_type = $type->withoutArrayShapeField($property_name);
+            if ($new_type === $type || $new_type->isIdenticalTo($type)) {
+                // Nothing is inferred about this property of $other
+                continue;
+            }
+            if ($written_type !== null) {
+                $old_type = $other === 'this' ? $this->getThisPropertyIfOverridden($property_name) : $this->getVariablePropertyIfOverridden($other, $property_name);
+                if ($old_type !== null) {
+                    $this->setPropertyTypeInPlace($other, $property_name, $old_type->withUnionType($written_type)->asNormalizedTypes());
+                    continue;
+                }
+            }
+            $variable = clone($variable);
+            $variable->setUnionType($new_type->isEmpty() ? ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType() : $new_type);
+            $this->addScopeVariable($variable);
+        }
+    }
+
+    /**
      * @param list<string> $property_names
      * @return Context this context without what was inferred about these properties of the variable
      */
@@ -2060,19 +2099,21 @@ class Context extends FileRef
         if (!$this->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
             return $this;
         }
-        if ($property_names === null) {
-            return $this->withScope($this->scope->withUnsetVariable(self::VAR_NAME_STATIC_PROPERTIES));
-        }
-        if (!$property_names) {
+        if ($property_names !== null && !$property_names) {
             return $this;
         }
+        // (The variable is replaced, and not removed: in a branch, removing it would expose the types inferred in the parent scope)
         $variable = clone($this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
-        $type = $variable->getUnionType();
-        foreach ($property_names as $property_name) {
-            $type = $type->withoutArrayShapeField($property_name);
-        }
-        if ($type->isEmpty()) {
-            return $this->withScope($this->scope->withUnsetVariable(self::VAR_NAME_STATIC_PROPERTIES));
+        if ($property_names === null) {
+            $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+        } else {
+            $type = $variable->getUnionType();
+            foreach ($property_names as $property_name) {
+                $type = $type->withoutArrayShapeField($property_name);
+            }
+            if ($type->isEmpty()) {
+                $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
+            }
         }
 
         $variable->setUnionType($type);

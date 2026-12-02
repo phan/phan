@@ -1634,8 +1634,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             // (`foreach ($values as $x->prop)`: analyzeForeachIteration() assigned the type of the elements to the property)
             if ($value_node->kind === ast\AST_REF) {
                 // `foreach ($x->prop as &$value)`, or `foreach ($values as &$x->prop)`: the property is written through the reference
-                $inner_context = PropertyWrites::withWrite($code_base, $inner_context, $value_node, PropertyWrites::WRITE_UNTRACKED);
-                $inner_context = PropertyWrites::withWrite($code_base, $inner_context, $expr_node, PropertyWrites::WRITE_UNTRACKED);
+                $inner_context = PropertyWrites::withWrite($code_base, $inner_context, $value_node, PropertyWrites::WRITE_REFERENCE);
+                $inner_context = PropertyWrites::withWrite($code_base, $inner_context, $expr_node, PropertyWrites::WRITE_CONTENTS);
             }
             $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $value_node);
         }
@@ -1718,9 +1718,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * After a loop that may not run, with `$x->prop` (or `$this->prop`) as its key or value: the type of the property merged from the branches
+     * After a loop that may not run, with `$x->prop`, `$this->prop` or a static property as its key or value: the type of the property merged from the branches
      * (`'x'|?string`) is normalized (`?'x'|?string`), so that a non-null member does not hide that the property may be null.
-     * (Also for the elements of `[$x->a, $x->b]`.) For other targets that are properties (`$x->prop['k']`, `$x->$name`), what was inferred is forgotten.
+     * (Also for the elements of `[$x->a, $x->b]`.) For other targets that are properties (`$x->prop['k']`, `$x->$name` with a name that is not known), what was inferred is forgotten.
      */
     private static function withNormalizedTypeOfLoopTargetProperty(CodeBase $code_base, Context $context, Node|string|int|float|null $node): Context
     {
@@ -1737,6 +1737,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         }
         $expr = $node->children['expr'] ?? null;
         $property_name = $node->children['prop'] ?? null;
+        if ($node->kind === ast\AST_PROP && $property_name instanceof Node) {
+            // `$x->$name` with a name that is a known string
+            $property_name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $property_name)->asSingleScalarValueOrNull();
+        }
         if ($node->kind === ast\AST_PROP && $expr instanceof Node && $expr->kind === ast\AST_VAR && \is_string($property_name)) {
             $variable_name = $expr->children['name'];
             if ($variable_name === 'this') {
@@ -1748,6 +1752,15 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 return $type !== null ? $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $type->asNormalizedTypes()) : $context;
             }
             return $context;
+        }
+        if ($node->kind === ast\AST_STATIC_PROP) {
+            $key = PropertyWrites::getStaticPropertyKey($code_base, $context, $node);
+            if ($key !== null) {
+                $is_possibly_undefined = false;
+                $type = $context->getStaticPropertyIfOverridden($key, $is_possibly_undefined);
+                // (When the property has no inferred type on the branch where the loop does not run, a read combines it with the declared type.)
+                return $type !== null && !$is_possibly_undefined ? $context->withStaticPropertySetToTypeByName($key, $type->asNormalizedTypes()) : $context;
+            }
         }
         return PropertyWrites::withWrite($code_base, $context, $node, PropertyWrites::WRITE_FORGET);
     }

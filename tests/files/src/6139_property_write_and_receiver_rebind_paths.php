@@ -38,13 +38,12 @@ function referenceToProperty(Box $obj): void {
     $obj->p = 'x';
     $r = &$obj->p;
     $r = null;
-    // Not reported (as for a variable, and as on v6): a write through a reference is not tracked;
-    // after the reference is taken, the property has its declared type without null
+    // Reported: a write through a reference to the whole property is not tracked, so the property has its declared type
     takesString($obj->p);
 }
 function unsetProperty(Box $obj): void { $obj->p = 'x'; unset($obj->p); takesString($obj->p); }  // reported: the declared type
 function setToNull(?string &$s): void { $s = null; }
-// Not reported (as for a variable, and as on v6): a parameter by reference without a specific output type is not tracked
+// Reported: a parameter by reference of a function that is not internal may write anything (the declared type)
 function byReferenceArgument(Box $obj): void { $obj->p = 'x'; setToNull($obj->p); takesString($obj->p); }
 function byReferenceOutput(Box $obj, string $s): int { preg_match('/x/', $s, $obj->matches); return count($obj->matches); }
 function intToFloat(Box $obj): int { $obj->f = 1; return $obj->f; }  // reported: 1.0 is stored

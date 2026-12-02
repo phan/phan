@@ -26,12 +26,19 @@ use Phan\Language\UnionType;
  * - A precise write (handled where it happens): an assignment of a compatible value (with the conversions of typed properties),
  *   a write to an offset (computed from the type inferred before), an element of a destructuring assignment,
  *   a property passed by reference to a parameter with a specific output type, the key or value of a foreach, a condition.
- * - WRITE_UNTRACKED: something that writes or may write the property or a part of it, in a way that is not tracked:
- *   a reference to the property or to an offset of it (`=&`, `[&$x->prop]`, a foreach by reference, a destructuring by reference,
- *   a function returning a reference), an argument for a parameter by reference without a specific output type
- *   (`sort($x->prop)`, `function f(&$a)`), an offset of the property passed by reference.
- *   PHP creates the property's value or throws for all of these, so the property is not null after it:
- *   the type is the declared type without null (the real type is the declared real type, null included, so nothing is "Real").
+ * - A write that is not tracked: then what is known depends on what is written.
+ *   - Something inside the property (the node is an offset of it, `$x->prop['k']`): a reference to the offset
+ *     (`$r = &$x->prop['k']`, `[&$x->prop['k']]`), an offset passed by reference (`f($x->prop['k'])`).
+ *     PHP creates the array (or throws), so the property is not null after it: the declared type without null.
+ *   - The whole property, with WRITE_REFERENCE: a reference to the property (`$r = &$x->prop`, `$x->prop = &$r`, `[&$x->prop]`,
+ *     `foreach ($values as &$x->prop)`), the argument of a user-defined (or untyped) parameter by reference.
+ *     Anything, null included, can be written through it: what was inferred is forgotten (the declared type, with null).
+ *   - The whole property, with WRITE_CONTENTS: the elements of the property may be written, but not the property itself
+ *     (`foreach ($x->prop as &$v)`, `['k' => &$r] = $x->prop`), or a call may have assigned it (a static property of another class,
+ *     see PostOrderAnalysisVisitor): the declared type, without null if the property was not null before.
+ *   - The whole property, with WRITE_NON_NULL: a parameter by reference of an internal function whose type does not accept null
+ *     (`sort($x->prop)`): PHP throws for null, so the property is not null after the call: the declared type without null.
+ *   Without null, the real type is still the declared real type (null included), so nothing is reported as "Real".
  *   If the declared type is only null, unknown or mixed, what was inferred is forgotten.
  * - WRITE_FORGET: what was inferred is forgotten (the declared type is used), e.g. `unset($x->prop)`.
  *
@@ -43,10 +50,14 @@ use Phan\Language\UnionType;
  */
 final class PropertyWrites
 {
-    /** A write that is not tracked: the declared type without null (see the class comment) */
-    public const WRITE_UNTRACKED = 1;
+    /** A reference to the property (or an offset of it), or an argument by reference: see the class comment */
+    public const WRITE_REFERENCE = 1;
+    /** The contents of the property may be written: see the class comment */
+    public const WRITE_CONTENTS = 2;
+    /** Written by something that cannot leave it null: see the class comment */
+    public const WRITE_NON_NULL = 3;
     /** What was inferred is forgotten: the declared type is used */
-    public const WRITE_FORGET = 2;
+    public const WRITE_FORGET = 4;
 
     /**
      * Records a write of the kind $kind to the property that $node refers to (or that the property it is an offset of),
@@ -72,12 +83,13 @@ final class PropertyWrites
     }
 
     /**
-     * @param array{0:string,1:?string,2:?Property} $target [receiver ('this', the name of a variable, or '' for static properties),
-     *        the name of the property (or the key of a static property), or null for all of them, the property if known]
+     * @param array{0:string,1:?string,2:?Property,3:bool} $target [receiver ('this', the name of a variable, or '' for static properties),
+     *        the name of the property (or the key of a static property), or null for all of them, the property if known,
+     *        whether something inside the property is written (an offset of it)]
      */
     private static function applyToTarget(Context $context, array $target, int $kind, bool $in_place): Context
     {
-        [$receiver, $name, $property] = $target;
+        [$receiver, $name, $property, $is_inside] = $target;
         if ($name === null) {
             // A property that is not known: any of them may be written
             if ($receiver === '') {
@@ -93,11 +105,67 @@ final class PropertyWrites
             }
             return $context;
         }
-        $type = $kind === self::WRITE_UNTRACKED && $property ? self::getTypeAfterUntrackedWrite($property) : null;
+        if ($receiver !== '') {
+            if (!$in_place) {
+                $context = $context->withScope(clone($context->getScope()));
+            }
+            // Another variable (or `$this`) may refer to the same object: it may have any value after a reference to the whole property,
+            // and it is not null if it was not null after the other writes.
+            $context->widenPropertyOverridesOfOtherReceiversInPlace(
+                $receiver,
+                $name,
+                $property && $kind !== self::WRITE_FORGET && ($is_inside || $kind !== self::WRITE_REFERENCE) ? self::getTypeAfterUntrackedWrite($property) : null
+            );
+        }
+        $type = null;
+        if ($property && $kind !== self::WRITE_FORGET) {
+            if ($is_inside || $kind === self::WRITE_NON_NULL) {
+                $type = self::getTypeAfterUntrackedWrite($property);
+            } elseif ($kind === self::WRITE_CONTENTS && !self::mayBeNull($context, $receiver, $name, $property)) {
+                $type = self::getTypeAfterUntrackedWrite($property);
+            }
+        }
         if ($type === null && !self::hasOverride($context, $receiver, $name)) {
             return $context;
         }
         return self::setType($context, $receiver, $name, $type, $in_place);
+    }
+
+    /**
+     * After a write to `$receiver->$name` (not static): another variable (or `$this`) may refer to the same object,
+     * so what was inferred about its property also gets the type of `$receiver->$name` after the write. Modifies $context.
+     */
+    public static function widenOtherReceiversToTypeAfterWrite(Context $context, string $receiver, string $name): void
+    {
+        $context->widenPropertyOverridesOfOtherReceiversInPlace(
+            $receiver,
+            $name,
+            $receiver === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($receiver, $name)
+        );
+    }
+
+    /**
+     * A call may have assigned the static property $key (of another class): see WRITE_CONTENTS. Modifies $context.
+     */
+    public static function applyContentsWriteToStaticPropertyInPlace(Context $context, string $key, Property $property): void
+    {
+        self::applyToTarget($context, ['', $key, $property, false], self::WRITE_CONTENTS, true);
+    }
+
+    /**
+     * Returns true if the property may be null before the write (the type inferred for it, or its declared type)
+     */
+    private static function mayBeNull(Context $context, string $receiver, string $name, Property $property): bool
+    {
+        if ($receiver === '') {
+            $type = $context->getStaticPropertyIfOverridden($name);
+        } elseif ($receiver === 'this') {
+            $type = $context->getThisPropertyIfOverridden($name);
+        } else {
+            $type = $context->getVariablePropertyIfOverridden($receiver, $name);
+        }
+        $type ??= $property->getUnionType();
+        return $type->isEmpty() || $type->containsNullableOrUndefined();
     }
 
     private static function hasOverride(Context $context, string $receiver, string $name): bool
@@ -133,7 +201,7 @@ final class PropertyWrites
     }
 
     /**
-     * The type of a property after a write that is not tracked: the declared type without null,
+     * The type of a property that is not null after a write that is not tracked: the declared type without null,
      * and the declared real type unchanged. Null if the declared type is only null, unknown or mixed (or there is none).
      */
     public static function getTypeAfterUntrackedWrite(Property $property): ?UnionType
@@ -153,9 +221,9 @@ final class PropertyWrites
     }
 
     /**
-     * @return list<array{0:string,1:?string,2:?Property}> the properties that a write to $node writes (see applyToTarget())
+     * @return list<array{0:string,1:?string,2:?Property,3:bool}> the properties that a write to $node writes (see applyToTarget())
      */
-    private static function getTargets(CodeBase $code_base, Context $context, Node|string|int|float|null $node): array
+    private static function getTargets(CodeBase $code_base, Context $context, Node|string|int|float|null $node, bool $is_inside = false): array
     {
         if (!$node instanceof Node) {
             return [];
@@ -164,16 +232,17 @@ final class PropertyWrites
             $result = [];
             foreach ($node->children as $elem) {
                 if ($elem instanceof Node) {
-                    $result = \array_merge($result, self::getTargets($code_base, $context, $elem->children['value'] ?? null));
+                    $result = \array_merge($result, self::getTargets($code_base, $context, $elem->children['value'] ?? null, $is_inside));
                 }
             }
             return $result;
         }
         if ($node->kind === ast\AST_REF) {
-            return self::getTargets($code_base, $context, $node->children['var']);
+            return self::getTargets($code_base, $context, $node->children['var'], $is_inside);
         }
         // A write to `$x->prop['k']['j']` changes `$x->prop`
         while ($node->kind === ast\AST_DIM) {
+            $is_inside = true;
             $node = $node->children['expr'];
             if (!$node instanceof Node) {
                 return [];
@@ -181,7 +250,7 @@ final class PropertyWrites
         }
         if ($node->kind === ast\AST_STATIC_PROP) {
             $resolved = self::resolveStaticProperty($code_base, $context, $node);
-            return [$resolved ? ['', $resolved[0], $resolved[1]] : ['', null, null]];
+            return [$resolved ? ['', $resolved[0], $resolved[1], $is_inside] : ['', null, null, $is_inside]];
         }
         if ($node->kind !== ast\AST_PROP) {
             return [];
@@ -207,23 +276,32 @@ final class PropertyWrites
                 Issue::$is_discarding_issues = $was_discarding_issues;
             }
             if (!\is_string($property_name)) {
-                return [[$receiver, null, null]];
+                return [[$receiver, null, null, $is_inside]];
             }
-            return [[$receiver, $property_name, null]];
+            // Look up the property as for `$x->name`
+            $node = new Node(ast\AST_PROP, $node->flags, ['expr' => $expr, 'prop' => $property_name], $node->lineno);
         }
         if (!\is_string($property_name)) {
             return [];
         }
+        return [[$receiver, $property_name, self::getInstanceProperty($code_base, $context, $node), $is_inside]];
+    }
+
+    /**
+     * Returns the instance property that $node refers to, or null if it is not found (without emitting issues)
+     * @param Node $node a node of kind ast\AST_PROP with a name
+     */
+    public static function getInstanceProperty(CodeBase $code_base, Context $context, Node $node): ?Property
+    {
         $was_discarding_issues = Issue::$is_discarding_issues;
         Issue::$is_discarding_issues = true;
         try {
-            $property = (new ContextNode($code_base, $context, $node))->getProperty(false);
+            return (new ContextNode($code_base, $context, $node))->getProperty(false);
         } catch (Exception) {
-            $property = null;
+            return null;
         } finally {
             Issue::$is_discarding_issues = $was_discarding_issues;
         }
-        return [[$receiver, $property_name, $property]];
     }
 
     /**

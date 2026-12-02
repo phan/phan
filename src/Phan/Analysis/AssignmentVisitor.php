@@ -1353,6 +1353,11 @@ class AssignmentVisitor extends AnalysisVisitor
             ContextNode::checkPossiblyUndeclaredInstanceProperty($this->code_base, $this->context, $node, $property_name);
         }
 
+        // The variable (or `this`) whose property is written, for an assignment
+        $receiver_variable_name = !$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR ? $expr_node->children['name'] : null;
+        if (!\is_string($receiver_variable_name)) {
+            $receiver_variable_name = null;
+        }
         $property = null;
         $class_with_property = null;
         $class_without_property = null;
@@ -1366,6 +1371,7 @@ class AssignmentVisitor extends AnalysisVisitor
             );
             $expr_has_static_type = $expr_union_type->hasStaticType();
         }
+        $candidate_properties = [];
         foreach ($class_list as $clazz) {
             if ($clazz->isPropertyImmutableFromContext($this->code_base, $this->context, $property_name) &&
                     !($this->is_clone_with_properties && $this->canCloneWithSetReadonlyProperty($clazz, $property_name))) {
@@ -1393,6 +1399,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     true
                 );
                 $class_with_property = $clazz;
+                $candidate_properties[] = $property;
             } catch (IssueException $exception) {
                 Issue::maybeEmitInstance(
                     $this->code_base,
@@ -1419,7 +1426,11 @@ class AssignmentVisitor extends AnalysisVisitor
                     );
                 }
             }
-            $this->recordAssignmentToDeclaredPropertyOfVariable($expr_node, $property, $node);
+            $this->recordAssignmentToDeclaredPropertyOfVariable($expr_node, $candidate_properties, $node);
+            if ($receiver_variable_name !== null) {
+                // Another variable (or `$this`) may refer to the same object
+                PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->context, $receiver_variable_name, $property_name);
+            }
             try {
                 return $this->analyzePropAssignment($class_with_property, $property, $node);
             } catch (RecursionDepthException) {
@@ -1427,6 +1438,10 @@ class AssignmentVisitor extends AnalysisVisitor
             }
         }
 
+        if ($receiver_variable_name !== null) {
+            // Another variable (or `$this`) may refer to the same object
+            $this->context->widenPropertyOverridesOfOtherReceiversInPlace($receiver_variable_name, $property_name, null);
+        }
         // Check if it is a built in class with dynamic properties but (possibly) no __set, such as SimpleXMLElement or stdClass or V8Js
         $is_class_with_arbitrary_types = isset($class_list[0]) ? $class_list[0]->hasDynamicProperties($this->code_base) : false;
 
@@ -1677,14 +1692,14 @@ class AssignmentVisitor extends AnalysisVisitor
             // Check compatibility without expanding property type to include parent classes.
             // Expanding would incorrectly allow sibling types to be considered compatible.
             // See https://github.com/phan/phan/issues/4727
+            // (strict_property_checking is not applied to the types of an assignment to an offset: they used to be added to the type of the property
+            // before the check, so it did not report them, and the part of a container that may be absent (`$this->p[$k]['a'] = 1` creates `['a' => 1]`)
+            // would now be reported.)
             if ($resolved_right_type->canCastToUnionType(
                 $property_union_type,
                 $code_base
             )) {
                 $this->addTypesToProperty($property, $node);
-                if (Config::get_strict_property_checking() && $resolved_right_type->typeCount() > 1) {
-                    $this->analyzePropertyAssignmentStrict($property, $resolved_right_type, $node);
-                }
             } elseif ($property_union_type->hasArrayAccess($code_base)) {
                 // Add any type if this is a subclass with array access.
                 $this->addTypesToProperty($property, $node);
@@ -1711,9 +1726,6 @@ class AssignmentVisitor extends AnalysisVisitor
                         $property_union_type
                     );
                 } else {
-                    if (Config::get_strict_property_checking() && $resolved_right_type->typeCount() > 1) {
-                        $this->analyzePropertyAssignmentStrict($property, $resolved_right_type, $node);
-                    }
                     $this->right_type = $new_types;
                     $this->addTypesToProperty($property, $node);
                 }
@@ -1931,24 +1943,32 @@ class AssignmentVisitor extends AnalysisVisitor
      * A value that is not compatible with the declared type (reported by analyzePropAssignment()) is not used:
      * what was inferred about `$x->prop` is forgotten, and the declared type is used.
      * (What is inferred is forgotten again when $x is assigned, or when a method that may assign the property is called on $x)
+     *
+     * @param list<Property> $properties the property of each class that $x may be an instance of (`IntBox|FloatBox $x`):
+     * the type is what any of them stores
      */
-    private function recordAssignmentToDeclaredPropertyOfVariable(Node|string|int|float|null $expr_node, Property $property, Node $node): void
+    private function recordAssignmentToDeclaredPropertyOfVariable(Node|string|int|float|null $expr_node, array $properties, Node $node): void
     {
-        if ($this->is_conditional_check || !($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR) {
+        if ($this->is_conditional_check || !($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR || !$properties) {
             return;
         }
         $variable_name = $expr_node->children['name'];
         if (!\is_string($variable_name) || $variable_name === 'this') {
             return;
         }
-        if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
-            // An untyped property: see updateNarrowedTypeOfVariableProperty()
-            return;
-        }
-        if ($this->dim_depth > 0) {
-            if (self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $property)) {
-                $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property->getName()]);
+        foreach ($properties as $property) {
+            if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+                // An untyped property: see updateNarrowedTypeOfVariableProperty()
                 return;
+            }
+        }
+        $property = $properties[0];
+        if ($this->dim_depth > 0) {
+            foreach ($properties as $candidate) {
+                if (self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $candidate, false)) {
+                    $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property->getName()]);
+                    return;
+                }
             }
             // The type of the container before this write: the type inferred in this scope if there is one (visitProp() forgot it already)
             $old_type = $this->type_of_variable_property_before_dim_write
@@ -1957,27 +1977,38 @@ class AssignmentVisitor extends AnalysisVisitor
             $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property->getName(), $new_type);
             return;
         }
-        $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, $property, $this->right_type);
+        $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, $properties, $this->right_type);
     }
 
     /**
      * Uses $new_type as the type of `$variable_name->prop` in the rest of the scope if it is known and compatible with the declared type,
      * and forgets what was inferred about it otherwise.
+     * @param list<Property> $properties the candidates for the property (one per class that the variable may be an instance of)
      */
-    private function recordTypeOfDeclaredPropertyOfVariable(string $variable_name, Property $property, UnionType $new_type): void
+    private function recordTypeOfDeclaredPropertyOfVariable(string $variable_name, array $properties, UnionType $new_type): void
     {
-        $property_name = $property->getName();
-        if ($new_type->isEmpty() || $new_type->hasMixedOrNonEmptyMixedType()
-            || !$new_type->canCastToUnionType($property->getUnionType(), $this->code_base)) {
+        $property_name = $properties[0]->getName();
+        /** @var ?UnionType $result */
+        $result = null;
+        foreach ($properties as $property) {
+            if ($new_type->isEmpty() || $new_type->hasMixedOrNonEmptyMixedType()
+                || !$new_type->canCastToUnionType($property->getUnionType(), $this->code_base)) {
+                $result = null;
+                break;
+            }
+            $stored_type = self::getTypeStoredByAssignmentToProperty($this->code_base, $this->context, $property, $new_type, false);
+            if ($stored_type === null) {
+                $result = null;
+                break;
+            }
+            // (`int|float`: 1 is stored as 1 or as 1.0)
+            $result = $result !== null ? $result->withUnionType($stored_type) : $stored_type;
+        }
+        if ($result === null) {
             $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
             return;
         }
-        $stored_type = self::getTypeStoredByAssignmentToProperty($this->code_base, $this->context, $property, $new_type);
-        if ($stored_type === null) {
-            $this->context = $this->context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
-            return;
-        }
-        $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $stored_type);
+        $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, $property_name, $result);
     }
 
     /**
@@ -2003,9 +2034,11 @@ class AssignmentVisitor extends AnalysisVisitor
             $this->context = $new_type !== null
                 ? $this->context->withThisPropertySetToTypeByName($property_name, $new_type)
                 : $this->context->withoutThisPropertyOverrides([$property_name]);
-            return;
+        } else {
+            $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, [$property], $element_type);
         }
-        $this->recordTypeOfDeclaredPropertyOfVariable($variable_name, $property, $element_type);
+        // Another variable (or `$this`) may refer to the same object
+        PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->context, $variable_name, $property->getName());
     }
 
     /**
@@ -2059,7 +2092,7 @@ class AssignmentVisitor extends AnalysisVisitor
      */
     private function narrowTypeToDeclaredTypeOfProperty(UnionType $type, Property $property): ?UnionType
     {
-        if (self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $property)) {
+        if (self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $property, true)) {
             // The assignment goes through __set() or a hook: what is stored is not known.
             return null;
         }
@@ -2083,7 +2116,7 @@ class AssignmentVisitor extends AnalysisVisitor
             $narrowed = $narrowed->nonNullableClone();
         }
         // e.g. 1 assigned to a `float` property is stored as 1.0
-        return self::getTypeStoredByAssignmentToProperty($this->code_base, $this->context, $property, $narrowed);
+        return self::getTypeStoredByAssignmentToProperty($this->code_base, $this->context, $property, $narrowed, true);
     }
 
     /**
@@ -2099,16 +2132,16 @@ class AssignmentVisitor extends AnalysisVisitor
         if (!$clazz->hasPropertyWithName($this->code_base, $prop_name)) {
             return false;
         }
-        return self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $clazz->getPropertyByName($this->code_base, $prop_name));
+        return self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $clazz->getPropertyByName($this->code_base, $prop_name), true);
     }
 
     /**
      * Returns true if an assignment to the property may store something other than the assigned value, or if reads of the property
      * may return something else: a magic property (`(at)property`, written through `__set()`), a property that is not accessible
      * from this scope and that a doc comment declares as magic, and a property with hooks or a virtual property
-     * (except in a hook of the property itself, where `$this->prop` is the backing value).
+     * (except for `$this->prop` in a hook of the property itself, where it is the backing value: not `$other->prop`).
      */
-    public static function isAssignmentToPropertyIntercepted(CodeBase $code_base, Context $context, Property $property): bool
+    public static function isAssignmentToPropertyIntercepted(CodeBase $code_base, Context $context, Property $property, bool $is_this_receiver): bool
     {
         if ($property->isFromPHPDoc()) {
             return true;
@@ -2118,7 +2151,7 @@ class AssignmentVisitor extends AnalysisVisitor
         }
         if ($property->hasHooks() || $property->isVirtual()) {
             $hook_scope = $context->getScope()->getPropertyHookScopeOrNull();
-            return !($hook_scope && (string)$hook_scope->getHookPropertyFQSEN() === (string)$property->getFQSEN());
+            return !($is_this_receiver && $hook_scope && (string)$hook_scope->getHookPropertyFQSEN() === (string)$property->getFQSEN());
         }
         return false;
     }
@@ -2129,9 +2162,14 @@ class AssignmentVisitor extends AnalysisVisitor
      * or PHP converts the value in a way that is not modeled (e.g. '1' assigned to an `int` property without strict_types).
      * For a property with a native type, an int assigned to a `float` property is stored as a float.
      */
-    public static function getTypeStoredByAssignmentToProperty(CodeBase $code_base, Context $context, Property $property, UnionType $value_type): ?UnionType
-    {
-        if (self::isAssignmentToPropertyIntercepted($code_base, $context, $property)) {
+    public static function getTypeStoredByAssignmentToProperty(
+        CodeBase $code_base,
+        Context $context,
+        Property $property,
+        UnionType $value_type,
+        bool $is_this_receiver
+    ): ?UnionType {
+        if (self::isAssignmentToPropertyIntercepted($code_base, $context, $property, $is_this_receiver)) {
             return null;
         }
         $declared_real = $property->getRealUnionType();
@@ -2921,7 +2959,7 @@ class AssignmentVisitor extends AnalysisVisitor
             }
             $stored_type = null;
             if (!$type->isEmpty() && !$type->hasMixedOrNonEmptyMixedType() && $type->canCastToUnionType($property->getUnionType(), $code_base)) {
-                $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type);
+                $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type, true);
             }
             $context->setStaticPropertyTypeInPlace($key, $stored_type);
             return;
@@ -2942,9 +2980,11 @@ class AssignmentVisitor extends AnalysisVisitor
         }
         $stored_type = null;
         if (!$type->isEmpty() && !$type->hasMixedOrNonEmptyMixedType() && $type->canCastToUnionType($property->getUnionType(), $code_base)) {
-            $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type);
+            $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type, $variable_name === 'this');
         }
         $context->setPropertyTypeInPlace($variable_name, $property->getName(), $stored_type);
+        // Another variable (or `$this`) may refer to the same object
+        PropertyWrites::widenOtherReceiversToTypeAfterWrite($context, $variable_name, $property->getName());
     }
 
     /**

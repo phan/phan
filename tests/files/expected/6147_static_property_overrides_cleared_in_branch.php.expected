@@ -1,0 +1,1 @@
+%s:26 PhanTypeMismatchArgumentNullable Argument 1 ($a) is self::$items of type ?array but \NS6147\takesArray() takes array defined at %s:4 (expected type to be non-nullable)
