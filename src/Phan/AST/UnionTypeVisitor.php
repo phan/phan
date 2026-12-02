@@ -4595,6 +4595,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                     if ($magic_method) {
                         $has_magic_method_type = true;
                         $union_type = $this->getDependentReturnTypeOfCall($magic_method, $node);
+                        if ($union_type->isEmpty()) {
+                            // The plugin knows the method, but not the type of the call: neither is the type of a call on a union
+                            $has_unknown_magic_method = true;
+                        }
                         $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                     } elseif ($asked) {
                         $has_unknown_magic_method = true;
@@ -4612,6 +4616,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                     if ($magic_method) {
                         $has_magic_method_type = true;
                         $union_type = $this->getDependentReturnTypeOfCall($magic_method, $node);
+                        if ($union_type->isEmpty()) {
+                            // The plugin knows the method, but not the type of the call: neither is the type of a call on a union
+                            $has_unknown_magic_method = true;
+                        }
                         $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                         continue;
                     } elseif ($asked) {
