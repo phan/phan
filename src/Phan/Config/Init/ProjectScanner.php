@@ -1361,7 +1361,7 @@ final class ProjectScanner
                 if ($needed[$name]) {
                     $this->direct_package_count++;
                 }
-                $paths = !$needed[$name] ? $this->getUsedPartsOfHugePackage($name, $package, $path) : null;
+                $paths = !$needed[$name] ? $this->getUsedPartsOfHugePackage($name, $package, $path, $installed, $needed) : null;
                 foreach ($paths ?? self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
                     $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
                 }
@@ -1619,6 +1619,7 @@ final class ProjectScanner
         $referenced = [];
         $imported = [];
         $aliases = [];
+        $namespace = \preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ? \strtolower($namespace_match[1]) : '';
         // (Not the `use (...)` of closures. A trait `use` is read as an import too, which does no harm.)
         if (\preg_match_all('/\buse\s+(?!\()([^;]*);/', $contents, $statements)) {
             foreach ($statements[1] as $statement) {
@@ -1643,6 +1644,9 @@ final class ProjectScanner
                     $parts = \explode('\\', $name, 2);
                     if (isset($aliases[$parts[0]])) {
                         $referenced[$aliases[$parts[0]] . '\\' . $parts[1]] = true;
+                    } elseif ($namespace !== '') {
+                        // A relative name in a namespace (`Service\Mail\Box` in `namespace Huge;`)
+                        $referenced[$namespace . '\\' . $name] = true;
                     }
                 }
             }
@@ -1752,7 +1756,7 @@ final class ProjectScanner
      * @param array<string,mixed> $package the entry of installed.json
      * @return ?list<array{0:string,1:string}> [absolute path, autoload section]
      */
-    private function getUsedPartsOfHugePackage(string $name, array $package, string $path): ?array
+    private function getUsedPartsOfHugePackage(string $name, array $package, string $path, InstalledPackages $installed, array $needed): ?array
     {
         $autoload = $package['autoload'] ?? null;
         $psr4 = is_array($autoload) && is_array($autoload['psr-4'] ?? null) ? $autoload['psr-4'] : [];
@@ -1770,52 +1774,149 @@ final class ProjectScanner
         if ($count <= self::$huge_package_files) {
             return null;
         }
-        $components = [];
+        $prefixes = [];
         foreach ($psr4 as $prefix => $_) {
             $prefix = \strtolower(\trim((string)$prefix, '\\'));
             if ($prefix === '') {
                 return null;
             }
-            foreach ($this->scanFirstPartyCode()[2] as $imported => $_) {
-                $imported = (string)$imported;
-                if ($imported === $prefix || \str_starts_with($prefix, $imported . '\\')) {
+            $prefixes[] = $prefix;
+        }
+        // The names that the parsed code refers to: the project's code, and the packages that are parsed and require this one
+        // (a method of google/apiclient can return a class of any part of google/apiclient-services)
+        [$referenced, , $imported] = $this->scanFirstPartyCode();
+        foreach ($installed->getNames() as $other) {
+            $require = $installed->getPackage($other)['require'] ?? null;
+            if ($other === $name || !isset($needed[$other]) || !is_array($require) || !isset(\array_change_key_case($require)[$name])) {
+                continue;
+            }
+            $other_path = $installed->getInstallPath($other);
+            foreach (self::autoloadPaths($installed->getPackage($other)['autoload'] ?? null, $other_path) as [$absolute, $_]) {
+                if (!self::addReferencesOfPath($absolute, $referenced, $imported)) {
+                    return $this->keepWholeHugePackage($name, 'the packages that require it are too large to scan');
+                }
+            }
+        }
+        foreach ($imported as $imported_name => $_) {
+            $imported_name = (string)$imported_name;
+            foreach ($prefixes as $prefix) {
+                if ($imported_name === $prefix || \str_starts_with($prefix, $imported_name . '\\')) {
                     // An import of the package's namespace (or of a namespace containing it) doesn't tell which parts are used:
                     // `use Google\Service as S; new S\Gmail()` is not resolved further. Parse all of it.
-                    return null;
-                }
-            }
-            foreach ($this->scanFirstPartyCode()[0] as $referenced => $_) {
-                $referenced = (string)$referenced;
-                if (\str_starts_with($referenced, $prefix . '\\')) {
-                    $components[\explode('\\', \substr($referenced, \strlen($prefix) + 1))[0]] = true;
+                    return $this->keepWholeHugePackage($name, "a file imports its namespace $imported_name");
                 }
             }
         }
-        $result = [];
-        foreach (self::autoloadPaths(['files' => $autoload['files'] ?? []], $path) as $entry) {
-            $result[] = $entry;
-        }
-        $used = [];
+        // The parts (the files and directories directly in the psr-4 directories), by their lowercase names
+        $parts = [];
         foreach ($psr4 as $directories) {
             foreach (is_array($directories) ? $directories : [$directories] as $directory) {
                 if (!is_string($directory)) {
                     continue;
                 }
                 $base = InstalledPackages::normalizeAbsolutePath($path . '/' . $directory);
-                // The file names have the case of the namespace components: match them case-insensitively
                 foreach (self::scanDirectory($base) as $entry) {
-                    $component = \strtolower(\preg_replace('/\.php$/iD', '', $entry) ?? $entry);
-                    if (isset($components[$component])) {
-                        $result[] = ["$base/$entry", 'psr-4'];
-                        $used[\preg_replace('/\.php$/iD', '', $entry) ?? $entry] = true;
-                    }
+                    $component = \strtolower((string)(\preg_replace('/\.php$/iD', '', $entry) ?? $entry));
+                    $parts[$component][] = "$base/$entry";
                 }
             }
         }
+        // Keep the parts that a parsed file refers to, including the kept parts themselves (to a fixpoint:
+        // a kept part can extend or return a class of another part)
+        $kept = [];
+        $queue = [];
+        $add_references = static function (array $names) use ($prefixes, $parts, &$kept, &$queue): void {
+            foreach ($names as $referenced_name => $_) {
+                $referenced_name = (string)$referenced_name;
+                foreach ($prefixes as $prefix) {
+                    if (\str_starts_with($referenced_name, $prefix . '\\')) {
+                        $component = \explode('\\', \substr($referenced_name, \strlen($prefix) + 1))[0];
+                        if (isset($parts[$component]) && !isset($kept[$component])) {
+                            $kept[$component] = true;
+                            $queue[] = $component;
+                        }
+                    }
+                }
+            }
+        };
+        $add_references($referenced);
+        $scanned_files = 0;
+        while (count($queue) > 0) {
+            $component = \array_pop($queue);
+            $part_referenced = [];
+            $part_imported = [];
+            foreach ($parts[$component] as $part_path) {
+                if (!self::addReferencesOfPath($part_path, $part_referenced, $part_imported, $scanned_files)) {
+                    return $this->keepWholeHugePackage($name, 'the parts that the code uses are too large to scan');
+                }
+            }
+            $add_references($part_referenced);
+        }
+        $result = [];
+        foreach (self::autoloadPaths(['files' => $autoload['files'] ?? []], $path) as $entry) {
+            $result[] = $entry;
+        }
+        $used = [];
+        foreach ($kept as $component => $_) {
+            foreach ($parts[(string)$component] as $part_path) {
+                $result[] = [$part_path, 'psr-4'];
+                $used[(string)\preg_replace('/\.php$/iD', '', \basename($part_path))] = true;
+            }
+        }
+        \usort($result, static fn(array $a, array $b): int => \strcmp($a[0], $b[0]));
         \ksort($used, \SORT_STRING);
         $this->huge_packages[] = "$name (more than " . \number_format(self::$huge_package_files) . ' PHP files): only ' .
-            (count($used) > 0 ? 'the parts that the code uses (' . \implode(', ', \array_keys($used)) . ')' : 'its autoload files, since the code does not use its namespace');
+            (count($used) > 0 ? 'the parts that the parsed code uses (' . \implode(', ', self::stringKeys($used)) . ')' : 'its autoload files, since the parsed code does not use its namespace');
         return $result;
+    }
+
+    /** The most files that are read to find the parts of a huge package that are used */
+    public const MAX_HUGE_PACKAGE_SCANNED_FILES = 20000;
+
+    /**
+     * Adds the names that the PHP files of a directory (or a file) refer to.
+     *
+     * @param array<string,true> $referenced
+     * @param array<string,true> $imported
+     * @return bool false if MAX_HUGE_PACKAGE_SCANNED_FILES would be exceeded
+     */
+    private static function addReferencesOfPath(string $path, array &$referenced, array &$imported, int &$scanned_files = 0): bool
+    {
+        $files = [];
+        if (\is_file($path)) {
+            $files[] = $path;
+        } elseif (\is_dir($path)) {
+            PHPFileFinder::walk([$path], self::MAX_HUGE_PACKAGE_SCANNED_FILES * 2, static function (string $file, string $extension) use (&$files): bool {
+                if (\strtolower($extension) === 'php') {
+                    $files[] = $file;
+                }
+                return count($files) <= self::MAX_HUGE_PACKAGE_SCANNED_FILES;
+            }, PHPFileFinder::MODE_DIRECTORY_LIST);
+        }
+        $scanned_files += count($files);
+        if ($scanned_files > self::MAX_HUGE_PACKAGE_SCANNED_FILES) {
+            return false;
+        }
+        foreach ($files as $file) {
+            $contents = self::readFile($file);
+            if ($contents === null) {
+                continue;
+            }
+            [$file_referenced, $file_imported] = self::extractReferencedNames($contents);
+            $referenced += $file_referenced;
+            $imported += $file_imported;
+        }
+        return true;
+    }
+
+    /**
+     * Parses all of a huge package (with a hint that it can be narrowed by hand), and returns null.
+     */
+    private function keepWholeHugePackage(string $name, string $reason): ?array
+    {
+        $this->huge_packages[] = "$name (more than " . \number_format(self::$huge_package_files) .
+            " PHP files): all of it, since $reason (narrow its entries of directory_list by hand to the parts that the code uses)";
+        return null;
     }
 
     /**

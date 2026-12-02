@@ -336,7 +336,7 @@ final class InitializerProjectTest extends TestBase
         }
         $this->assertSame(['src', 'vendor/google/apiclient-services/src/Gmail', 'vendor/google/apiclient/src'], $settings['directory_list']);
         $this->assertSame(['vendor/google/apiclient-services/autoload.php', 'vendor/google/apiclient-services/src/Gmail.php'], $settings['file_list']);
-        $this->assertStringContainsString('- Parsed in part: google/apiclient-services (more than 10 PHP files): only the parts that the code uses (Gmail)', $output);
+        $this->assertStringContainsString('- Parsed in part: google/apiclient-services (more than 10 PHP files): only the parts that the parsed code uses (Gmail)', $output);
         $this->assertTrue($settings['enable_class_alias_support']);
         $this->assertStringContainsString("Found 2 class_alias() calls with literal class names; setting enable_class_alias_support\n", $output);
         $this->assertStringContainsString('the project calls class_alias() with literal class names (2 calls)', $contents);
@@ -1048,6 +1048,49 @@ final class InitializerProjectTest extends TestBase
             // (The root file is also listed in autoload.files: scanned once)
             'classmap . and files' => [['classmap' => ['.'], 'files' => ['bootstrap.php']], []],
         ];
+    }
+
+    /**
+     * Pruning a huge package keeps every part that a parsed file refers to: the project's code, the packages that require the
+     * huge package (a client method that returns a class of an unused-looking part), and the kept parts themselves, to a fixpoint
+     * (a kept part that extends a class of another part). Namespace-relative names in namespaced files count.
+     */
+    public function testHugePackagePruningIsClosedUnderReferences(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['huge/client' => '*', 'other/lib' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/Mail.php' => "<?php\nnamespace App;\nuse Huge\\Service\\Gmail\\Message;\nclass Mail { public function f() { return (new \\Huge\\Client())->list(); } }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'huge/client', 'install-path' => '../huge/client', 'require' => ['huge/services' => '*'], 'autoload' => ['psr-4' => ['Huge\\' => 'src/']]],
+                ['name' => 'huge/services', 'install-path' => '../huge/services', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src']]],
+                ['name' => 'other/lib', 'install-path' => '../other/lib', 'autoload' => ['psr-4' => ['Other\\' => 'src/']]],
+            ])),
+            // The client returns a class of Drive, and refers to Mail with a namespace-relative name
+            'vendor/huge/client/src/Client.php' => "<?php\nnamespace Huge;\nclass Client {\n    public function list(): \\Huge\\Service\\Drive\\Result { return new Service\\Mail\\Box(); }\n}\n",
+            // A package that does not require huge/services: its references don't count
+            'vendor/other/lib/src/O.php' => "<?php\nnamespace Other;\nclass O { public function f(): \\Huge\\Service\\Other1\\X {} }\n",
+        ];
+        foreach (['Gmail', 'Calendar', 'Drive', 'Mail', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+            $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
+            $tree["vendor/huge/services/src/$service/Model.php"] = "<?php\n";
+        }
+        // A kept part extends a class of another part
+        $tree['vendor/huge/services/src/Gmail/Message.php'] = "<?php\nnamespace Huge\\Service\\Gmail;\nclass Message extends \\Huge\\Service\\Calendar\\Base {}\n";
+        $root = $this->createTemporaryFileTree($tree);
+        $old = ProjectScanner::$huge_package_files;
+        ProjectScanner::$huge_package_files = 10;
+        try {
+            [$settings, $output] = $this->runInit($root);
+        } finally {
+            ProjectScanner::$huge_package_files = $old;
+        }
+        $huge_dirs = \array_values(\array_filter($settings['directory_list'], static fn(string $dir): bool => \str_starts_with($dir, 'vendor/huge/services/')));
+        $this->assertSame([
+            'vendor/huge/services/src/Calendar',
+            'vendor/huge/services/src/Drive',
+            'vendor/huge/services/src/Gmail',
+            'vendor/huge/services/src/Mail',
+        ], $huge_dirs, $output);
     }
 
     /**
