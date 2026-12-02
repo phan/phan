@@ -629,6 +629,23 @@ final class ConditionalReturnType
     }
 
     /**
+     * Returns the branch of this conditional (without resolving a nested conditional) that a call whose argument for the parameter
+     * has the type $arg_type takes, or null if the condition is not decided for that type (the result is then the union of the branches).
+     * (Always null for a condition on a template type or on enum cases and class constants.)
+     */
+    public function getBranchDecidedFor(CodeBase $code_base, UnionType $arg_type): UnionType|ConditionalReturnType|null
+    {
+        if ($this->subject_template_type || $this->condition_constants !== null) {
+            return null;
+        }
+        $verdict = self::evaluateCondition($code_base, $arg_type, $this->condition);
+        if ($verdict === null) {
+            return null;
+        }
+        return $verdict !== $this->negated ? $this->if_true : $this->if_false;
+    }
+
+    /**
      * @return ?bool true if $arg_type definitely satisfies `is $condition`,
      *               false if it definitely does not,
      *               null if it can't be decided (the result is the union of both branches)

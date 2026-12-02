@@ -127,6 +127,60 @@ final class LaravelPluginReanalysisTest extends TestBase
     }
 
     /**
+     * What the plugin found out about Eloquent models (here the type of a relation property) is not kept from one analysis to the next.
+     * @throws \Phan\Exception\FQSENException (not thrown for these names)
+     */
+    public function testReadsTheModelsAgainForEachAnalysis(): void
+    {
+        $model = static function (string $related): string {
+            return "<?php\nnamespace App\\Models;\nclass User extends \\Illuminate\\Database\\Eloquent\\Model\n{\n" .
+                "    public function posts(): \\Illuminate\\Database\\Eloquent\\Relations\\HasMany\n    {\n        return \$this->hasMany($related::class);\n    }\n}\n" .
+                "class Post extends \\Illuminate\\Database\\Eloquent\\Model\n{\n}\nclass Comment extends \\Illuminate\\Database\\Eloquent\\Model\n{\n}\n";
+        };
+        $root = $this->createTemporaryFileTree([
+            'bootstrap/app.php' => "<?php\nreturn Illuminate\\Foundation\\Application::configure(basePath: dirname(__DIR__))->create();\n",
+            'app/Models/User.php' => $model('Post'),
+        ]);
+        Config::setProjectRootDirectory($root);
+        $framework = \dirname(__DIR__, 2) . '/laravel_plugin_test/framework/src/Illuminate';
+        $files = [
+            "$framework/Support/Facades/Facade.php",
+            "$framework/Support/Collection.php",
+            "$framework/Foundation/Application.php",
+            "$framework/Database/Concerns/BuildsQueries.php",
+            "$framework/Database/Eloquent/Builder.php",
+            "$framework/Database/Eloquent/Collection.php",
+            "$framework/Database/Eloquent/Model.php",
+            "$framework/Database/Eloquent/Relations/Relation.php",
+            "$framework/Database/Eloquent/Relations/HasMany.php",
+            "$framework/Database/Query/Builder.php",
+        ];
+        $plugin = self::createPlugin();
+        /**
+         * @throws \Phan\Exception\FQSENException (not thrown for these names)
+         * @throws \InvalidArgumentException (not thrown for these files)
+         */
+        $posts_type = static function () use ($plugin, $files, $root): string {
+            // (The daemon and the language server parse the changed files again for the next analysis)
+            $code_base = new CodeBase([], [], [], [], []);
+            foreach ([...$files, "$root/app/Models/User.php"] as $file) {
+                Analysis::parseFile($code_base, $file);
+            }
+            $code_base->setShouldHydrateRequestedElements(true);
+            Analysis::analyzeClasses($code_base);
+            Analysis::analyzeFunctions($code_base);
+            $plugin->getReturnTypeOverrides($code_base);
+            $class = $code_base->getClassByFQSEN(FullyQualifiedClassName::fromFullyQualifiedString('\App\Models\User'));
+            return (string)$plugin->getMagicPropertyType($code_base, new Context(), $class, $class->getFQSEN()->asType()->asPHPDocUnionType(), 'posts');
+        };
+        $this->assertSame('\Illuminate\Database\Eloquent\Collection<int,\App\Models\Post>', $posts_type());
+
+        \file_put_contents("$root/app/Models/User.php", $model('Comment'));
+        FileCache::clear();
+        $this->assertSame('\Illuminate\Database\Eloquent\Collection<int,\App\Models\Comment>', $posts_type());
+    }
+
+    /**
      * An alias registered by a plugin is not created, without issues, if its class no longer exists or its name is now a declared class.
      * @throws \Phan\Exception\FQSENException (not thrown for these names)
      */

@@ -8,6 +8,7 @@ use AssertionError;
 use ast;
 use ast\Node;
 use Closure;
+use Exception;
 use Phan\Analysis\ArgumentType;
 use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\AssignOperatorFlagVisitor;
@@ -81,6 +82,7 @@ use Phan\Language\Type\VoidType;
 use Phan\Language\UnionType;
 use Phan\Language\UnionTypeBuilder;
 use Phan\Library\StringUtil;
+use Phan\Plugin\ConfigPluginSet;
 use TypeError;
 
 use function is_scalar;
@@ -3980,8 +3982,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                 $suggestion
             );
         } catch (UnanalyzableMagicPropertyException $exception) {
-            $class = $exception->getClass();
-            return $class->getMethodByName($this->code_base, '__get')->getUnionType();
+            $get_type = $exception->getClass()->getMethodByName($this->code_base, '__get')->getUnionType();
+            // A type from a plugin is not guaranteed at run time: the real type is still that of __get()
+            return $this->getMagicPropertyTypeFromPlugins($node, $exception->getPropName())?->withRealTypeSet($get_type->getRealTypeSet()) ?? $get_type;
         } catch (NodeException) {
             // Swallow it. There are some constructs that we
             // just can't figure out.
@@ -4011,6 +4014,45 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return UnionType::empty();
+    }
+
+    /**
+     * Returns the type of a read of a property that PHP reads through `__get()` according to the plugins (MagicPropertyCapability),
+     * or null if it is not known for every class of the object.
+     *
+     * @param Node $node an AST_PROP or AST_NULLSAFE_PROP
+     */
+    private function getMagicPropertyTypeFromPlugins(Node $node, string $property_name): ?UnionType
+    {
+        $plugin_set = ConfigPluginSet::instance();
+        if (!$plugin_set->hasMagicPropertyPlugins()) {
+            return null;
+        }
+        $expr_node = $node->children['expr'] ?? null;
+        if (!($expr_node instanceof Node)) {
+            return null;
+        }
+        try {
+            $object_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $expr_node, false);
+            if (ContextNode::hasAlternativeThatIsNotAKnownClass($this->code_base, $object_type)) {
+                // `$x->author` with `Post|object`: not known for every alternative
+                return null;
+            }
+            $result = null;
+            foreach ($this->classListFromNode($expr_node) as $class) {
+                if ($class->hasPropertyWithName($this->code_base, $property_name) || !$class->hasGetMethod($this->code_base)) {
+                    return null;
+                }
+                $type = $plugin_set->getMagicPropertyType($this->code_base, $this->context, $class, $object_type, $property_name);
+                if (!$type) {
+                    return null;
+                }
+                $result = $result instanceof UnionType ? $result->withUnionType($type) : $type;
+            }
+        } catch (Exception) {
+            return null;
+        }
+        return $result;
     }
 
     /**
@@ -4546,8 +4588,26 @@ class UnionTypeVisitor extends AnalysisVisitor
                     unset($represented_template_types[$fqsen_string]);
                 }
             }
+            // Whether a plugin gave the type of the call for one of the classes (see ContextNode::getMagicMethodFromPlugins()),
+            // and whether a plugin was asked for another class but did not know it.
+            $has_magic_method_type = false;
+            $has_unknown_magic_method = false;
+            $is_static_call = $node->kind === ast\AST_STATIC_CALL;
             foreach ($this->classListFromNode($class_node, $static_class_node !== null) as $class) {
                 if (!$class->hasMethodWithName($this->code_base, $method_name, true)) {
+                    $asked = false;
+                    $magic_method = ContextNode::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static_call, null, $asked);
+                    if ($magic_method) {
+                        $has_magic_method_type = true;
+                        $union_type = $this->getDependentReturnTypeOfCall($magic_method, $node);
+                        if ($union_type->isEmpty()) {
+                            // The plugin knows the method, but not the type of the call: neither is the type of a call on a union
+                            $has_unknown_magic_method = true;
+                        }
+                        $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
+                    } elseif ($asked) {
+                        $has_unknown_magic_method = true;
+                    }
                     continue;
                 }
 
@@ -4556,6 +4616,21 @@ class UnionTypeVisitor extends AnalysisVisitor
                         $this->code_base,
                         $method_name
                     );
+                    $asked = false;
+                    $magic_method = ContextNode::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static_call, $method, $asked);
+                    if ($magic_method) {
+                        $has_magic_method_type = true;
+                        $union_type = $this->getDependentReturnTypeOfCall($magic_method, $node);
+                        if ($union_type->isEmpty()) {
+                            // The plugin knows the method, but not the type of the call: neither is the type of a call on a union
+                            $has_unknown_magic_method = true;
+                        }
+                        $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
+                        continue;
+                    } elseif ($asked) {
+                        // (Phan's type for a method that PHP may not call: kept, as without the plugin)
+                        $has_unknown_magic_method = true;
+                    }
                     $method->analyzeReturnTypes($this->code_base);  // For daemon/server mode, call this to consistently ensure accurate return types.
 
                     // For parent::foo() in a class with `(at)extends Base<X>`, map the template types of Base
@@ -4820,6 +4895,11 @@ class UnionTypeVisitor extends AnalysisVisitor
                 } catch (IssueException) {
                     continue;
                 }
+            }
+            if ($has_magic_method_type && $has_unknown_magic_method) {
+                // E.g. `$model->where()` on a union of two classes, of which only one forwards the call to a known method:
+                // the type of the call is only known if it is known for every class.
+                return UnionType::empty();
             }
         } catch (IssueException) {
             // Swallow it

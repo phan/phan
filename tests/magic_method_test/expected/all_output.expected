@@ -1,0 +1,10 @@
+src/001_magic_methods.php:52 PhanDebugAnnotation @phan-debug-var requested for variable $missing - it has union type int
+src/001_magic_methods.php:53 PhanDebugAnnotation @phan-debug-var requested for variable $hidden - it has union type int
+src/001_magic_methods.php:54 PhanDebugAnnotation @phan-debug-var requested for variable $static - it has union type int
+src/001_magic_methods.php:55 PhanParamTooMany Call with 1 arg(s) to \MagicThing::missing() which only takes 0 arg(s) defined at src/001_magic_methods.php:4
+src/001_magic_methods.php:57 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)
+src/001_magic_methods.php:59 PhanAccessMethodPrivateWithCallMagicMethod Cannot access private method \MagicThing::__construct defined at src/001_magic_methods.php:6 (if this call should be handled by __call, consider adding a @method tag to the class)
+src/002_magic_properties.php:44 PhanDebugAnnotation @phan-debug-var requested for variable $child - it has union type \MagicChild(real=mixed)
+src/002_magic_properties.php:46 PhanRedundantCondition Redundant attempt to cast $holder->child?->isPublic() of type bool to bool
+src/002_magic_properties.php:80 PhanDebugAnnotation @phan-debug-var requested for variable $child - it has union type \MagicChild
+src/002_magic_properties.php:81 PhanRedundantCondition Redundant attempt to cast $holder->child?->isPublic() of type bool to bool

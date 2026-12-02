@@ -1,0 +1,9 @@
+src/001_eloquent10.php:10 PhanDebugAnnotation @phan-debug-var requested for variable $query - it has union type \Illuminate\Database\Eloquent\Builder
+src/001_eloquent10.php:11 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type (empty union type)
+src/001_eloquent10.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $find - it has union type (empty union type)
+src/001_eloquent10.php:13 PhanDebugAnnotation @phan-debug-var requested for variable $first - it has union type \Illuminate\Database\Eloquent\Builder|\Illuminate\Database\Eloquent\Model|null|object
+src/001_eloquent10.php:14 PhanDebugAnnotation @phan-debug-var requested for variable $create - it has union type (empty union type)
+src/001_eloquent10.php:15 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type (empty union type)
+src/001_eloquent10.php:16 PhanDebugAnnotation @phan-debug-var requested for variable $active - it has union type (empty union type)
+src/001_eloquent10.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $all - it has union type \Illuminate\Database\Eloquent\Collection<int,\App\Models\User>
+src/001_eloquent10.php:18 PhanDebugAnnotation @phan-debug-var requested for variable $posts - it has union type mixed
