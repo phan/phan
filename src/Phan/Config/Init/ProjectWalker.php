@@ -257,14 +257,6 @@ final class ProjectWalker
     }
 
     /**
-     * Returns true if the directory was walked.
-     */
-    public function hasDirectory(string $dir): bool
-    {
-        return isset($this->getTotals()[$dir]);
-    }
-
-    /**
      * @return array<string,int> the counts of PHP files with the other extensions in the directory and below it, skipping the directories for which $skip returns true
      * @param \Closure(string):bool $skip
      */

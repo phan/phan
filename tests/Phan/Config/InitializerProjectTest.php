@@ -167,7 +167,7 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * The packages are the transitive closure of `require` through installed.json, without the packages only require-dev needs.
+     * The packages are those of installed.json, also of require-dev (the direct ones are counted through `require`).
      * Replaced packages, metapackages, packages that map their tests in autoload and autoload paths that don't exist give no warnings.
      */
     public function testTransitivePackagesFromInstalledJson(): void
@@ -387,7 +387,7 @@ final class InitializerProjectTest extends TestBase
             'vendor/fakerphp/faker/src/Faker/Generator.php' => "<?php\n",
         ]);
         [$settings, $output, $contents] = $this->runInit($root);
-        // (Faker is in require-dev, but the model factories use it through the framework)
+        // (Faker is in require-dev: the packages of require-dev are parsed too)
         $this->assertSame(['app', 'bootstrap', 'config', 'database', 'routes', 'vendor/fakerphp/faker/src/Faker', 'vendor/laravel/framework/src/Illuminate'], $settings['directory_list']);
         $this->assertSame(['artisan', 'public/index.php'], $settings['file_list']);
         $this->assertSame('@^vendor/.*/(tests?|Tests)/|^bootstrap/cache/@', $settings['exclude_file_regex']);
@@ -1012,24 +1012,20 @@ final class InitializerProjectTest extends TestBase
 
     /**
      * A file that is kept in file_list although its directory is excluded (autoload.files in an exclude-from-classmap directory)
-     * is scanned for the packages and the class_alias() calls it uses, once.
+     * is scanned for the class_alias() calls it uses, once.
      */
     public function testForcedFilesAreScanned(): void
     {
         $root = $this->createTemporaryFileTree([
             'composer.json' => self::json([
-                'require-dev' => ['dev/tool' => '*'],
-                'autoload' => ['classmap' => ['src/'], 'files' => ['src/generated/functions.php'], 'exclude-from-classmap' => ['src/generated/']],
+                'autoload' => ['classmap' => ['src/'], 'files' => ['src/Fixtures/functions.php'], 'exclude-from-classmap' => ['src/Fixtures/']],
             ]),
             'src/App.php' => "<?php\n",
-            'src/generated/functions.php' => "<?php\nuse Dev\\Tool\\X;\nclass_alias('App\\\\App', 'OldApp');\nfunction f(X \$x) {}\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'dev/tool', 'install-path' => '../dev/tool', 'autoload' => ['psr-4' => ['Dev\\Tool\\' => 'src/']]],
-            ])),
-            'vendor/dev/tool/src/X.php' => "<?php\n",
+            'src/Fixtures/functions.php' => "<?php\nclass_alias('App\\\\App', 'OldApp');\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([])),
         ]);
         [$settings, $output] = $this->runInit($root);
-        $this->assertContains('vendor/dev/tool/src', $settings['directory_list'], $output);
+        $this->assertSame(['src/Fixtures/functions.php'], $settings['file_list'], $output);
         $this->assertTrue($settings['enable_class_alias_support']);
         $this->assertStringContainsString('Found 1 class_alias() call', $output);
     }
@@ -1836,7 +1832,7 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * A require-dev package installed outside of vendor/ (`plugins/acme-dev`) that the code uses is parsed and excluded from analysis.
+     * A require-dev package installed outside of vendor/ (`plugins/acme-dev`) is parsed and excluded from analysis.
      */
     public function testUsedDevPackageWithCustomInstallPath(): void
     {
