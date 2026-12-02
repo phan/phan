@@ -1078,7 +1078,6 @@ class Context extends FileRef
 
     /**
      * @return ?array{0:UnionType,1:Clazz[]} $result
-     * @suppress PhanPartialTypeMismatchReturn cache is mixed with other cache objects
      */
     public function getCachedClassListOfNode(int $node_id): ?array
     {
