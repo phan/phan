@@ -266,6 +266,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         ))->__invoke($var_node);
 
         $expr_node = $node->children['expr'];
+        if ($var_node->kind === ast\AST_ARRAY && $expr_node instanceof Node && self::hasReferenceElement($var_node)) {
+            // `['k' => &$r] = $x->prop`: $r is a reference to an offset of the property, what is written through it is not tracked
+            $context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $expr_node);
+        }
         if ($expr_node instanceof Node
             && $expr_node->kind === ast\AST_CLOSURE
         ) {
@@ -331,13 +335,39 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if ($expr_node instanceof Node) {
             // `$b = &$a` defines `$a` (as null), `$b = &$a['k']` creates `$a` and the offset 'k'.
             // (An `$a` that is undefined on every path is still reported: it is probably a typo)
-            $this->createReferenceTarget($expr_node, true);
+            $this->createReferenceTarget($expr_node, true, false, false);
         }
         $context = $this->visitAssign($node);
-        // After `$r = &$x->prop` or `$x->prop = &$r`, the property can be written through the reference:
-        // the type inferred for it is forgotten (the declared type is used)
-        $context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $expr_node);
-        return AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($context, $node->children['var']);
+        // After `$r = &$x->prop['k']` or `$x->prop = &$r`, the property can be written through the reference:
+        // the type inferred for it is forgotten (the declared type is used). (After the type of the right side was used)
+        if ($expr_node instanceof Node) {
+            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($context, $expr_node);
+        }
+        $var_node = $node->children['var'];
+        if ($var_node instanceof Node) {
+            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($context, $var_node);
+        }
+        return $context;
+    }
+
+    /**
+     * Returns true if the array destructuring $node has an element that is assigned by reference (`[&$a]`, `['k' => [&$b]]`)
+     */
+    private static function hasReferenceElement(Node $node): bool
+    {
+        foreach ($node->children as $elem) {
+            if (!$elem instanceof Node) {
+                continue;
+            }
+            if ($elem->flags & flags\ARRAY_ELEM_REF) {
+                return true;
+            }
+            $value = $elem->children['value'] ?? null;
+            if ($value instanceof Node && $value->kind === ast\AST_ARRAY && self::hasReferenceElement($value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -354,8 +384,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * This is used for `$b = &$a`, `[&$a]`, the arguments of parameters passed by reference,
      * and the expressions returned by functions returning a reference.
      */
-    private function createReferenceTarget(Node $node, bool $report_undefined = false, bool $is_argument = false): void
+    private function createReferenceTarget(Node $node, bool $report_undefined = false, bool $is_argument = false, bool $forget_property_type = true): void
     {
+        // A reference to an offset of a property (`&$x->prop['k']`) or to a property (`[&$x->prop]`): what is written through it
+        // is not tracked, so the type inferred for the property in this scope no longer applies.
+        // (A property passed by reference itself gets the type that the function assigns: see analyzePassByReferenceArgument().
+        // For `=&`, visitAssignRef() forgets it after the assignment)
+        if ($forget_property_type && !($is_argument && $node->kind === ast\AST_PROP)) {
+            AssignmentVisitor::forgetLocalTypeOfReferencedProperty($this->context, $node);
+        }
         $kind = $node->kind;
         if ($kind === ast\AST_VAR) {
             $this->createVariableForReference($node, null, $report_undefined);

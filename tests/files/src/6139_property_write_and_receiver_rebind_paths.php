@@ -109,3 +109,60 @@ class Shaped {
     public array $data = [];
 }
 function dimAfterAssignment(Shaped $obj): void { $obj->data = ['a' => 'x']; $obj->data['b'] = 'y'; takesString($obj->data['a']); }
+
+// A reference to a property or to an offset of it: what is written through the reference is not tracked,
+// so the type inferred for the property is forgotten (the declared type `array` is used)
+class Container {
+    public array $data = [];
+    public function referenceToOffsetOfThis(): int {
+        $this->data = ['a' => 'x'];
+        $r = &$this->data['a'];
+        $r = [];
+        return count($this->data['a']);
+    }
+    public function foreachByReferenceOfThis(): int {
+        $this->data = ['a' => 'x'];
+        foreach ($this->data as &$v) {
+            $v = [];
+        }
+        return count($this->data['a']);
+    }
+}
+function referenceToOffset(Container $obj): int {
+    $obj->data = ['a' => 'x'];
+    $r = &$obj->data['a'];
+    $r = [];
+    return count($obj->data['a']);
+}
+function foreachByReference(Container $obj): int {
+    $obj->data = ['a' => 'x'];
+    foreach ($obj->data as &$v) {
+        $v = [];
+    }
+    return count($obj->data['a']);
+}
+function foreachByReferenceOfOffset(Container $obj): int {
+    $obj->data = ['a' => ['x']];
+    foreach ($obj->data['a'] as &$v) {
+        $v = [];
+    }
+    return count($obj->data['a'][0]);
+}
+function byReferenceArgumentOffset(Container $obj): int {
+    $obj->data = ['a' => 'x'];
+    sort($obj->data['a']);  // reported: a string is passed
+    preg_match('/x/', 'x', $obj->data['a']);
+    return count($obj->data['a']);
+}
+function referenceInArray(Container $obj): int {
+    $obj->data = ['a' => 'x'];
+    $refs = [&$obj->data];
+    $refs[0] = ['a' => []];
+    return count($obj->data['a']);
+}
+function referenceDestructuring(Container $obj): int {
+    $obj->data = ['a' => 'x'];
+    ['a' => &$r] = $obj->data;
+    $r = [];
+    return count($obj->data['a']);
+}

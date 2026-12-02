@@ -2913,6 +2913,16 @@ class AssignmentVisitor extends AnalysisVisitor
             }
             return $context;
         }
+        if ($node->kind === ast\AST_REF) {
+            return self::withoutLocalTypeOfWrittenPropertyNode($context, $node->children['var']);
+        }
+        // `$x->prop['k']['j']` (a reference to an offset, or an offset that is written in a way that is not tracked) changes `$x->prop`
+        while ($node->kind === ast\AST_DIM) {
+            $node = $node->children['expr'];
+            if (!$node instanceof Node) {
+                return $context;
+            }
+        }
         if ($node->kind !== ast\AST_PROP) {
             return $context;
         }
@@ -2932,6 +2942,32 @@ class AssignmentVisitor extends AnalysisVisitor
             return $context;
         }
         return $context->withoutVariablePropertyOverrides($variable_name, [$property_name]);
+    }
+
+    /**
+     * Forgets, modifying $context, the type inferred in this scope for the property that a reference is taken to,
+     * or to an offset of which (`$r = &$x->prop['k']`, `[&$x->prop]`, `f($x->prop['k'])` for a reference parameter).
+     * Writes through the reference are not tracked, so the declared type of the property is used.
+     */
+    public static function forgetLocalTypeOfReferencedProperty(Context $context, Node $node): void
+    {
+        $new_context = self::withoutLocalTypeOfWrittenPropertyNode($context, $node);
+        if ($new_context === $context) {
+            return;
+        }
+        while ($node->kind === ast\AST_DIM || $node->kind === ast\AST_REF) {
+            $inner = $node->kind === ast\AST_REF ? $node->children['var'] : $node->children['expr'];
+            if (!$inner instanceof Node) {
+                return;
+            }
+            $node = $inner;
+        }
+        $expr = $node->children['expr'] ?? null;
+        $property_name = $node->children['prop'] ?? null;
+        $variable_name = $expr instanceof Node ? ($expr->children['name'] ?? null) : null;
+        if (\is_string($variable_name) && \is_string($property_name)) {
+            $context->setPropertyTypeInPlace($variable_name, $property_name, null);
+        }
     }
 
     /**

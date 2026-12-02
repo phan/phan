@@ -15,3 +15,7 @@
 %s:83 PhanUnusedVariableCaughtException Unused definition of variable $e as a caught exception
 %s:85 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
 %s:91 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:153 PhanTypeMismatchArgumentInternalReal Argument 1 ($array) is $obj->data['a'] of type string but \sort() takes array
+%s:160 PhanUnusedVariable Unused definition of variable $refs
+%s:165 PhanUnusedVariable Unused definition of variable $r
+%s:166 PhanUnusedVariable Unused definition of variable $r

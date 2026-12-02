@@ -1632,6 +1632,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if ($value_node instanceof Node) {
             // `foreach ($values as $x->prop)` assigns the property: the type inferred for it before no longer applies
             $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($inner_context, $value_node);
+            if ($value_node->kind === ast\AST_REF) {
+                // `foreach ($x->prop as &$value)`: the elements of the property are written through the reference
+                $inner_context = AssignmentVisitor::withoutLocalTypeOfWrittenPropertyNode($inner_context, $expr_node);
+            }
             $inner_context = $this->analyzeAndGetUpdatedContext($inner_context, $node, $value_node);
         }
         $key_node = $node->children['key'];
