@@ -28,6 +28,7 @@ use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
+use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
@@ -2032,6 +2033,54 @@ trait ConditionVisitorUtil
             $context->addScopeVariable($variable);
         }
         return $variable;
+    }
+
+    /**
+     * Returns the lowercase name of the global function that a call of kind ast\AST_CALL calls,
+     * or null if it may call a function of a namespace instead (e.g. `in_array()` in a namespace that declares its own `in_array()`,
+     * or `in_array()` with `use function Foo\in_array;`). This is for the functions that the condition visitors treat specially.
+     */
+    public static function getGlobalFunctionName(Node $node, Context $context, CodeBase $code_base): ?string
+    {
+        $expr = $node->children['expr'];
+        if (!$expr instanceof Node || $expr->kind !== ast\AST_NAME) {
+            return null;
+        }
+        $name = $expr->children['name'];
+        if (!\is_string($name)) {
+            return null;
+        }
+        $namespace = \ltrim($context->getNamespace(), '\\');
+        $flags = $expr->flags;
+        if ($flags & ast\flags\NAME_RELATIVE) {
+            // `namespace\foo()`
+            return $namespace === '' && !\str_contains($name, '\\') ? \strtolower($name) : null;
+        }
+        if ($flags & ast\flags\NAME_NOT_FQ) {
+            if (\str_contains($name, '\\')) {
+                // A qualified name, relative to the namespace or to an imported namespace
+                return null;
+            }
+            if ($context->hasNamespaceMapFor(ast\flags\USE_FUNCTION, $name)) {
+                $fqsen = $context->getNamespaceMapFor(ast\flags\USE_FUNCTION, $name);
+                if (\ltrim($fqsen->getNamespace(), '\\') !== '') {
+                    return null;
+                }
+                return \strtolower($fqsen->getName());
+            }
+            if ($namespace !== '') {
+                try {
+                    if ($code_base->hasFunctionWithFQSEN(FullyQualifiedFunctionName::make($namespace, $name))) {
+                        return null;
+                    }
+                } catch (FQSENException) {
+                    return null;
+                }
+            }
+            return \strtolower($name);
+        }
+        $name = \ltrim($name, '\\');
+        return \str_contains($name, '\\') ? null : \strtolower($name);
     }
 
     /**

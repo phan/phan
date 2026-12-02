@@ -9,6 +9,7 @@ use Closure;
 use Exception;
 use InvalidArgumentException;
 use Phan\Analysis\ConvergenceWorklist;
+use Phan\Analysis\CorrelatedDefinedness;
 use Phan\Analysis\EmitOnlyChecks;
 use Phan\Analysis\LazyInheritedMethods;
 use Phan\Analysis\LazyInheritedMethodsEligibility;
@@ -490,6 +491,7 @@ class Phan implements IgnoredFilesFilterInterface
 
         $request = null;
         Type::clearAllMemoizations();
+        CorrelatedDefinedness::reset();
         if ($is_undoable_request) {
             if (!$code_base->isUndoTrackingEnabled()) {
                 throw new AssertionError("Expected undo tracking to be enabled");

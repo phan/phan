@@ -52,6 +52,14 @@ class FallbackMethodTypesVisitor extends AnalysisVisitor
         }
     }
 
+    /**
+     * @return ?Node in quick mode, the node of the function $func while it is analyzed (see setNodeBeingAnalyzed())
+     */
+    public static function getNodeBeingAnalyzed(FunctionInterface $func): ?Node
+    {
+        return self::$nodes_being_analyzed[$func] ?? null;
+    }
+
     /** @var associative-array<mixed, list<UnionType>> the list of union types assigned to a variable */
     public $known_types = [];
     /** @var associative-array<mixed, true> the set of variables with unknown types */

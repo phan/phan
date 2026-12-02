@@ -50,7 +50,7 @@ class IdenticalCondition implements BinaryCondition
         if ($value instanceof UnionType) {
             return null;
         }
-        $function_name = ConditionVisitor::getFunctionName($call_node);
+        $function_name = ConditionVisitor::getGlobalFunctionName($call_node, $visitor->getContext(), $visitor->getCodeBase());
         if (\is_string($function_name) && \strcasecmp($function_name, 'count') === 0) {
             if (!\is_int($value)) {
                 return null;

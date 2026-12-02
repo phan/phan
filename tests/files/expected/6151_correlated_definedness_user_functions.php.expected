@@ -1,0 +1,3 @@
+%s:22 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
+%s:31 PhanImpossibleCondition Impossible attempt to cast false of type false to truthy
+%s:41 PhanPossiblyUndeclaredVariable Variable $v is possibly undeclared
