@@ -1,0 +1,8 @@
+%s:46 PhanMissingRequireFile Missing required file "%s6167_missing_unguarded.php"
+%s:48 PhanMissingRequireFile Missing required file "%s6167_missing_different.php"
+%s:53 PhanMissingRequireFile Missing required file "%s6167_missing_g.php"
+%s:56 PhanMissingRequireFile Missing required file "%s6167_missing_h.php"
+%s:59 PhanMissingRequireFile Missing required file "%s6167_missing_i.php"
+%s:63 PhanMissingRequireFile Missing required file "%s6167_missing_j.php"
+%s:68 PhanMissingRequireFile Missing required file "%s6167_missing_k.php"
+%s:74 PhanMissingRequireFile Missing required file "%s6167_missing_l.php"
