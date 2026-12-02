@@ -2047,9 +2047,14 @@ final class ProjectScanner
             }
             return null;
         };
+        // (The nesting of `[` in an attribute group `#[...]`, 0 outside of one: there, a name before `(` is an attribute, not a function)
+        $attribute_brackets = 0;
         for ($i = 0; $i < $count; $i++) {
             $token = $tokens[$i];
             if (is_string($token)) {
+                if ($attribute_brackets > 0 && ($token === '[' || $token === ']')) {
+                    $attribute_brackets += $token === '[' ? 1 : -1;
+                }
                 if ($token === '{') {
                     $depth++;
                     if ($class_keyword_seen) {
@@ -2073,6 +2078,9 @@ final class ProjectScanner
                 case \T_WHITESPACE:
                 case \T_COMMENT:
                     continue 2;
+                case \T_ATTRIBUTE:
+                    $attribute_brackets = 1;
+                    break;
                 case \T_DOC_COMMENT:
                     foreach (self::extractDocCommentTypeNames($text) as $name) {
                         $referenced[$resolve($name)] = true;
@@ -2147,7 +2155,7 @@ final class ProjectScanner
                         isset(self::NOT_CLASS_NAMES[\strtolower($text)])) {
                         break;
                     }
-                    if ($previous !== \T_NEW && $next_significant($i) === '(') {
+                    if ($previous !== \T_NEW && $attribute_brackets === 0 && $next_significant($i) === '(') {
                         // A call of a function
                         break;
                     }

@@ -1322,7 +1322,8 @@ final class InitializerProjectTest extends TestBase
     /**
      * In the closure of the kept parts of a huge package, a `use` inside a class body uses a trait (resolved against the namespace
      * and the imports), it doesn't import a name. Closures' `use (...)` and comments refer to nothing; doc comments (which Phan reads)
-     * resolve like code, and a string is a fully qualified name (`'Other5\Thing'` is not in `Huge\Service`).
+     * resolve like code, and a string is a fully qualified name (`'Other5\Thing'` is not in `Huge\Service`). The attributes of a group
+     * with arguments (`#[Metadata(), Other6\Flag([1, 2]), Marker]`) are class names, not calls of functions.
      */
     public function testHugePackagePruningKeepsUsedTraits(): void
     {
@@ -1339,6 +1340,7 @@ final class InitializerProjectTest extends TestBase
                 namespace Huge\Service;
                 use Huge\Service\Drive as D;
                 // Other1\Thing is mentioned in a comment
+                #[Metadata(), Other6\Flag([1, 2]), Marker]
                 class Mail {
                     use SharedTrait;
                     use D\Sync;
@@ -1348,7 +1350,7 @@ final class InitializerProjectTest extends TestBase
                 }
                 PHP,
         ];
-        foreach (['SharedTrait', 'Drive', 'Calendar', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+        foreach (['SharedTrait', 'Drive', 'Calendar', 'Metadata', 'Marker', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
             $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
             $tree["vendor/huge/services/src/$service/Thing.php"] = "<?php\n";
         }
@@ -1359,10 +1361,16 @@ final class InitializerProjectTest extends TestBase
             'vendor/huge/services/src/Drive',
             'vendor/huge/services/src/Drive.php',
             'vendor/huge/services/src/Mail.php',
+            'vendor/huge/services/src/Marker',
+            'vendor/huge/services/src/Marker.php',
+            'vendor/huge/services/src/Metadata',
+            'vendor/huge/services/src/Metadata.php',
             'vendor/huge/services/src/Other3',
             'vendor/huge/services/src/Other3.php',
             'vendor/huge/services/src/Other4',
             'vendor/huge/services/src/Other4.php',
+            'vendor/huge/services/src/Other6',
+            'vendor/huge/services/src/Other6.php',
             'vendor/huge/services/src/SharedTrait',
             'vendor/huge/services/src/SharedTrait.php',
         ], $huge, $output);
