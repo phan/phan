@@ -16,7 +16,7 @@ use App\Models\User;
  */
 function review6(User $user, $user_or_object, $user_or_mixed, $user_or_template, TaggedBuilder $tagged): void
 {
-    // A relation property may be null for existence checks and `?->` (the plugin does not know): nothing is redundant
+    // A relation property may be null: the existence checks are not redundant (the cast after `?->` is, as for an (at)property: see 011)
     if (isset($user->profile)) {
         echo 'set';
     }

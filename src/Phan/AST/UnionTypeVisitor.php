@@ -3982,9 +3982,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                 $suggestion
             );
         } catch (UnanalyzableMagicPropertyException $exception) {
-            $class = $exception->getClass();
-            return $this->getMagicPropertyTypeFromPlugins($node, $exception->getPropName())
-                ?? $class->getMethodByName($this->code_base, '__get')->getUnionType();
+            $get_type = $exception->getClass()->getMethodByName($this->code_base, '__get')->getUnionType();
+            // A type from a plugin is not guaranteed at run time: the real type is still that of __get()
+            return $this->getMagicPropertyTypeFromPlugins($node, $exception->getPropName())?->withRealTypeSet($get_type->getRealTypeSet()) ?? $get_type;
         } catch (NodeException) {
             // Swallow it. There are some constructs that we
             // just can't figure out.
@@ -4014,28 +4014,6 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return UnionType::empty();
-    }
-
-    /**
-     * Returns true if $node reads an instance property that no class of the object declares, through `__get()`
-     * (only when a plugin may give such properties a type: see MagicPropertyCapability)
-     */
-    private function isPropertyReadThroughMagicGetter(mixed $node): bool
-    {
-        if (!($node instanceof Node) || $node->kind !== ast\AST_PROP || !\is_string($node->children['prop']) ||
-                !($node->children['expr'] instanceof Node) || !ConfigPluginSet::instance()->hasMagicPropertyPlugins()) {
-            return false;
-        }
-        try {
-            foreach ($this->classListFromNode($node->children['expr']) as $class) {
-                if ($class->hasPropertyWithName($this->code_base, $node->children['prop']) || !$class->hasGetMethod($this->code_base)) {
-                    return false;
-                }
-            }
-        } catch (Exception) {
-            return false;
-        }
-        return true;
     }
 
     /**
@@ -4473,8 +4451,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         if ($expr_type->isNull()) {
             return NullType::instance(false)->asRealUnionType();
         }
-        if ($expr_type->containsNullableOrUndefined() || $this->isPropertyReadThroughMagicGetter($node->children['expr'])) {
-            // (A property that only __get() has, e.g. a type that a plugin gives it, may be null: `$post->author?->name()`)
+        if ($expr_type->containsNullableOrUndefined()) {
             return $result->nullableClone();
         }
         return $result;

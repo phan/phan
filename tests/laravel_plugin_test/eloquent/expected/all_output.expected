@@ -125,6 +125,7 @@ src/009_review5.php:16 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/009_review5.php:17 PhanDebugAnnotation @phan-debug-var requested for variable $instance - it has union type (empty union type)
 src/009_review5.php:28 PhanDebugAnnotation @phan-debug-var requested for variable $user - it has union type \App\Models\User
 src/010_review6.php:27 PhanDebugAnnotation @phan-debug-var requested for variable $public - it has union type bool(real=bool)
+src/010_review6.php:27 PhanRedundantCondition Redundant attempt to cast $user->profile?->isPublic() of type bool to bool
 src/010_review6.php:30 PhanDebugAnnotation @phan-debug-var requested for variable $where_object - it has union type (empty union type)
 src/010_review6.php:31 PhanDebugAnnotation @phan-debug-var requested for variable $posts_object - it has union type mixed|null
 src/010_review6.php:32 PhanDebugAnnotation @phan-debug-var requested for variable $where_mixed - it has union type (empty union type)
@@ -135,3 +136,5 @@ src/010_review6.php:40 PhanDebugAnnotation @phan-debug-var requested for variabl
 src/010_review6.php:41 PhanDebugAnnotation @phan-debug-var requested for variable $where_in - it has union type (empty union type)
 src/010_review6.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $open - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Ledger>
 src/010_review6.php:43 PhanDebugAnnotation @phan-debug-var requested for variable $where - it has union type \Illuminate\Database\Eloquent\Builder<\App\Models\Ledger>
+src/011_review7.php:12 PhanDebugAnnotation @phan-debug-var requested for variable $profile - it has union type \App\Models\Profile
+src/011_review7.php:14 PhanRedundantCondition Redundant attempt to cast $user->profile?->isPublic() of type bool to bool
