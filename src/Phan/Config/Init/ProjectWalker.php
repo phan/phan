@@ -17,9 +17,7 @@ use function substr;
  * (`composer.json`, a license file, `thirdpartylibs.xml`, ...).
  *
  * Directories whose names start with `.`, `node_modules` and `bower_components`, symlinked directories and the directories passed as
- * skipped are not entered. A symlinked directory that is a configured root (an autoload directory, which Phan follows), or that contains
- * one, is entered under its configured name, unless it leads to a directory that contains the project. (The configured paths are
- * finite, so this ends.) The walk stops after MAX_ENTRIES directory entries.
+ * skipped are not entered. The walk stops after MAX_ENTRIES directory entries.
  * Nothing here emits PHP warnings (Phan's error handler treats a warning as a crash).
  *
  * @internal
@@ -77,51 +75,13 @@ final class ProjectWalker
      * @param array<string,true> $skipped relative directories (with `/`) that are not entered (e.g. the vendor directory)
      * @param list<string> $outside_roots directories outside of the project that are walked too, as relative paths (`../src`)
      * or absolute paths (when there is no relative path, e.g. on another drive): their walked paths start with these
-     * @param list<string> $configured_roots the relative directories that the configuration lists (e.g. autoload directories):
-     * these and the directories that contain them are entered even if they are symlinks
      */
     public function __construct(
         private readonly string $root,
         private readonly array $skipped,
         private readonly int $max_entries = self::MAX_ENTRIES,
-        private readonly array $outside_roots = [],
-        array $configured_roots = []
+        private readonly array $outside_roots = []
     ) {
-        foreach ($configured_roots as $configured_root) {
-            $parts = \explode('/', $configured_root);
-            for ($i = 1; $i <= count($parts); $i++) {
-                $this->followed_links[\implode('/', \array_slice($parts, 0, $i))] = true;
-            }
-        }
-    }
-
-    /** @var array<string,true> the relative paths that are entered even if they are symlinks (the configured roots and their parents) */
-    private array $followed_links = [];
-
-    /** @var ?string the real path of the project (with a trailing `/`) */
-    private ?string $real_root = null;
-
-    /**
-     * Returns true if the symlinked directory is to be entered: it is a configured root (or contains one), and its target doesn't
-     * contain the project. It is walked under its configured name even if its target is walked too (as Phan parses it under that
-     * name: the code is scanned and the coverage is computed for the configured path).
-     */
-    private function shouldFollowLink(string $relative, string $absolute): bool
-    {
-        if (!isset($this->followed_links[$relative])) {
-            return false;
-        }
-        $target = self::realPath($absolute);
-        return $target !== null && $this->real_root !== null && !\str_starts_with($this->real_root, $target);
-    }
-
-    /**
-     * @return ?string the real path with `/` and a trailing `/`, or null if it can't be resolved
-     */
-    private static function realPath(string $path): ?string
-    {
-        $real = \realpath($path);
-        return $real === false ? null : \rtrim(\str_replace('\\', '/', $real), '/') . '/';
     }
 
     /**
@@ -130,7 +90,6 @@ final class ProjectWalker
     public function walk(): void
     {
         $remaining = $this->max_entries;
-        $this->real_root = self::realPath($this->root);
         // (The project first, then the directories outside of it)
         /** @var list<string> $stack */
         $stack = \array_merge(\array_reverse($this->outside_roots), ['']);
@@ -149,7 +108,7 @@ final class ProjectWalker
                 $path = $absolute . '/' . $entry;
                 if (\is_dir($path)) {
                     if ($entry[0] === '.' || isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) || isset($this->skipped[$prefix . $entry]) ||
-                        (\is_link($path) && !$this->shouldFollowLink($prefix . $entry, $path))) {
+                        \is_link($path)) {
                         continue;
                     }
                     $subdirectories[] = $entry;

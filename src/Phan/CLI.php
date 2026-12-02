@@ -1816,14 +1816,14 @@ class CLI
     If composer.json has no usable "autoload" (or covers less than two
     thirds of the project's PHP files), or there is no composer.json,
     the top-level directories with PHP files are used instead.
-  - Composer packages (parsed, not analyzed): the packages that the
-    project needs outside of development (the "require" section and what
-    it requires, from installed.json). Packages that only "require-dev"
-    needs are left out, unless the analyzed code uses their namespaces.
-    Of a huge package required indirectly (more than 5,000 PHP files, e.g.
-    google/apiclient-services), only the namespaces the code uses are parsed.
+  - Composer packages (parsed, not analyzed): every package installed in
+    the vendor directory (from installed.json, also those of
+    "require-dev"). Of a huge package required indirectly (more than
+    5,000 PHP files, e.g. google/apiclient-services), only the namespaces
+    the code uses are parsed.
   - Tests are excluded with exclude_file_regex: the "autoload-dev"
-    directories, "exclude-from-classmap", and directories named tests/Tests
+    directories, the "exclude-from-classmap" patterns that name test,
+    fixture or third-party directories, and directories named tests/Tests
     (or test/spec with test files) in the project's directories.
   - Copies of other projects in the project's directories (nested vendor/
     directories, 3rdparty/, Composer packages of other vendors,

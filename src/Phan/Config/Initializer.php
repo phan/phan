@@ -432,8 +432,7 @@ EOT;
         }
         $has_test_exclusions = count($scanner->excluded_tests) > 0;
         if ($has_test_exclusions) {
-            $exclude_comments[] = 'To analyze the tests too, remove their part of this regex and add the packages they need (e.g. `vendor/phpunit/phpunit/src`)';
-            $exclude_comments[] = 'to directory_list (phan --init leaves out the packages that only require-dev needs).';
+            $exclude_comments[] = 'To analyze the tests too, remove their part of this regex.';
         }
         $exclude_file_regex = count($exclude_patterns) > 0 ? '@' . \implode('|', $exclude_patterns) . '@' : null;
         if (count($exclude_comments) > 0) {
@@ -572,11 +571,8 @@ EOT;
             $directory_comments[] = 'Remove what is not a part of the project, and add the directories of third-party code to exclude_analysis_directory_list.';
         }
         if ($scanner->vendor_dir !== null && $scanner->used_installed_json) {
-            $directory_comments[] = "The directories of {$scanner->package_count} Composer packages that the project needs outside of development (from {$scanner->vendor_dir}/composer/installed.json) are parsed,";
-            $directory_comments[] = "but not analyzed (see exclude_analysis_directory_list). The {$scanner->dev_package_count} packages that only require-dev needs (e.g. test and analysis tools) are left out.";
-            if (count($scanner->dev_packages_used) > 0) {
-                $directory_comments[] = '(Packages of require-dev whose namespaces the analyzed code uses are parsed too: ' . \implode(', ', $scanner->dev_packages_used) . ')';
-            }
+            $directory_comments[] = "The directories of the {$scanner->package_count} installed Composer packages (from {$scanner->vendor_dir}/composer/installed.json, also those of require-dev) are parsed,";
+            $directory_comments[] = "but not analyzed (see exclude_analysis_directory_list).";
             foreach ($scanner->huge_packages as $description) {
                 $directory_comments[] = "Parsed in part: $description";
             }
@@ -626,16 +622,12 @@ EOT;
             $scanner->discovery !== null ? ' (discovered: ' . $scanner->discovery . ')' : ''
         );
         if ($scanner->vendor_dir !== null) {
-            if ($scanner->used_installed_json && $scanner->package_count === 0) {
-                $summary[] = "- Composer packages: none are needed outside of development; {$scanner->dev_package_count} only needed by require-dev are left out";
-            } elseif ($scanner->used_installed_json) {
+            if ($scanner->used_installed_json) {
                 $summary[] = \sprintf(
-                    '- Composer packages (parsed, not analyzed): %d (%d required directly, %d indirectly%s); %d only needed by require-dev are left out',
+                    '- Composer packages (parsed, not analyzed): %d (%d required directly by "require", %d others, also of require-dev)',
                     $scanner->package_count,
                     $scanner->direct_package_count,
-                    $scanner->package_count - $scanner->direct_package_count,
-                    count($scanner->dev_packages_used) > 0 ? ', including ' . count($scanner->dev_packages_used) . ' of require-dev that the code uses: ' . self::describeList($scanner->dev_packages_used, 4) : '',
-                    $scanner->dev_package_count
+                    $scanner->package_count - $scanner->direct_package_count
                 );
             } else {
                 $summary[] = \sprintf('- Composer packages (parsed, not analyzed): the %d packages that composer.json requires (%s/composer/installed.json was not found)', $scanner->package_count, $scanner->vendor_dir);

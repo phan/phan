@@ -180,14 +180,16 @@ final class InitializerProjectTest extends TestBase
             'vendor/acme/direct/src',
             'vendor/acme/indirect/lib',
             'vendor/acme/indirect/src',
+            'vendor/phpunit/phpunit/src',
             'vendor/pragmarx/google2fa-laravel/src',
+            'vendor/sebastian/diff/src',
         ], $settings['directory_list']);
         $this->assertSame(['vendor/acme/indirect/functions.php', 'vendor/acme/logger/Logger.php'], $settings['file_list']);
         $this->assertSame(['vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
         $this->assertSame('@^vendor/.*/(tests?|Tests)/@', $settings['exclude_file_regex']);
         $this->assertStringNotContainsString('WARNING', $output);
         $this->assertStringNotContainsString('does not exist', $output);
-        $this->assertStringContainsString('- Composer packages (parsed, not analyzed): 6 (4 required directly, 2 indirectly); 2 only needed by require-dev are left out', $output);
+        $this->assertStringContainsString('- Composer packages (parsed, not analyzed): 8 (4 required directly by "require", 4 others, also of require-dev)', $output);
         $this->assertSame('8.2', $settings['minimum_target_php_version']);
     }
 
@@ -203,7 +205,9 @@ final class InitializerProjectTest extends TestBase
             'deps/acme/direct/src',
             'deps/acme/indirect/lib',
             'deps/acme/indirect/src',
+            'deps/phpunit/phpunit/src',
             'deps/pragmarx/google2fa-laravel/src',
+            'deps/sebastian/diff/src',
             'src',
         ], $settings['directory_list']);
         $this->assertSame(['deps/', '.phan/'], $settings['exclude_analysis_directory_list']);
@@ -246,62 +250,6 @@ final class InitializerProjectTest extends TestBase
         $this->assertNull(InstalledPackages::load("$root/missing"));
         $this->assertSame('/a/c', InstalledPackages::normalizeAbsolutePath('/a/b/../c/./'));
         $this->assertSame('C:/a/c', InstalledPackages::normalizeAbsolutePath('C:\\a\\b\\..\\c'));
-    }
-
-    /**
-     * A package that only require-dev needs is parsed when the analyzed code uses its namespace (psr-4/psr-0 prefixes, or classes of
-     * autoload_classmap.php), but not when only tests use it, and not for a prefix that is also the project's own (laravel/pint's `App\`).
-     * The files that a package's autoload.files include in the package are parsed too, and so is Composer's InstalledVersions.
-     */
-    public function testDevPackagesUsedByTheCode(): void
-    {
-        $packages = [
-            ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['files' => ['loader.php']]],
-            ['name' => 'behat/behat', 'install-path' => '../behat/behat', 'require' => ['behat/gherkin' => '*'], 'autoload' => ['psr-4' => ['Behat\\Behat\\' => 'src/Behat/Behat/']]],
-            ['name' => 'behat/gherkin', 'install-path' => '../behat/gherkin', 'autoload' => ['psr-4' => ['Behat\\Gherkin\\' => 'src/']]],
-            ['name' => 'tecnickcom/tcpdf', 'install-path' => '../tecnickcom/tcpdf', 'autoload' => ['classmap' => ['tcpdf.php']]],
-            ['name' => 'tracy/tracy', 'install-path' => '../tracy/tracy', 'autoload' => ['classmap' => ['src']]],
-            ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['classmap' => ['src/']]],
-            ['name' => 'laravel/pint', 'install-path' => '../laravel/pint', 'autoload' => ['psr-4' => ['App\\' => 'app/']]],
-            ['name' => 'pclzip/pclzip', 'install-path' => '../pclzip/pclzip', 'autoload' => ['classmap' => ['pclzip.lib.php']]],
-        ];
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json([
-                'require' => ['acme/lib' => '*'],
-                'require-dev' => ['behat/behat' => '*', 'tecnickcom/tcpdf' => '*', 'tracy/tracy' => '*', 'phpunit/phpunit' => '*', 'laravel/pint' => '*', 'pclzip/pclzip' => '*'],
-                'autoload' => ['psr-4' => ['App\\' => 'app/']],
-            ]),
-            'app/Behat/FeatureContext.php' => "<?php\nnamespace App\\Behat;\nuse Behat\\Behat\\Context\\Context;\nuse App\\Models\\User;\nclass FeatureContext implements Context {}\n",
-            'app/Pdf/Writer.php' => "<?php\nnamespace App\\Pdf;\nuse Tracy;\nclass Writer { public function f(): \\TCPDF { Tracy\\Debugger::log(1); return new \\TCPDF(); } }\n",
-            'app/Models/User.php' => "<?php\nnamespace App\\Models;\nclass User {}\n",
-            // (A copy of PclZip in the project: the dev package that has the same class is not needed)
-            'app/Shared/pclzip.lib.php' => "<?php\nclass PclZip {}\nfunction pcl(): \\PclZip { return new \\PclZip(); }\n",
-            'app/Tests/UserTest.php' => "<?php\nnamespace App\\Tests;\nclass UserTest extends \\PHPUnit\\Framework\\TestCase {}\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson($packages)),
-            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'PHPUnit\\\\Framework\\\\TestCase' => \$vendorDir . '/phpunit/phpunit/src/Framework/TestCase.php',\n    'TCPDF' => \$vendorDir . '/tecnickcom/tcpdf/tcpdf.php',\n    'Tracy\\\\Debugger' => \$vendorDir . '/tracy/tracy/src/Debugger.php',\n    'PclZip' => \$vendorDir . '/pclzip/pclzip/pclzip.lib.php',\n);\n",
-            'vendor/composer/InstalledVersions.php' => "<?php\nnamespace Composer;\nclass InstalledVersions {}\n",
-            'vendor/acme/lib/loader.php' => "<?php\nif (PHP_VERSION_ID >= 80400) {\n    require_once __DIR__ . '/8.4/functions.php';\n} else {\n    require_once __DIR__ . '/8.1/functions.php';\n}\nrequire_once __DIR__ . '/../../other/outside.php';\n",
-            'vendor/acme/lib/8.1/functions.php' => "<?php\nfunction acme() {}\n",
-            'vendor/acme/lib/8.4/functions.php' => "<?php\nfunction acme() {}\n",
-            'vendor/other/outside.php' => "<?php\n",
-            'vendor/behat/behat/src/Behat/Behat/Context/Context.php' => "<?php\n",
-            'vendor/behat/gherkin/src/Parser.php' => "<?php\n",
-            'vendor/tecnickcom/tcpdf/tcpdf.php' => "<?php\nclass TCPDF {}\n",
-            'vendor/tracy/tracy/src/Debugger.php' => "<?php\n",
-            'vendor/phpunit/phpunit/src/Framework/TestCase.php' => "<?php\n",
-            'vendor/laravel/pint/app/Commands.php' => "<?php\n",
-            'vendor/pclzip/pclzip/pclzip.lib.php' => "<?php\nclass PclZip {}\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['app', 'vendor/behat/behat/src/Behat/Behat', 'vendor/behat/gherkin/src', 'vendor/tracy/tracy/src'], $settings['directory_list']);
-        $this->assertSame([
-            'vendor/acme/lib/8.1/functions.php',
-            'vendor/acme/lib/8.4/functions.php',
-            'vendor/acme/lib/loader.php',
-            'vendor/composer/InstalledVersions.php',
-            'vendor/tecnickcom/tcpdf/tcpdf.php',
-        ], $settings['file_list']);
-        $this->assertStringContainsString('including 3 of require-dev that the code uses: behat/behat, tecnickcom/tcpdf, tracy/tracy); 3 only needed by require-dev are left out', $output);
     }
 
     /**
@@ -508,7 +456,7 @@ final class InitializerProjectTest extends TestBase
             'vendor/phpunit/phpunit/src/TestCase.php' => "<?php\n",
         ]);
         [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['app', 'cli', 'data', 'lib', 'p'], $settings['directory_list']);
+        $this->assertSame(['app', 'cli', 'data', 'lib', 'p', 'vendor/phpunit/phpunit/src'], $settings['directory_list']);
         $this->assertSame(['constants.php', 'index.php'], $settings['file_list']);
         $this->assertSame(['vendor/', 'lib/marienfressinaud/lib_opml/', 'lib/phpgt/cssxpath/', 'lib/simplepie/', '.phan/'], $settings['exclude_analysis_directory_list']);
         $this->assertSame(['php', 'phtml'], $settings['analyzed_file_extensions']);
@@ -519,7 +467,7 @@ final class InitializerProjectTest extends TestBase
         $this->assertStringContainsString('lib/simplepie/ (the name of a well-known library)', $output);
         $this->assertStringContainsString('lib/marienfressinaud/lib_opml/ (the Composer package marienfressinaud/lib_opml)', $output);
         $this->assertStringContainsString('lib/phpgt/cssxpath/ (a license file and a README in a directory of libraries)', $output);
-        $this->assertStringContainsString('- Composer packages: none are needed outside of development; 1 only needed by require-dev are left out', $output);
+        $this->assertStringContainsString('- Composer packages (parsed, not analyzed): 1 (0 required directly by "require", 1 others, also of require-dev)', $output);
         $this->assertStringNotContainsString('WARNING', $output);
     }
 
@@ -598,7 +546,7 @@ final class InitializerProjectTest extends TestBase
 
     /**
      * When the autoload paths cover a small part of the project (Moodle, Joomla, Drupal), the top-level directories are added.
-     * A vendor directory inside a first-party directory is parsed through it, without the packages that only require-dev needs.
+     * A vendor directory inside a first-party directory is parsed through it (all of its packages), without the tests of the packages.
      */
     public function testPartialAutoloadAddsTopLevelDirectories(): void
     {
@@ -626,7 +574,7 @@ final class InitializerProjectTest extends TestBase
         [$settings, $output] = $this->runInit($root);
         $this->assertSame(['administrator', 'libraries'], $settings['directory_list']);
         $this->assertSame(['libraries/vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
-        $this->assertSame('@^libraries/vendor/.*/(tests?|Tests)/|^libraries/vendor/(?:bin/|phpunit/phpunit/)@', $settings['exclude_file_regex']);
+        $this->assertSame('@^libraries/vendor/.*/(tests?|Tests)/@', $settings['exclude_file_regex']);
         $this->assertStringContainsString('because the autoload paths of composer.json have only 1 of the 61 PHP files of the project', $output);
     }
 
@@ -681,7 +629,7 @@ final class InitializerProjectTest extends TestBase
 
     /**
      * When a first-party directory covers the project root (`classmap: ["."]`, psr-4 to `""`, --init-analyze-dir .),
-     * the PHP files at the top level are scanned for the packages and the class_alias() calls they use.
+     * the PHP files at the top level are scanned for the class_alias() calls they use, and the whole vendor directory is parsed through it.
      *
      * @dataProvider rootCoveredProvider
      * @param array<string,mixed> $autoload
@@ -706,10 +654,8 @@ final class InitializerProjectTest extends TestBase
         ]);
         [$settings, $output] = $this->runInit($root, $opts);
         $this->assertTrue($settings['enable_class_alias_support'], $output);
-        $this->assertStringContainsString('including 1 of require-dev that the code uses: behat/behat', $output);
-        // (behat/behat is not excluded with the packages that only require-dev needs; phpunit/phpunit is)
-        $this->assertDoesNotMatchRegularExpression($settings['exclude_file_regex'] ?? '@^$@', 'vendor/behat/behat/src/Context/Context.php');
-        $this->assertMatchesRegularExpression((string)$settings['exclude_file_regex'], 'vendor/phpunit/phpunit/src/TestCase.php');
+        $paths = ['vendor/behat/behat/src/Context/Context.php', 'vendor/phpunit/phpunit/src/TestCase.php'];
+        $this->assertSame($paths, self::parsedAmong($settings, $paths), $output);
         // The file is scanned once: the class_alias() call is counted once
         $this->assertStringContainsString("Found 1 class_alias() call with literal class names", $output);
     }
@@ -791,100 +737,6 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * A require-dev package with only a classmap is found through autoload_classmap.php, also when no require-dev package has a
-     * psr-4 or psr-0 prefix.
-     */
-    public function testClassmapDevPackageWithoutPrefixedDevPackages(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json(['require-dev' => ['tecnickcom/tcpdf' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
-            'src/Pdf.php' => "<?php\nnamespace App;\nclass Pdf { public function f(): \\TCPDF { return new \\TCPDF(); } }\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'tecnickcom/tcpdf', 'install-path' => '../tecnickcom/tcpdf', 'autoload' => ['classmap' => ['tcpdf.php']]],
-            ])),
-            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'TCPDF' => \$vendorDir . '/tecnickcom/tcpdf/tcpdf.php',\n);\n",
-            'vendor/tecnickcom/tcpdf/tcpdf.php' => "<?php\nclass TCPDF {}\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertContains('vendor/tecnickcom/tcpdf/tcpdf.php', $settings['file_list'], $output);
-    }
-
-    /**
-     * A require-dev package with a PEAR-style psr-0 prefix (`Less` for `Less_Parser`) is found from the global class names the code uses.
-     */
-    public function testPearStylePsr0DevPackage(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json(['require-dev' => ['wikimedia/less.php' => '*', 'other/lesson' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
-            'src/Css.php' => "<?php\nnamespace App;\nclass Css { public function f(): \\Less_Parser { return new \\Less_Parser(); } }\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'wikimedia/less.php', 'install-path' => '../wikimedia/less.php', 'autoload' => ['psr-0' => ['Less' => 'lib/']]],
-                ['name' => 'other/lesson', 'install-path' => '../other/lesson', 'autoload' => ['psr-0' => ['Les_' => 'lib/']]],
-            ])),
-            'vendor/wikimedia/less.php/lib/Less/Parser.php' => "<?php\n",
-            'vendor/other/lesson/lib/Les/X.php' => "<?php\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['src', 'vendor/wikimedia/less.php/lib'], $settings['directory_list'], $output);
-    }
-
-    /**
-     * A require-dev package is found through a namespace alias and through grouped imports.
-     */
-    public function testDevPackagesUsedThroughAliasesAndGroups(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json([
-                'require-dev' => ['acme/http' => '*', 'acme/helpers' => '*', 'acme/unused' => '*'],
-                'autoload' => ['psr-4' => ['App\\' => 'src/']],
-            ]),
-            'src/A.php' => "<?php\nnamespace App;\nuse Acme\\Tools as T;\nuse function Acme\\{Helpers\\format, Helpers\\parse};\nclass A { public function f() { return new T\\Http\\Client(); } }\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'acme/http', 'install-path' => '../acme/http', 'autoload' => ['psr-4' => ['Acme\\Tools\\Http\\' => 'src/']]],
-                ['name' => 'acme/helpers', 'install-path' => '../acme/helpers', 'autoload' => ['psr-4' => ['Acme\\Helpers\\' => 'src/']]],
-                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['psr-4' => ['Acme\\Unused\\' => 'src/']]],
-            ])),
-            'vendor/acme/http/src/Client.php' => "<?php\n",
-            'vendor/acme/helpers/src/functions.php' => "<?php\n",
-            'vendor/acme/unused/src/X.php' => "<?php\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['src', 'vendor/acme/helpers/src', 'vendor/acme/http/src'], $settings['directory_list'], $output);
-    }
-
-    /**
-     * A require-dev package with only autoload.files is used if the code imports or calls one of the functions or constants that
-     * those files (or the files that they include) declare: `use function Acme\Helpers\format;`, `\Acme\Assert\check()`.
-     * A function of another package's namespace that the package doesn't declare selects nothing, and so does a function of the
-     * project's own namespace (Filament's filament/support, a path package symlinked into vendor/, whose code is in directory_list).
-     */
-    public function testFilesOnlyDevPackagesUsedThroughFunctions(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json([
-                'require-dev' => ['acme/helpers' => '*', 'acme/assert' => '*', 'acme/unused' => '*', 'app/support' => '*'],
-                'autoload' => ['psr-4' => ['App\\' => 'src/']],
-            ]),
-            'src/A.php' => "<?php\nnamespace App;\nuse function Acme\\Helpers\\format;\nuse function App\\Support\\helper;\nuse const Acme\\Unused\\OTHER;\nclass A { public function f() { \\Acme\\Assert\\check(format('x')); } }\n",
-            'src/Support/helpers.php' => "<?php\nnamespace App\\Support;\n\nfunction helper() {}\n",
-            'vendor/app/support/helpers.php' => "<?php\nnamespace App\\Support;\n\nfunction helper() {}\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'acme/helpers', 'install-path' => '../acme/helpers', 'autoload' => ['files' => ['src/functions.php']]],
-                ['name' => 'acme/assert', 'install-path' => '../acme/assert', 'autoload' => ['files' => ['bootstrap.php']]],
-                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['files' => ['unused.php']]],
-                ['name' => 'app/support', 'install-path' => '../app/support', 'autoload' => ['files' => ['helpers.php']]],
-            ])),
-            'vendor/acme/helpers/src/functions.php' => "<?php\nnamespace Acme\\Helpers;\n\nfunction format(string \$s): string { return \$s; }\n",
-            'vendor/acme/assert/bootstrap.php' => "<?php\nrequire __DIR__ . '/lib/assert.php';\n",
-            'vendor/acme/assert/lib/assert.php' => "<?php\nnamespace Acme\\Assert;\n\nif (!function_exists('Acme\\Assert\\check')) {\n    function check(mixed \$x): void {}\n}\n",
-            'vendor/acme/unused/unused.php' => "<?php\nnamespace Acme\\Unused;\n\nconst NAME = 'x';\nfunction unused() {}\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['src'], $settings['directory_list'], $output);
-        $this->assertSame(['vendor/acme/assert/bootstrap.php', 'vendor/acme/assert/lib/assert.php', 'vendor/acme/helpers/src/functions.php'], $settings['file_list'], $output);
-    }
-
-    /**
      * Returns the files that the generated config parses (directory_list without what exclude_file_regex excludes, and file_list)
      * among the given paths. exclude_file_regex is matched against the files and their directories, as Phan does.
      *
@@ -956,25 +808,25 @@ final class InitializerProjectTest extends TestBase
         $root = $this->createTemporaryFileTree([
             'composer.json' => self::json(['autoload' => [
                 'classmap' => ['src/'],
-                'files' => ['src/generated/functions.php'],
-                'exclude-from-classmap' => ['src/generated/'],
+                'files' => ['src/Fixtures/functions.php'],
+                'exclude-from-classmap' => ['src/Fixtures/'],
             ]]),
             'src/App.php' => "<?php\n",
-            'src/generated/functions.php' => "<?php\nrequire_once __DIR__ . '/more.php';\nfunction generated() {}\n",
-            'src/generated/more.php' => "<?php\nfunction more() {}\n",
-            'src/generated/Unused.php' => "<?php\nclass Unused {}\n",
+            'src/Fixtures/functions.php' => "<?php\nrequire_once __DIR__ . '/more.php';\nfunction generated() {}\n",
+            'src/Fixtures/more.php' => "<?php\nfunction more() {}\n",
+            'src/Fixtures/Unused.php' => "<?php\nclass Unused {}\n",
             'vendor/composer/installed.json' => self::json(self::installedJson([])),
         ]);
         [$settings] = $this->runInit($root);
         $this->assertSame(
-            ['src/App.php', 'src/generated/functions.php', 'src/generated/more.php'],
-            self::parsedAmong($settings, ['src/App.php', 'src/generated/functions.php', 'src/generated/more.php', 'src/generated/Unused.php'])
+            ['src/App.php', 'src/Fixtures/functions.php', 'src/Fixtures/more.php'],
+            self::parsedAmong($settings, ['src/App.php', 'src/Fixtures/functions.php', 'src/Fixtures/more.php', 'src/Fixtures/Unused.php'])
         );
     }
 
     /**
-     * exclude-from-classmap only affects Composer's classmap: in a psr-4 root, Composer still autoloads the classes, so only patterns of
-     * tests, fixtures and dependencies are applied there.
+     * exclude-from-classmap only affects Composer's classmap (in a psr-4 root, Composer still autoloads the classes), so only the patterns
+     * that name a directory of tests, fixtures or dependencies are applied.
      */
     public function testExcludeFromClassmapInPsr4Root(): void
     {
@@ -998,8 +850,8 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * File-level patterns of exclude-from-classmap in a psr-4 root: a file that Composer still autoloads through psr-4 is parsed
-     * (`/src/Legacy.php`, `src/Old*.php`); test files and bundled third-party code are excluded.
+     * Patterns of exclude-from-classmap that name files are not applied (`/src/Legacy.php`, `src/Old*.php`, `src/*Test.php`, also in a
+     * directory of dependencies): such a file may be autoloaded through psr-4 anyway.
      */
     public function testFileLevelExcludeFromClassmapInPsr4Root(): void
     {
@@ -1016,10 +868,8 @@ final class InitializerProjectTest extends TestBase
             'vendor/composer/installed.json' => self::json(self::installedJson([])),
         ]);
         [$settings] = $this->runInit($root);
-        $this->assertSame(
-            ['src/App.php', 'src/Legacy.php', 'src/OldThing.php'],
-            self::parsedAmong($settings, ['src/App.php', 'src/Legacy.php', 'src/OldThing.php', 'src/AppTest.php', 'src/ThirdParty/Kint/Kint.php'])
-        );
+        $paths = ['src/App.php', 'src/Legacy.php', 'src/OldThing.php', 'src/AppTest.php', 'src/ThirdParty/Kint/Kint.php'];
+        $this->assertSame($paths, self::parsedAmong($settings, $paths));
     }
 
     /**
@@ -1410,63 +1260,6 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * Unqualified class names in a file without a namespace are global classes: `new TCPDF()`, `Smarty::x()`, extends, implements,
-     * instanceof, catch, parameter, return and property types and attributes select the require-dev packages that declare them.
-     * In a namespaced file, an unqualified class name is relative to the namespace and selects nothing.
-     */
-    public function testUnqualifiedGlobalClassReferences(): void
-    {
-        $forms = [
-            'newx' => 'NewX', 'staticx' => 'StaticX', 'basex' => 'BaseX', 'ifacex' => 'IfaceX', 'instx' => 'InstX', 'excx' => 'ExcX',
-            'paramx' => 'ParamX', 'retx' => 'RetX', 'propx' => 'PropX', 'attrx' => 'AttrX', 'nsx' => 'NsX',
-        ];
-        $packages = [];
-        $classmap = '';
-        $tree = [];
-        foreach ($forms as $package => $class) {
-            $packages[] = ['name' => "dev/$package", 'install-path' => "../dev/$package", 'autoload' => ['classmap' => ["$class.php"]]];
-            $classmap .= "    '$class' => \$vendorDir . '/dev/$package/$class.php',\n";
-            $tree["vendor/dev/$package/$class.php"] = "<?php\nclass $class {}\n";
-        }
-        $tree += [
-            'composer.json' => self::json(['require-dev' => \array_fill_keys(\array_map(static fn(string $p): string => "dev/$p", \array_keys($forms)), '*'), 'autoload' => ['classmap' => ['src/']]]),
-            'src/global.php' => <<<'PHP'
-                <?php
-                #[AttrX]
-                class Mine extends BaseX implements Countable, IfaceX
-                {
-                    private ?PropX $prop = null;
-                    public function f(ParamX|int $p): ?RetX
-                    {
-                        try {
-                            $x = new NewX();
-                            StaticX::create();
-                            return $x instanceof InstX ? null : null;
-                        } catch (\LogicException | ExcX $e) {
-                            return null;
-                        }
-                    }
-                    public function count(): int { return self::ONE + static::TWO; }
-                }
-                PHP,
-            'src/namespaced.php' => "<?php\nnamespace App;\nclass N { public function f() { return new NsX(); } }\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson($packages)),
-            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n$classmap);\n",
-        ];
-        $root = $this->createTemporaryFileTree($tree);
-        [$settings, $output] = $this->runInit($root);
-        $parsed = \array_values(\array_filter($settings['file_list'], static fn(string $f): bool => \str_starts_with($f, 'vendor/dev/')));
-        $expected = [];
-        foreach ($forms as $package => $class) {
-            if ($package !== 'nsx') {
-                $expected[] = "vendor/dev/$package/$class.php";
-            }
-        }
-        \sort($expected);
-        $this->assertSame($expected, $parsed, $output);
-    }
-
-    /**
      * The discovery of top-level directories uses the same rule for tests as everywhere: `tests`/`Tests` are tests by name,
      * `test` and `spec` only when they have files of tests (`spec/OpenApi.php` is production code).
      */
@@ -1529,7 +1322,7 @@ final class InitializerProjectTest extends TestBase
 
     /**
      * Autoload roots outside the project directory (`"App\\": "../src/"`, as in a monorepo) are kept as relative `../` paths,
-     * walked for tests and for the code that they use, and the exclusion patterns match them as Phan sees them.
+     * walked for tests, and the exclusion patterns match them as Phan sees them.
      */
     public function testAutoloadRootsOutsideTheProject(): void
     {
@@ -1550,72 +1343,10 @@ final class InitializerProjectTest extends TestBase
             'app/vendor/acme/unused/src/X.php' => "<?php\n",
         ]);
         [$settings, $output] = $this->runInit("$root/app");
-        $this->assertSame(['../src', 'lib', 'vendor/acme/dev/src'], $settings['directory_list'], $output);
+        $this->assertSame(['../src', 'lib', 'vendor/acme/dev/src', 'vendor/acme/unused/src'], $settings['directory_list'], $output);
         $this->assertSame(['../shared/helpers.php'], $settings['file_list']);
         $this->assertSame(['../src/App.php', 'lib/Local.php'], self::parsedAmong($settings, ['../src/App.php', '../src/Tests/AppTest.php', 'lib/Local.php']));
         $this->assertStringContainsString('First-party code (analyzed): 2 directories and 1 file with 3 PHP files', $output);
-    }
-
-    /**
-     * An autoload directory that is a symlink (`lib` → `../shared/lib`, and `src/Module` → `../../modules/module` inside a regular
-     * directory) is walked like Phan follows it: its tests are excluded and its code selects dev packages, also when it leads to a
-     * directory of the project that is not walked (`hidden` → `.store/hidden`). Other symlinks are not followed (`src/linked`, and
-     * `again/Module` in `again` → `src`, which is walked under its own name), nor a symlink to a directory that contains the project
-     * (`loop` → `.`).
-     */
-    public function testSymlinkedAutoloadRoots(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'app/composer.json' => self::json([
-                'require-dev' => ['acme/dev' => '*', 'acme/other' => '*', 'acme/unused' => '*'],
-                'autoload' => ['psr-4' => ['Lib\\' => 'lib/', 'App\\' => 'src/', 'Module\\' => 'src/Module/', 'Again\\' => 'again/', 'Loop\\' => 'loop/', 'Hidden\\' => 'hidden/']],
-            ]),
-            'app/.store/hidden/H.php' => "<?php\nnamespace Hidden;\nclass H {}\n",
-            'app/.store/hidden/tests/HTest.php' => "<?php\n",
-            'app/src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
-            'shared/lib/Lib.php' => "<?php\nnamespace Lib;\nuse Acme\\Dev\\Tool;\nclass Lib {}\n",
-            'shared/lib/Tests/LibTest.php' => "<?php\n",
-            'modules/module/M.php' => "<?php\nnamespace Module;\nuse Acme\\Other\\Thing;\nclass M {}\n",
-            'elsewhere/X.php' => "<?php\nnamespace Elsewhere;\nuse Acme\\Unused\\X;\n",
-            'app/vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
-                ['name' => 'acme/other', 'install-path' => '../acme/other', 'autoload' => ['psr-4' => ['Acme\\Other\\' => 'src/']]],
-                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['psr-4' => ['Acme\\Unused\\' => 'src/']]],
-            ])),
-            'app/vendor/acme/dev/src/Tool.php' => "<?php\n",
-            'app/vendor/acme/other/src/Thing.php' => "<?php\n",
-            'app/vendor/acme/unused/src/X.php' => "<?php\n",
-        ]);
-        $this->createSymlinkOrSkip("$root/shared/lib", "$root/app/lib");
-        $this->createSymlinkOrSkip("$root/modules/module", "$root/app/src/Module");
-        $this->createSymlinkOrSkip("$root/elsewhere", "$root/app/src/linked");
-        $this->createSymlinkOrSkip("$root/app/src", "$root/app/again");
-        $this->createSymlinkOrSkip("$root/app", "$root/app/loop");
-        $this->createSymlinkOrSkip("$root/app/.store/hidden", "$root/app/hidden");
-        [$settings, $output] = $this->runInit("$root/app");
-        $this->assertSame(['again', 'hidden', 'lib', 'loop', 'src', 'vendor/acme/dev/src', 'vendor/acme/other/src'], $settings['directory_list'], $output);
-        $this->assertSame(['hidden/H.php', 'lib/Lib.php'], self::parsedAmong($settings, ['hidden/H.php', 'hidden/tests/HTest.php', 'lib/Lib.php', 'lib/Tests/LibTest.php']), $output);
-        // (src/App.php, src/Module/M.php, lib/Lib.php, hidden/H.php and again/App.php)
-        $this->assertStringContainsString('with 5 PHP files', $output);
-    }
-
-    /**
-     * An autoload directory that is a symlink to a directory of the project that is walked anyway but not configured (`src` → `actual`)
-     * is walked under its configured name, so that its code is scanned: it selects the dev package that it imports.
-     */
-    public function testSymlinkedAutoloadRootToUncoveredDirectory(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json(['require-dev' => ['acme/dev' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
-            'actual/Main.php' => "<?php\nnamespace App;\nuse Acme\\Dev\\Tool;\nclass Main {}\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
-            ])),
-            'vendor/acme/dev/src/Tool.php' => "<?php\n",
-        ]);
-        $this->createSymlinkOrSkip("$root/actual", "$root/src");
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['src', 'vendor/acme/dev/src'], $settings['directory_list'], $output);
     }
 
     /**
@@ -1655,18 +1386,16 @@ final class InitializerProjectTest extends TestBase
 
     /**
      * Generates a small random project (deterministic for a seed): directories with numeric and test-like names, nested tests,
-     * autoload psr-4/classmap/files/exclude-from-classmap (directory and file patterns)/autoload-dev, vendor packages needed and only
-     * needed by require-dev, sometimes a vendor directory outside of the project (`../vendor`), a classmap root with an excluded file
-     * that imports a require-dev package, a huge indirect package whose kept parts extend an unqualified sibling, use a trait and are
-     * used by its autoload.files, a vendor directory requested with --init-analyze-dir, packages installed outside of the vendor
-     * directory (from a path repository, by composer/installers, dev-only), a require-dev package with only autoload.files whose
-     * function the code imports, a symlinked autoload directory (not on Windows), and `classmap: ["."]` (which covers the vendor
-     * directory, so the dev-only packages are excluded by a pattern added late) with a dev package requested with --init-analyze-dir.
+     * autoload psr-4/classmap/files/exclude-from-classmap (directory and file patterns)/autoload-dev, vendor packages of require and
+     * require-dev (one loads a `.inc` file), sometimes a vendor directory outside of the project (`../vendor`), a classmap root with an
+     * excluded directory of fixtures, a huge indirect package whose kept parts extend an unqualified sibling, use a trait and an attribute
+     * and are used by its autoload.files, a vendor directory requested with --init-analyze-dir, packages installed outside of the vendor
+     * directory (from a path repository, by composer/installers, of require-dev), and `classmap: ["."]` (which covers the vendor directory).
      *
-     * @return array{tree:array<string,string>,project:string,opts:array<string,mixed>,parsed:list<string>,not_parsed:list<string>,tests:list<string>,links:array<string,string>,not_analyzed:list<string>,analyzed:list<string>}
+     * @return array{tree:array<string,string>,project:string,opts:array<string,mixed>,parsed:list<string>,not_parsed:list<string>,tests:list<string>,not_analyzed:list<string>,analyzed:list<string>}
      * the tree (relative to the temporary directory), the project directory in it ('' or 'p'), the options of --init, and paths relative
-     * to the project: the files that must be parsed (what non-dev autoload maps or loads, ...), those that must not, the test files,
-     * the symlinks to create (link => target), and directories that must be excluded from analysis, or not
+     * to the project: the files that must be parsed (what autoload maps or loads, the packages, ...), those that must not, the test files,
+     * and directories that must be excluded from analysis, or not
      */
     private static function generateTree(int $seed): array
     {
@@ -1715,35 +1444,22 @@ final class InitializerProjectTest extends TestBase
             $autoload['exclude-from-classmap'][] = $pick(['**/Tests/', $dirs[0] . '/Sub/', 'helpers/', $dirs[0] . '/A*.php', '/' . $dirs[0] . '/A1.php']);
         }
         if (\mt_rand(0, 1)) {
-            // A classmap root with an excluded file that imports a require-dev package
+            // A classmap root with an excluded directory of fixtures, and an excluded file pattern (which is not applied)
             $files['cm/Real.php'] = "<?php\nclass CmReal {}\n";
-            $files['cm/XTest.php'] = "<?php\nuse Acme\\Dev\\Tool;\nclass XTest {}\n";
+            $files['cm/Fixtures/X.php'] = "<?php\nclass CmFixture {}\n";
+            $files['cm/XTest.php'] = "<?php\nclass XTest {}\n";
             $autoload['classmap'] = ['cm/'];
+            $autoload['exclude-from-classmap'][] = 'cm/Fixtures/';
             $autoload['exclude-from-classmap'][] = 'cm/*Test.php';
             $parsed[] = 'cm/Real.php';
-            $not_parsed[] = 'cm/XTest.php';
+            $parsed[] = 'cm/XTest.php';
+            $not_parsed[] = 'cm/Fixtures/X.php';
         }
-        $links = [];
         $not_analyzed = [];
         $analyzed = [];
-        $uses_dev2 = false;
-        if (!self::isWindows() && \mt_rand(0, 2) === 0) {
-            if ($seed % 2 === 0) {
-                // An autoload directory that is a symlink to a directory that the walk doesn't enter
-                $files['.store/lnk/L.php'] = "<?php\nnamespace Lnk;\nclass L {}\n";
-                $files['.store/lnk/Tests/LTest.php'] = "<?php\n";
-                $links['lnk'] = '.store/lnk';
-            } else {
-                // An autoload directory that is a symlink to a directory that is walked anyway: its code is scanned under the link's name
-                $files['actual/L.php'] = "<?php\nnamespace Lnk;\nuse Acme\\Dev2\\T;\nclass L {}\n";
-                $links['lnk'] = 'actual';
-                $uses_dev2 = true;
-            }
-            $autoload['psr-4']['Lnk\\'] = 'lnk/';
-        }
         $classmap_root = !$external_vendor && \mt_rand(0, 4) === 0;
         if ($classmap_root) {
-            // Covers the vendor directory: its dev-only packages are excluded by a pattern that is added after the scan of the code
+            // Covers the vendor directory: all of it is parsed
             $autoload['classmap'] = \array_merge($autoload['classmap'] ?? [], ['.']);
         }
         $require = ['acme/lib' => '*'];
@@ -1755,15 +1471,9 @@ final class InitializerProjectTest extends TestBase
         ];
         $files["$vendor/acme/lib/src/functions.inc"] = "<?php\nfunction acme_lib() {}\n";
         $parsed[] = "$vendor/acme/lib/src/functions.inc";
-        if ($uses_dev2) {
-            $require_dev['acme/dev2'] = '*';
-            $packages[] = ['name' => 'acme/dev2', 'install-path' => '../acme/dev2', 'autoload' => ['psr-4' => ['Acme\\Dev2\\' => 'src/']]];
-            $files["$vendor/acme/dev2/src/T.php"] = "<?php\n";
-            $parsed[] = "$vendor/acme/dev2/src/T.php";
-        }
         if (!$external_vendor && \mt_rand(0, 1)) {
             // Packages installed in the project outside of vendor/: from a path repository (first-party), by composer/installers
-            // (third-party: parsed, not analyzed), and one only for development (left out unless a first-party directory contains it)
+            // (third-party: parsed, not analyzed), also of require-dev
             $require['acme/local'] = '*';
             $require['acme/module'] = '*';
             $require_dev['acme/devmod'] = '*';
@@ -1776,41 +1486,18 @@ final class InitializerProjectTest extends TestBase
             $files['modules/contrib/module/src/Module.php'] = "<?php\n";
             $files['modules/contrib/devmod/composer.json'] = self::json(['name' => 'acme/devmod']);
             $files['modules/contrib/devmod/src/DevMod.php'] = "<?php\n";
-            // (And a require-dev package installed there that the code uses: parsed, not analyzed)
-            $require_dev['acme/devused'] = '*';
-            $packages[] = ['name' => 'acme/devused', 'install-path' => '../../plugins/devused', 'dist' => ['type' => 'zip'],
-                'autoload' => ['psr-4' => ['Acme\\DevUsed\\' => 'src/']]];
-            $files['plugins/devused/src/DevUsed.php'] = "<?php\n";
-            $files[$autoload_dirs[0] . '/UsesDevUsed.php'] = "<?php\nnamespace N0;\nuse Acme\\DevUsed\\DevUsed;\nclass UsesDevUsed {}\n";
-            $parsed[] = 'plugins/devused/src/DevUsed.php';
-            $not_analyzed[] = 'plugins/devused';
             $parsed[] = 'packages/local/src/Local.php';
             $parsed[] = 'modules/contrib/module/src/Module.php';
+            $parsed[] = 'modules/contrib/devmod/src/DevMod.php';
             $analyzed[] = 'packages/local/src';
             $not_analyzed[] = 'modules/contrib/module';
-            if ($classmap_root) {
-                $not_analyzed[] = 'modules/contrib/devmod';
-            } else {
-                $not_parsed[] = 'modules/contrib/devmod/src/DevMod.php';
-            }
-        }
-        if (\mt_rand(0, 1)) {
-            // A require-dev package with only autoload.files: used if the code imports one of its functions
-            $require_dev['acme/fns'] = '*';
-            $packages[] = ['name' => 'acme/fns', 'install-path' => '../acme/fns', 'autoload' => ['files' => ['fns.php']]];
-            $files["$vendor/acme/fns/fns.php"] = "<?php\nnamespace Acme\\Fns;\n\nfunction fmt(): string { return ''; }\n";
-            if (\mt_rand(0, 1)) {
-                $files[$autoload_dirs[0] . '/UsesFns.php'] = "<?php\nnamespace N0;\nuse function Acme\\Fns\\fmt;\nclass UsesFns {}\n";
-                $parsed[] = "$vendor/acme/fns/fns.php";
-            } elseif (!$classmap_root) {
-                $not_parsed[] = "$vendor/acme/fns/fns.php";
-            }
+            $not_analyzed[] = 'modules/contrib/devmod';
         }
         $files["$vendor/acme/lib/src/L.php"] = "<?php\n";
         $files["$vendor/acme/lib/tests/LTest.php"] = "<?php\n";
         $files["$vendor/acme/dev/src/D.php"] = "<?php\n";
         $parsed[] = "$vendor/acme/lib/src/L.php";
-        $not_parsed[] = "$vendor/acme/dev/src/D.php";
+        $parsed[] = "$vendor/acme/dev/src/D.php";
         if (\mt_rand(0, 1)) {
             // A huge package required indirectly: the part that the code uses, and the sibling that the part extends, are parsed
             $require['acme/client'] = '*';
@@ -1834,7 +1521,7 @@ final class InitializerProjectTest extends TestBase
                 $parsed[] = "$vendor/acme/huge/$huge_file";
             }
             if (!$classmap_root) {
-                // (With classmap ".", all of the vendor directory is parsed except what only require-dev needs)
+                // (With classmap ".", all of the vendor directory is parsed)
                 $not_parsed[] = "$vendor/acme/huge/src/P1.php";
             }
         }
@@ -1855,22 +1542,8 @@ final class InitializerProjectTest extends TestBase
         } else {
             $not_parsed[] = "$vendor/acme/lib/tests/LTest.php";
         }
-        if ($classmap_root && !isset($opts['init-analyze-dir']) && \mt_rand(0, 3) !== 0) {
-            // A directory of a dev-only package, requested explicitly: not excluded with the other dev-only packages
-            $opts['init-analyze-dir'] = "$vendor/acme/dev/src";
-            $parsed[] = "$vendor/acme/dev/src/D.php";
-            $not_parsed = \array_values(\array_diff($not_parsed, ["$vendor/acme/dev/src/D.php"]));
-        }
         // The files that non-dev psr-4 maps (except the test directories below a mapped root, which --init excludes by design)
-        $visible_files = $files;
-        foreach ($links as $link => $target) {
-            foreach ($files as $path => $contents) {
-                if (\str_starts_with((string)$path, "$target/")) {
-                    $visible_files[$link . \substr((string)$path, \strlen($target))] = $contents;
-                }
-            }
-        }
-        foreach ($visible_files as $path => $_) {
+        foreach ($files as $path => $_) {
             $path = (string)$path;
             foreach ($autoload['psr-4'] as $dir) {
                 if (\str_starts_with($path, $dir) && \str_ends_with($path, '.php') && !ProjectWalker::isTestFileName(\basename($path)) &&
@@ -1879,8 +1552,8 @@ final class InitializerProjectTest extends TestBase
                 }
             }
         }
-        $tests = \array_values(\array_filter(\array_map('strval', \array_keys($visible_files)), static fn(string $path): bool =>
-            !\str_contains($path, 'vendor/') && !\str_starts_with($path, '.store/') && ProjectWalker::isTestFileName(\basename($path)) && \str_contains($path, 'ests/')));
+        $tests = \array_values(\array_filter(\array_map('strval', \array_keys($files)), static fn(string $path): bool =>
+            !\str_contains($path, 'vendor/') && ProjectWalker::isTestFileName(\basename($path)) && \str_contains($path, 'ests/')));
         $project = $external_vendor ? 'p' : '';
         $tree = [];
         foreach ($files as $path => $contents) {
@@ -1890,16 +1563,16 @@ final class InitializerProjectTest extends TestBase
         $parsed = \array_values(\array_unique($parsed));
         \sort($parsed, \SORT_STRING);
         return ['tree' => $tree, 'project' => $project, 'opts' => $opts, 'parsed' => $parsed, 'not_parsed' => $not_parsed, 'tests' => $tests,
-            'links' => $links, 'not_analyzed' => $not_analyzed, 'analyzed' => $analyzed];
+            'not_analyzed' => $not_analyzed, 'analyzed' => $analyzed];
     }
 
     /**
      * Invariants of the generated config, over generated projects (see generateTree()):
      *
      * - every PHP file that non-dev autoload maps or loads is parsed (except the test directories below a mapped root), and so are the
-     *   needed packages, the used part of a huge package and the sibling it extends, and a directory requested with --init-analyze-dir,
-     * - the test files in tests/Tests directories (not mapped) are not parsed, nor the files of packages only needed by require-dev,
-     *   the unused parts of a huge package, the tests of packages and the files that exclude-from-classmap excludes in a classmap root,
+     *   installed packages, the used part of a huge package and what it uses, and a directory requested with --init-analyze-dir,
+     * - the test files in tests/Tests directories (not mapped) are not parsed, nor the unused parts of a huge package, the tests of
+     *   packages and a directory of fixtures that exclude-from-classmap excludes,
      * - every directory of directory_list has a PHP file that is parsed (no entry is wholly excluded by exclude_file_regex),
      * - every entry of file_list exists, and every third-party directory is inside a directory of directory_list,
      * - the packages installed by composer/installers are excluded from analysis, and those from path repositories are not,
@@ -1914,9 +1587,6 @@ final class InitializerProjectTest extends TestBase
         $tree = $generated['tree'];
         $temporary = $this->createTemporaryFileTree($tree);
         $root = $generated['project'] === '' ? $temporary : "$temporary/{$generated['project']}";
-        foreach ($generated['links'] as $link => $target) {
-            $this->createSymlinkOrSkip("$root/$target", "$root/$link");
-        }
         $old = ProjectScanner::$huge_package_files;
         ProjectScanner::$huge_package_files = 10;
         try {
@@ -1938,14 +1608,7 @@ final class InitializerProjectTest extends TestBase
                 $all_php[] = \str_starts_with($path, $generated['project'] . '/') ? \substr($path, \strlen($generated['project']) + 1) : "../$path";
             }
         }
-        // (And the files seen through the symlinks)
-        foreach ($generated['links'] as $link => $target) {
-            foreach ($all_php as $path) {
-                if (\str_starts_with($path, "$target/")) {
-                    $all_php[] = $link . \substr($path, \strlen($target));
-                }
-            }
-        }
+
         $parsed = self::parsedAmong($settings, $all_php);
         $context = "seed $seed\n" . \json_encode($generated, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES) . "\n$output";
         $this->assertSame([], \array_values(\array_diff($generated['parsed'], $parsed)), "not parsed: $context");
@@ -2063,36 +1726,13 @@ final class InitializerProjectTest extends TestBase
             'vendor/acme/dev/src/D.php' => "<?php\n",
         ]);
         [$settings, $output] = $this->runInit("$root/app");
-        $this->assertSame(['../vendor/acme/lib/src', 'src'], $settings['directory_list'], $output);
+        $this->assertSame(['../vendor/acme/dev/src', '../vendor/acme/lib/src', 'src'], $settings['directory_list'], $output);
         $this->assertSame(['../vendor/acme/lib/functions.php', '../vendor/composer/InstalledVersions.php'], $settings['file_list']);
         $this->assertSame(['../vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
         $this->assertSame(
             ['../vendor/acme/lib/src/L.php'],
             self::parsedAmong($settings, ['../vendor/acme/lib/src/L.php', '../vendor/acme/lib/src/tests/LTest.php'])
         );
-    }
-
-    /**
-     * A file that exclude_file_regex excludes is not scanned for the packages that the code uses: an excluded src/FooTest.php that
-     * imports PHPUnit does not bring in phpunit/phpunit (and its dependencies).
-     */
-    public function testExcludedFilesDoNotSelectDevPackages(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json([
-                'require-dev' => ['phpunit/phpunit' => '*'],
-                'autoload' => ['classmap' => ['src/'], 'exclude-from-classmap' => ['src/*Test.php']],
-            ]),
-            'src/Foo.php' => "<?php\nclass Foo {}\n",
-            'src/FooTest.php' => "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FooTest extends TestCase {}\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['psr-4' => ['PHPUnit\\' => 'src/']]],
-            ])),
-            'vendor/phpunit/phpunit/src/Framework/TestCase.php' => "<?php\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['src'], $settings['directory_list'], $output);
-        $this->assertSame(['src/Foo.php'], self::parsedAmong($settings, ['src/Foo.php', 'src/FooTest.php']));
     }
 
     /**
@@ -2130,50 +1770,10 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
-     * The patterns that are added last (the dev-only packages of a vendor directory in a first-party directory, with `classmap: ["."]`)
-     * go through the same check: a dev package's directory that --init-analyze-dir requests is not excluded, and the other dev packages are.
-     */
-    public function testLateExclusionsKeepRequestedDirectories(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json(['require-dev' => ['dev/tool' => '*', 'dev/other' => '*'], 'autoload' => ['classmap' => ['.']]]),
-            'App.php' => "<?php\nclass App {}\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'dev/tool', 'install-path' => '../dev/tool', 'autoload' => ['psr-4' => ['Dev\\Tool\\' => 'src/']]],
-                ['name' => 'dev/other', 'install-path' => '../dev/other', 'autoload' => ['psr-4' => ['Dev\\Other\\' => 'src/']]],
-            ])),
-            'vendor/dev/tool/src/Tool.php' => "<?php\n",
-            'vendor/dev/other/src/Other.php' => "<?php\n",
-        ]);
-        [$settings, $output] = $this->runInit($root, ['init-analyze-dir' => 'vendor/dev/tool/src']);
-        $this->assertSame(['App.php', 'vendor/dev/tool/src/Tool.php'], self::parsedAmong($settings, ['App.php', 'vendor/dev/tool/src/Tool.php', 'vendor/dev/other/src/Other.php']), $output);
-    }
-
-    /**
-     * The stubs of polyfills (classes of PHP itself, declared for older PHP versions) don't make a require-dev polyfill "used".
-     */
-    public function testPolyfillStubsDoNotSelectPackages(): void
-    {
-        $root = $this->createTemporaryFileTree([
-            'composer.json' => self::json(['require-dev' => ['symfony/polyfill-php80' => '*'], 'autoload' => ['classmap' => ['src/']]]),
-            'src/f.php' => "<?php\nfunction f(\\Stringable \$s) { throw new ValueError('x'); }\n",
-            'vendor/composer/installed.json' => self::json(self::installedJson([
-                ['name' => 'symfony/polyfill-php80', 'install-path' => '../symfony/polyfill-php80', 'autoload' => ['classmap' => ['Resources/stubs']]],
-            ])),
-            'vendor/composer/autoload_classmap.php' => "<?php\n\n\$vendorDir = dirname(__DIR__);\n\nreturn array(\n    'Stringable' => \$vendorDir . '/symfony/polyfill-php80/Resources/stubs/Stringable.php',\n    'ValueError' => \$vendorDir . '/symfony/polyfill-php80/Resources/stubs/ValueError.php',\n);\n",
-            'vendor/symfony/polyfill-php80/Resources/stubs/Stringable.php' => "<?php\n",
-            'vendor/symfony/polyfill-php80/Resources/stubs/ValueError.php' => "<?php\n",
-        ]);
-        [$settings, $output] = $this->runInit($root);
-        $this->assertSame(['src'], $settings['directory_list'], $output);
-    }
-
-    /**
      * A package that is installed in the project outside of the vendor directory is first-party code only if it comes from a path
      * repository (dist or source type `path`, or a symlink). A package that composer/installers puts elsewhere (drupal/token in
      * `web/modules/contrib/token`) is third-party code: parsed, not analyzed, and its vendor prefix is not the project's own
-     * (`web/modules/custom/mine`, named drupal/mine, stays first-party). A dev-only one is left out, unless a first-party directory
-     * contains it (then it is excluded from analysis).
+     * (`web/modules/custom/mine`, named drupal/mine, stays first-party). A dev-only one (drupal/devel) is handled the same way.
      *
      * @param array<string,string> $opts
      * @param list<string> $expected_dirs
@@ -2261,8 +1861,8 @@ final class InitializerProjectTest extends TestBase
         return [
             'web is not analyzed' => [
                 [],
-                ['packages/module/src', 'src', 'vendor/composer/installers/src', 'web/modules/contrib/token'],
-                ['vendor/', 'web/modules/contrib/token/', '.phan/'],
+                ['packages/module/src', 'src', 'vendor/composer/installers/src', 'web/modules/contrib/devel', 'web/modules/contrib/token'],
+                ['vendor/', 'web/modules/contrib/devel/', 'web/modules/contrib/token/', '.phan/'],
             ],
             'web is analyzed' => [
                 ['init-analyze-dir' => 'web'],

@@ -31,9 +31,10 @@ use function str_starts_with;
  *
  * Third-party code (parsed, so that its classes and functions are known, but not analyzed):
  *
- * - the `autoload` paths of the installed packages that the project needs outside of development (the transitive closure of `require`
- *   through installed.json). The packages that only `require-dev` needs (PHPUnit, PHPStan, Rector, ...) are not parsed at all.
- *   Without installed.json, the packages that composer.json requires directly (in `require` and `require-dev`).
+ * - the `autoload` paths of every package in installed.json (also those of `require-dev`), except metapackages, the path packages inside
+ *   the project (first-party code) and packages symlinked to first-party code; of a huge package that is only required indirectly, only
+ *   the parts that the parsed code uses (getUsedPartsOfHugePackage()). Packages installed in the project outside of the vendor directory
+ *   (by composer/installers) are parsed whole. Without installed.json, the packages that composer.json requires (in `require` and `require-dev`).
  * - directories inside first-party directories that are copies of other projects (see classifyThirdParty()).
  *
  * Tests (not parsed): see findTestDirectories().
@@ -117,11 +118,6 @@ final class ProjectScanner
     /** @var int of these, the packages required directly by composer.json */
     public int $direct_package_count = 0;
 
-    /** @var list<string> the packages that only require-dev needs, but that the first-party code uses (and are parsed) */
-    public array $dev_packages_used = [];
-
-    /** @var int the number of installed packages that are left out because only require-dev needs them */
-    public int $dev_package_count = 0;
 
     /** @var bool whether the packages came from installed.json */
     public bool $used_installed_json = false;
@@ -148,14 +144,10 @@ final class ProjectScanner
     public array $path_packages = [];
 
     /**
-     * @var array<string,array{0:string,1:bool}> packages that Composer installed inside the project outside of the vendor directory, not from
-     * a path repository (e.g. by composer/installers: drupal/token in `web/modules/contrib/token`) => [their name, whether the project needs them
-     * outside of development]: third-party code
+     * @var array<string,string> packages that Composer installed inside the project outside of the vendor directory, not from a path
+     * repository (e.g. by composer/installers: drupal/token in `web/modules/contrib/token`) => their name: third-party code
      */
     public array $installed_third_party = [];
-
-    /** @var list<mixed> the autoload sections of the path packages inside the project */
-    private array $path_package_autoloads = [];
 
     /** @var ?array{0:string,1:string} [the name, the "php" requirement] of the first path package inside the project that requires a PHP version */
     public ?array $path_package_php_requirement = null;
@@ -241,8 +233,7 @@ final class ProjectScanner
             $skipped['vendor'] = true;
         }
         \sort($this->outside_roots, \SORT_STRING);
-        // (The directories of composer.json and --init-analyze-dir are entered even if they are symlinks, as Phan follows them)
-        $this->walker = new ProjectWalker($this->root, $skipped, ProjectWalker::MAX_ENTRIES, $this->outside_roots, self::stringKeys($this->directories));
+        $this->walker = new ProjectWalker($this->root, $skipped, ProjectWalker::MAX_ENTRIES, $this->outside_roots);
         $this->walker->walk();
         if ($this->walker->reached_limit) {
             $this->messages[] = 'Stopped looking at the files of the project after ' . ProjectWalker::MAX_ENTRIES . ' files and directories';
@@ -253,12 +244,10 @@ final class ProjectScanner
             $this->discoverDirectoriesIfNeeded();
         }
         // Keep the third-party directories in first-party directories, and those at the top level (which are parsed, not analyzed)
-        // (and the packages installed outside of the vendor directory that the project needs, which are parsed like those in it)
+        // (and the packages installed outside of the vendor directory, which are parsed like those in it)
         foreach ($this->third_party as $dir => $_) {
             $dir_without_slash = \rtrim($dir, '/');
-            $installed_package = $this->installed_third_party[$dir_without_slash] ?? null;
-            if ($installed_package !== null ? !$installed_package[1] && !$this->isCovered($dir_without_slash) :
-                \str_contains($dir_without_slash, '/') && !$this->isCovered($dir_without_slash)) {
+            if (!isset($this->installed_third_party[$dir_without_slash]) && \str_contains($dir_without_slash, '/') && !$this->isCovered($dir_without_slash)) {
                 unset($this->third_party[$dir]);
             }
         }
@@ -277,9 +266,6 @@ final class ProjectScanner
         $this->excludeTemplates();
         $this->enforceProtectedPaths();
         $this->countFirstPartyFiles();
-        if ($installed) {
-            $this->prepareGlobalClassSearch($installed);
-        }
         // (Also counts the class_alias() calls)
         $this->scanFirstPartyCode();
 
@@ -453,9 +439,6 @@ final class ProjectScanner
             if (\is_dir($absolute)) {
                 $this->directories[$relative] ??= "$source.$section";
                 $this->autoload_directories[$relative] = true;
-                if ($section === 'psr-4' || $section === 'psr-0') {
-                    $this->psr_roots[$relative] = true;
-                }
             } elseif (\is_file($absolute)) {
                 $this->files[$relative] ??= "$source.$section";
             }
@@ -488,7 +471,6 @@ final class ProjectScanner
      */
     private function addPathPackages(InstalledPackages $installed): void
     {
-        $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
         foreach ($installed->getNames() as $name) {
             $install_path = $installed->getInstallPath($name);
             $relative = $this->relative($install_path);
@@ -499,17 +481,13 @@ final class ProjectScanner
             $package = $installed->getPackage($name);
             if (!self::isFromPathRepository($package, $install_path)) {
                 if (\is_dir($install_path)) {
-                    $this->installed_third_party[$relative] = [$name, isset($needed[$name])];
+                    $this->installed_third_party[$relative] = $name;
                 }
-                continue;
-            }
-            if (!isset($needed[$name])) {
                 continue;
             }
             $this->addAutoload($package['autoload'] ?? null, $this->absolute($relative), "autoload of $name");
             $this->addAutoloadDev($package['autoload-dev'] ?? null, $this->absolute($relative));
             $this->path_packages[$name] = $relative;
-            $this->path_package_autoloads[] = $package['autoload'] ?? null;
             $php = $package['require']['php'] ?? null;
             if (is_string($php) && $this->path_package_php_requirement === null) {
                 $this->path_package_php_requirement = [$name, $php];
@@ -889,8 +867,8 @@ final class ProjectScanner
         if (!$walker) {
             return;
         }
-        foreach ($this->installed_third_party as $dir => [$name, $is_needed]) {
-            $this->third_party[$dir . '/'] = "the Composer package $name, installed there" . ($is_needed ? '' : ' (only for development)');
+        foreach ($this->installed_third_party as $dir => $name) {
+            $this->third_party[$dir . '/'] = "the Composer package $name, installed there";
         }
         foreach ($walker->order as $dir) {
             if ($dir === '') {
@@ -1009,7 +987,7 @@ final class ProjectScanner
     {
         if ($this->own_vendors === null) {
             $names = self::stringKeys($this->path_packages);
-            foreach ($this->installed_third_party as [$name, $_]) {
+            foreach ($this->installed_third_party as $name) {
                 $names[] = $name;
             }
             if (is_string($this->composer['name'] ?? null)) {
@@ -1284,126 +1262,32 @@ final class ProjectScanner
     public array $forced_files = [];
 
     /**
-     * Adds the patterns of `exclude-from-classmap` of the project (and of path packages) to exclude_file_regex,
-     * if they are about first-party code and don't exclude a directory that autoload maps.
+     * Adds the patterns of `exclude-from-classmap` of the project (and of path packages) to exclude_file_regex if they name a directory
+     * of tests, fixtures or dependencies (a component in EXCLUDABLE_DIRECTORY_NAMES or THIRD_PARTY_DIRECTORY_NAMES, e.g. Magento's `Test/Unit`,
+     * `system/ThirdParty/`), and not files (`src/*Test.php`). (Composer still autoloads the other excluded code of a psr-4 root, so it is
+     * not excluded.) A pattern that would exclude a directory that autoload maps or that --init-analyze-dir requests is not used.
      */
     private function addExcludeFromClassmap(): void
     {
         foreach ($this->exclude_from_classmap as [$base, $pattern]) {
             $regex = self::convertExcludeFromClassmapPattern($base, $pattern);
-            if ($regex === null) {
+            $components = \explode('/', \trim(\str_replace('\\', '/', $pattern), '/'));
+            $last = (string)\end($components);
+            // (Not a pattern that would exclude a protected directory: it is dropped here, before the tests are looked for)
+            if ($regex === null || ($last !== '**' && (\str_contains($last, '*') || \str_contains($last, '.'))) || !$this->isSafeExcludePattern($regex)) {
                 continue;
             }
-            $literal_prefix = (string)\preg_replace('@[*?].*$@D', '', \trim(\str_replace('\\', '/', $pattern), '/'));
-            $literal_prefix = ($base === '.' ? '' : "$base/") . $literal_prefix;
-            if ($this->vendor_dir !== null && ($literal_prefix === $this->vendor_dir || str_starts_with($literal_prefix, $this->vendor_dir . '/'))) {
-                continue;
-            }
-            $protected = false;
-            foreach ($this->autoload_directories as $dir => $_) {
-                $dir = (string)$dir;
-                if (\preg_match("@$regex@", $dir . '/')) {
-                    $protected = true;
+            foreach ($components as $component) {
+                if (in_array($component, self::EXCLUDABLE_DIRECTORY_NAMES, true) || in_array($component, self::THIRD_PARTY_DIRECTORY_NAMES, true)) {
+                    $this->exclude_patterns[$regex] ??= 'exclude-from-classmap of composer.json';
                     break;
                 }
             }
-            $is_file_pattern = $this->isFilePattern($base, $pattern);
-            // (The directories that can have the files of a file pattern: those that the pattern of its directory part matches)
-            $directory_part = \dirname('/' . \trim(\str_replace('\\', '/', $pattern), '/'));
-            $directory_regex = $is_file_pattern && $directory_part !== '/' ? self::convertExcludeFromClassmapPattern($base, $directory_part) : null;
-            if ($directory_regex === null && $is_file_pattern) {
-                $directory_regex = $base === '.' ? '^$' : '^' . \preg_quote($base, '@') . '$';
-            }
-            if ($protected || $this->matchesProductionCodeInPsrRoot($regex, $is_file_pattern, $directory_regex)) {
-                // (exclude-from-classmap only affects the classmap: Composer still autoloads the classes of a psr-4 or psr-0 root.
-                // Only patterns of tests are applied there, as everywhere else in a psr-4 root.)
-                continue;
-            }
-            $this->exclude_patterns[$regex] ??= 'exclude-from-classmap of composer.json';
         }
     }
 
-    /** Names of directories whose code exclude-from-classmap may exclude in a psr-4 or psr-0 root: tests, fixtures and dependencies */
-    private const EXCLUDABLE_IN_PSR_ROOT = ['Test', 'Tests', 'test', 'tests', 'spec', 'Fixtures', 'fixtures', 'node_modules'];
-
-    /**
-     * Returns true if the regex matches a walked directory (or a file directly in one) in a psr-4 or psr-0 root of autoload
-     * that is not below a directory of tests, fixtures or dependencies (EXCLUDABLE_IN_PSR_ROOT) of that root, and not third-party code.
-     */
-    private function matchesProductionCodeInPsrRoot(string $regex, bool $file_level = false, ?string $directory_regex = null): bool
-    {
-        $walker = $this->walker;
-        if (!$walker || count($this->psr_roots) === 0) {
-            return false;
-        }
-        $scanned_directories = 0;
-        foreach ($walker->order as $dir) {
-            $dir = (string)$dir;
-            $path = $dir === '' ? '.' : $dir;
-            foreach (self::stringKeys($this->psr_roots) as $root) {
-                if (!self::isInDirectory($path, $root)) {
-                    continue;
-                }
-                $below_root = $root === '.' ? $path : \substr($path, \strlen($root) + 1);
-                // (A copy of another project in the root, such as CodeIgniter's system/ThirdParty/Kint, has its own namespaces)
-                $excludable = $this->isInThirdParty($path);
-                foreach ($below_root === '' || $below_root === false || $below_root === '.' ? [] : \explode('/', $below_root) as $part) {
-                    if (in_array($part, self::EXCLUDABLE_IN_PSR_ROOT, true)) {
-                        $excludable = true;
-                        break;
-                    }
-                }
-                if ($excludable) {
-                    continue;
-                }
-                $prefix = $dir === '' ? '' : "$dir/";
-                if (\preg_match("@$regex@", $prefix . 'Probe.php') || ($prefix !== '' && \preg_match("@$regex@", $prefix))) {
-                    return true;
-                }
-                if ($file_level && (($walker->php_files[$dir] ?? 0) > 0 || isset($walker->other_files[$dir])) &&
-                    ($directory_regex === null || \preg_match("@$directory_regex@", $dir === '' ? '' : $dir))) {
-                    // A pattern of files (`/src/Legacy.php`, `src/Old*.php`): check the files of the directory
-                    // (except files of tests, which --init excludes anyway). Too many directories to read: don't apply the pattern.
-                    if (++$scanned_directories > self::MAX_DIRECTORIES_FOR_FILE_PATTERNS) {
-                        return true;
-                    }
-                    foreach (self::scanDirectory($this->absolute($path)) as $entry) {
-                        if (!ProjectWalker::isTestFileName($entry) && \preg_match("@$regex@", $prefix . $entry) && \is_file($this->absolute($prefix . $entry))) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    /** The most directories whose files are read to check a file pattern of exclude-from-classmap in psr-4/psr-0 roots */
-    public const MAX_DIRECTORIES_FOR_FILE_PATTERNS = 5000;
-
-    /**
-     * Returns true if a pattern of exclude-from-classmap is about files: its last component has a `.` or a `*` (but is not `**`)
-     * and it doesn't end with `/`, or it names an existing file.
-     */
-    private function isFilePattern(string $base, string $pattern): bool
-    {
-        $pattern = \str_replace('\\', '/', $pattern);
-        if (\str_ends_with($pattern, '/')) {
-            return false;
-        }
-        $last = \basename($pattern);
-        if ($last === '**') {
-            // (`**/Test/Unit/**`: everything below the directories)
-            return false;
-        }
-        if (\str_contains($last, '.') || \str_contains($last, '*')) {
-            return true;
-        }
-        return \is_file($this->absolute(($base === '.' ? '' : "$base/") . \ltrim($pattern, '/')));
-    }
-
-    /** @var array<string,true> the psr-4 and psr-0 directories of autoload (of the project and of path packages) */
-    private array $psr_roots = [];
+    /** Names of directories whose code an exclude-from-classmap pattern may exclude: tests, fixtures and dependencies (not `test` and `spec`, which are often autoload roots) */
+    private const EXCLUDABLE_DIRECTORY_NAMES = ['Test', 'Tests', 'tests', 'Fixtures', 'fixtures', 'node_modules'];
 
     /**
      * Converts a pattern of composer.json's `exclude-from-classmap` to a regex (without delimiters) for exclude_file_regex,
@@ -1515,7 +1399,36 @@ final class ProjectScanner
     }
 
     /**
-     * Adds the packages that the project needs outside of development (or, without installed.json, the packages that composer.json requires).
+     * Returns true if the directory of a package is a symlink to a directory of the project that is in a first-party directory or contains one.
+     */
+    private function isLinkToFirstPartyCode(string $path): bool
+    {
+        if (!\is_link(\rtrim($path, '/\\'))) {
+            return false;
+        }
+        $real = \realpath($path);
+        $real_root = \realpath($this->root);
+        if ($real === false || $real_root === false) {
+            return false;
+        }
+        $real = \str_replace('\\', '/', $real);
+        $real_root = \rtrim(\str_replace('\\', '/', $real_root), '/');
+        if (!self::startsWithPath($real, $real_root . '/')) {
+            return false;
+        }
+        $relative = \substr($real, \strlen($real_root) + 1);
+        // (The directory is in a first-party directory, or contains one, such as the psr-4 root packages/support/src)
+        foreach ($this->directories as $dir => $_) {
+            if (self::isInDirectory($relative, (string)$dir) || self::isInDirectory((string)$dir, $relative)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Adds every installed package (from installed.json, also those of require-dev), or, without installed.json, the packages that
+     * composer.json requires (`require` and `require-dev`).
      */
     private function addVendorPackages(?InstalledPackages $installed): void
     {
@@ -1527,56 +1440,32 @@ final class ProjectScanner
         $directories = [];
         $files = [];
         $vendor_is_covered = $this->isCovered($vendor_dir);
-        $dev_only_dirs = [];
         if ($installed) {
             $this->used_installed_json = true;
+            // (The packages that the project needs outside of development, to tell the direct and the indirect ones apart)
             $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
-            $used_dev_packages = $this->findDevPackagesUsedByFirstPartyCode($installed, $needed);
-            if (!isset($needed['fakerphp/faker']) && \in_array('fakerphp/faker', $installed->getNames(), true) && $this->isCovered('database/factories') &&
-                \is_dir($this->absolute('database/factories'))) {
-                // Laravel's model factories use Faker through the framework (`fake()`, `$this->faker`), without naming it
-                $used_dev_packages[] = 'fakerphp/faker';
-                $used_dev_packages = \array_values(\array_unique($used_dev_packages));
-                \sort($used_dev_packages, \SORT_STRING);
-            }
-            if (count($used_dev_packages) > 0) {
-                $this->dev_packages_used = $used_dev_packages;
-                foreach ($installed->computeClosure(\array_fill_keys($used_dev_packages, '*')) as $name => $_) {
-                    $needed[$name] ??= false;
-                }
-            }
             foreach ($installed->getNames() as $name) {
                 $path = $installed->getInstallPath($name);
                 $relative = $this->vendorRelative($path);
-                if (!isset($needed[$name])) {
-                    if (!$installed->isMetapackage($name) && $relative !== null && self::isInDirectory($relative, $vendor_dir) && \is_dir($path)) {
-                        $this->dev_package_count++;
-                        $dev_only_dirs[] = $relative;
-                    }
-                    continue;
-                }
+                $is_direct = $needed[$name] ?? false;
                 if ($relative === null || !self::isInDirectory($relative, $vendor_dir) || $installed->isMetapackage($name) || !\is_dir($path)) {
                     // A path package (first-party, see addPathPackages()), a metapackage, or a package that is not installed (e.g. replaced).
                     // A package installed elsewhere in the project (installed_third_party) is parsed as third-party code.
                     if ($relative !== null && isset($this->installed_third_party[$relative])) {
                         $this->package_count++;
-                        if ($needed[$name]) {
-                            $this->direct_package_count++;
-                        }
-                        if (!isset($this->third_party[$relative . '/'])) {
-                            // A require-dev package that the code uses (left out of third_party before it was known to be used)
-                            $this->third_party[$relative . '/'] = "the Composer package $name, installed there (of require-dev, used by the code)";
-                            \ksort($this->third_party, \SORT_STRING);
-                        }
+                        $this->direct_package_count += $is_direct ? 1 : 0;
                     }
+                    continue;
+                }
+                if ($this->isLinkToFirstPartyCode($path)) {
+                    // A package of a path repository symlinked into the vendor directory whose code is in a first-party directory
+                    // (Filament's vendor/filament/support → packages/support): parsed there already
                     continue;
                 }
                 $package = $installed->getPackage($name);
                 $this->package_count++;
-                if ($needed[$name]) {
-                    $this->direct_package_count++;
-                }
-                $paths = !$needed[$name] ? $this->getUsedPartsOfHugePackage($name, $package, $path, $installed, $needed) : null;
+                $this->direct_package_count += $is_direct ? 1 : 0;
+                $paths = !$is_direct ? $this->getUsedPartsOfHugePackage($name, $package, $path, $installed) : null;
                 foreach ($paths ?? self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
                     $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
                 }
@@ -1615,15 +1504,7 @@ final class ProjectScanner
         }
         if ($vendor_is_covered) {
             // The vendor directory is in a first-party directory (e.g. `libraries/vendor` with `libraries` in directory_list):
-            // everything in it is parsed, so exclude what is only needed for development instead of listing packages.
-            // (Not a package that contains a directory that --init-analyze-dir requests)
-            $dev_only_dirs = \array_values(\array_filter($dev_only_dirs, fn(string $dir): bool => !$this->isProtected($dir)));
-            if (count($dev_only_dirs) > 0) {
-                \sort($dev_only_dirs, \SORT_STRING);
-                $quoted = \array_map(static fn(string $dir): string => \preg_quote(\substr($dir, \strlen($vendor_dir) + 1), '@'), $dev_only_dirs);
-                $this->exclude_patterns['^' . \preg_quote($vendor_dir, '@') . '/(?:bin/|' . \implode('/|', $quoted) . '/)'] =
-                    'the packages in the vendor directory that only require-dev needs';
-            }
+            // everything in it is parsed, so its packages are not listed.
             // (Except the files of autoload with an extension that Phan doesn't parse in directories, such as `src/functions.inc`)
             $parsed_extensions = $this->getParsedExtensions();
             $this->vendor_files = \array_values(\array_filter(self::stringKeys($files), static fn(string $file): bool =>
@@ -1638,247 +1519,7 @@ final class ProjectScanner
         [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($directories), self::stringKeys($files), $this->getParsedExtensions());
     }
 
-    /**
-     * Finds the packages that only require-dev needs, whose namespaces (`psr-4` and `psr-0` prefixes), classes (of a classmap) or functions
-     * (of autoload.files, see readFunctionsOfDevPackages()) the first-party code that is analyzed uses: in a `use` statement or a fully
-     * qualified name (e.g. Behat contexts in `src/Sylius/Behat`, which composer.json autoloads).
-     * Their code is parsed too, so that their classes are known.
-     *
-     * @param array<string,bool> $needed the packages needed outside of development
-     * @return list<string> the names of the packages (sorted)
-     */
-    private function findDevPackagesUsedByFirstPartyCode(InstalledPackages $installed, array $needed): array
-    {
-        $prefixes = [];
-        /** @var array<string,list<string>> $underscore_prefixes */
-        $underscore_prefixes = [];
-        $has_dev_prefix = false;
-        foreach ($installed->getNames() as $name) {
-            $autoload = $installed->getPackage($name)['autoload'] ?? null;
-            if (!is_array($autoload)) {
-                continue;
-            }
-            foreach (['psr-4', 'psr-0'] as $section) {
-                $entries = $autoload[$section] ?? null;
-                if (!is_array($entries)) {
-                    continue;
-                }
-                foreach ($entries as $prefix => $_) {
-                    $prefix = (string)$prefix;
-                    if ($section === 'psr-0' && $prefix !== '' && !\str_contains($prefix, '\\') && !isset($needed[$name])) {
-                        // A PEAR-style psr-0 prefix (`Less`, `Zend_`): the classes are `Less_Parser`, `Zend_Db`, ...
-                        $underscore_prefixes[\strtolower(\rtrim($prefix, '_'))][] = $name;
-                    }
-                    $prefix = \strtolower(\trim($prefix, '\\'));
-                    if ($prefix === '' || !\preg_match('/^[a-z_][a-z0-9_]*(?:\\\\[a-z_][a-z0-9_]*)*$/D', $prefix)) {
-                        continue;
-                    }
-                    // (A namespace of a package that is needed anyway is in the map, so that a shorter prefix of a dev package doesn't apply to it.
-                    // Several packages can have the same prefix, e.g. `Illuminate\Support\` of illuminate/collections and illuminate/macroable)
-                    $prefixes[$prefix] ??= [];
-                    if (!isset($needed[$name])) {
-                        $prefixes[$prefix][] = $name;
-                        $has_dev_prefix = true;
-                    }
-                }
-            }
-        }
-        // (Classes of packages with only a classmap, such as tecnickcom/tcpdf, are found through autoload_classmap.php)
-        $classmap = $this->readClassmapPackages($installed);
-        $has_dev_class = false;
-        foreach ($classmap as $package) {
-            if (!isset($needed[$package])) {
-                $has_dev_class = true;
-                break;
-            }
-        }
-        $functions = self::readFunctionsOfDevPackages($installed, $needed);
-        if (!$has_dev_prefix && !$has_dev_class && count($underscore_prefixes) === 0 && count($functions) === 0) {
-            return [];
-        }
-        // The namespaces of the project itself (laravel/pint declares `App\` in its autoload)
-        foreach (\array_merge([$this->composer['autoload'] ?? null], $this->path_package_autoloads) as $autoload) {
-            foreach (['psr-4', 'psr-0'] as $section) {
-                $entries = is_array($autoload) ? ($autoload[$section] ?? null) : null;
-                foreach (is_array($entries) ? $entries : [] as $prefix => $_) {
-                    $prefix = \strtolower(\trim((string)$prefix, '\\'));
-                    if ($prefix !== '') {
-                        $prefixes[$prefix] = [];
-                    }
-                }
-            }
-        }
-        [$referenced, $declared] = $this->scanFirstPartyCode();
-        $referenced += $this->global_class_names;
-        $used = [];
-        foreach (\array_diff_key($referenced, $declared) as $name => $_) {
-            $name = (string)$name;
-            if (isset($functions[$name]) && !self::isInNamespaceWithoutDevPackages($name, $prefixes)) {
-                $used[$functions[$name]] = true;
-            }
-            $package = $classmap[$name] ?? null;
-            if ($package !== null) {
-                if (!isset($needed[$package])) {
-                    $used[$package] = true;
-                }
-                continue;
-            }
-            $parts = \explode('\\', $name);
-            for ($i = count($parts); $i >= 1; $i--) {
-                $prefix = \implode('\\', \array_slice($parts, 0, $i));
-                if (isset($prefixes[$prefix])) {
-                    foreach ($prefixes[$prefix] as $package) {
-                        $used[$package] = true;
-                    }
-                    break;
-                }
-            }
-            if (count($parts) === 1) {
-                foreach ($underscore_prefixes as $prefix => $packages) {
-                    $prefix = (string)$prefix;
-                    if (\str_starts_with($name, $prefix . '_')) {
-                        foreach ($packages as $package) {
-                            $used[$package] = true;
-                        }
-                    }
-                }
-            }
-        }
-        $result = \array_map('strval', \array_keys($used));
-        \sort($result, \SORT_STRING);
-        return $result;
-    }
-
-    /**
-     * Returns true if the namespace of a function is in the project's own namespace or in one of a package that is needed anyway
-     * (the longest psr-4/psr-0 prefix of it maps to no dev package): Filament's `Filament\Support\get_model_label()` is in
-     * `packages/support`, which directory_list has, although the dev package filament/support (a symlink in vendor/) declares it too.
-     *
-     * @param array<string,list<string>> $prefixes
-     */
-    private static function isInNamespaceWithoutDevPackages(string $function, array $prefixes): bool
-    {
-        $parts = \explode('\\', $function);
-        for ($i = count($parts) - 1; $i >= 1; $i--) {
-            $prefix = \implode('\\', \array_slice($parts, 0, $i));
-            if (isset($prefixes[$prefix])) {
-                return count($prefixes[$prefix]) === 0;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Reads the functions and constants that the autoload.files of the packages that only require-dev needs declare (and the files that
-     * those include, in the package), textually: a package with only autoload.files (`function format()` in `namespace Acme\Helpers;`)
-     * has no namespace prefix, and is used if the code imports or calls them (`use function Acme\Helpers\format;`).
-     *
-     * @param array<string,bool> $needed
-     * @return array<string,string> maps the lowercase fully qualified names of namespaced functions and constants to their packages
-     */
-    private static function readFunctionsOfDevPackages(InstalledPackages $installed, array $needed): array
-    {
-        $result = [];
-        foreach ($installed->getNames() as $name) {
-            $files = $installed->getPackage($name)['autoload']['files'] ?? null;
-            if (isset($needed[$name]) || !is_array($files) || count($files) === 0) {
-                continue;
-            }
-            $path = $installed->getInstallPath($name);
-            foreach (self::autoloadPaths(['files' => $files], $path) as [$absolute, $_]) {
-                foreach (self::findIncludedPackageFiles($absolute, $path) as $file) {
-                    $contents = self::readFile($file);
-                    // (Only namespaced functions and constants: the code refers to a global function unqualified, which is not searched for)
-                    if ($contents === null || !\preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ||
-                        !\preg_match_all('/^\s*(?:function\s+&?\s*([A-Za-z_]\w*)\s*\(|const\s+([A-Za-z_]\w*)\s*=)/m', $contents, $matches, \PREG_SET_ORDER)) {
-                        continue;
-                    }
-                    $namespace = \strtolower($namespace_match[1]);
-                    foreach ($matches as $match) {
-                        $declared = ($match[1] ?? '') !== '' ? $match[1] : ($match[2] ?? '');
-                        $result["$namespace\\" . \strtolower($declared)] ??= $name;
-                    }
-                }
-            }
-        }
-        return $result;
-    }
-
-    /** @var list<string> regexes of the global class names of the packages that only require-dev needs (see prepareGlobalClassSearch()) */
-    private array $global_class_regexes = [];
-
-    /** @var array<string,true> the global class names of these packages that the first-party files without a namespace use (lowercase) */
-    private array $global_class_names = [];
-
-    /**
-     * Prepares the search for the global class names of the packages that only require-dev needs (classes without a namespace in
-     * autoload_classmap.php, such as `TCPDF`, and PEAR-style psr-0 prefixes such as `Less_`) in the first-party files without a namespace,
-     * which use them unqualified (`new TCPDF()`). scanFirstPartyCode() searches for these names only, which is much faster than collecting
-     * every unqualified class name. (In a namespaced file, an unqualified class name is relative to the namespace unless it is imported,
-     * and imports are read anyway.)
-     */
-    private function prepareGlobalClassSearch(InstalledPackages $installed): void
-    {
-        $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
-        $alternatives = [];
-        foreach ($this->readClassmapPackages($installed) as $class => $package) {
-            $class = (string)$class;
-            if (!\str_contains($class, '\\') && !isset($needed[$package])) {
-                $alternatives[] = \preg_quote($class, '/');
-            }
-        }
-        foreach ($installed->getNames() as $name) {
-            $entries = $installed->getPackage($name)['autoload']['psr-0'] ?? null;
-            if (isset($needed[$name]) || !is_array($entries)) {
-                continue;
-            }
-            foreach (self::stringKeys($entries) as $prefix) {
-                if ($prefix !== '' && !\str_contains($prefix, '\\')) {
-                    $alternatives[] = \preg_quote(\rtrim($prefix, '_'), '/') . '_\w+';
-                }
-            }
-        }
-        \sort($alternatives, \SORT_STRING);
-        foreach (\array_chunk(\array_values(\array_unique($alternatives)), 1000) as $chunk) {
-            $this->global_class_regexes[] = '/(?<![\w\\\\$>])(' . \implode('|', $chunk) . ')\b/i';
-        }
-    }
-
-    /**
-     * Reads `<vendor-dir>/composer/autoload_classmap.php` (as text: it is not included) for the packages of classes that are autoloaded
-     * through a `classmap` (such as PHPUnit's), which have no namespace prefix in installed.json.
-     *
-     * @return array<string,string> maps lowercase class names to the names of their packages
-     */
-    private function readClassmapPackages(InstalledPackages $installed): array
-    {
-        if ($this->vendor_dir === null) {
-            return [];
-        }
-        $contents = self::readFile($this->absolute($this->vendor_dir) . '/composer/autoload_classmap.php');
-        if ($contents === null || !\preg_match_all("@^\\s*'((?:[^'\\\\]|\\\\.)+)' => \\\$vendorDir \\. '/([^/']+/[^/']+)/([^']*)'@m", $contents, $matches, \PREG_SET_ORDER)) {
-            return [];
-        }
-        $packages_by_directory = [];
-        foreach ($installed->getNames() as $name) {
-            $relative = $this->vendorRelative($installed->getInstallPath($name));
-            if ($relative !== null && str_starts_with($relative, $this->vendor_dir . '/')) {
-                $packages_by_directory[\substr($relative, \strlen($this->vendor_dir) + 1)] = $name;
-            }
-        }
-        $result = [];
-        foreach ($matches as [, $class, $directory, $file]) {
-            $package = $packages_by_directory[$directory] ?? null;
-            // (Not the stubs of polyfills such as symfony/polyfill-php80/Resources/stubs/Stringable.php: code that names
-            // Stringable or ValueError doesn't need the polyfill, which only declares them for older PHP versions)
-            if ($package !== null && !\str_contains($file, 'Resources/stubs/')) {
-                $result[\strtolower(\str_replace('\\\\', '\\', $class))] = $package;
-            }
-        }
-        return $result;
-    }
-
-    /** @var ?array{0:array<string,true>,1:array<string,true>,2:array<string,true>} [the referenced names, the declared classes, the imported names] (lowercase), see scanFirstPartyCode() */
+    /** @var ?array{0:array<string,true>,1:array<string,true>} [the referenced names, the imported names] (lowercase), see scanFirstPartyCode() */
     private ?array $first_party_code = null;
 
     /** @var int the number of calls of class_alias() with literal class names in the first-party code */
@@ -1888,13 +1529,12 @@ final class ProjectScanner
      * Reads the first-party files that are analyzed once, and collects (lowercase):
      *
      * - the names that they refer to: `use` statements (also of one name, e.g. `use Tracy;`), qualified names (`Tracy\Helpers`, `\Foo\Bar`),
-     *   and fully qualified names of global classes (`\TCPDF`),
-     * - the classes, interfaces, traits and enums that they declare,
+     *   and fully qualified names of global classes (`\TCPDF`), for the parts of huge packages (getUsedPartsOfHugePackage()),
      * - the number of class_alias() calls with literal class names (class_alias_count).
      *
-     * This is a textual scan (comments and strings count too), which is good enough to decide which packages are needed.
+     * This is a textual scan (comments and strings count too).
      *
-     * @return array{0:array<string,true>,1:array<string,true>,2:array<string,true>} [the referenced names, the declared classes, the imported names]
+     * @return array{0:array<string,true>,1:array<string,true>} [the referenced names, the imported names]
      */
     public function scanFirstPartyCode(): array
     {
@@ -1902,22 +1542,12 @@ final class ProjectScanner
             return $this->first_party_code;
         }
         $referenced = [];
-        $declared = [];
         $imported = [];
         $class_alias_count = 0;
-        $global_class_regexes = $this->global_class_regexes;
-        $global_class_names = [];
-        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$declared, &$imported, &$class_alias_count, $global_class_regexes, &$global_class_names): void {
+        $this->forEachFirstPartyFile(static function (string $path) use (&$referenced, &$imported, &$class_alias_count): void {
             $contents = self::readFile($path);
             if ($contents === null) {
                 return;
-            }
-            // The classes that the project declares itself (PHPWord has a copy of PclZip, which a dev package also provides)
-            if (\preg_match_all('/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+([A-Za-z_]\w*)/m', $contents, $declarations)) {
-                $namespace = \preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ? $namespace_match[1] . '\\' : '';
-                foreach ($declarations[1] as $class) {
-                    $declared[\strtolower($namespace . $class)] = true;
-                }
             }
             if (\stripos($contents, 'class_alias') !== false) {
                 $class_alias_count += \preg_match_all('/\bclass_alias\s*\(\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)\s*,\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)/i', $contents);
@@ -1925,19 +1555,9 @@ final class ProjectScanner
             [$file_referenced, $file_imported] = self::extractReferencedNames($contents);
             $referenced += $file_referenced;
             $imported += $file_imported;
-            if (count($global_class_regexes) > 0 && !\preg_match('/^\s*namespace\s+[A-Za-z_\\\\{]/m', $contents)) {
-                foreach ($global_class_regexes as $regex) {
-                    if (\preg_match_all($regex, $contents, $matches)) {
-                        foreach ($matches[1] as $name) {
-                            $global_class_names[\strtolower($name)] = true;
-                        }
-                    }
-                }
-            }
         });
-        $this->global_class_names = $global_class_names;
         $this->class_alias_count = $class_alias_count;
-        return $this->first_party_code = [$referenced, $declared, $imported];
+        return $this->first_party_code = [$referenced, $imported];
     }
 
     /**
@@ -1948,8 +1568,7 @@ final class ProjectScanner
      *   (`use Foo\Bar as Baz; new Baz\Qux()`), also the name it resolves to (`Foo\Bar\Qux`),
      * - fully qualified names of global classes (`\TCPDF`).
      *
-     * (The scan of the first-party code looks for the unqualified global class names of packages separately: prepareGlobalClassSearch().
-     * In a namespaced file, an unqualified class name is imported, or of the project's own namespace, which is not in a package.)
+     * (In a namespaced file, an unqualified class name is imported, or of the project's own namespace, which is not in a package.)
      *
      * @return array{0:array<string,true>,1:array<string,true>} [all referenced names, the imported names]
      * @internal
@@ -2241,10 +1860,9 @@ final class ProjectScanner
      * and the `files` of its autoload. Returns null for a package that is not huge (all of its autoload paths are used).
      *
      * @param array<string,mixed> $package the entry of installed.json
-     * @param array<string,bool> $needed the packages that are parsed (needed outside of development, or used by the code)
      * @return ?list<array{0:string,1:string}> [absolute path, autoload section]
      */
-    private function getUsedPartsOfHugePackage(string $name, array $package, string $path, InstalledPackages $installed, array $needed): ?array
+    private function getUsedPartsOfHugePackage(string $name, array $package, string $path, InstalledPackages $installed): ?array
     {
         $autoload = $package['autoload'] ?? null;
         $psr4 = is_array($autoload) && is_array($autoload['psr-4'] ?? null) ? $autoload['psr-4'] : [];
@@ -2270,12 +1888,12 @@ final class ProjectScanner
             }
             $prefixes[] = $prefix;
         }
-        // The names that the parsed code refers to: the project's code, and the packages that are parsed and require this one
+        // The names that the parsed code refers to: the project's code, and the packages that require this one
         // (a method of google/apiclient can return a class of any part of google/apiclient-services)
-        [$referenced, , $imported] = $this->scanFirstPartyCode();
+        [$referenced, $imported] = $this->scanFirstPartyCode();
         foreach ($installed->getNames() as $other) {
             $require = $installed->getPackage($other)['require'] ?? null;
-            if ($other === $name || !isset($needed[$other]) || !is_array($require) || !isset(\array_change_key_case($require)[$name])) {
+            if ($other === $name || !is_array($require) || !isset(\array_change_key_case($require)[$name])) {
                 continue;
             }
             $other_path = $installed->getInstallPath($other);
