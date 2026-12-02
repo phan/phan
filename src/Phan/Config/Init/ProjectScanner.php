@@ -1606,8 +1606,9 @@ final class ProjectScanner
     }
 
     /**
-     * Finds the packages that only require-dev needs, whose namespaces (`psr-4` and `psr-0` prefixes) the first-party code that is analyzed
-     * uses: in a `use` statement or a fully qualified name (e.g. Behat contexts in `src/Sylius/Behat`, which composer.json autoloads).
+     * Finds the packages that only require-dev needs, whose namespaces (`psr-4` and `psr-0` prefixes), classes (of a classmap) or functions
+     * (of autoload.files, see readFunctionsOfDevPackages()) the first-party code that is analyzed uses: in a `use` statement or a fully
+     * qualified name (e.g. Behat contexts in `src/Sylius/Behat`, which composer.json autoloads).
      * Their code is parsed too, so that their classes are known.
      *
      * @param array<string,bool> $needed the packages needed outside of development
@@ -1658,7 +1659,8 @@ final class ProjectScanner
                 break;
             }
         }
-        if (!$has_dev_prefix && !$has_dev_class && count($underscore_prefixes) === 0) {
+        $functions = $this->readFunctionsOfDevPackages($installed, $needed);
+        if (!$has_dev_prefix && !$has_dev_class && count($underscore_prefixes) === 0 && count($functions) === 0) {
             return [];
         }
         // The namespaces of the project itself (laravel/pint declares `App\` in its autoload)
@@ -1678,6 +1680,9 @@ final class ProjectScanner
         $used = [];
         foreach (\array_diff_key($referenced, $declared) as $name => $_) {
             $name = (string)$name;
+            if (isset($functions[$name])) {
+                $used[$functions[$name]] = true;
+            }
             $package = $classmap[$name] ?? null;
             if ($package !== null) {
                 if (!isset($needed[$package])) {
@@ -1708,6 +1713,42 @@ final class ProjectScanner
         }
         $result = \array_map('strval', \array_keys($used));
         \sort($result, \SORT_STRING);
+        return $result;
+    }
+
+    /**
+     * Reads the functions and constants that the autoload.files of the packages that only require-dev needs declare (and the files that
+     * those include, in the package), textually: a package with only autoload.files (`function format()` in `namespace Acme\Helpers;`)
+     * has no namespace prefix, and is used if the code imports or calls them (`use function Acme\Helpers\format;`).
+     *
+     * @param array<string,bool> $needed
+     * @return array<string,string> maps the lowercase fully qualified names of namespaced functions and constants to their packages
+     */
+    private function readFunctionsOfDevPackages(InstalledPackages $installed, array $needed): array
+    {
+        $result = [];
+        foreach ($installed->getNames() as $name) {
+            $files = $installed->getPackage($name)['autoload']['files'] ?? null;
+            if (isset($needed[$name]) || !is_array($files) || count($files) === 0) {
+                continue;
+            }
+            $path = $installed->getInstallPath($name);
+            foreach (self::autoloadPaths(['files' => $files], $path) as [$absolute, $_]) {
+                foreach (self::findIncludedPackageFiles($absolute, $path) as $file) {
+                    $contents = self::readFile($file);
+                    // (Only namespaced functions and constants: the code refers to a global function unqualified, which is not searched for)
+                    if ($contents === null || !\preg_match('/^\s*namespace\s+([A-Za-z_][\w\\\\]*)\s*[;{]/m', $contents, $namespace_match) ||
+                        !\preg_match_all('/^\s*(?:function\s+&?\s*([A-Za-z_]\w*)\s*\(|const\s+([A-Za-z_]\w*)\s*=)/m', $contents, $matches, \PREG_SET_ORDER)) {
+                        continue;
+                    }
+                    $namespace = \strtolower($namespace_match[1]);
+                    foreach ($matches as $match) {
+                        $declared = ($match[1] ?? '') !== '' ? $match[1] : ($match[2] ?? '');
+                        $result["$namespace\\" . \strtolower($declared)] ??= $name;
+                    }
+                }
+            }
+        }
         return $result;
     }
 

@@ -853,6 +853,34 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A require-dev package with only autoload.files is used if the code imports or calls one of the functions or constants that
+     * those files (or the files that they include) declare: `use function Acme\Helpers\format;`, `\Acme\Assert\check()`.
+     * A function of another package's namespace that the package doesn't declare selects nothing.
+     */
+    public function testFilesOnlyDevPackagesUsedThroughFunctions(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require-dev' => ['acme/helpers' => '*', 'acme/assert' => '*', 'acme/unused' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => 'src/']],
+            ]),
+            'src/A.php' => "<?php\nnamespace App;\nuse function Acme\\Helpers\\format;\nuse const Acme\\Unused\\OTHER;\nclass A { public function f() { \\Acme\\Assert\\check(format('x')); } }\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/helpers', 'install-path' => '../acme/helpers', 'autoload' => ['files' => ['src/functions.php']]],
+                ['name' => 'acme/assert', 'install-path' => '../acme/assert', 'autoload' => ['files' => ['bootstrap.php']]],
+                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['files' => ['unused.php']]],
+            ])),
+            'vendor/acme/helpers/src/functions.php' => "<?php\nnamespace Acme\\Helpers;\n\nfunction format(string \$s): string { return \$s; }\n",
+            'vendor/acme/assert/bootstrap.php' => "<?php\nrequire __DIR__ . '/lib/assert.php';\n",
+            'vendor/acme/assert/lib/assert.php' => "<?php\nnamespace Acme\\Assert;\n\nif (!function_exists('Acme\\Assert\\check')) {\n    function check(mixed \$x): void {}\n}\n",
+            'vendor/acme/unused/unused.php' => "<?php\nnamespace Acme\\Unused;\n\nconst NAME = 'x';\nfunction unused() {}\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src'], $settings['directory_list'], $output);
+        $this->assertSame(['vendor/acme/assert/bootstrap.php', 'vendor/acme/assert/lib/assert.php', 'vendor/acme/helpers/src/functions.php'], $settings['file_list'], $output);
+    }
+
+    /**
      * Returns the files that the generated config parses (directory_list without what exclude_file_regex excludes, and file_list)
      * among the given paths. exclude_file_regex is matched against the files and their directories, as Phan does.
      *
