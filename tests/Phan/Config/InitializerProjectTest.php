@@ -1537,4 +1537,38 @@ final class InitializerProjectTest extends TestBase
         $this->assertSame(['3', '7'], $settings['file_list']);
         $this->assertSame([], self::parsedAmong($settings, ['2025/tests/AppTest.php', '2025/0/tpl.tpl.php']));
     }
+
+    /**
+     * A vendor directory outside of the project (`config.vendor-dir` `../vendor`) is used: its packages are listed as `../vendor/...`,
+     * excluded from analysis, and their tests are excluded.
+     */
+    public function testVendorDirectoryOutsideTheProject(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'app/composer.json' => self::json([
+                'require' => ['acme/lib' => '*'],
+                'require-dev' => ['acme/dev' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => 'src/']],
+                'config' => ['vendor-dir' => '../vendor'],
+            ]),
+            'app/src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/'], 'files' => ['functions.php']]],
+                ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
+            ])),
+            'vendor/composer/InstalledVersions.php' => "<?php\nnamespace Composer;\nclass InstalledVersions {}\n",
+            'vendor/acme/lib/src/L.php' => "<?php\n",
+            'vendor/acme/lib/src/tests/LTest.php' => "<?php\n",
+            'vendor/acme/lib/functions.php' => "<?php\n",
+            'vendor/acme/dev/src/D.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit("$root/app");
+        $this->assertSame(['../vendor/acme/lib/src', 'src'], $settings['directory_list'], $output);
+        $this->assertSame(['../vendor/acme/lib/functions.php', '../vendor/composer/InstalledVersions.php'], $settings['file_list']);
+        $this->assertSame(['../vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame(
+            ['../vendor/acme/lib/src/L.php'],
+            self::parsedAmong($settings, ['../vendor/acme/lib/src/L.php', '../vendor/acme/lib/src/tests/LTest.php'])
+        );
+    }
 }

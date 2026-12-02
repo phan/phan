@@ -197,7 +197,9 @@ final class ProjectScanner
             $vendor_dir = self::getConfiguredVendorDirectory($this->composer);
             $vendor_absolute = InstalledPackages::normalizeAbsolutePath(Paths::isAbsolutePath($vendor_dir) ? $vendor_dir : $this->root . '/' . $vendor_dir);
             if (\is_dir($vendor_absolute)) {
-                $this->vendor_dir = $this->relative($vendor_absolute);
+                $this->vendor_absolute = $vendor_absolute;
+                // (A vendor directory outside of the project, `config.vendor-dir` `../vendor`, is used as `../vendor`)
+                $this->vendor_dir = $this->relativeAllowingOutside($vendor_absolute);
                 $installed = InstalledPackages::load($vendor_absolute);
             }
             $this->addAutoload($this->composer['autoload'] ?? null, $this->root, 'autoload');
@@ -307,7 +309,8 @@ final class ProjectScanner
         $root_parts = \explode('/', \rtrim($this->root, '/'));
         $path_parts = \explode('/', $path);
         $common = 0;
-        while ($common < count($root_parts) && $common < count($path_parts) && $root_parts[$common] === $path_parts[$common]) {
+        while ($common < count($root_parts) && $common < count($path_parts) &&
+            ($root_parts[$common] === $path_parts[$common] || (\DIRECTORY_SEPARATOR === '\\' && \strcasecmp($root_parts[$common], $path_parts[$common]) === 0))) {
             $common++;
         }
         // (No component in common, or only the empty component before the leading `/` or of `//server`: no relative path)
@@ -319,6 +322,40 @@ final class ProjectScanner
 
     /** @var bool whether the autoload sections of composer.json (and of path packages) have paths that exist */
     private bool $has_autoload_paths = false;
+
+    /** @var ?string the absolute vendor directory (normalized), if it exists */
+    private ?string $vendor_absolute = null;
+
+    /**
+     * Returns the path of a file or directory of the vendor directory relative to the project, also when the vendor directory is outside
+     * of the project (`../vendor/acme/lib`). Returns null for other paths outside of the project.
+     */
+    private function vendorRelative(string $absolute): ?string
+    {
+        $relative = $this->relative($absolute);
+        if ($relative !== null || $this->vendor_absolute === null || $this->vendor_dir === null) {
+            return $relative;
+        }
+        $path = InstalledPackages::normalizeAbsolutePath($absolute);
+        if ($path === $this->vendor_absolute) {
+            return $this->vendor_dir;
+        }
+        if (self::startsWithPath($path, $this->vendor_absolute . '/')) {
+            return $this->vendor_dir . '/' . \substr($path, \strlen($this->vendor_absolute) + 1);
+        }
+        return null;
+    }
+
+    /**
+     * Returns true if $path starts with $prefix (case-insensitively on Windows, whose file systems are)
+     */
+    private static function startsWithPath(string $path, string $prefix): bool
+    {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            return \strncasecmp($path, $prefix, \strlen($prefix)) === 0;
+        }
+        return str_starts_with($path, $prefix);
+    }
 
     /** @var list<string> autoload directories outside of the project (`../src`), which are walked too */
     private array $outside_roots = [];
@@ -1392,7 +1429,7 @@ final class ProjectScanner
             }
             foreach ($installed->getNames() as $name) {
                 $path = $installed->getInstallPath($name);
-                $relative = $this->relative($path);
+                $relative = $this->vendorRelative($path);
                 if (!isset($needed[$name])) {
                     if (!$installed->isMetapackage($name) && $relative !== null && self::isInDirectory($relative, $vendor_dir) && \is_dir($path)) {
                         $this->dev_package_count++;
@@ -1586,7 +1623,7 @@ final class ProjectScanner
         }
         $packages_by_directory = [];
         foreach ($installed->getNames() as $name) {
-            $relative = $this->relative($installed->getInstallPath($name));
+            $relative = $this->vendorRelative($installed->getInstallPath($name));
             if ($relative !== null && str_starts_with($relative, $this->vendor_dir . '/')) {
                 $packages_by_directory[\substr($relative, \strlen($this->vendor_dir) + 1)] = $name;
             }
@@ -2074,7 +2111,7 @@ final class ProjectScanner
                 }
             }
         }
-        $relative = $this->relative($absolute);
+        $relative = $this->vendorRelative($absolute);
         if ($relative === null || $relative === '.') {
             return;
         }
