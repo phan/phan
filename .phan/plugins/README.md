@@ -81,10 +81,12 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     or `protected static string $builder = PostBuilder::class;`.
   - A local scope, `scopeActive(Builder $query, ...)` or a method with `#[\Illuminate\Database\Eloquent\Attributes\Scope]`, is callable as
     `User::active(...)`, `$user->active(...)` and `User::query()->active(...)` (also on a builder of the model). The arguments are checked against
-    the parameters of the scope after the first one. The result is the builder when the scope returns nothing (`void`, or no `return` with a value)
-    or a builder (declared, or each `return` returns its builder parameter or calls on it, and the body does not change that parameter:
-    no assignment to it, no reference to it, and no call that takes it by reference); otherwise it is not known, as for a scope that calls
-    itself or another scope. As in `Model::callNamedScope()`, a `#[Scope]` method is used before `scopeX()`, and, as in `Builder::__call()`,
+    the parameters of the scope after the first one (by value: `__call()` gets the arguments in an array, so a reference parameter of the
+    scope gets a copy). The result is the builder when the scope returns nothing (`void`, or no `return` with a value) or a builder of the same
+    or an unspecified model (declared, or each `return` returns its builder parameter or calls on it, and the body does not change that parameter:
+    no assignment to it, no reference to it, and no call that takes it by reference). A scope declared (or inferred) to return a builder of
+    another model (`@return Builder<Post>`, `return $query->setModel(new Post());`) gives that builder. Otherwise the result is not known,
+    as for a scope that calls itself or another scope. As in `Model::callNamedScope()`, a `#[Scope]` method is used before `scopeX()`, and, as in `Builder::__call()`,
     a scope is used before a method of the base query builder with the same name (`scopeLimit()` for `User::query()->limit('small')`).
     The `#[Scope]` form no longer gives `PhanAccessMethodProtectedWithCallMagicMethod`, `PhanStaticCallToNonStatic` and `PhanParamTooFew`.
   - A relation property, `$user->posts` for a method `posts()` that returns a relation, is the result of `getResults()` of that relation
@@ -94,14 +96,17 @@ Teaches Phan the conventions of Laravel applications that the framework's declar
     A `MorphTo` relation (declared with the related model `Model`) gets no type from the plugin: the property is what it is without the plugin
     (`mixed`), unless the model declares it with `@property`.
     The relation is the declared return type of the method if it has template arguments (`@return HasMany<Post, $this>`), or else the relation
-    that its body creates, if the body is `return $this->hasMany(Post::class, ...);` with literal arguments (calls on the relation may follow it,
-    when the method declares the class of the relation that the call creates). Writes are not checked.
+    that its body creates, if the body is `return $this->hasMany(Post::class, ...);` with literal arguments. Calls on the relation may follow it
+    (`->latest()`, `->withPivot(...)`) when each of them is declared to return the same relation (`$this`, `static`, or the same class with the
+    same template arguments) and the method declares the class of the relation; otherwise (`->getRelated()->owner()`) the property is not known. Writes are not checked.
   - **Writes to attributes**: a write to a property that the model's doc comment declares (`@property int $count`, as laravel-ide-helper
     generates them from the column types, also through `@mixin`) goes through `Model::__set()` → `setAttribute()`, which stores scalars and null
     and converts dates. So a write of null, a bool, an int, a float, a string or a `DateTimeInterface` to such a property is not reported as
     `PhanTypeMismatchProperty`, `PhanTypeMismatchPropertyReal`, `PhanTypeMismatchPropertyProbablyReal`, `PhanPossiblyNullTypeMismatchProperty`,
     `PhanPossiblyFalseTypeMismatchProperty` or `PhanPartialTypeMismatchProperty`; nor is any value for an attribute with a cast
-    (`$casts`, or `casts()` returning a literal array) or a set mutator (`setCountAttribute()`, or `count(): Attribute`).
+    (`$casts`, or `casts()` returning a literal array) or a set mutator (`setCountAttribute()`, or `count(): Attribute` whose `Attribute` has a `set` callable: `Attribute::make(set: ...)`,
+    `Attribute::set(...)`, `new Attribute($get, $set)`; a get-only accessor such as `Attribute::get(...)` is not a mutator. When the body of
+    `count()` cannot be read statically, it is taken to be a mutator, and the write is not reported).
     An array or an object of another class is still reported without a cast or mutator, as are writes to real declared properties of a model,
     writes to other classes, and reads (which keep the declared type).
   - **Precedence**: as in PHP, a method that the model has (declared, inherited, or a `@method` of the model's doc comment) is called, not forwarded,
