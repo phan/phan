@@ -93,8 +93,11 @@ final class ProjectScanner
     /** @var array<string,string> directories of autoload-dev (relative) => the autoload-dev section */
     private array $autoload_dev_paths = [];
 
-    /** @var array<string,string> regexes (without delimiters) of exclude_file_regex => a description */
-    public array $exclude_patterns = [];
+    /**
+     * @var array<string,string> regexes (without delimiters) of exclude_file_regex => a description.
+     * (Read through getExcludePatterns(), after the last check of enforceProtectedPaths())
+     */
+    private array $exclude_patterns = [];
 
     /** @var array<string,string> third-party directories inside first-party directories (relative, with a trailing `/`) => why */
     public array $third_party = [];
@@ -283,6 +286,22 @@ final class ProjectScanner
         if ($this->vendor_dir !== null) {
             $this->addVendorPackages($installed);
         }
+        if ($this->use_composer) {
+            // The tests of the Composer packages, first (without the vendor directory, the pattern for `vendor/`)
+            $this->exclude_patterns = [($this->getVendorTestsPattern() ?? '^vendor/.*/(tests?|Tests)/') => 'the tests of the Composer packages'] +
+                $this->exclude_patterns;
+        }
+        // Every pattern goes through the same check once all of them are known (also those added after the scan of the first-party code)
+        $this->enforceProtectedPaths();
+    }
+
+    /**
+     * @return array<string,string> the regexes (without delimiters) of exclude_file_regex => a description, none of which excludes
+     * a directory that autoload maps or --init-analyze-dir requests (see enforceProtectedPaths())
+     */
+    public function getExcludePatterns(): array
+    {
+        return $this->exclude_patterns;
     }
 
     /**
@@ -1237,6 +1256,7 @@ final class ProjectScanner
      */
     private function enforceProtectedPaths(): void
     {
+        $this->forced_files = [];
         foreach ($this->exclude_patterns as $pattern => $description) {
             if (!$this->isSafeExcludePattern((string)$pattern)) {
                 unset($this->exclude_patterns[$pattern]);
@@ -1591,6 +1611,8 @@ final class ProjectScanner
         if ($vendor_is_covered) {
             // The vendor directory is in a first-party directory (e.g. `libraries/vendor` with `libraries` in directory_list):
             // everything in it is parsed, so exclude what is only needed for development instead of listing packages.
+            // (Not a package that contains a directory that --init-analyze-dir requests)
+            $dev_only_dirs = \array_values(\array_filter($dev_only_dirs, fn(string $dir): bool => !$this->isProtected($dir)));
             if (count($dev_only_dirs) > 0) {
                 \sort($dev_only_dirs, \SORT_STRING);
                 $quoted = \array_map(static fn(string $dir): string => \preg_quote(\substr($dir, \strlen($vendor_dir) + 1), '@'), $dev_only_dirs);

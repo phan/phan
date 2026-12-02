@@ -425,14 +425,8 @@ EOT;
         // exclude_file_regex: the tests of vendor packages, the project's tests, and what composer.json and the framework exclude
         $exclude_patterns = [];
         $exclude_comments = [];
-        // (Without the vendor directory, the pattern for `vendor/` as before; never one that excludes a directory that autoload maps
-        // or that --init-analyze-dir requests)
-        $vendor_tests_pattern = $scanner->getVendorTestsPattern() ?? ($vendor_path !== null ? '^vendor/.*/(tests?|Tests)/' : null);
-        if ($vendor_tests_pattern !== null && $scanner->isSafeExcludePattern($vendor_tests_pattern)) {
-            $exclude_patterns[] = $vendor_tests_pattern;
-            $exclude_comments[] = "- `$vendor_tests_pattern`: the tests of the Composer packages";
-        }
-        foreach ($scanner->exclude_patterns as $pattern => $description) {
+        // (Never one that excludes a directory that autoload maps or that --init-analyze-dir requests: see ProjectScanner::getExcludePatterns())
+        foreach ($scanner->getExcludePatterns() as $pattern => $description) {
             $exclude_patterns[] = $pattern;
             $exclude_comments[] = "- `$pattern`: $description";
         }

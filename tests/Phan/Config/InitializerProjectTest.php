@@ -1934,6 +1934,26 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * The patterns that are added last (the dev-only packages of a vendor directory in a first-party directory, with `classmap: ["."]`)
+     * go through the same check: a dev package's directory that --init-analyze-dir requests is not excluded, and the other dev packages are.
+     */
+    public function testLateExclusionsKeepRequestedDirectories(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['dev/tool' => '*', 'dev/other' => '*'], 'autoload' => ['classmap' => ['.']]]),
+            'App.php' => "<?php\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'dev/tool', 'install-path' => '../dev/tool', 'autoload' => ['psr-4' => ['Dev\\Tool\\' => 'src/']]],
+                ['name' => 'dev/other', 'install-path' => '../dev/other', 'autoload' => ['psr-4' => ['Dev\\Other\\' => 'src/']]],
+            ])),
+            'vendor/dev/tool/src/Tool.php' => "<?php\n",
+            'vendor/dev/other/src/Other.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root, ['init-analyze-dir' => 'vendor/dev/tool/src']);
+        $this->assertSame(['App.php', 'vendor/dev/tool/src/Tool.php'], self::parsedAmong($settings, ['App.php', 'vendor/dev/tool/src/Tool.php', 'vendor/dev/other/src/Other.php']), $output);
+    }
+
+    /**
      * The stubs of polyfills (classes of PHP itself, declared for older PHP versions) don't make a require-dev polyfill "used".
      */
     public function testPolyfillStubsDoNotSelectPackages(): void
