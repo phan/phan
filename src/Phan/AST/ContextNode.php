@@ -1020,7 +1020,8 @@ class ContextNode
         bool $is_static,
         bool $is_direct,
         bool $is_new_expression,
-        bool $should_return_first_match
+        bool $should_return_first_match,
+        bool $use_plugins_for_magic_methods = true
     ): array {
 
         if ($method_name instanceof Node) {
@@ -1040,7 +1041,8 @@ class ContextNode
                             $is_static,
                             $is_direct,
                             $is_new_expression,
-                            $should_return_first_match
+                            $should_return_first_match,
+                            $use_plugins_for_magic_methods
                         );
                     } catch (Exception $e) {
                         if ($should_return_first_match) {
@@ -1181,17 +1183,30 @@ class ContextNode
 
         // Hunt to see if any of them have the method we're
         // looking for
+        // Whether a plugin gave the method for one of the classes, and whether a plugin was asked for another class but did not know it:
+        // then the plugin's method is not used (the method of the other class may accept the call), as for the type of the call.
+        $has_magic_method_from_plugin = false;
+        $has_unknown_magic_method = false;
         foreach ($class_list as $class) {
+            $asked = false;
+            $magic_method = null;
             if ($class->hasMethodWithName($this->code_base, $method_name, $is_direct)) {
+                $method = $class->getMethodByName($this->code_base, $method_name);
+                // A plugin may know the method that handles the call if PHP sends it to __call() or __callStatic()
+                // (for a copy of a method for (at)mixin, or a method that is not accessible here)
+                $asked = false;
+                $magic_method = $use_plugins_for_magic_methods
+                    ? self::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static, $method, $asked)
+                    : null;
+                if ($asked && !$magic_method) {
+                    $has_unknown_magic_method = true;
+                }
                 if ($should_return_first_match && $methods) {
                     // TODO: Could favor the most generic subclass in a union type
                     continue;
                 }
-                $method = $class->getMethodByName($this->code_base, $method_name);
-                // A plugin may know the method that handles the call if PHP sends it to __call() or __callStatic()
-                // (for a copy of a method for (at)mixin, or a method that is not accessible here)
-                $magic_method = self::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static, $method);
                 if ($magic_method) {
+                    $has_magic_method_from_plugin = true;
                     $methods[] = $magic_method;
                     continue;
                 }
@@ -1212,7 +1227,9 @@ class ContextNode
                     }
                 }
                 $methods[] = $method;
-            } elseif (($magic_method = self::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static, null))) {
+            } elseif ($use_plugins_for_magic_methods &&
+                ($magic_method = self::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static, null, $asked))) {
+                $has_magic_method_from_plugin = true;
                 if ($should_return_first_match && $methods) {
                     continue;
                 }
@@ -1226,6 +1243,13 @@ class ContextNode
             } elseif (!$class_node_context->isInterfaceWithUnknownStaticMembers($class)) {
                 $class_without_method = $class->getFQSEN();
             }
+            if ($asked && !$magic_method) {
+                $has_unknown_magic_method = true;
+            }
+        }
+
+        if ($has_magic_method_from_plugin && $has_unknown_magic_method) {
+            return $this->getMethodListInternal($method_name, $is_static, $is_direct, $is_new_expression, $should_return_first_match, false);
         }
 
         // I don't understand what the isFakeConstructor clause is for, but I want to preserve the pre-existing
