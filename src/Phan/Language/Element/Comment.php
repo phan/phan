@@ -228,6 +228,12 @@ class Comment
     protected $conditional_assertion_list = [];
 
     /**
+     * @var array<string,CommentParameter> the (at)param-out annotations (also phan-, phpstan-, psalm-), by the name of the parameter:
+     * the type of the argument after a call
+     */
+    protected $param_out_map = [];
+
+    /**
      * @var list<Type>
      * A list of mixins used by this class
      */
@@ -1026,6 +1032,25 @@ class Comment
     public function setConditionalAssertionList(array $conditional_assertion_list): void
     {
         $this->conditional_assertion_list = $conditional_assertion_list;
+    }
+
+    /**
+     * @return array<string,CommentParameter> the (at)param-out annotations (also phan-, phpstan-, psalm-), by the name of the parameter
+     */
+    public function getParamOutMap(): array
+    {
+        return $this->param_out_map;
+    }
+
+    /**
+     * Sets the (at)param-out annotations (called by the Builder)
+     *
+     * @param array<string,CommentParameter> $param_out_map
+     * @internal
+     */
+    public function setParamOutMap(array $param_out_map): void
+    {
+        $this->param_out_map = $param_out_map;
     }
 
     /**

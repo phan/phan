@@ -594,6 +594,12 @@ abstract class FunctionLikeDeclarationType extends Type implements FunctionInter
     }
 
     /** @override */
+    public function getParamOutTypeMap(): array
+    {
+        return [];
+    }
+
+    /** @override */
     public function getPHPDocParameterTypeMap(): array
     {
         // Implement?

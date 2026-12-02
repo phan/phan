@@ -1,0 +1,3 @@
+%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type 7|string
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{k:null|string}(real=array{k:null|string})
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type array{k:null|string}(real=array{k:null|string})

@@ -1,0 +1,15 @@
+%s:107 PhanDebugAnnotation @phan-debug-var requested for variable $it - it has union type \ArrayIterator
+%s:109 PhanDebugAnnotation @phan-debug-var requested for variable $wrapped - it has union type array<int,\stdClass>
+%s:112 PhanDebugAnnotation @phan-debug-var requested for variable $values - it has union type array<int,1.5>|array<int,2.5>
+%s:115 PhanDebugAnnotation @phan-debug-var requested for variable $countable - it has union type \Countable
+%s:119 PhanDebugAnnotation @phan-debug-var requested for variable $from_box - it has union type 'str'
+%s:122 PhanDebugAnnotation @phan-debug-var requested for variable $from_int_box - it has union type int
+%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $copy - it has union type \ParamOut6158\IntBox
+%s:126 PhanDebugAnnotation @phan-debug-var requested for variable $made - it has union type \ParamOut6158\IntBox
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type int
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type int
+%s:168 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:168 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type bool
+%s:168 PhanDebugAnnotation @phan-debug-var requested for variable $z - it has union type int
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type 1|mixed
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $q - it has union type 2|mixed

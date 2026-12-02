@@ -231,6 +231,13 @@ trait FunctionTrait
     private $phpdoc_output_references = [];
 
     /**
+     * @var ?array<string,UnionType> the types that the arguments of the parameters passed by reference have after a call,
+     * by the names of the parameters, when they are not those of the (at)param-out annotations of the comment
+     * (inherited from an overridden method, or with the template types of the class substituted). See getParamOutTypeMap().
+     */
+    private $param_out_type_map = null;
+
+    /**
      * @var ?UnionType
      * The unmodified *phpdoc* union type for this method.
      * Will be null without any (at)return statements.
@@ -927,6 +934,21 @@ trait FunctionTrait
                 $real_parameter_name_map[$comment_parameter_name]->setIsOutputReference();
             }
         }
+        foreach ($comment->getParamOutMap() as $comment_parameter_name => $comment_parameter) {
+            $real_parameter = $real_parameter_name_map[$comment_parameter_name] ?? null;
+            $is_parameter = $real_parameter instanceof Parameter;
+            if ($is_parameter && $real_parameter->isPassByReference()) {
+                continue;
+            }
+            Issue::maybeEmit(
+                $code_base,
+                $context,
+                $is_parameter ? Issue::CommentParamOutOnNonReferenceParam : Issue::CommentParamOutWithoutRealParam,
+                $comment_parameter->getLineno(),
+                $comment_parameter_name,
+                $function->getRepresentationForIssue()
+            );
+        }
         foreach ($comment->getVariableList() as $comment_variable) {
             if (\array_key_exists($comment_variable->getName(), $real_parameter_name_map)) {
                 Issue::maybeEmit(
@@ -1182,6 +1204,48 @@ trait FunctionTrait
     public function getOutputReferenceParamNames(): array
     {
         return $this->phpdoc_output_references;
+    }
+
+    /**
+     * @return array<string,UnionType> the types that the arguments of the parameters passed by reference have after a call,
+     * from (at)param-out annotations (also phan-, phpstan-, psalm-, or inherited from an overridden method), by the names of the parameters.
+     * Usually empty.
+     */
+    public function getParamOutTypeMap(): array
+    {
+        if ($this->param_out_type_map !== null) {
+            return $this->param_out_type_map;
+        }
+        $comment_map = $this->comment?->getParamOutMap();
+        if (!$comment_map) {
+            return [];
+        }
+        // (An annotation for a parameter that is not passed by reference is reported, see addParamsToScopeOfFunctionOrMethod(),
+        // and has no effect: the type is only used for the arguments of parameters passed by reference)
+        return \array_map(static function (CommentParameter $comment_parameter): UnionType {
+            return $comment_parameter->getUnionType();
+        }, $comment_map);
+    }
+
+    private function isTemplateTypeUsedInParamOutType(TemplateType $template_type): bool
+    {
+        foreach ($this->getParamOutTypeMap() as $type) {
+            if ($type->usesTemplateType($template_type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Sets the type that the argument of the parameter $name passed by reference has after a call (e.g. inherited from an overridden method)
+     */
+    public function setParamOutType(string $name, UnionType $type): void
+    {
+        $this->bumpStateVersion();
+        $map = $this->getParamOutTypeMap();
+        $map[$name] = $type;
+        $this->param_out_type_map = $map;
     }
 
     /**
@@ -2330,7 +2394,9 @@ trait FunctionTrait
                 // but the templates that are used in the return type are still substituted.
                 // A template used in two or more parameters links the types of those parameters (e.g. `TKey` in
                 // `@param iterable<TKey, TValue> $array` and `@param callable(TValue, TKey): bool $callback`).
-                if ($this->countParametersUsingTemplateType($template_type) < 2 && !$this->isTemplateTypeUsedInBoundOfUsedTemplateType($template_type)) {
+                // A template type used in an (at)param-out type gives the type of an argument after a call.
+                if ($this->countParametersUsingTemplateType($template_type) < 2 && !$this->isTemplateTypeUsedInBoundOfUsedTemplateType($template_type)
+                    && !$this->isTemplateTypeUsedInParamOutType($template_type)) {
                     Issue::maybeEmit(
                         $code_base,
                         $context,

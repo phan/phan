@@ -1,0 +1,7 @@
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $from_interface - it has union type array<int,string>
+%s:74 PhanDebugAnnotation @phan-debug-var requested for variable $from_base - it has union type array<int,string>
+%s:76 PhanDebugAnnotation @phan-debug-var requested for variable $from_child - it has union type int
+%s:78 PhanDebugAnnotation @phan-debug-var requested for variable $from_own - it has union type positive-int
+%s:80 PhanDebugAnnotation @phan-debug-var requested for variable $from_inherited - it has union type int
+%s:82 PhanDebugAnnotation @phan-debug-var requested for variable $extra - it has union type 'x'|?mixed
+%s:82 PhanDebugAnnotation @phan-debug-var requested for variable $from_override - it has union type array<int,string>

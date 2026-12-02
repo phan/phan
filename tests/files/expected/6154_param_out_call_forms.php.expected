@@ -1,0 +1,15 @@
+%s:10 PhanTypeMismatchDeclaredParamNullable Doc-block of $matches in isMatch is phpdoc param type mixed[] which is not a permitted replacement of the nullable param type ?array declared in the signature ('?T' should be documented as 'T|null' or '?T')
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $match - it has union type string[]
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $match - it has union type string[]
+%s:61 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type int
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type int
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type non-empty-string
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $undefined_before - it has union type non-empty-string
+%s:78 PhanDebugAnnotation @phan-debug-var requested for variable $parts - it has union type list<string>
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $named - it has union type string[]
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type float
+%s:105 PhanDebugAnnotation @phan-debug-var requested for variable $fcc - it has union type non-empty-string
+%s:108 PhanDebugAnnotation @phan-debug-var requested for variable $fcc_matches - it has union type string[]
+%s:124 PhanDebugAnnotation @phan-debug-var requested for variable $matches - it has union type string[]
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $values - it has union type array{k:int}(real=array{k:int})
+%s:132 PhanTypeMismatchArgumentPropertyReference Argument 2 is property \ParamOut6154\Holder->labels with type array<string,string> but \ParamOut6154\Preg::countInto() takes a reference of type int
