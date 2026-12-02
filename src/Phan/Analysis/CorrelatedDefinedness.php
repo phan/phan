@@ -7,10 +7,14 @@ namespace Phan\Analysis;
 use ast;
 use ast\Node;
 use Exception;
+use Phan\AST\ContextNode;
 use Phan\CodeBase;
 use Phan\Language\Context;
 use Phan\Language\Element\Flags;
+use Phan\Language\Element\FunctionInterface;
+use Phan\Language\Element\Method;
 use Phan\Language\Element\Variable;
+use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Scope;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
@@ -34,8 +38,8 @@ use Phan\Language\UnionType;
 use WeakMap;
 
 /**
- * Tracks when a variable that is possibly undefined after an `if` statement is defined,
- * in terms of the values of the variables that the conditions of that statement tested:
+ * Tracks when a variable that is possibly undefined after an `if` statement is defined, in terms of the values of
+ * the variables that the conditions of that statement tested:
  *
  *     if ($event === 'push') { $branch = ...; }
  *     if ($event === 'pull_request') { $branch = ...; $action = ...; }
@@ -43,19 +47,18 @@ use WeakMap;
  *     use($branch);                                   // $event is 'push' or 'pull_request': $branch is defined
  *     if ($event === 'pull_request') { use($action); } // $action is defined
  *
- * For each variable that some of the branches of an `if` statement leave undefined, this records the cases in which it is
- * undefined after the statement: for each such branch, the tests of the variables in the conditions that lead to it
- * (e.g. `$event !== 'pull_request'` for the code after the second `if`, without its `else`).
- * When the variable is read where every one of those cases is impossible for the current types of the tested variables
- * (e.g. `$event` is `'pull_request'`), it is not reported as possibly undeclared.
+ * When an `if` statement is merged, each branch that leaves a variable undefined records the tests in the conditions that
+ * lead to it (truthiness, `===`, `!==`, false `==` and false `in_array()` with literals). Where the variable is read and
+ * each of those cases is impossible for the current types of the tested variables, it is not reported as possibly undeclared.
  *
- * A test is about the value of a variable when the condition was evaluated. It is only used while the variable still has
- * that value: each value has a "lineage" token, which the narrowed copies of the variable (by conditions) and the merges
- * of branches that all have that value keep, and which an assignment (a new Variable object) does not have.
- * The tokens of the variables that a loop may write are invalidated when the loop is entered, since Phan analyzes the body
- * of a loop once, with the variables from before the loop.
- *
- * Only plain local variables of functions and methods are tracked (not the global scope, properties, or calls).
+ * Soundness: a test is only recorded for an effectively constant variable of the function (see getConstantVariables()):
+ * a parameter passed by value that is never modified, or a local variable that is assigned once, by a statement of the
+ * function body itself, before it is used. Since VariableWriteScanner sees every write of the function (including calls
+ * that may take the variable by reference, references and `unset()`, and anything that can modify any variable), the
+ * variable has the same value wherever a test of it is recorded or checked, and a test (a comparison with a literal) has the
+ * same truth value at every point of the function. No invalidation is needed. A record says only "if the variable is
+ * undefined, one of these cases holds": assignments make the variable defined and can't make it false, and merges
+ * recompute or drop it (recordMerge()); a variable that the function may `unset()` has no records.
  */
 final class CorrelatedDefinedness
 {
@@ -73,11 +76,11 @@ final class CorrelatedDefinedness
     /** The maximum number of tests in a case */
     private const MAX_TESTS = 12;
 
-    /** @var ?WeakMap<Node,array{node:Node,all:bool,references:array<string,true>,calls:array<string,list<Node>>}> see getUntrackableInfo(), for each declaration node */
-    private static $untrackable_info = null;
+    /** @var ?WeakMap<Variable,list<list<array{0:string,1:int,2:int|string|bool|null}>>> the cases in which a possibly undefined variable is undefined */
+    private static $records = null;
 
-    /** @var ?WeakMap<Node,array<string,bool>> for each declaration node, whether the calls that a variable is passed to may modify it */
-    private static $untrackable_resolved = null;
+    /** @var ?WeakMap<Node,array{constant:array<string,true>,unset:array<string,true>,none:bool}> see getFunctionInfo(), for each declaration node */
+    private static $function_info = null;
 
     /** @var ?Context the context of the condition whose tests are collected (to resolve the names of called functions) */
     private static $scan_context = null;
@@ -85,62 +88,21 @@ final class CorrelatedDefinedness
     /** @var ?CodeBase */
     private static $scan_code_base = null;
 
-    /** @var ?WeakMap<Variable,LineageToken> the value (lineage) of each variable object that has one */
-    private static $lineage = null;
-
-    /** @var ?WeakMap<Variable,list<list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>>> the cases in which a possibly undefined variable is undefined */
-    private static $records = null;
-
-    /** @var ?WeakMap<Node,array{written:array<string,true>,unset:array<string,true>,references:array<string,true>,calls:array<string,list<Node>>,all:bool}> what each loop may modify */
-    private static $loop_scans = null;
-
     /**
-     * Forgets what was cached about the declarations and loops, and the lineages and records of variables.
+     * Forgets what was cached about the declarations, and the records of variables.
      * Called before an analysis, since a daemon or language server that does not fork may have parsed other versions
      * of the files that declare the functions that a scanned function calls (whose reference parameters may have changed).
      */
     public static function reset(): void
     {
-        self::$untrackable_info = null;
-        self::$untrackable_resolved = null;
-        self::$loop_scans = null;
-        self::$lineage = null;
+        self::$function_info = null;
         self::$records = null;
     }
 
     /**
-     * Called when $new replaces the variable with the same name in $scope as a narrowed copy of it (by a condition):
-     * it has the same value.
-     */
-    public static function onNarrow(Scope $scope, Variable $new): void
-    {
-        $lineage = self::$lineage;
-        if ($lineage === null) {
-            return;
-        }
-        $old = $scope->getVariableByNameOrNull($new->getName());
-        if (!$old || $old === $new) {
-            return;
-        }
-        if (isset($lineage[$old])) {
-            $lineage[$new] = $lineage[$old];
-        }
-        $records = self::$records;
-        if ($records !== null && isset($records[$old]) && $new->getUnionType()->isPossiblyUndefined()) {
-            $records[$new] = $records[$old];
-        }
-    }
-
-    private static function tokenOf(Variable $variable): LineageToken
-    {
-        $lineage = self::$lineage ??= new WeakMap();
-        return $lineage[$variable] ??= new LineageToken();
-    }
-
-    /**
-     * @return list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>
-     * the tests of variables that are true when $cond_node is truthy (if $truthy) or falsey (if !$truthy),
-     * for the variables of $context before the condition is evaluated. (An empty list if there are none)
+     * @return list<array{0:string,1:int,2:int|string|bool|null}>
+     * the tests of effectively constant variables that are true when $cond_node is truthy (if $truthy) or falsey (if !$truthy).
+     * (An empty list if there are none)
      */
     public static function testsForCondition(Node|int|string|float|null $cond_node, bool $truthy, Context $context, CodeBase $code_base): array
     {
@@ -159,85 +121,41 @@ final class CorrelatedDefinedness
         if (!$tests) {
             return [];
         }
-        if (self::isUntrackable($context, $code_base, null)) {
+        $info = self::getFunctionInfo($context, $code_base);
+        if (!$info) {
             return [];
         }
-        $scan = VariableWriteScanner::scan($cond_node, $context, $code_base);
         $scope = $context->getScope();
         $result = [];
-        foreach ($tests as [$name, $kind, $value]) {
-            $name = (string)$name;
-            if (VariableWriteScanner::mayWrite($scan, $name, $context, $code_base) || self::isUntrackable($context, $code_base, $name)) {
-                // E.g. `($x = f()) && $x === 'a'`: the test is not about the value before the condition.
+        foreach ($tests as $test) {
+            $name = (string)$test[0];
+            if (!isset($info['constant'][$name])) {
                 continue;
             }
             $variable = $scope->getVariableByNameOrNull($name);
-            if (!$variable || !self::canTrack($variable, $context)) {
+            if (!$variable || !self::isDefinedVariable($variable)) {
+                // (e.g. a test before the assignment of the local variable)
                 continue;
             }
-            $result[] = [$name, self::tokenOf($variable), $kind, $value];
+            $result[] = [$name, $test[1], $test[2]];
         }
         return $result;
     }
 
-    private static function canTrack(Variable $variable, Context $context): bool
+    private static function isDefinedVariable(Variable $variable): bool
     {
-        if ($variable->getPhanFlagsHasState(Flags::HAS_REFERENCE) || Variable::isHardcodedGlobalVariableWithName($variable->getName())) {
-            // (A reference, or a superglobal such as `$_GET` or `$GLOBALS`)
-            return false;
-        }
         $type = $variable->getUnionType();
-        if ($type->isPossiblyUndefined() || $type->isEmpty()) {
-            return false;
-        }
-        return !$context->isVariablePossiblyDefinedByUnknownVariables($variable->getName());
+        return !$type->isPossiblyUndefined() && !$type->isEmpty() && !$variable->getPhanFlagsHasState(Flags::HAS_REFERENCE);
     }
 
     /**
-     * @param ?string $name the name of a variable, or null to check whether all variables are untrackable
-     * @return bool true if the variable $name of the function-like scope of $context may change
-     * in ways that the analysis of its statements does not see:
-     *
-     * - parameters passed by reference, `global` and `static` variables, and superglobals (checked in canTrack())
-     * - variables that are references or that something refers to (`=&`, `foreach (... as &$v)`, `[&$a] = ...`, `use (&$x)` of a closure)
-     * - variables passed to a call that may take them by reference: a method call, `new`, a call of a closure or of
-     *   a function that Phan does not know, or of a function with a reference parameter (Phan does not always see what it assigns)
-     * - all variables, for `$$name`, `extract()`, `parse_str()`, `eval()`, `include`/`require`, `goto`, or a function returning a reference
+     * @return ?array{constant:array<string,true>,unset:array<string,true>,none:bool}
+     * the effectively constant variables of the function-like scope of $context and the variables that it may unset,
+     * or null if nothing is tracked in it
      */
-    private static function isUntrackable(Context $context, CodeBase $code_base, ?string $name): bool
+    private static function getFunctionInfo(Context $context, CodeBase $code_base): ?array
     {
-        $info = self::getUntrackableInfo($context, $code_base);
-        if ($info === null || $info['all']) {
-            return true;
-        }
-        if ($name === null) {
-            return false;
-        }
-        if (isset($info['references'][$name])) {
-            return true;
-        }
-        $calls = $info['calls'][$name] ?? null;
-        if (!$calls) {
-            return false;
-        }
-        // Resolve the calls that the variable is passed to only when it is needed
-        $node = $info['node'];
-        $resolved = self::$untrackable_resolved ??= new WeakMap();
-        $names = $resolved[$node] ?? [];
-        if (!isset($names[$name])) {
-            $names[$name] = VariableWriteScanner::mayCallsWrite($calls, $context, $code_base);
-            $resolved[$node] = $names;
-        }
-        return $names[$name];
-    }
-
-    /**
-     * @return ?array{node:Node,all:bool,references:array<string,true>,calls:array<string,list<Node>>}
-     * what the declaration of the function-like scope of $context shows about its variables (null if it is not known)
-     */
-    private static function getUntrackableInfo(Context $context, CodeBase $code_base): ?array
-    {
-        if (!$context->isInFunctionLikeScope()) {
+        if ($context->isInGlobalScope() || !$context->isInFunctionLikeScope()) {
             return null;
         }
         try {
@@ -251,41 +169,428 @@ final class CorrelatedDefinedness
             return null;
         }
         // (Cached for the declaration node, which a new parse of the file in the language server or daemon replaces)
-        $cache = self::$untrackable_info ??= new WeakMap();
+        $cache = self::$function_info ??= new WeakMap();
         $info = $cache[$node] ?? null;
-        if ($info !== null) {
-            return $info;
+        if ($info === null) {
+            $info = self::computeFunctionInfo($node, $context, $code_base);
+            $cache[$node] = $info;
         }
+        return $info['none'] ? null : $info;
+    }
+
+    /**
+     * @return array{constant:array<string,true>,unset:array<string,true>,none:bool}
+     */
+    private static function computeFunctionInfo(Node $node, Context $context, CodeBase $code_base): array
+    {
+        $none = ['constant' => [], 'unset' => [], 'none' => true];
         $stmts = $node->children['stmts'] ?? null;
-        $info = ['node' => $node, 'all' => true, 'references' => [], 'calls' => []];
-        if ($stmts instanceof Node && !($node->flags & ast\flags\FUNC_RETURNS_REF)) {
+        if (!$stmts instanceof Node || ($node->flags & ast\flags\FUNC_RETURNS_REF) || $node->kind === ast\AST_ARROW_FUNC) {
             // (A generator that returns by reference yields references to its variables: `function &gen() { yield $x; }`)
-            $scan = VariableWriteScanner::scan($stmts, $context, $code_base);
-            $references = $scan['references'];
-            foreach ($node->children['params']->children ?? [] as $param) {
-                if ($param instanceof Node && ($param->flags & ast\flags\PARAM_REF)) {
-                    $param_name = $param->children['name'];
-                    if (\is_string($param_name)) {
-                        $references[$param_name] = true;
+            return $none;
+        }
+        $scan = VariableWriteScanner::scan($stmts, $context, $code_base);
+        if ($scan['all']) {
+            // `$$name`, `extract()`, `eval()`, `include`, `goto`, ...
+            return $none;
+        }
+        $candidates = [];
+        // Parameters passed by value that are never modified
+        foreach ($node->children['params']->children ?? [] as $param) {
+            if ($param instanceof Node && !($param->flags & (ast\flags\PARAM_REF | ast\flags\PARAM_VARIADIC))) {
+                $name = $param->children['name'];
+                if (\is_string($name) && !isset($scan['write_counts'][$name])) {
+                    $candidates[$name] = true;
+                }
+            }
+        }
+        // Local variables assigned once, by an assignment statement of the function body, before any other use of them
+        $uses = [];
+        $closure_uses = $node->kind === ast\AST_CLOSURE ? $node->children['uses'] : null;
+        if ($closure_uses instanceof Node) {
+            foreach ($closure_uses->children as $use) {
+                if ($use instanceof Node && \is_string($use->children['name'])) {
+                    // (A variable that the closure uses is not a local variable assigned by the body)
+                    $uses[$use->children['name']] = true;
+                }
+            }
+        }
+        $seen = [];
+        foreach ($stmts->children as $stmt) {
+            if ($stmt instanceof Node && $stmt->kind === ast\AST_ASSIGN) {
+                $var = $stmt->children['var'];
+                $name = $var instanceof Node && $var->kind === ast\AST_VAR ? $var->children['name'] : null;
+                if (\is_string($name) && !isset($seen[$name]) && !isset($uses[$name]) && !isset($candidates[$name])
+                    && ($scan['write_counts'][$name] ?? 0) === 1) {
+                    $expr = $stmt->children['expr'];
+                    $expr_names = [];
+                    if ($expr instanceof Node) {
+                        self::collectVariableNames($expr, $expr_names);
+                    }
+                    if (!isset($expr_names[$name])) {
+                        $candidates[$name] = true;
                     }
                 }
             }
-            // The variables that a closure uses by reference are references to variables of the scope that declares it.
-            $uses = $node->kind === ast\AST_CLOSURE ? $node->children['uses'] : null;
-            if ($uses instanceof Node) {
-                foreach ($uses->children as $use) {
-                    if ($use instanceof Node && ($use->flags & ast\flags\CLOSURE_USE_REF)) {
-                        $use_name = $use->children['name'];
-                        if (\is_string($use_name)) {
-                            $references[$use_name] = true;
+            if ($stmt instanceof Node) {
+                self::collectVariableNames($stmt, $seen);
+            }
+        }
+        $constant = [];
+        foreach ($candidates as $name => $_) {
+            $name = (string)$name;
+            if ($name === 'this' || isset($scan['references'][$name]) || isset($scan['unset'][$name]) || Variable::isHardcodedGlobalVariableWithName($name)) {
+                continue;
+            }
+            $calls = $scan['calls'][$name] ?? [];
+            foreach ($calls as $call) {
+                if (!self::isCallSafeForArgument($call, $name, $context, $code_base)) {
+                    continue 2;
+                }
+            }
+            $constant[$name] = true;
+        }
+        return ['constant' => $constant, 'unset' => $scan['unset'], 'none' => false];
+    }
+
+    /**
+     * @param array<string,true> $names
+     */
+    private static function collectVariableNames(Node $node, array &$names): void
+    {
+        if ($node->kind === ast\AST_VAR) {
+            $name = $node->children['name'];
+            if (\is_string($name)) {
+                $names[$name] = true;
+            }
+        } elseif ($node->kind === ast\AST_CLOSURE_VAR) {
+            $name = $node->children['name'];
+            if (\is_string($name)) {
+                $names[$name] = true;
+            }
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node) {
+                self::collectVariableNames($child, $names);
+            }
+        }
+    }
+
+    /**
+     * @return bool true if the call $call can't modify the variable $name that is passed to it:
+     * a call of a single known function, of a static method of `self::`, `parent::` or a named class, or a method of `$this`,
+     * which is private or final (or of a final class), whose parameters at the positions where $name is passed are not
+     * references. Not `static::`, methods of other objects, closures, dynamic calls or `new`.
+     */
+    private static function isCallSafeForArgument(Node $call, string $name, Context $context, CodeBase $code_base): bool
+    {
+        $positions = self::argumentPositions($call, $name);
+        if ($positions === null) {
+            return false;
+        }
+        try {
+            switch ($call->kind) {
+                case ast\AST_CALL:
+                    $name_node = $call->children['expr'];
+                    if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
+                        return false;
+                    }
+                    $functions = [];
+                    foreach ((new ContextNode($code_base, $context, $name_node))->getFunctionFromNode() as $function) {
+                        $functions[] = $function;
+                    }
+                    if (\count($functions) !== 1) {
+                        return false;
+                    }
+                    return self::areParametersByValue($functions[0], $positions);
+                case ast\AST_STATIC_CALL:
+                    $class_node = $call->children['class'];
+                    $method_name = $call->children['method'];
+                    if (!$class_node instanceof Node || $class_node->kind !== ast\AST_NAME || !\is_string($method_name)) {
+                        return false;
+                    }
+                    $class_name = $class_node->children['name'];
+                    if (!\is_string($class_name)) {
+                        return false;
+                    }
+                    $method = self::getMethodOfClass($class_name, $method_name, $context, $code_base);
+                    return $method !== null && self::areParametersByValue($method, $positions);
+                case ast\AST_METHOD_CALL:
+                    $receiver = $call->children['expr'];
+                    $method_name = $call->children['method'];
+                    if (!$receiver instanceof Node || $receiver->kind !== ast\AST_VAR || $receiver->children['name'] !== 'this' || !\is_string($method_name)) {
+                        return false;
+                    }
+                    $method = self::getMethodOfClass('self', $method_name, $context, $code_base);
+                    return $method !== null && self::areParametersByValue($method, $positions);
+            }
+        } catch (Exception) {
+        }
+        return false;
+    }
+
+    /**
+     * @param string $class_name `self` (also for `$this->`), `parent` or the name of a class (not `static`)
+     * @return ?Method the method $method_name of that class, if a call of it can only call that method:
+     * a method that is declared (not `__call()` or `@method`), and private or final, or of a final class.
+     * (Not in a trait, whose `self` and `$this` are the classes using it, which may declare a method with that name)
+     */
+    private static function getMethodOfClass(string $class_name, string $method_name, Context $context, CodeBase $code_base): ?Method
+    {
+        if (!$context->isInClassScope()) {
+            return null;
+        }
+        $class = $context->getClassInScope($code_base);
+        if ($class->isTrait()) {
+            return null;
+        }
+        switch (\strtolower($class_name)) {
+            case 'static':
+                // (Late static binding may call a method of a subclass)
+                return null;
+            case 'self':
+                break;
+            case 'parent':
+                if (!$class->hasParentType()) {
+                    return null;
+                }
+                $fqsen = $class->getParentClassFQSEN();
+                if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                    return null;
+                }
+                $class = $code_base->getClassByFQSEN($fqsen);
+                break;
+            default:
+                try {
+                    $fqsen = FullyQualifiedClassName::fromStringInContext($class_name, $context);
+                } catch (Exception) {
+                    return null;
+                }
+                if (!$code_base->hasClassWithFQSEN($fqsen)) {
+                    return null;
+                }
+                $class = $code_base->getClassByFQSEN($fqsen);
+                break;
+        }
+        if (!$class->hasMethodWithName($code_base, $method_name, false)) {
+            return null;
+        }
+        $method = $class->getMethodByName($code_base, $method_name);
+        if (\strcasecmp($method->getName(), $method_name) !== 0 || $method->isFromPHPDoc()) {
+            return null;
+        }
+        if ($method->isPrivate() || $method->isFinal() || $class->isFinal()) {
+            return $method;
+        }
+        return null;
+    }
+
+    /**
+     * @return ?list<int|string> the positions (or names, for named arguments) of the arguments of $call that are the variable $name
+     * or an element or property of it, or null if it is passed in another way (e.g. with `...`)
+     */
+    private static function argumentPositions(Node $call, string $name): ?array
+    {
+        $args = $call->children['args'] ?? null;
+        if (!$args instanceof Node || $args->kind !== ast\AST_ARG_LIST) {
+            return null;
+        }
+        $positions = [];
+        foreach ($args->children as $i => $arg) {
+            $key = $i;
+            if ($arg instanceof Node && $arg->kind === ast\AST_NAMED_ARG) {
+                $key = (string)$arg->children['name'];
+                $arg = $arg->children['expr'];
+            }
+            $is_unpack = $arg instanceof Node && $arg->kind === ast\AST_UNPACK;
+            if ($is_unpack) {
+                $arg = $arg->children['expr'];
+            }
+            while ($arg instanceof Node && \in_array($arg->kind, [ast\AST_DIM, ast\AST_PROP, ast\AST_NULLSAFE_PROP], true)) {
+                $arg = $arg->children['expr'];
+            }
+            if ($arg instanceof Node && $arg->kind === ast\AST_VAR && $arg->children['name'] === $name) {
+                if ($is_unpack) {
+                    return null;
+                }
+                $positions[] = $key;
+            }
+        }
+        return $positions;
+    }
+
+    /**
+     * @param list<int|string> $positions
+     */
+    private static function areParametersByValue(FunctionInterface $function, array $positions): bool
+    {
+        $parameters = $function->getParameterList();
+        foreach ($positions as $position) {
+            $parameter = null;
+            if (\is_int($position)) {
+                $parameter = $parameters[$position] ?? null;
+                if (!$parameter) {
+                    $last = \end($parameters);
+                    $parameter = $last && $last->isVariadic() ? $last : null;
+                }
+            } else {
+                foreach ($parameters as $candidate) {
+                    if ($candidate->getName() === $position) {
+                        $parameter = $candidate;
+                        break;
+                    }
+                }
+            }
+            if (!$parameter || $parameter->isPassByReference()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Called by ContextMergeVisitor for the variable $merged that it created for the variable $name of the scopes in $scope_list.
+     *
+     * @param list<Scope> $scope_list
+     * @param ?list<?list<array{0:string,1:int,2:int|string|bool|null}>> $branch_tests
+     * for each scope of $scope_list, the tests that are true on that branch (null if unknown)
+     */
+    public static function recordMerge(Variable $merged, string $name, array $scope_list, ?array $branch_tests): void
+    {
+        $type = $merged->getUnionType();
+        if (!$type->isPossiblyUndefined() || $type->isDefinitelyUndefined()) {
+            return;
+        }
+        if ($branch_tests === null && self::$records === null) {
+            return;
+        }
+        $records = self::$records ??= new WeakMap();
+        // If the variable is not assigned on any of the branches (e.g. a merge of the branches of another `if` statement),
+        // the cases in which it is undefined do not change.
+        $same_cases = null;
+        foreach ($scope_list as $scope) {
+            $variable = $scope->getVariableByNameOrNull($name);
+            $variable_cases = $variable ? ($records[$variable] ?? null) : null;
+            if ($variable_cases === null || ($same_cases !== null && $same_cases !== $variable_cases)) {
+                $same_cases = null;
+                break;
+            }
+            $same_cases = $variable_cases;
+        }
+        if ($same_cases !== null) {
+            $records[$merged] = $same_cases;
+            return;
+        }
+        $cases = [];
+        foreach ($scope_list as $i => $scope) {
+            $variable = $scope->getVariableByNameOrNull($name);
+            if ($variable) {
+                $variable_type = $variable->getUnionType();
+                if (!$variable_type->isPossiblyUndefined()) {
+                    continue;
+                }
+                if (!$variable_type->isDefinitelyUndefined()) {
+                    if (LoopCarriedVariables::isSeedType($variable_type)) {
+                        return;
+                    }
+                    $previous_cases = $records[$variable] ?? null;
+                    if ($previous_cases === null) {
+                        return;
+                    }
+                    $tests = $branch_tests[$i] ?? [];
+                    foreach ($previous_cases as $case) {
+                        if ($tests) {
+                            $case = self::combineTests($case, $tests);
+                            if ($case === null) {
+                                // This branch is impossible when the variable is undefined
+                                continue;
+                            }
+                            if (\count($case) > self::MAX_TESTS) {
+                                return;
+                            }
+                        }
+                        if (!\in_array($case, $cases, true)) {
+                            $cases[] = $case;
                         }
                     }
+                    continue;
                 }
             }
-            $info = ['node' => $node, 'all' => $scan['all'], 'references' => $references, 'calls' => $scan['calls']];
+            // Undefined on this branch
+            $tests = $branch_tests[$i] ?? null;
+            if (!$tests) {
+                return;
+            }
+            $tests = self::combineTests([], $tests);
+            if ($tests === null) {
+                // This branch can't be taken
+                continue;
+            }
+            if (\count($tests) > self::MAX_TESTS) {
+                return;
+            }
+            if (!\in_array($tests, $cases, true)) {
+                $cases[] = $tests;
+            }
         }
-        $cache[$node] = $info;
-        return $info;
+        if (!$cases || \count($cases) > self::MAX_CASES) {
+            return;
+        }
+        $records[$merged] = $cases;
+    }
+
+    /**
+     * @return bool true if the possibly undefined variable $variable is known to be defined in $context:
+     * each of the cases in which it is undefined is impossible for the current types of the variables that were tested.
+     */
+    public static function isDefined(Variable $variable, Context $context, CodeBase $code_base): bool
+    {
+        $records = self::$records;
+        if ($records === null) {
+            return false;
+        }
+        $cases = $records[$variable] ?? null;
+        if ($cases === null) {
+            return false;
+        }
+        $info = self::getFunctionInfo($context, $code_base);
+        if (!$info || isset($info['unset'][$variable->getName()])) {
+            // (A variable that the function may unset can be undefined again in another iteration of a loop)
+            return false;
+        }
+        $scope = $context->getScope();
+        foreach ($cases as $case) {
+            if (!self::isImpossibleCase($case, $scope, $info['constant'])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param list<array{0:string,1:int,2:int|string|bool|null}> $case
+     * @param array<string,true> $constant the effectively constant variables of the function
+     */
+    private static function isImpossibleCase(array $case, Scope $scope, array $constant): bool
+    {
+        $by_name = [];
+        foreach ($case as $test) {
+            $by_name[$test[0]][] = $test;
+        }
+        foreach ($by_name as $name => $tests) {
+            $name = (string)$name;
+            if (!isset($constant[$name])) {
+                continue;
+            }
+            $variable = $scope->getVariableByNameOrNull($name);
+            if (!$variable || !self::isDefinedVariable($variable)) {
+                continue;
+            }
+            if (self::areTestsImpossible($tests, $variable->getUnionType())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -444,182 +749,18 @@ final class CorrelatedDefinedness
     }
 
     /**
-     * Phan analyzes the body of a loop once, starting with the variables from before the loop.
-     * The values that the loop may modify are different in the later iterations: forget their lineage,
-     * and what is known about when the variables that the loop may modify or unset are defined.
-     */
-    public static function forgetVariablesWrittenInLoop(Context $context, Node $loop_node, CodeBase $code_base): void
-    {
-        if (self::$lineage === null || $context->isInGlobalScope()) {
-            return;
-        }
-        $map = self::$loop_scans ??= new WeakMap();
-        $scan = $map[$loop_node] ?? null;
-        if ($scan === null) {
-            $scan = VariableWriteScanner::scan($loop_node, $context, $code_base);
-            $map[$loop_node] = $scan;
-        }
-        $scope = $context->getScope();
-        $lineage = self::$lineage;
-        $records = self::$records;
-        if ($scan['all']) {
-            // The loop may modify or unset any variable
-            foreach ($scope->getVariableMap() as $variable) {
-                if (isset($lineage[$variable])) {
-                    $lineage[$variable]->dead = true;
-                }
-                if ($records !== null) {
-                    unset($records[$variable]);
-                }
-            }
-            return;
-        }
-        // The loop may modify the variable: forget its value.
-        foreach ($scan['written'] + $scan['calls'] as $name => $_) {
-            $variable = $scope->getVariableByNameOrNull((string)$name);
-            if (!$variable || !isset($lineage[$variable])) {
-                continue;
-            }
-            // (Only resolve the calls for a variable whose value is tracked)
-            if (isset($scan['written'][$name]) || VariableWriteScanner::mayCallsWrite($scan['calls'][$name] ?? [], $context, $code_base)) {
-                $lineage[$variable]->dead = true;
-            }
-        }
-        // The loop may unset the variable: forget when it is defined.
-        if ($records !== null) {
-            foreach ($scan['unset'] as $name => $_) {
-                $variable = $scope->getVariableByNameOrNull((string)$name);
-                if ($variable) {
-                    unset($records[$variable]);
-                }
-            }
-        }
-    }
-
-    /**
-     * Called by ContextMergeVisitor for the variable $merged that it created for the variable $name of the scopes in $scope_list.
-     *
-     * @param list<Scope> $scope_list
-     * @param ?list<?list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>> $branch_tests
-     * for each scope of $scope_list, the tests that are true on that branch (null if unknown)
-     */
-    public static function recordMerge(Variable $merged, string $name, array $scope_list, ?array $branch_tests): void
-    {
-        $lineage = self::$lineage;
-        if ($lineage === null) {
-            return;
-        }
-        // The lineage: if each branch has the same value
-        $token = null;
-        foreach ($scope_list as $scope) {
-            $variable = $scope->getVariableByNameOrNull($name);
-            if (!$variable || !isset($lineage[$variable])) {
-                $token = null;
-                break;
-            }
-            $variable_token = $lineage[$variable];
-            if ($token === null) {
-                $token = $variable_token;
-            } elseif ($token !== $variable_token) {
-                $token = null;
-                break;
-            }
-        }
-        if ($token !== null) {
-            $lineage[$merged] = $token;
-        }
-        $type = $merged->getUnionType();
-        if (!$type->isPossiblyUndefined() || $type->isDefinitelyUndefined()) {
-            return;
-        }
-        $records = self::$records ??= new WeakMap();
-        // If the variable is not assigned on any of the branches (e.g. a merge of the branches of another `if` statement),
-        // the cases in which it is undefined do not change.
-        $same_cases = null;
-        foreach ($scope_list as $scope) {
-            $variable = $scope->getVariableByNameOrNull($name);
-            $variable_cases = $variable ? ($records[$variable] ?? null) : null;
-            if ($variable_cases === null || ($same_cases !== null && $same_cases !== $variable_cases)) {
-                $same_cases = null;
-                break;
-            }
-            $same_cases = $variable_cases;
-        }
-        if ($same_cases !== null) {
-            $records[$merged] = $same_cases;
-            return;
-        }
-        $cases = [];
-        foreach ($scope_list as $i => $scope) {
-            $variable = $scope->getVariableByNameOrNull($name);
-            if ($variable) {
-                $variable_type = $variable->getUnionType();
-                if (!$variable_type->isPossiblyUndefined()) {
-                    continue;
-                }
-                if (!$variable_type->isDefinitelyUndefined()) {
-                    if (LoopCarriedVariables::isSeedType($variable_type)) {
-                        return;
-                    }
-                    $previous_cases = $records[$variable] ?? null;
-                    if ($previous_cases === null) {
-                        return;
-                    }
-                    $tests = $branch_tests[$i] ?? [];
-                    foreach ($previous_cases as $case) {
-                        if ($tests) {
-                            $case = self::combineTests($case, $tests);
-                            if ($case === null) {
-                                // This branch is impossible when the variable is undefined
-                                continue;
-                            }
-                            if (\count($case) > self::MAX_TESTS) {
-                                return;
-                            }
-                        }
-                        if (!\in_array($case, $cases, true)) {
-                            $cases[] = $case;
-                        }
-                    }
-                    continue;
-                }
-            }
-            // Undefined on this branch
-            $tests = $branch_tests[$i] ?? null;
-            if (!$tests) {
-                return;
-            }
-            $tests = self::combineTests([], $tests);
-            if ($tests === null) {
-                // This branch can't be taken
-                continue;
-            }
-            if (\count($tests) > self::MAX_TESTS) {
-                return;
-            }
-            if (!\in_array($tests, $cases, true)) {
-                $cases[] = $tests;
-            }
-        }
-        if (!$cases || \count($cases) > self::MAX_CASES) {
-            return;
-        }
-        $records[$merged] = $cases;
-    }
-
-    /**
-     * @param list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}> $case
-     * @param list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}> $tests
-     * @return ?list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}> the tests of both, or null if they contradict each other
+     * @param list<array{0:string,1:int,2:int|string|bool|null}> $case
+     * @param list<array{0:string,1:int,2:int|string|bool|null}> $tests
+     * @return ?list<array{0:string,1:int,2:int|string|bool|null}> the tests of both, or null if they contradict each other
      */
     private static function combineTests(array $case, array $tests): ?array
     {
         foreach ($tests as $test) {
             foreach ($case as $other) {
-                if ($other[0] !== $test[0] || $other[1] !== $test[1]) {
+                if ($other[0] !== $test[0]) {
                     continue;
                 }
-                if ($other[2] === $test[2] && $other[3] === $test[3]) {
+                if ($other[1] === $test[1] && $other[2] === $test[2]) {
                     // A duplicate
                     continue 2;
                 }
@@ -633,204 +774,22 @@ final class CorrelatedDefinedness
     }
 
     /**
-     * @param array{0:string,1:LineageToken,2:int,3:int|string|bool|null} $test
-     * @param array{0:string,1:LineageToken,2:int,3:int|string|bool|null} $other a test of the same value
+     * @param array{0:string,1:int,2:int|string|bool|null} $test
+     * @param array{0:string,1:int,2:int|string|bool|null} $other a test of the same value
      */
     private static function areContradictory(array $test, array $other): bool
     {
-        switch ($test[2]) {
+        switch ($test[1]) {
             case self::IDENTICAL:
-                return !self::valuePassesTest($test[3], $other[2], $other[3]);
+                return !self::valuePassesTest($test[2], $other[1], $other[2]);
             case self::TRUTHY:
-                return $other[2] === self::FALSEY;
+                return $other[1] === self::FALSEY;
         }
         return false;
     }
 
     /**
-     * @return ?list<array{0:string,1:LineageToken}> the values of $assigned and of the variables of $cond_node,
-     * if $cond_node only tests the truthiness, nullness or class of local variables
-     * (null if it is anything else, or if one of those variables can't be tracked)
-     */
-    public static function lineageOfCondition(Node $cond_node, Node $expr_node, Variable $assigned, Context $context, CodeBase $code_base): ?array
-    {
-        if ($context->isInGlobalScope()) {
-            return null;
-        }
-        $names = [];
-        if (!self::collectConditionVariables($cond_node, $names)) {
-            return null;
-        }
-        // The lineage is taken after the ternary $expr_node was evaluated:
-        // decline if it may have modified a variable of the condition (e.g. `$d ? ($d = null) : null`)
-        $scan = VariableWriteScanner::scan($expr_node, $context, $code_base);
-        foreach ($names as $name => $_) {
-            if (VariableWriteScanner::mayWrite($scan, (string)$name, $context, $code_base)) {
-                return null;
-            }
-        }
-        if (self::isUntrackable($context, $code_base, $assigned->getName())) {
-            return null;
-        }
-        $scope = $context->getScope();
-        $result = [[$assigned->getName(), self::tokenOf($assigned)]];
-        foreach ($names as $name => $_) {
-            $name = (string)$name;
-            $variable = $scope->getVariableByNameOrNull($name);
-            if (!$variable || self::isUntrackable($context, $code_base, $name) || !self::canTrack($variable, $context)) {
-                return null;
-            }
-            $result[] = [$name, self::tokenOf($variable)];
-        }
-        return $result;
-    }
-
-    /**
-     * @param array<string,true> $names
-     * @return bool false if $node is not `$x`, `!$x`, `$x !== null`, `isset($x)`, `$x instanceof C` or `&&` of those
-     */
-    private static function collectConditionVariables(Node $node, array &$names): bool
-    {
-        switch ($node->kind) {
-            case ast\AST_VAR:
-                $name = $node->children['name'];
-                if (!\is_string($name) || $name === 'this') {
-                    return false;
-                }
-                $names[$name] = true;
-                return true;
-            case ast\AST_UNARY_OP:
-                $expr = $node->children['expr'];
-                return $node->flags === ast\flags\UNARY_BOOL_NOT && $expr instanceof Node && self::collectConditionVariables($expr, $names);
-            case ast\AST_ISSET:
-                $var = $node->children['var'];
-                return $var instanceof Node && $var->kind === ast\AST_VAR && self::collectConditionVariables($var, $names);
-            case ast\AST_INSTANCEOF:
-                $expr = $node->children['expr'];
-                $class = $node->children['class'];
-                return $expr instanceof Node && $expr->kind === ast\AST_VAR && $class instanceof Node && $class->kind === ast\AST_NAME
-                    && self::collectConditionVariables($expr, $names);
-            case ast\AST_BINARY_OP:
-                $left = $node->children['left'];
-                $right = $node->children['right'];
-                switch ($node->flags) {
-                    case ast\flags\BINARY_BOOL_AND:
-                        return $left instanceof Node && $right instanceof Node
-                            && self::collectConditionVariables($left, $names) && self::collectConditionVariables($right, $names);
-                    case ast\flags\BINARY_IS_NOT_IDENTICAL:
-                    case ast\flags\BINARY_IS_NOT_EQUAL:
-                        if (self::literalValue($right) === [null]) {
-                            return $left instanceof Node && $left->kind === ast\AST_VAR && self::collectConditionVariables($left, $names);
-                        }
-                        if (self::literalValue($left) === [null]) {
-                            return $right instanceof Node && $right->kind === ast\AST_VAR && self::collectConditionVariables($right, $names);
-                        }
-                        return false;
-                }
-                return false;
-        }
-        return false;
-    }
-
-    /**
-     * @return LineageToken the value of $variable, for a condition expression recorded for it (see ConditionVisitor::visitVar())
-     */
-    public static function lineageOfAssignedVariable(Variable $variable): LineageToken
-    {
-        return self::tokenOf($variable);
-    }
-
-    /**
-     * @return bool true if $variable still has the value $token
-     */
-    public static function hasLineage(Variable $variable, LineageToken $token): bool
-    {
-        return !$token->dead && self::$lineage !== null && (self::$lineage[$variable] ?? null) === $token;
-    }
-
-    /**
-     * @param list<array{0:string,1:LineageToken}> $lineage from lineageOfCondition()
-     * @return bool true if each of those variables still has the value it had
-     */
-    public static function isLineageOfConditionCurrent(array $lineage, Context $context): bool
-    {
-        $tokens = self::$lineage;
-        if ($tokens === null) {
-            return false;
-        }
-        $scope = $context->getScope();
-        foreach ($lineage as [$name, $token]) {
-            $variable = $scope->getVariableByNameOrNull($name);
-            if (!$variable || $token->dead || ($tokens[$variable] ?? null) !== $token || !self::canTrack($variable, $context)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * @return bool true if the possibly undefined variable $variable is known to be defined in $context:
-     * each of the cases in which it is undefined is impossible for the current types of the variables that were tested.
-     */
-    public static function isDefined(Variable $variable, Context $context, CodeBase $code_base): bool
-    {
-        $records = self::$records;
-        if ($records === null) {
-            return false;
-        }
-        $cases = $records[$variable] ?? null;
-        if ($cases === null) {
-            return false;
-        }
-        $scope = $context->getScope();
-        if (self::isUntrackable($context, $code_base, null)) {
-            return false;
-        }
-        foreach ($cases as $case) {
-            if (!self::isImpossibleCase($case, $scope, $context, $code_base)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * @param list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}> $case
-     */
-    private static function isImpossibleCase(array $case, Scope $scope, Context $context, CodeBase $code_base): bool
-    {
-        $by_name = [];
-        foreach ($case as $test) {
-            $by_name[$test[0]][] = $test;
-        }
-        $lineage = self::$lineage;
-        if ($lineage === null) {
-            return false;
-        }
-        foreach ($by_name as $name => $tests) {
-            $variable = $scope->getVariableByNameOrNull((string)$name);
-            if (!$variable || !isset($lineage[$variable]) || !self::canTrack($variable, $context) || self::isUntrackable($context, $code_base, (string)$name)) {
-                continue;
-            }
-            $token = $lineage[$variable];
-            if ($token->dead) {
-                continue;
-            }
-            $known_tests = [];
-            foreach ($tests as $test) {
-                if ($test[1] === $token) {
-                    $known_tests[] = $test;
-                }
-            }
-            if ($known_tests && self::areTestsImpossible($known_tests, $variable->getUnionType())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * @param non-empty-list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}> $tests
+     * @param non-empty-list<array{0:string,1:int,2:int|string|bool|null}> $tests
      * @return bool true if no value of $type can pass all of $tests
      */
     private static function areTestsImpossible(array $tests, UnionType $type): bool
@@ -840,7 +799,7 @@ final class CorrelatedDefinedness
             foreach ($values as $value) {
                 $passes_all = true;
                 foreach ($tests as $test) {
-                    if (!self::valuePassesTest($value, $test[2], $test[3])) {
+                    if (!self::valuePassesTest($value, $test[1], $test[2])) {
                         $passes_all = false;
                         break;
                     }
@@ -852,7 +811,7 @@ final class CorrelatedDefinedness
             return true;
         }
         foreach ($tests as $test) {
-            switch ($test[2]) {
+            switch ($test[1]) {
                 case self::TRUTHY:
                     if (!$type->containsTruthy()) {
                         return true;
@@ -864,7 +823,7 @@ final class CorrelatedDefinedness
                     }
                     break;
                 case self::IDENTICAL:
-                    if (!self::canBeIdentical($type, $test[3])) {
+                    if (!self::canBeIdentical($type, $test[2])) {
                         return true;
                     }
                     break;
@@ -989,4 +948,3 @@ final class CorrelatedDefinedness
         return true;
     }
 }
-

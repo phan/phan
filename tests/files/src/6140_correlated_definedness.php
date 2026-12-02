@@ -272,7 +272,7 @@ function assignment_in_condition6140(string $kind): void {
         $value = 1;
     }
     if ($kind === 'a') {
-        use6140($value);  // (the assignment is evaluated before the condition)
+        use6140($value);  // still reported: the parameter $kind is assigned, so it is not tracked
     }
     if ($kind === 'a' && ($kind = 'b')) {
         $other = 1;
@@ -508,7 +508,7 @@ class Methods6140 {
         $this->plain($kind);
         self::staticPlain($kind);
         if ($kind === 'a') {
-            use6140($value);  // defined: these methods take $kind by value
+            use6140($value);  // still reported: a subclass may override these methods with a reference parameter
         }
     }
 
@@ -531,4 +531,139 @@ class Methods6140 {
             use6140($value);  // should warn: __call() is not the method that is called
         }
     }
+}
+
+class PrivateMethods6140 {
+    private function plain(string $kind): void {}
+    final public function finalPlain(string $kind): void {}
+    private static function staticPlain(string $kind): void {}
+
+    public function passedToMethods(string $kind): void {
+        if ($kind === 'a') {
+            $value = 1;
+        }
+        $this->plain($kind);
+        $this->finalPlain($kind);
+        self::staticPlain($kind);
+        if ($kind === 'a') {
+            use6140($value);  // defined: private and final methods with parameters passed by value
+        }
+    }
+
+    public static function lateStaticBinding(string $kind): void {
+        if ($kind === 'a') {
+            $value = 1;
+        }
+        static::staticPlain($kind);
+        if ($kind === 'a') {
+            use6140($value);  // should warn: static:: may call a method of a subclass that takes $kind by reference
+        }
+    }
+}
+
+// Only parameters that are never modified and local variables assigned once, before any use, are tracked.
+
+function local_assigned_once6140(array $payload): void {
+    $kind = (string)$payload['kind'];
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    if ($kind === 'a') {
+        use6140($value);  // defined
+    }
+}
+
+function local_assigned_twice6140(array $payload): void {
+    $kind = (string)$payload['kind'];
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $kind = strtolower($kind);
+    if ($kind === 'a') {
+        use6140($value);  // should warn
+    }
+}
+
+function local_assigned_in_branch6140(array $payload, bool $flag): void {
+    if ($flag) {
+        $kind = 'a';
+    } else {
+        $kind = 'b';
+    }
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    if ($kind === 'a') {
+        use6140($value);  // still reported: $kind is not assigned by a statement of the function body itself
+    }
+}
+
+function increment6140(int $x): void {
+    if (in_array($x, [1, 2])) {
+        $value = 10;
+    }
+    $x++;
+    if ($x === 1) {
+        use6140($value);  // should warn
+    }
+}
+
+function pre_increment_float6140(float $n): void {
+    ++$n;
+    if ($n) {
+        $x = 1;
+    }
+    ++$n;
+    if ($n === 1.0) {
+        use6140($x);  // should warn
+    }
+}
+
+function passed_to_closure6140(string $kind, Closure $f): void {
+    if ($kind === 'a') {
+        $value = 1;
+    }
+    $f($kind);
+    if ($kind === 'a') {
+        use6140($value);  // should warn: the closure may take $kind by reference
+    }
+}
+
+// The condition of a boolean variable (`$ok = $v instanceof Foo`) still narrows as before
+
+class Foo6140 {}
+function take_foo6140(Foo6140 $f): void {}
+function work6140(): void {}
+
+function boolean_after_try6140(?Foo6140 $v): void {
+    $ok = $v instanceof Foo6140;
+    try {
+        work6140();
+    } catch (Exception) {
+    }
+    if ($ok) {
+        take_foo6140($v);
+    }
+}
+
+function boolean_after_loop6140(?Foo6140 $x, bool $stop): void {
+    $ok = $x instanceof Foo6140;
+    if ($stop) {
+        foreach ([1] as $_) {
+            $ok = false;
+        }
+        return;
+    }
+    if ($ok) {
+        take_foo6140($x);
+    }
+}
+
+$v6140 = rand(0, 1) ? new Foo6140() : null;
+$ok6140 = $v6140 instanceof Foo6140;
+if ($ok6140) {
+    echo 'yes';
+}
+if ($ok6140) {
+    take_foo6140($v6140);
 }

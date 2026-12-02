@@ -42,13 +42,13 @@ class ContextMergeVisitor extends KindVisitorImplementation
     private $child_context_list;
 
     /**
-     * @var ?list<list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>>
+     * @var ?list<list<array{0:string,1:int,2:int|string|bool|null}>>
      * For visitIf(): the tests of variables that are true on the branch of each child context (see CorrelatedDefinedness)
      */
     private $child_branch_tests = null;
 
     /**
-     * @var list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>
+     * @var list<array{0:string,1:int,2:int|string|bool|null}>
      * For visitIf(): the tests of variables that are true when none of the branches is taken
      */
     private $fallthrough_branch_tests = [];
@@ -77,8 +77,8 @@ class ContextMergeVisitor extends KindVisitorImplementation
     /**
      * Sets the tests of variables that are true on each branch of an `if` statement, for visitIf() (see CorrelatedDefinedness)
      *
-     * @param list<list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>> $child_branch_tests one for each child context
-     * @param list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}> $fallthrough_branch_tests when no branch is taken
+     * @param list<list<array{0:string,1:int,2:int|string|bool|null}>> $child_branch_tests one for each child context
+     * @param list<array{0:string,1:int,2:int|string|bool|null}> $fallthrough_branch_tests when no branch is taken
      */
     public function withBranchTests(array $child_branch_tests, array $fallthrough_branch_tests): self
     {
@@ -431,7 +431,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
      * Returns a new scope which combines the parent scope with a list of 2 or more child scopes
      * (one of those scopes is permitted to be the parent scope)
      * @param list<Scope> $scope_list
-     * @param ?list<list<array{0:string,1:LineageToken,2:int,3:int|string|bool|null}>> $branch_tests
+     * @param ?list<list<array{0:string,1:int,2:int|string|bool|null}>> $branch_tests
      * the tests of variables that are true on the branch of each scope, if known (see CorrelatedDefinedness)
      */
     public function combineScopeList(array $scope_list, ?array $branch_tests = null): Context

@@ -6,8 +6,6 @@ namespace Phan\Analysis;
 
 use ast;
 use ast\Node;
-use Exception;
-use Phan\AST\ContextNode;
 use Phan\CodeBase;
 use Phan\Language\Context;
 
@@ -18,21 +16,22 @@ use Phan\Language\Context;
  * This visits every child of every node, except for the bodies of nested functions, closures, arrow functions and classes,
  * which have their own variables (a closure's `use (&$x)` is handled explicitly). It records:
  *
- * - `written`: the variables that are assigned (`=`, `.=`, `??=`, `++`, list() elements, `foreach` keys and values,
+ * - `written`: the variables that are assigned (and `write_counts`: how many writes of each there are) (`=`, `.=`, `??=`, `++`, list() elements, `foreach` keys and values,
  *   `catch`, `static`, `global`, `unset()`, the base variable of an assigned element or property)
  * - `unset`: the variables that are unset (`unset($x)`)
  * - `references`: the variables that are references or that something refers to
  *   (`=&` on either side, `foreach (... as &$v)`, `[&$a] = ...`, `use (&$x)`, `static`, `global`)
- * - `calls`: for each variable passed to a call (or an element or property of it), the calls that may take it by reference
- *   (see mayTakeArgumentsByReference(), which is only called when it matters)
+ * - `calls`: for each variable passed to a call (or an element or property of it), the calls, which may take it by reference
  * - `all`: whether the code may modify any variable (`$$name`, `extract()`, `parse_str()`, `eval()`, `include`, `goto`)
  *
- * @phan-type ScanResult = array{written:array<string,true>,unset:array<string,true>,references:array<string,true>,calls:array<string,list<Node>>,all:bool}
+ * @phan-type ScanResult = array{written:array<string,true>,write_counts:array<string,int>,unset:array<string,true>,references:array<string,true>,calls:array<string,list<Node>>,all:bool}
  */
 final class VariableWriteScanner
 {
     /** @var array<string,true> */
     private $written = [];
+    /** @var array<string,int> */
+    private $write_counts = [];
     /** @var array<string,true> */
     private $unset = [];
     /** @var array<string,true> */
@@ -59,6 +58,7 @@ final class VariableWriteScanner
         $scanner->visit($node);
         return [
             'written' => $scanner->written,
+            'write_counts' => $scanner->write_counts,
             'unset' => $scanner->unset,
             'references' => $scanner->references,
             'calls' => $scanner->calls,
@@ -66,28 +66,7 @@ final class VariableWriteScanner
         ];
     }
 
-    /**
-     * @param ScanResult $result
-     * @return bool true if the code that $result was scanned from may modify the variable $name
-     */
-    public static function mayWrite(array $result, string $name, Context $context, CodeBase $code_base): bool
-    {
-        return $result['all'] || isset($result['written'][$name]) || self::mayCallsWrite($result['calls'][$name] ?? [], $context, $code_base);
-    }
 
-    /**
-     * @param list<Node> $calls
-     * @return bool true if any of these calls may take arguments by reference
-     */
-    public static function mayCallsWrite(array $calls, Context $context, CodeBase $code_base): bool
-    {
-        foreach ($calls as $call) {
-            if (self::mayTakeArgumentsByReference($call, $context, $code_base)) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     private function visit(Node $node): void
     {
@@ -106,6 +85,7 @@ final class VariableWriteScanner
                             $name = $use->children['name'];
                             if (\is_string($name)) {
                                 $this->written[$name] = true;
+                                $this->write_counts[$name] = ($this->write_counts[$name] ?? 0) + 1;
                                 $this->references[$name] = true;
                             }
                         }
@@ -195,6 +175,7 @@ final class VariableWriteScanner
                     $name = $node->children['name'];
                     if (\is_string($name)) {
                         $this->written[$name] = true;
+                        $this->write_counts[$name] = ($this->write_counts[$name] ?? 0) + 1;
                         if ($is_reference) {
                             $this->references[$name] = true;
                         }
@@ -277,57 +258,4 @@ final class VariableWriteScanner
         return false;
     }
 
-    /**
-     * @return bool true if a call of $node (a call of a function, a method, a closure, or `new`) may take arguments by reference
-     */
-    public static function mayTakeArgumentsByReference(Node $node, Context $context, CodeBase $code_base): bool
-    {
-        if ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_STATIC_CALL) {
-            // A method of `$this` or of a named class (`self::`, `static::`, `Foo::`), which a subclass can't override
-            // with reference parameters instead. Not a method of another variable: Phan does not know its class here.
-            $method_name = $node->children['method'];
-            $receiver = $node->children[$node->kind === ast\AST_METHOD_CALL ? 'expr' : 'class'];
-            if (!\is_string($method_name) || !$receiver instanceof Node) {
-                return true;
-            }
-            if ($node->kind === ast\AST_METHOD_CALL ? ($receiver->kind !== ast\AST_VAR || $receiver->children['name'] !== 'this') : $receiver->kind !== ast\AST_NAME) {
-                return true;
-            }
-            try {
-                $method = (new ContextNode($code_base, $context, $node))->getMethod($method_name, $node->kind === ast\AST_STATIC_CALL, false);
-            } catch (Exception) {
-                return true;
-            }
-            if (\strcasecmp($method->getName(), $method_name) !== 0) {
-                // (e.g. __call())
-                return true;
-            }
-            foreach ($method->getParameterList() as $parameter) {
-                if ($parameter->isPassByReference()) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if ($node->kind !== ast\AST_CALL) {
-            return true;
-        }
-        $name_node = $node->children['expr'];
-        if (!$name_node instanceof Node || $name_node->kind !== ast\AST_NAME) {
-            return true;
-        }
-        try {
-            $functions = (new ContextNode($code_base, $context, $name_node))->getFunctionFromNode();
-            foreach ($functions as $function) {
-                foreach ($function->getParameterList() as $parameter) {
-                    if ($parameter->isPassByReference()) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-        } catch (Exception) {
-        }
-        return true;
-    }
 }

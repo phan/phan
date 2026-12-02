@@ -173,43 +173,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * For `$x = cond ? expr : null;` (or `false`), records `cond` as the condition expression of $x (see ConditionVisitor::visitVar()):
-     * where $x is truthy, the condition was truthy. It is only re-applied while $x and the variables of the condition
-     * still have the values they had (see CorrelatedDefinedness::lineageOfCondition()).
-     */
-    private static function recordConditionOfTernaryWithFalseyElse(Node $var_node, Node $expr_node, Context $context, CodeBase $code_base): void
-    {
-        $var_name = $var_node->children['name'];
-        $cond = $expr_node->children['cond'];
-        if (!\is_string($var_name) || !$cond instanceof Node || $expr_node->children['true'] === null) {
-            return;
-        }
-        $false = $expr_node->children['false'];
-        if (!$false instanceof Node || $false->kind !== ast\AST_CONST) {
-            return;
-        }
-        $false_name = $false->children['name']->children['name'] ?? null;
-        if (!\is_string($false_name) || !\in_array(\strtolower(\ltrim($false_name, '\\')), ['null', 'false'], true)) {
-            return;
-        }
-        if (self::exprReferencesVariable($cond, $var_name)) {
-            return;
-        }
-        $variable = $context->getScope()->getVariableByNameOrNull($var_name);
-        if (!$variable) {
-            return;
-        }
-        $lineage = CorrelatedDefinedness::lineageOfCondition($cond, $expr_node, $variable, $context, $code_base);
-        if ($lineage === null) {
-            return;
-        }
-        $variable->phan_condition_expr = $cond;
-        $variable->phan_condition_scope = self::getConditionScopeKey($context);
-        $variable->phan_condition_lineage = $lineage;
-        unset($variable->phan_condition_token);
-    }
-
-    /**
      * Returns the FQSEN of the function-like scope of $context, or null in the global scope.
      * Used to check that a condition expression recorded for a variable is re-applied in the same scope.
      * @internal
@@ -338,15 +301,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     // The variables in $expr_node are those of this function-like scope:
                     // a closure or arrow function capturing this variable must not re-apply it (see ConditionVisitor::visitVar())
                     $variable->phan_condition_scope = self::getConditionScopeKey($context);
-                    // Only while the variable has this value (not after another assignment that copies this variable, see ConditionVisitor::visitVar())
-                    $variable->phan_condition_token = CorrelatedDefinedness::lineageOfAssignedVariable($variable);
-                    unset($variable->phan_condition_lineage);
                 }
             }
-        } elseif ($var_node->kind === ast\AST_VAR && $expr_node instanceof Node && $expr_node->kind === ast\AST_CONDITIONAL) {
-            // `$source = $deployment ? $deployment->source : null;`: where $source is truthy, $deployment was truthy.
-            '@phan-var Context $context';  // Help fallback parser with type inference
-            self::recordConditionOfTernaryWithFalseyElse($var_node, $expr_node, $context, $this->code_base);
         }
 
         return $context;

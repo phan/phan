@@ -10,7 +10,6 @@ use ast\Node;
 use Closure;
 use Exception;
 use Phan\Analysis\CommentClassReferences;
-use Phan\Analysis\CorrelatedDefinedness;
 use Phan\CodeBase;
 use Phan\Exception\CodeBaseException;
 use Phan\Issue;
@@ -603,9 +602,6 @@ class Context extends FileRef
             // so narrow in a BranchScope on top of the global scope instead (BlockAnalysisVisitor already does this for
             // statements, and folds the result back into the global scope after the statement).
             $scope = new BranchScope($scope);
-        } else {
-            // A narrowed copy of the variable has the same value (see CorrelatedDefinedness)
-            CorrelatedDefinedness::onNarrow($scope, $variable);
         }
         return $this->withScope(
             $scope->withVariable($variable)
