@@ -1658,4 +1658,38 @@ final class InitializerProjectTest extends TestBase
         $this->assertSame(['src'], $settings['directory_list'], $output);
         $this->assertSame(['src/Foo.php'], self::parsedAmong($settings, ['src/Foo.php', 'src/FooTest.php']));
     }
+
+    /**
+     * A directory that --init-analyze-dir requests is never excluded, also when it is the tests directory of a package
+     * (the vendor tests pattern is dropped, not replaced by the same pattern).
+     *
+     * @dataProvider requestedVendorTestsProvider
+     * @param array<string,string> $extra_tree
+     */
+    public function testRequestedVendorTestsDirectoryIsNotExcluded(array $extra_tree): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require' => ['acme/lib' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\n",
+            'vendor/acme/lib/tests/LibTest.php' => "<?php\n",
+            'vendor/acme/lib/src/Lib.php' => "<?php\n",
+        ] + $extra_tree);
+        [$settings, $output] = $this->runInit($root, ['init-analyze-dir' => 'vendor/acme/lib/tests']);
+        $this->assertSame(['vendor/acme/lib/tests/LibTest.php'], self::parsedAmong($settings, ['vendor/acme/lib/tests/LibTest.php']), $output);
+    }
+
+    /**
+     * @return array<string,array{0:array<string,string>}>
+     */
+    public static function requestedVendorTestsProvider(): array
+    {
+        return [
+            'with installed.json' => [[
+                'vendor/composer/installed.json' => self::json(self::installedJson([
+                    ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\' => 'src/']]],
+                ])),
+            ]],
+            'without installed.json' => [['vendor/acme/lib/composer.json' => self::json(['autoload' => ['psr-4' => ['Acme\\' => 'src/']]])]],
+        ];
+    }
 }
