@@ -1512,6 +1512,45 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * An autoload directory that is a symlink (`lib` → `../shared/lib`, and `src/Module` → `../../modules/module` inside a regular
+     * directory) is walked like Phan follows it: its tests are excluded and its code selects dev packages. Other symlinks are not
+     * followed (`src/linked`), and a configured symlink to a directory that is walked anyway (`again` → `src`, `loop` → `.`)
+     * is walked once.
+     */
+    public function testSymlinkedAutoloadRoots(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'app/composer.json' => self::json([
+                'require-dev' => ['acme/dev' => '*', 'acme/other' => '*', 'acme/unused' => '*'],
+                'autoload' => ['psr-4' => ['Lib\\' => 'lib/', 'App\\' => 'src/', 'Module\\' => 'src/Module/', 'Again\\' => 'again/', 'Loop\\' => 'loop/']],
+            ]),
+            'app/src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'shared/lib/Lib.php' => "<?php\nnamespace Lib;\nuse Acme\\Dev\\Tool;\nclass Lib {}\n",
+            'shared/lib/Tests/LibTest.php' => "<?php\n",
+            'modules/module/M.php' => "<?php\nnamespace Module;\nuse Acme\\Other\\Thing;\nclass M {}\n",
+            'elsewhere/X.php' => "<?php\nnamespace Elsewhere;\nuse Acme\\Unused\\X;\n",
+            'app/vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/dev', 'install-path' => '../acme/dev', 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
+                ['name' => 'acme/other', 'install-path' => '../acme/other', 'autoload' => ['psr-4' => ['Acme\\Other\\' => 'src/']]],
+                ['name' => 'acme/unused', 'install-path' => '../acme/unused', 'autoload' => ['psr-4' => ['Acme\\Unused\\' => 'src/']]],
+            ])),
+            'app/vendor/acme/dev/src/Tool.php' => "<?php\n",
+            'app/vendor/acme/other/src/Thing.php' => "<?php\n",
+            'app/vendor/acme/unused/src/X.php' => "<?php\n",
+        ]);
+        $this->createSymlinkOrSkip("$root/shared/lib", "$root/app/lib");
+        $this->createSymlinkOrSkip("$root/modules/module", "$root/app/src/Module");
+        $this->createSymlinkOrSkip("$root/elsewhere", "$root/app/src/linked");
+        $this->createSymlinkOrSkip("$root/app/src", "$root/app/again");
+        $this->createSymlinkOrSkip("$root/app", "$root/app/loop");
+        [$settings, $output] = $this->runInit("$root/app");
+        $this->assertSame(['again', 'lib', 'loop', 'src', 'vendor/acme/dev/src', 'vendor/acme/other/src'], $settings['directory_list'], $output);
+        $this->assertSame(['lib/Lib.php'], self::parsedAmong($settings, ['lib/Lib.php', 'lib/Tests/LibTest.php']), $output);
+        // (src/App.php, src/Module/M.php and lib/Lib.php)
+        $this->assertStringContainsString('with 3 PHP files', $output);
+    }
+
+    /**
      * A project with many PHP files gets 4 processes only if the pcntl extension (needed to fork) is loaded; the comment says that
      * processes needs pcntl.
      *

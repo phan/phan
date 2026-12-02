@@ -17,7 +17,9 @@ use function substr;
  * (`composer.json`, a license file, `thirdpartylibs.xml`, ...).
  *
  * Directories whose names start with `.`, `node_modules` and `bower_components`, symlinked directories and the directories passed as
- * skipped are not entered. The walk stops after MAX_ENTRIES directory entries.
+ * skipped are not entered. A symlinked directory that is a configured root (an autoload directory, which Phan follows), or that contains
+ * one, is entered once: not if it leads to a directory that is walked anyway (in the project, or another root), or to one containing the
+ * project. The walk stops after MAX_ENTRIES directory entries.
  * Nothing here emits PHP warnings (Phan's error handler treats a warning as a crash).
  *
  * @internal
@@ -75,13 +77,59 @@ final class ProjectWalker
      * @param array<string,true> $skipped relative directories (with `/`) that are not entered (e.g. the vendor directory)
      * @param list<string> $outside_roots directories outside of the project that are walked too, as relative paths (`../src`)
      * or absolute paths (when there is no relative path, e.g. on another drive): their walked paths start with these
+     * @param list<string> $configured_roots the relative directories that the configuration lists (e.g. autoload directories):
+     * these and the directories that contain them are entered even if they are symlinks
      */
     public function __construct(
         private readonly string $root,
         private readonly array $skipped,
         private readonly int $max_entries = self::MAX_ENTRIES,
-        private readonly array $outside_roots = []
+        private readonly array $outside_roots = [],
+        array $configured_roots = []
     ) {
+        foreach ($configured_roots as $configured_root) {
+            $parts = \explode('/', $configured_root);
+            for ($i = 1; $i <= count($parts); $i++) {
+                $this->followed_links[\implode('/', \array_slice($parts, 0, $i))] = true;
+            }
+        }
+    }
+
+    /** @var array<string,true> the relative paths that are entered even if they are symlinks (the configured roots and their parents) */
+    private array $followed_links = [];
+
+    /** @var list<string> the real paths of the project, the outside roots and the symlinks that were entered (with a trailing `/`) */
+    private array $walked_real_paths = [];
+
+    /**
+     * Returns true if the symlinked directory is to be entered: it is a configured root (or contains one), and its target
+     * is neither in a directory that is walked anyway nor a directory that contains the project.
+     */
+    private function shouldFollowLink(string $relative, string $absolute): bool
+    {
+        if (!isset($this->followed_links[$relative])) {
+            return false;
+        }
+        $target = self::realPath($absolute);
+        if ($target === null) {
+            return false;
+        }
+        foreach ($this->walked_real_paths as $walked) {
+            if (\str_starts_with($target, $walked) || \str_starts_with($walked, $target)) {
+                return false;
+            }
+        }
+        $this->walked_real_paths[] = $target;
+        return true;
+    }
+
+    /**
+     * @return ?string the real path with `/` and a trailing `/`, or null if it can't be resolved
+     */
+    private static function realPath(string $path): ?string
+    {
+        $real = \realpath($path);
+        return $real === false ? null : \rtrim(\str_replace('\\', '/', $real), '/') . '/';
     }
 
     /**
@@ -90,6 +138,12 @@ final class ProjectWalker
     public function walk(): void
     {
         $remaining = $this->max_entries;
+        foreach (\array_merge([$this->root], $this->outside_roots) as $walked_root) {
+            $real = self::realPath(Paths::isAbsolutePath($walked_root) ? $walked_root : $this->root . '/' . $walked_root);
+            if ($real !== null) {
+                $this->walked_real_paths[] = $real;
+            }
+        }
         // (The project first, then the directories outside of it)
         /** @var list<string> $stack */
         $stack = \array_merge(\array_reverse($this->outside_roots), ['']);
@@ -107,7 +161,8 @@ final class ProjectWalker
             foreach ($entries as $entry) {
                 $path = $absolute . '/' . $entry;
                 if (\is_dir($path)) {
-                    if ($entry[0] === '.' || isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) || isset($this->skipped[$prefix . $entry]) || \is_link($path)) {
+                    if ($entry[0] === '.' || isset(self::SKIPPED_DIRECTORY_NAMES[$entry]) || isset($this->skipped[$prefix . $entry]) ||
+                        (\is_link($path) && !$this->shouldFollowLink($prefix . $entry, $path))) {
                         continue;
                     }
                     $subdirectories[] = $entry;

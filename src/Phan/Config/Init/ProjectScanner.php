@@ -238,7 +238,8 @@ final class ProjectScanner
             $skipped['vendor'] = true;
         }
         \sort($this->outside_roots, \SORT_STRING);
-        $this->walker = new ProjectWalker($this->root, $skipped, ProjectWalker::MAX_ENTRIES, $this->outside_roots);
+        // (The directories of composer.json and --init-analyze-dir are entered even if they are symlinks, as Phan follows them)
+        $this->walker = new ProjectWalker($this->root, $skipped, ProjectWalker::MAX_ENTRIES, $this->outside_roots, self::stringKeys($this->directories));
         $this->walker->walk();
         if ($this->walker->reached_limit) {
             $this->messages[] = 'Stopped looking at the files of the project after ' . ProjectWalker::MAX_ENTRIES . ' files and directories';
