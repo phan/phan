@@ -2369,14 +2369,14 @@ final class ProjectScanner
     }
 
     /** The most files that are read to find the parts of a huge package that are used */
-    public const MAX_HUGE_PACKAGE_SCANNED_FILES = 20000;
+    public static int $max_huge_package_scanned_files = 20000;
 
     /**
      * Adds the names that the PHP files of a directory (or a file) refer to.
      *
      * @param array<string,true> $referenced
      * @param array<string,true> $imported
-     * @return bool false if MAX_HUGE_PACKAGE_SCANNED_FILES would be exceeded
+     * @return bool false if $max_huge_package_scanned_files would be exceeded, or the walk of a directory stopped at its limit (an incomplete scan)
      */
     private static function addReferencesOfPath(string $path, array &$referenced, array &$imported, int &$scanned_files = 0): bool
     {
@@ -2384,15 +2384,19 @@ final class ProjectScanner
         if (\is_file($path)) {
             $files[] = $path;
         } elseif (\is_dir($path)) {
-            PHPFileFinder::walk([$path], self::MAX_HUGE_PACKAGE_SCANNED_FILES * 2, static function (string $file, string $extension) use (&$files): bool {
+            PHPFileFinder::walk([$path], self::$max_huge_package_scanned_files * 2, static function (string $file, string $extension) use (&$files): bool {
                 if (\strtolower($extension) === 'php') {
                     $files[] = $file;
                 }
-                return count($files) <= self::MAX_HUGE_PACKAGE_SCANNED_FILES;
+                return count($files) <= self::$max_huge_package_scanned_files;
             }, PHPFileFinder::MODE_DIRECTORY_LIST);
+            if (PHPFileFinder::reachedLimit()) {
+                // (The walk stopped at its limit of directory entries: files that were not seen may refer to other parts)
+                return false;
+            }
         }
         $scanned_files += count($files);
-        if ($scanned_files > self::MAX_HUGE_PACKAGE_SCANNED_FILES) {
+        if ($scanned_files > self::$max_huge_package_scanned_files) {
             return false;
         }
         foreach ($files as $file) {

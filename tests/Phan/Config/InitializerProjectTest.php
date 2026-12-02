@@ -1377,6 +1377,38 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * If the walk of a package that requires a huge package stops at its limit of directory entries before it has collected all of its
+     * PHP files (many other files come first), the scan is incomplete: all of the huge package is parsed.
+     */
+    public function testHugePackagePruningKeepsAllAfterAnIncompleteWalk(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['huge/client' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'huge/client', 'install-path' => '../huge/client', 'require' => ['huge/services' => '*'], 'autoload' => ['psr-4' => ['Huge\\' => 'src/']]],
+                ['name' => 'huge/services', 'install-path' => '../huge/services', 'autoload' => ['psr-4' => ['Huge\\Service\\' => 'src']]],
+            ])),
+            'vendor/huge/client/src/Z.php' => "<?php\nnamespace Huge;\nclass Z { public function f(): Service\\Mail {} }\n",
+        ];
+        for ($i = 10; $i < 40; $i++) {
+            $tree["vendor/huge/client/src/a$i.txt"] = "x\n";
+        }
+        foreach (['Mail', 'Other1', 'Other2', 'Other3', 'Other4', 'Other5', 'Other6'] as $service) {
+            $tree["vendor/huge/services/src/$service.php"] = "<?php\n";
+            $tree["vendor/huge/services/src/$service/Thing.php"] = "<?php\n";
+        }
+        $old = ProjectScanner::$max_huge_package_scanned_files;
+        ProjectScanner::$max_huge_package_scanned_files = 10;
+        try {
+            [$huge, $output] = $this->runInitWithHugePackage($tree);
+        } finally {
+            ProjectScanner::$max_huge_package_scanned_files = $old;
+        }
+        $this->assertSame(['vendor/huge/services/src'], $huge, $output);
+    }
+
+    /**
      * Unqualified class names in a file without a namespace are global classes: `new TCPDF()`, `Smarty::x()`, extends, implements,
      * instanceof, catch, parameter, return and property types and attributes select the require-dev packages that declare them.
      * In a namespaced file, an unqualified class name is relative to the namespace and selects nothing.
