@@ -84,8 +84,16 @@ final class CorrelatedDefinednessMergeTest extends TestBase
         \file_put_contents($file, $code);
         try {
             $phan = \dirname(__DIR__, 3) . '/phan';
-            $command = \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($phan) . ' -n --no-progress-bar --disable-cache ' . \escapeshellarg($file) . ' 2>&1';
-            $output = (string)\shell_exec($command);
+            // An array command avoids the quoting rules of cmd.exe on Windows
+            $process = \proc_open([\PHP_BINARY, $phan, '-n', '--no-progress-bar', '--disable-cache', $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            if (!\is_resource($process)) {
+                throw new \RuntimeException('Failed to start Phan');
+            }
+            $output = (string)\stream_get_contents($pipes[1]);
+            $output .= (string)\stream_get_contents($pipes[2]);
+            \fclose($pipes[1]);
+            \fclose($pipes[2]);
+            \proc_close($process);
         } finally {
             @\unlink($file);
             @\rmdir($dir);
