@@ -673,24 +673,28 @@ final class ProjectScanner
     }
 
     /**
-     * Counts the PHP files below $dir that are not in tests (and how many of them are covered by the first-party directories)
+     * Counts the PHP files below $dir that the generated config would analyze (and how many of them are in first-party directories):
+     * not tests (unless autoload maps them), not third-party code, and, outside of the first-party directories, not translations or resources.
      */
-    private function countCoverage(string $dir, int &$total, int &$covered): void
+    private function countCoverage(string $dir, int &$total, int &$covered, bool $in_covered = false): void
     {
         $walker = $this->walker;
-        if (!$walker || $this->isTestDirectory($dir) || $this->isInThirdParty($dir) || in_array(\basename($dir), self::NON_CODE_DIRECTORY_NAMES, true)) {
+        if (!$walker || $this->isInThirdParty($dir)) {
             return;
         }
-        if ($this->isCovered($dir)) {
-            $count = $walker->countPHPFiles($dir);
-            $total += $count;
+        $is_covered = $in_covered || $this->isCovered($dir);
+        if (($this->isTestDirectory($dir) && !$this->isProtected($dir)) ||
+            (!$is_covered && in_array(\basename($dir), self::NON_CODE_DIRECTORY_NAMES, true))) {
+            return;
+        }
+        $count = ($walker->php_files[$dir] ?? 0) + (int)\array_sum($walker->other_files[$dir] ?? []);
+        $total += $count;
+        if ($is_covered) {
             $covered += $count;
-            return;
         }
-        $total += ($walker->php_files[$dir] ?? 0) + (int)\array_sum($walker->other_files[$dir] ?? []);
         $prefix = $dir === '.' || $dir === '' ? '' : $dir . '/';
         foreach ($walker->subdirectories[$dir] ?? [] as $name) {
-            $this->countCoverage($prefix . $name, $total, $covered);
+            $this->countCoverage($prefix . $name, $total, $covered, $is_covered);
         }
     }
 

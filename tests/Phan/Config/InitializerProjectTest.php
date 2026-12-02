@@ -1051,6 +1051,30 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * The coverage of the autoload paths counts only what the config analyzes: tests and third-party code under an autoload root
+     * don't count as covered production code.
+     */
+    public function testCoverageCountsOnlyAnalyzedCode(): void
+    {
+        $tree = [
+            'composer.json' => self::json(['type' => 'project', 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\n",
+            'src/lib/vendor/autoload.php' => "<?php\n",
+        ];
+        for ($i = 0; $i < 200; $i++) {
+            $tree["src/tests/T{$i}Test.php"] = "<?php\n";
+            $tree["src/lib/vendor/acme/x/F$i.php"] = "<?php\n";
+        }
+        for ($i = 0; $i < 60; $i++) {
+            $tree["legacy/L$i.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['legacy', 'src'], $settings['directory_list'], $output);
+        $this->assertStringContainsString('because the autoload paths of composer.json have only 1 of the 61 PHP files of the project', $output);
+    }
+
+    /**
      * Whether composer.json has usable autoload paths is decided from its autoload sections alone: a `bin` script (or a framework
      * directory) does not stop the discovery of the project's directories.
      */
