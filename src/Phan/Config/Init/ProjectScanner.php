@@ -1563,6 +1563,11 @@ final class ProjectScanner
                         if ($needed[$name]) {
                             $this->direct_package_count++;
                         }
+                        if (!isset($this->third_party[$relative . '/'])) {
+                            // A require-dev package that the code uses (left out of third_party before it was known to be used)
+                            $this->third_party[$relative . '/'] = "the Composer package $name, installed there (of require-dev, used by the code)";
+                            \ksort($this->third_party, \SORT_STRING);
+                        }
                     }
                     continue;
                 }

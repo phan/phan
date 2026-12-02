@@ -2147,6 +2147,24 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A require-dev package installed outside of vendor/ (`plugins/acme-dev`) that the code uses is parsed and excluded from analysis.
+     */
+    public function testUsedDevPackageWithCustomInstallPath(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json(['require-dev' => ['acme/dev' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nuse Acme\\Dev\\Tool;\nclass App {}\n",
+            'plugins/acme-dev/src/Tool.php' => "<?php\nnamespace Acme\\Dev;\nclass Tool {}\n",
+            'vendor/composer/installed.json' => self::json(['packages' => [
+                ['name' => 'acme/dev', 'install-path' => '../../plugins/acme-dev', 'dist' => ['type' => 'zip'], 'autoload' => ['psr-4' => ['Acme\\Dev\\' => 'src/']]],
+            ], 'dev' => true, 'dev-package-names' => ['acme/dev']]),
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['plugins/acme-dev', 'src'], $settings['directory_list'], $output);
+        $this->assertSame(['vendor/', 'plugins/acme-dev/', '.phan/'], $settings['exclude_analysis_directory_list'], $output);
+    }
+
+    /**
      * @return array<string,array{0:array<string,string>,1:list<string>,2:list<string>}>
      */
     public static function customInstallPathsProvider(): array
