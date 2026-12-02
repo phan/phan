@@ -2088,7 +2088,10 @@ final class ProjectScanner
             }
             $absolute = $this->absolute($dir);
             foreach (self::scanDirectory($absolute) as $entry) {
-                if (in_array(\strtolower(\pathinfo($entry, \PATHINFO_EXTENSION)), $extensions, true) && \is_file("$absolute/$entry")) {
+                // (Not a file that exclude_file_regex excludes, such as src/FooTest.php of exclude-from-classmap `src/*Test.php`,
+                // unless it is kept in file_list)
+                if (in_array(\strtolower(\pathinfo($entry, \PATHINFO_EXTENSION)), $extensions, true) && \is_file("$absolute/$entry") &&
+                    (!$this->isExcludedByPatterns("$dir/$entry") || isset($this->forced_files["$dir/$entry"]))) {
                     $callback("$absolute/$entry");
                 }
             }

@@ -1635,4 +1635,27 @@ final class InitializerProjectTest extends TestBase
             self::parsedAmong($settings, ['../vendor/acme/lib/src/L.php', '../vendor/acme/lib/src/tests/LTest.php'])
         );
     }
+
+    /**
+     * A file that exclude_file_regex excludes is not scanned for the packages that the code uses: an excluded src/FooTest.php that
+     * imports PHPUnit does not bring in phpunit/phpunit (and its dependencies).
+     */
+    public function testExcludedFilesDoNotSelectDevPackages(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require-dev' => ['phpunit/phpunit' => '*'],
+                'autoload' => ['classmap' => ['src/'], 'exclude-from-classmap' => ['src/*Test.php']],
+            ]),
+            'src/Foo.php' => "<?php\nclass Foo {}\n",
+            'src/FooTest.php' => "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass FooTest extends TestCase {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['psr-4' => ['PHPUnit\\' => 'src/']]],
+            ])),
+            'vendor/phpunit/phpunit/src/Framework/TestCase.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame(['src'], $settings['directory_list'], $output);
+        $this->assertSame(['src/Foo.php'], self::parsedAmong($settings, ['src/Foo.php', 'src/FooTest.php']));
+    }
 }
