@@ -1273,6 +1273,10 @@ trait ConditionVisitorUtil
         if (!$new_union_type->hasRealTypeSet()) {
             return $new_union_type->withRealTypeSet($old_union_type->getRealTypeSet());
         }
+        if (self::isImpossibleNullOrFalse($old_union_type, $new_union_type, false)) {
+            // (checked first: the checks below accept the literal 0 of a real int for `=== false`)
+            return $old_union_type;
+        }
         $new_real_union_type = $new_union_type->getRealUnionType();
         $combined_real_types = [];
         foreach ($old_union_type->getRealTypeSet() as $type) {
@@ -1297,9 +1301,6 @@ trait ConditionVisitorUtil
         if ($combined_real_types) {
             return $new_union_type->withRealTypeSet($combined_real_types);
         }
-        if (self::isImpossibleNullOrFalse($old_union_type, $new_union_type, false)) {
-            return $old_union_type;
-        }
         return $new_union_type;
     }
 
@@ -1319,7 +1320,9 @@ trait ConditionVisitorUtil
             return $is_weak ? !$real_union_type->containsFalsey() : !$real_union_type->containsNullable();
         }
         if ($new_union_type->isType(FalseType::instance(false))) {
-            return $is_weak ? !$real_union_type->containsFalsey() : !$real_union_type->containsFalse();
+            return $is_weak ? !$real_union_type->containsFalsey() : !$real_union_type->hasTypeMatchingCallback(
+                static fn(Type $type): bool => $type->isPossiblyFalse() && !$type instanceof TrueType
+            );
         }
         return false;
     }

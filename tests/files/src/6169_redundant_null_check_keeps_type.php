@@ -45,3 +45,10 @@ function g3($x): void { if ($x !== null) { echo 1; } useFoo($x); }
 /** @param Foo $x */
 function g4($x): void { if ($x === null) { echo 1; } '@phan-debug-var $x'; }
 function g5(Foo|false $x): void { if ($x !== false) { echo 1; } '@phan-debug-var $x'; }
+// A real int or true cannot be false either
+function f12(int $x): void { if ($x !== false) { echo 1; } '@phan-debug-var $x'; }
+function f13(): void { $x = true; if ($x !== false) { echo 1; } '@phan-debug-var $x'; }
+// These still narrow
+function g6(bool $x): void { if ($x !== false) { '@phan-debug-var $x'; } else { '@phan-debug-var $x'; } '@phan-debug-var $x'; }
+function g7(int|false $x): void { if ($x !== false) { '@phan-debug-var $x'; } else { '@phan-debug-var $x'; } '@phan-debug-var $x'; }
+function g8(?int $x): void { if ($x === null) { '@phan-debug-var $x'; } '@phan-debug-var $x'; }

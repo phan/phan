@@ -19,3 +19,15 @@
 %s:44 PhanTypeMismatchArgumentNullable Argument 1 ($x) is $x of type ?\NS6169\Foo but \NS6169\useFoo() takes \NS6169\Foo defined at %s:9 (expected type to be non-nullable)
 %s:46 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\NS6169\Foo
 %s:47 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6169\Foo|false
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int(real=int)
+%s:49 PhanImpossibleTypeComparison Impossible attempt to check if $x of type int is identical to false of type false
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type true
+%s:50 PhanRedundantValueComparison Redundant comparison of $x of type true to false of type false with operator '!==' (the comparison is always true)
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type bool
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type false(real=false)
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type true
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type false(real=0|false)
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type false|int
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?int(real=?int)
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type null(real=null)
