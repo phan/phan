@@ -31,3 +31,16 @@
 %s:53 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
 %s:54 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?int(real=?int)
 %s:54 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type null(real=null)
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6169\Foo(real=\NS6169\Foo)
+%s:63 PhanRedundantCondition Redundant attempt to cast self::$s of type \NS6169\Foo to isset
+%s:63 PhanUnusedVariable Unused definition of variable $a
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6169\Foo(real=\NS6169\Foo)
+%s:64 PhanRedundantCondition Redundant attempt to cast $this->p of type \NS6169\Foo to isset
+%s:64 PhanUnusedVariable Unused definition of variable $b
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type null
+%s:65 PhanUnusedVariable Unused definition of variable $c
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type null
+%s:66 PhanUnusedVariable Unused definition of variable $d
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type \NS6169\Foo(real=\NS6169\Foo)
+%s:68 PhanRedundantCondition Redundant attempt to cast self::$s of type \NS6169\Foo to isset
+%s:68 PhanUnusedVariable Unused definition of variable $e

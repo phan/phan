@@ -1006,15 +1006,15 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
                     $this->context = $context;
                 }
             }
-        } elseif ($var_node->kind === ast\AST_PROP) {
-            $context = $this->modifyPropertySimple($var_node, static function (UnionType $_): UnionType {
-                return NullType::instance(false)->asPHPDocUnionType();
-            }, $context);
-        } elseif ($var_node->kind === ast\AST_STATIC_PROP) {
-            // !isset(self::$prop) means the property is null
-            $context = $this->modifyStaticPropertySimple($var_node, static function (UnionType $_): UnionType {
-                return NullType::instance(false)->asPHPDocUnionType();
-            }, $context);
+        } elseif ($var_node->kind === ast\AST_PROP || $var_node->kind === ast\AST_STATIC_PROP) {
+            // !isset($this->prop) means the property is null (or an uninitialized typed property, which keeps its type)
+            $null_unless_impossible = static function (UnionType $old_type): UnionType {
+                $null_type = NullType::instance(false)->asPHPDocUnionType();
+                return self::isImpossibleNullOrFalse($old_type, $null_type, false) ? $old_type : $null_type;
+            };
+            $context = $var_node->kind === ast\AST_PROP
+                ? $this->modifyPropertySimple($var_node, $null_unless_impossible, $context)
+                : $this->modifyStaticPropertySimple($var_node, $null_unless_impossible, $context);
         }
         return $context;
     }
