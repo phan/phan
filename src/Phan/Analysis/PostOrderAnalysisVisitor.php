@@ -6472,11 +6472,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return;
         }
         $argument_list = $args_node->children;
-        $has_param_out = (bool)$method->getParamOutTypeMap();
-        // `$x?->m($out)` may not call the method: the arguments of `(at)param-out` keep what they were before as an alternative,
-        // and the variables that the call would define are possibly undefined after it.
-        $may_not_run = $has_param_out && self::isNullsafeCallThatMayNotRun($code_base, $context, $node);
-        $undefined_before_call = $may_not_run ? self::getNamesOfUndefinedVariableArguments($context, $argument_list) : [];
+        // (at)param-out: what the arguments are before the call, recorded once for the call (it is analyzed once for each function or method
+        // that it may call). Not needed if this one has no such annotation: then none of the arguments has an output type for this call.
+        $param_out_call = $method->getParamOutTypeMap() ? $this->getParamOutCallState($node, $argument_list) : null;
         $this->createReferencesAndCheckDimArguments($method, $argument_list);
 
         // Confirm the argument types are clean
@@ -6528,7 +6526,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $normalized_argument_list = ArgumentType::normalizeNamedArgs($argument_list, $method);
         // The types of the `(at)param-out` annotations for this call, by the position of the parameter.
         // (Resolved before any argument gets the type that the call assigns to it: the template types are inferred from the arguments as they are passed)
-        $param_out_types = $has_param_out ? self::getParamOutTypesForCall($code_base, $context, $method, $normalized_argument_list, $node) : [];
+        $param_out_types = $param_out_call ? $this->getParamOutTypesOfArguments($param_out_call, $method, $node, $argument_list, $normalized_argument_list) : [];
         foreach ($normalized_argument_list as $i => $argument) {
             if (!$argument instanceof Node || $argument->kind === ast\AST_NAMED_ARG) {
                 // A named argument left here has no parameter of that name
@@ -6551,8 +6549,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     $method->getRealParameterForCaller($i),
                     $i,
                     $param_out_types[$i] ?? null,
-                    $may_not_run,
-                    $undefined_before_call
+                    $param_out_call
                 );
             }
         }
@@ -6844,9 +6841,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * @param ?UnionType $param_out_type `(at)param-out T $x`: the argument has the type T after the call, whatever the function does with it otherwise
      * (see getParamOutTypesForCall())
      *
-     * @param bool $may_not_run true if the call may not happen (`$x?->m($out)`): the argument may also keep what it was (for $param_out_type)
-     *
-     * @param array<string,true> $undefined_before_call the variables passed as arguments that were not defined before the call (for $may_not_run)
+     * @param ?ParamOutCall $param_out_call what the arguments were before the call, and whether it runs the body now (for $param_out_type)
      */
     private static function analyzePassByReferenceArgument(
         CodeBase $code_base,
@@ -6858,9 +6853,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         ?Parameter $real_parameter,
         int $parameter_offset,
         ?UnionType $param_out_type,
-        bool $may_not_run,
-        array $undefined_before_call
+        ?ParamOutCall $param_out_call
     ): void {
+        $may_not_run = $param_out_type !== null && $param_out_call !== null && !$param_out_call->runs_now;
         $variable = null;
         $kind = $argument->kind;
         if ($kind === ast\AST_VAR) {
@@ -6969,13 +6964,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return;
         }
         if ($param_out_type) {
-            if ($may_not_run) {
-                if ($kind === ast\AST_VAR && $variable instanceof Variable && isset($undefined_before_call[$variable->getName()])) {
-                    // The variable is only defined if the call happens
-                    $param_out_type = $param_out_type->withIsPossiblyUndefined(true);
-                } else {
-                    $param_out_type = $param_out_type->withUnionType($variable_type);
-                }
+            if ($may_not_run && $param_out_call !== null) {
+                $param_out_type = $kind === ast\AST_VAR && $variable instanceof Variable
+                    ? $param_out_call->withTypeBeforeCall($variable->getName(), $param_out_type)
+                    : $param_out_type->withUnionType($variable_type);
             }
             $set_variable_type($param_out_type);
             return;
@@ -7019,25 +7011,157 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param array<int,Node|string|int|float> $argument_list the arguments of the call in the order of the parameters (see ArgumentType::normalizeNamedArgs())
-     * @param Node $call_node the call (or `new`)
-     * @return array<int,UnionType> the types that the arguments of the parameters passed by reference with an (at)param-out annotation
-     * have after this call, by the position of the parameter (see getParamOutTypeForCall())
+     * Records what the arguments of the call $node are before it, and whether it calls the function (or method) now:
+     * once for the call, which is analyzed once for each function or method that it may call (see getParamOutTypesOfArguments()).
+     * This is called before the arguments passed by reference are created.
+     *
+     * @param array<int,Node|string|int|float|null> $argument_list
      */
-    private static function getParamOutTypesForCall(CodeBase $code_base, Context $context, FunctionInterface $method, array $argument_list, Node $call_node): array
+    private function getParamOutCallState(Node $node, array $argument_list): ParamOutCall
     {
+        $state = $this->param_out_call;
+        if ($state !== null && $state->node === $node) {
+            return $state;
+        }
+        $state = new ParamOutCall($node);
+        $runs_now = true;
+        $is_deferred = false;
+        foreach ($this->getPossibleCalleesOfCall($node) as $callee) {
+            if (!$this->callRunsBodyNow($node, $callee)) {
+                // A generator: the body runs when the generator is iterated, which may be later or never
+                $runs_now = false;
+                $is_deferred = true;
+            }
+        }
+        if (self::isNullsafeCallThatMayNotRun($this->code_base, $this->context, $node)) {
+            // `$x?->m($out)`: PHP may skip the call, and then the arguments are not evaluated (a variable is not created)
+            $runs_now = false;
+        } elseif ($is_deferred) {
+            // The call is made, and creates the variables passed by reference (null) even though the body does not run yet
+            $state->creates_variables = true;
+        }
+        $state->runs_now = $runs_now;
+        if (!$runs_now) {
+            $scope = $this->context->getScope();
+            foreach ($argument_list as $argument) {
+                if ($argument instanceof Node && $argument->kind === ast\AST_NAMED_ARG) {
+                    $argument = $argument->children['expr'];
+                }
+                if (!$argument instanceof Node || $argument->kind !== ast\AST_VAR) {
+                    continue;
+                }
+                $name = $argument->children['name'];
+                if (\is_string($name)) {
+                    $state->types_before_call[$name] = $scope->hasVariableWithName($name) ? $scope->getVariableByName($name)->getUnionType() : null;
+                }
+            }
+        }
+        $this->param_out_call = $state;
+        return $state;
+    }
+
+    /** @var ?ParamOutCall the state of the call that is analyzed (see getParamOutCallState()) */
+    private $param_out_call = null;
+
+    /**
+     * @return list<FunctionInterface> the functions or methods that the call $node may call (the classes of a union type of the object, the functions
+     * of a union of closures or of callable strings). Empty if not known.
+     */
+    private function getPossibleCalleesOfCall(Node $node): array
+    {
+        try {
+            switch ($node->kind) {
+                case ast\AST_CALL:
+                    $result = [];
+                    foreach ((new ContextNode($this->code_base, $this->context, $node->children['expr']))->getFunctionFromNode(true) as $function) {
+                        $result[] = $function;
+                    }
+                    return $result;
+                case ast\AST_METHOD_CALL:
+                case ast\AST_NULLSAFE_METHOD_CALL:
+                case ast\AST_STATIC_CALL:
+                    $method_name = $node->children['method'];
+                    if (!\is_string($method_name)) {
+                        return [];
+                    }
+                    return (new ContextNode($this->code_base, $this->context, $node))->getMethodList($method_name, $node->kind === ast\AST_STATIC_CALL, true);
+            }
+        } catch (Exception) {
+        }
+        return [];
+    }
+
+    /**
+     * The types that the arguments of the parameters passed by reference of $method have after the call, by the position of the parameter.
+     *
+     * The call may call one of several functions or methods (the classes of the object, a union of closures): an argument has an output type only if
+     * every one of them that is known has an (at)param-out annotation for its parameter that is usable for the call, and then it is the union of those types.
+     * Otherwise, the argument is analyzed as without the annotations, for each of them (an output type that replaces what the argument was is not mixed
+     * with what another function assigns to it).
+     * The types are resolved once for the call, before any argument gets the type that the call assigns to it
+     * (the template types are inferred from the arguments as they are passed).
+     *
+     * @param list<Node|string|int|float> $argument_list the arguments as they are written
+     * @param array<int,Node|string|int|float> $normalized_argument_list the arguments in the order of the parameters of $method (see ArgumentType::normalizeNamedArgs())
+     * @return array<int,UnionType>
+     */
+    private function getParamOutTypesOfArguments(ParamOutCall $state, FunctionInterface $method, Node $node, array $argument_list, array $normalized_argument_list): array
+    {
+        if ($state->types_of_arguments === null) {
+            $callees = $this->getPossibleCalleesOfCall($node);
+            if (!\in_array($method, $callees, true)) {
+                $callees[] = $method;
+            }
+            /** @var array<int,UnionType> $types the type of each argument (by spl_object_id()) */
+            $types = [];
+            /** @var array<int,true> $without_type the arguments that one of the functions does not give a type with (at)param-out */
+            $without_type = [];
+            /** @var array<int,int> $by_reference_counts the number of the functions that take each argument by reference */
+            $by_reference_counts = [];
+            foreach ($callees as $callee) {
+                /** @var array<int,Node|string|int|float> $callee_arguments */
+                $callee_arguments = $callee === $method ? $normalized_argument_list : ArgumentType::normalizeNamedArgs($argument_list, $callee);
+                foreach ($callee_arguments as $i => $argument) {
+                    if (!$argument instanceof Node || $argument->kind === ast\AST_NAMED_ARG) {
+                        continue;
+                    }
+                    $parameter = $callee->getParameterForCaller($i);
+                    if (!$parameter || !$parameter->isPassByReference()) {
+                        continue;
+                    }
+                    $id = \spl_object_id($argument);
+                    $by_reference_counts[$id] = ($by_reference_counts[$id] ?? 0) + 1;
+                    if (isset($without_type[$id])) {
+                        continue;
+                    }
+                    $type = $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED
+                        ? self::getParamOutTypeForCall($this->code_base, $this->context, $callee, $parameter, $callee_arguments, $node)
+                        : null;
+                    if ($type === null) {
+                        $without_type[$id] = true;
+                        continue;
+                    }
+                    $old_type = $types[$id] ?? null;
+                    $types[$id] = $old_type !== null ? $old_type->withUnionType($type) : $type;
+                }
+            }
+            $callee_count = \count($callees);
+            foreach ($types as $id => $_) {
+                if (isset($without_type[$id]) || $by_reference_counts[$id] !== $callee_count) {
+                    // A function that does not take it by reference, or that does not give it a type: it may also keep what it was
+                    // (or get what that function assigns): analyzed as without the annotations
+                    unset($types[$id]);
+                }
+            }
+            $state->types_of_arguments = $types;
+        }
         $result = [];
-        foreach ($argument_list as $i => $argument) {
-            if (!$argument instanceof Node || $argument->kind === ast\AST_NAMED_ARG) {
-                continue;
-            }
-            $parameter = $method->getParameterForCaller($i);
-            if (!$parameter || !$parameter->isPassByReference() || $parameter->getReferenceType() === Parameter::REFERENCE_IGNORED) {
-                continue;
-            }
-            $type = self::getParamOutTypeForCall($code_base, $context, $method, $parameter, $argument_list, $call_node);
-            if ($type !== null) {
-                $result[$i] = $type;
+        foreach ($normalized_argument_list as $i => $argument) {
+            if ($argument instanceof Node) {
+                $type = $state->types_of_arguments[\spl_object_id($argument)] ?? null;
+                if ($type !== null) {
+                    $result[$i] = $type;
+                }
             }
         }
         return $result;
@@ -7082,29 +7206,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param array<int,Node|string|int|float|null> $argument_list
-     * @return array<string,true> the names of the variables (`$x`, `name: $x`) that are arguments and that are not defined
-     */
-    private static function getNamesOfUndefinedVariableArguments(Context $context, array $argument_list): array
-    {
-        $scope = $context->getScope();
-        $result = [];
-        foreach ($argument_list as $argument) {
-            if ($argument instanceof Node && $argument->kind === ast\AST_NAMED_ARG) {
-                $argument = $argument->children['expr'];
-            }
-            if (!$argument instanceof Node || $argument->kind !== ast\AST_VAR) {
-                continue;
-            }
-            $name = $argument->children['name'];
-            if (\is_string($name) && (!$scope->hasVariableWithName($name) || $scope->getVariableByName($name)->getUnionType()->isPossiblyUndefined())) {
-                $result[$name] = true;
-            }
-        }
-        return $result;
-    }
-
-    /**
      * Returns the type that the argument of $parameter (passed by reference) has after this call of $method, from an (at)param-out annotation,
      * with the template types of the function or method and `static` resolved for the call. Null if there is no such annotation,
      * or if a template type in it can be any type for this call (then the argument is analyzed as without the annotation).
@@ -7125,38 +7226,46 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return null;
         }
         if ($type->hasTemplateTypeRecursive()) {
+            // The template types of the annotation are those of the function or method, and of its class.
+            /** @var array<string,TemplateType> $template_types */
+            $template_types = [];
+            foreach ($type->getTypesRecursively() as $part) {
+                if ($part instanceof TemplateType) {
+                    $template_types[$part->getName()] ??= $part;
+                }
+            }
             $template_type_map = [];
             if ($method instanceof Method && ($call_node->kind === ast\AST_METHOD_CALL || $call_node->kind === ast\AST_NULLSAFE_METHOD_CALL)) {
-                // The template types of the class, from the type of the object (`Box<int>`; `int|string` for `Box<int>|Box<string>`)
-                $class_fqsen = $method->getClassFQSEN();
-                $object_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $call_node->children['expr'], false);
-                $template_type_map = $object_type->makeFromFilter(static function (Type $object_part) use ($class_fqsen): bool {
-                    return $object_part->isObjectWithKnownFQSEN() && $object_part->hasTemplateParameterTypes() && $object_part->asFQSEN() === $class_fqsen;
-                })->getTemplateParameterTypeMap($code_base);
-            }
-            // The template types of the function, from the arguments
-            foreach ($type->getTypesRecursively() as $part) {
-                if (!($part instanceof TemplateType) || isset($template_type_map[$part->getName()])) {
-                    continue;
-                }
-                $extractor = $method->getTemplateTypeExtractorClosure($code_base, $part);
-                if ($extractor) {
-                    $template_union_type = $extractor($argument_list, $context);
-                    if (!$template_union_type->isEmpty()) {
-                        $template_type_map[$part->getName()] = $template_union_type;
-                    }
-                }
-            }
-            if ($template_type_map) {
-                $type = $type->withTemplateParameterTypeMap($template_type_map);
-            }
-            if ($type->hasTemplateTypeRecursive()) {
-                // The bounds of the template types that are not known for this call. (Not used if one of them can be any type)
-                $type = TemplateType::unionTypeWithTemplateTypesReplacedByBounds($type, $method);
-                if ($type === null) {
+                $template_type_map = self::getClassTemplateTypesOfCall($code_base, $context, $method, $call_node, $template_types);
+                if ($template_type_map === null) {
                     return null;
                 }
             }
+            foreach ($template_types as $name => $template_type) {
+                if (isset($template_type_map[$name])) {
+                    continue;
+                }
+                // The template types of the function, from the arguments
+                $extractor = $method->getTemplateTypeExtractorClosure($code_base, $template_type);
+                if ($extractor) {
+                    $template_union_type = $extractor($argument_list, $context);
+                    if (!$template_union_type->isEmpty()) {
+                        // (This can be a template type of the caller: `U` is `T` in a function with `(at)template T`)
+                        $template_type_map[$name] = $template_union_type;
+                        continue;
+                    }
+                }
+                // The bound of a template type that is not known for this call. (The annotation is not used if it can be any type)
+                $bound = $template_type->getBoundUnionType();
+                if ($bound !== null && $bound->hasTemplateTypeRecursive()) {
+                    $bound = TemplateType::unionTypeWithTemplateTypesReplacedByBounds($bound, $method);
+                }
+                if ($bound === null || $bound->isEmpty()) {
+                    return null;
+                }
+                $template_type_map[$name] = $bound;
+            }
+            $type = $type->withTemplateParameterTypeMap($template_type_map);
         }
         if ($method instanceof Method && $type->hasTypeMatchingCallback(static function (Type $part) use ($code_base): bool {
             return $part->hasStaticOrSelfTypesRecursive($code_base);
@@ -7165,6 +7274,42 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         // (The type of a parameter passed by reference is only checked for the value that is passed in)
         return $type->eraseRealTypeSetRecursively();
+    }
+
+    /**
+     * @param array<string,TemplateType> $template_types the template types in the type of the annotation
+     * @return ?array<string,UnionType> the types of the template types of the class of $method for this call, from the type of the object:
+     * the union of their types for each class of the object (`int|string` for `Box<int>|Box<string>`). For an object without template
+     * arguments (`Box`), the default (`(at)template T = string`) or the bound of each one. Null if one that the annotation uses can be any type.
+     */
+    private static function getClassTemplateTypesOfCall(CodeBase $code_base, Context $context, Method $method, Node $call_node, array $template_types): ?array
+    {
+        $class_fqsen = $method->getClassFQSEN();
+        $object_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $call_node->children['expr'], false);
+        $object_parts = $object_type->makeFromFilter(static function (Type $object_part) use ($class_fqsen): bool {
+            return $object_part->isObjectWithKnownFQSEN() && $object_part->asFQSEN() === $class_fqsen;
+        });
+        $result = $object_parts->makeFromFilter(static function (Type $object_part): bool {
+            return $object_part->hasTemplateParameterTypes();
+        })->getTemplateParameterTypeMap($code_base);
+        if ($object_parts->hasTypeMatchingCallback(static function (Type $object_part): bool {
+            return !$object_part->hasTemplateParameterTypes();
+        }) && $code_base->hasClassWithFQSEN($class_fqsen)) {
+            $class = $code_base->getClassByFQSEN($class_fqsen);
+            $default_map = $class->getTemplateTypeDefaultMap();
+            foreach ($class->getTemplateTypeMap() as $name => $class_template_type) {
+                if (!isset($template_types[$name])) {
+                    continue;
+                }
+                $type = $default_map[$name] ?? $class_template_type->getBoundUnionType();
+                if ($type === null || $type->isEmpty() || $type->hasTemplateTypeRecursive()) {
+                    // What the template type is for this class of the object is not known
+                    return null;
+                }
+                $result[$name] = isset($result[$name]) ? $result[$name]->withUnionType($type) : $type;
+            }
+        }
+        return $result;
     }
 
     /**
@@ -7903,7 +8048,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             }
         }
         $expr_node = $argument->children['expr'] ?? null;
-        if ($expr_node instanceof Node &&
+        // (The type of an (at)param-out annotation is what the property is assigned: it is checked against the declared type of the property,
+        // not against what the property is known to be before the call, e.g. null after `$this->prop = null`)
+        if ($param_out_type === null &&
+                $expr_node instanceof Node &&
                 $expr_node->kind === ast\AST_VAR &&
                 $expr_node->children['name'] === 'this') {
             // If the property is of the form $this->prop, check for local assignments and conditions on $this->prop

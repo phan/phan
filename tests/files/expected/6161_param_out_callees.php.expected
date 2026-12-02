@@ -1,0 +1,6 @@
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type int|string
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type 's'|false|mixed
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type int|string
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type 1.5|string
+%s:95 PhanDebugAnnotation @phan-debug-var requested for variable $created - it has union type null|string
+%s:106 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type array{}|string=
