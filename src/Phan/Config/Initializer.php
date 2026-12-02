@@ -18,7 +18,9 @@ use Phan\Config;
 use Phan\Daemon\ExitException;
 use Phan\Exception\UsageException;
 use Phan\Issue;
+use Phan\Config\Init\ProjectScanner;
 use Phan\Language\Context;
+use Phan\Library\Paths;
 use Phan\Library\PHPFileFinder;
 use Phan\Library\StringUtil;
 
@@ -65,29 +67,32 @@ class Initializer
         // Auto-detect project type: check for composer.json
         $composer_json_path = "$cwd/composer.json";
         $has_composer = \file_exists($composer_json_path);
+        $composer_settings = [];
+        if ($has_composer) {
+            $contents = ProjectScanner::readFile($composer_json_path);
+            $decoded = is_string($contents) ? \json_decode($contents, true) : null;
+            if (is_array($decoded)) {
+                $composer_settings = $decoded;
+            } elseif (!isset($opts['init-no-composer'])) {
+                if (!is_string($contents)) {
+                    throw new UsageException("phan --init failed to read contents of $composer_json_path", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+                }
+                throw new UsageException("Failed to load '$composer_json_path' (" . \json_last_error_msg() . "). Pass --init-no-composer to create a configuration without it", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+            }
+        }
 
         if (isset($opts['init-no-composer']) || !$has_composer) {
-            // No-composer mode: either explicitly requested or auto-detected
+            // No-composer mode: either explicitly requested or auto-detected.
+            // (composer.json is still read for the PHP versions of "require": {"php": ...})
             if (!$has_composer && !isset($opts['init-no-composer'])) {
-                echo "No composer.json found - creating basic configuration for non-Composer project.\n";
+                echo "No composer.json found - creating a configuration for a project without Composer.\n";
             }
-            $composer_settings = [];
             $vendor_path = null;
         } else {
-            // Composer mode: load and validate composer.json
-            $contents = \file_get_contents($composer_json_path);
-            if (!is_string($contents)) {
-                throw new UsageException("phan --init failed to read contents of $composer_json_path", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
-            }
-            $composer_settings = \json_decode($contents, true);
-            if (!is_array($composer_settings)) {
-                throw new UsageException("Failed to load '$composer_json_path'", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
-            }
-
-            $vendor_path = $composer_settings['config']['vendor-dir'] ?? "$cwd/vendor";
-
+            $vendor_dir = ProjectScanner::getConfiguredVendorDirectory($composer_settings);
+            $vendor_path = Paths::isAbsolutePath($vendor_dir) ? $vendor_dir : "$cwd/$vendor_dir";
             if (!\is_dir($vendor_path)) {
-                throw new UsageException("phan --init assumes that 'composer.phar install' was run already (expected to find '$vendor_path')", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+                echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "Did not find the vendor directory '$vendor_dir': run 'composer install' first, so that Phan can parse the code of the dependencies. Continuing without them.\n";
             }
         }
         $phan_settings = self::createPhanSettingsForComposerSettings($composer_settings, $vendor_path, $opts);
@@ -102,6 +107,9 @@ class Initializer
         $settings_file_contents = self::generatePhanConfigFileContents($phan_settings);
         \file_put_contents($config_path, $settings_file_contents);
         echo "Successfully initialized '$config_path'\n";
+        foreach ($phan_settings->summary_lines as $line) {
+            echo $line, "\n";
+        }
     }
 
     /**
@@ -239,7 +247,8 @@ use Phan\Issue;
  * TODOs (added by 'phan --init'):
  *
  * - Go through this file and verify that there are no missing/unnecessary files/directories.
- *   (E.g. this only includes direct composer dependencies - You may have to manually add indirect composer dependencies to 'directory_list')
+ *   (phan --init lists the Composer packages that the project needs outside of development, and leaves out tests:
+ *   see the comments on 'directory_list' and 'exclude_file_regex')
  * - Look at 'plugins' and add or remove plugins if appropriate (see https://github.com/phan/phan/tree/v6/.phan/plugins#plugins)
  * - Add global suppressions for pre-existing issues to suppress_issue_types (https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base)
  *   - Consider setting up a baseline if there are a large number of pre-existing issues (see `phan --extended-help`)
@@ -270,6 +279,20 @@ return [
 EOT;
         foreach ($phan_settings as $setting_name => $setting_value) {
             $source .= "\n";
+            $parts = $settings_object->exclude_file_regex_parts;
+            if ($setting_name === 'exclude_file_regex' && count($parts) >= 2 && $setting_value === '@' . \implode('|', $parts) . '@') {
+                // One alternative of the regex per line
+                $source .= self::generateCommentForSetting($setting_name);
+                foreach ($comment_lines[$setting_name] ?? [] as $line) {
+                    $source .= "    // $line\n";
+                }
+                $source .= "    'exclude_file_regex' => '@'\n";
+                foreach ($parts as $i => $part) {
+                    $source .= '        . ' . StringUtil::varExportPretty(($i > 0 ? '|' : '') . $part) . "\n";
+                }
+                $source .= "        . '@',\n";
+                continue;
+            }
             $source .= self::generateEntrySnippetForSetting($setting_name, $setting_value, $comment_lines[$setting_name] ?? []);
         }
         $source .= "];\n";
@@ -310,7 +333,24 @@ EOT;
         if (!\is_string($cwd)) {
             throw new UsageException("Failed to get current working directory", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
         }
-        [$project_directory_list, $project_file_list] = self::extractAutoloadFilesAndDirectories('', $composer_settings);
+        $extra_directories = [];
+        foreach (self::getArrayOption($opts, 'init-analyze-dir') as $extra_dir) {
+            if (!\is_dir("$cwd/$extra_dir")) {
+                throw new UsageException("phan --init-analyze-dir was given a missing/invalid relative directory '$extra_dir'", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+            }
+            $extra_directories[] = $extra_dir;
+        }
+        $extra_files = [];
+        foreach (self::getArrayOption($opts, 'init-analyze-file') as $extra_file) {
+            if (!\is_file("$cwd/$extra_file")) {
+                throw new UsageException("phan --init-analyze-file was given a missing/invalid relative file '$extra_file'", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+            }
+            $extra_files[] = $extra_file;
+        }
+        $use_composer = $vendor_path !== null;
+        $scanner = new ProjectScanner($cwd, $composer_settings, $use_composer, $extra_directories, $extra_files);
+        $scanner->scan();
+
         $minimum_severity = $is_weak_level ? Issue::SEVERITY_NORMAL : Issue::SEVERITY_LOW;
         if ($is_weakest_level) {
             $plugins = [];
@@ -338,25 +378,86 @@ EOT;
             $plugins[] = 'StrictComparisonPlugin';
             $plugins[] = 'LoopVariableReusePlugin';
         }
-        if (self::isLaravelApplication($composer_settings)) {
+        $comments = [];
+        $summary = [];
+        $is_laravel = self::isLaravelApplication($composer_settings);
+        if ($is_laravel) {
             // (At every level: the plugin only teaches Phan about Laravel's conventions)
             $plugins[] = 'LaravelPlugin';
             echo "Found laravel/framework in the \"require\" section of composer.json; adding LaravelPlugin to plugins\n";
+            $comments['plugins'] = [
+                'LaravelPlugin teaches Phan the conventions of Laravel (facade aliases, auth(), container keys):',
+                'see https://github.com/phan/phan/tree/v6/.phan/plugins#laravelplugin',
+            ];
+        } elseif (\in_array('Symfony', $scanner->frameworks, true)) {
+            $comments['plugins'] = [
+                'For a Symfony application, see https://github.com/phan/phan/tree/v6/.phan/plugins for the plugins that are available',
+            ];
         }
 
-        $comments = [];
-        [$target_php_version, $comments['target_php_version']] = self::determineTargetPHPVersion($composer_settings);
-
+        $version_settings = $composer_settings;
+        if (!is_string($composer_settings['require']['php'] ?? null) && $scanner->path_package_php_requirement !== null) {
+            // E.g. Drupal: the project's composer.json requires drupal/core (in core/), which requires the PHP version
+            $version_settings = ['require' => ['php' => $scanner->path_package_php_requirement[1]]];
+        }
+        [$target_php_version, $minimum_target_php_version, $version_comments] = self::determinePHPVersionRange($version_settings);
+        if ($version_settings !== $composer_settings && $scanner->path_package_php_requirement !== null) {
+            $package_name = $scanner->path_package_php_requirement[0];
+            foreach ($version_comments as $key => $lines) {
+                $version_comments[$key] = \array_map(static fn(string $line): string => \str_replace('composer.json requirement', "the requirement of $package_name", $line), $lines);
+            }
+        }
+        $comments['target_php_version'] = $version_comments['target_php_version'];
         $phan_settings = [
             'target_php_version'       => $target_php_version,
         ];
-        if ($vendor_path === null) {
-            // Without composer.json, there is nothing to infer the oldest supported PHP version from.
+        if ($minimum_target_php_version !== null) {
+            $phan_settings['minimum_target_php_version'] = $minimum_target_php_version;
+            $comments['minimum_target_php_version'] = $version_comments['minimum_target_php_version'];
+        } elseif ($vendor_path === null) {
+            // Without the "php" requirement of composer.json, there is nothing to infer the oldest supported PHP version from.
             $phan_settings['minimum_target_php_version'] = null;
             $comments['minimum_target_php_version'] = [
                 "TODO: Set this to the oldest PHP version that this project supports (e.g. '8.1'), or leave as null and remove this comment",
             ];
         }
+
+        // exclude_file_regex: the tests of vendor packages, the project's tests, and what composer.json and the framework exclude
+        $exclude_patterns = [];
+        $exclude_comments = [];
+        // (Never one that excludes a directory that autoload maps or that --init-analyze-dir requests: see ProjectScanner::getExcludePatterns())
+        foreach ($scanner->getExcludePatterns() as $pattern => $description) {
+            $exclude_patterns[] = $pattern;
+            $exclude_comments[] = "- `$pattern`: $description";
+        }
+        $has_test_exclusions = count($scanner->excluded_tests) > 0;
+        if ($has_test_exclusions) {
+            $exclude_comments[] = 'To analyze the tests too, remove their part of this regex.';
+        }
+        $exclude_file_regex = count($exclude_patterns) > 0 ? '@' . \implode('|', $exclude_patterns) . '@' : null;
+        if (count($exclude_comments) > 0) {
+            \array_unshift($exclude_comments, "Added by 'phan --init':");
+            $comments['exclude_file_regex'] = $exclude_comments;
+        }
+
+        $exclude_analysis_directory_list = [];
+        if ($scanner->vendor_dir !== null || $vendor_path !== null) {
+            $exclude_analysis_directory_list[] = ($scanner->vendor_dir ?? ProjectScanner::normalizeRelative(ProjectScanner::getConfiguredVendorDirectory($composer_settings))) . '/';
+        }
+        foreach ($scanner->third_party as $dir => $_) {
+            $exclude_analysis_directory_list[] = $dir;
+        }
+        $exclude_analysis_directory_list[] = '.phan/';
+        $exclude_analysis_directory_list = \array_values(\array_unique($exclude_analysis_directory_list));
+        if (count($scanner->third_party) > 0) {
+            $comments['exclude_analysis_directory_list'] = ["Added by 'phan --init': the directories of copies of other projects in the project's directories:"];
+            foreach ($scanner->third_party as $dir => $reason) {
+                $comments['exclude_analysis_directory_list'][] = "- $dir: $reason";
+            }
+        }
+
+        // More than one process needs pcntl: Phan stops with an error without it (always on Windows)
+        $use_processes = $scanner->first_party_file_count >= self::MANY_FILES && (self::$pcntl_available ?? \extension_loaded('pcntl'));
         $phan_settings += [
             'allow_missing_properties' => $is_weak_level,
             'null_casts_as_any_type'   => $is_weak_level,
@@ -384,113 +485,104 @@ EOT;
             'globals_type_map' => [],
             'minimum_severity' => $minimum_severity,
             'suppress_issue_types' => [],
-            'exclude_file_regex' => $vendor_path !== null ? '@^vendor/.*/(tests?|Tests?)/@' : null,
+            'exclude_file_regex' => $exclude_file_regex,
             'exclude_file_list' => [],
-            'exclude_analysis_directory_list' => $vendor_path !== null ? [
-                'vendor/',
-                '.phan/'
-            ] : [
-                '.phan/'
-            ],
+            'exclude_analysis_directory_list' => $exclude_analysis_directory_list,
             'enable_include_path_checks' => !$is_weak_level,
-            'processes' => 1,
+            'enable_class_alias_support' => $scanner->class_alias_count > 0,
+            'processes' => $use_processes ? 4 : 1,
             'analyzed_file_extensions' => ['php'],
             'plugins' => $plugins,
         ];
-        if ($vendor_path === null) {
+        if ($scanner->class_alias_count > 0) {
+            $comments['enable_class_alias_support'] = [
+                "Set by 'phan --init': the project calls class_alias() with literal class names ({$scanner->class_alias_count} " . ($scanner->class_alias_count === 1 ? 'call' : 'calls') . ')',
+            ];
+            echo "Found {$scanner->class_alias_count} class_alias() " . ($scanner->class_alias_count === 1 ? 'call' : 'calls') . " with literal class names; setting enable_class_alias_support\n";
+        }
+        if ($use_processes) {
+            $comments['processes'] = [
+                "Set by 'phan --init' for a project with " . self::MANY_FILES . ' or more PHP files. Each process uses as much memory as the analysis of the whole project',
+                'needs at most; lower this on a machine with few cores or little memory.',
+                'More than 1 process needs the pcntl extension (not available on Windows): without it, Phan stops with an error, so use 1 there.',
+            ];
+        } elseif ($scanner->first_party_file_count >= self::MANY_FILES) {
+            $comments['processes'] = [
+                "phan --init found " . self::MANY_FILES . ' or more PHP files, but the pcntl extension that Phan needs to fork is not loaded:',
+                'with pcntl (not available on Windows), more processes (e.g. 4) analyze faster.',
+            ];
+        }
+        if ($vendor_path === null && !isset($comments['exclude_file_regex'])) {
             $comments['exclude_file_regex'] = [
                 'TODO: Exclude what should not be parsed at all, such as templates, tests and examples',
                 "(e.g. '@\\.tpl\\.php$|(?:^|/)tests?/@', which excludes the directories named test and tests with everything in them)",
             ];
+        }
+        if ($vendor_path === null && count($scanner->third_party) === 0) {
             $comments['exclude_analysis_directory_list'] = [
                 'TODO: Add the directories of third party code that is copied into the project:',
                 'it is parsed, so that its classes and functions are known, but issues in it are not reported',
             ];
         }
 
-        $phan_directory_list = $project_directory_list;
-        $phan_file_list = $project_file_list;
-
-        // TODO: Figure out which require-dev directories can be skipped
-        $require_directories = $composer_settings['require'] ?? [];
-        $require_dev_directories = $composer_settings['require-dev'] ?? [];
-        foreach (\array_merge($require_directories, $require_dev_directories) as $requirement => $_) {
-            $requirement = (string)$requirement;
-            if (\substr_count($requirement, '/') !== 1) {
-                // e.g. ext-ast, php >= 8.3, etc.
-                continue;
-            }
-            $path_to_require = "$vendor_path/$requirement";
-            if (!\is_dir($path_to_require)) {
-                $requirement = \strtolower($requirement);
-                $path_to_require = "$vendor_path/$requirement";
-                if (!\is_dir($path_to_require)) {
-                    echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "Directory $path_to_require does not exist, continuing\n";
-                    continue;
+        $first_party_files = $scanner->getFileList();
+        // (A discovered top-level directory of third-party code, such as `3rdparty/`, is parsed, but it is not first-party code)
+        $first_party_directories = \array_values(\array_filter(
+            $scanner->getDirectoryList(),
+            static fn(string $dir): bool => !isset($scanner->third_party[$dir . '/'])
+        ));
+        // A copy of another project that is not in a first-party directory (e.g. `vendor/` without composer.json) is parsed too.
+        $third_party_directories = [];
+        foreach ($scanner->third_party as $dir => $_) {
+            $dir = \rtrim($dir, '/');
+            $covered = false;
+            foreach ($first_party_directories as $first_party_dir) {
+                if (ProjectScanner::isInDirectory($dir, $first_party_dir)) {
+                    $covered = true;
+                    break;
                 }
             }
-            $path_to_composer_json = "$path_to_require/composer.json";
-            if (!\file_exists($path_to_composer_json)) {
-                echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "$path_to_composer_json does not exist, continuing\n";
-                continue;
-            }
-            // @phan-suppress-next-line PhanPossiblyFalseTypeArgumentInternal
-            $library_composer_settings = \json_decode(\file_get_contents($path_to_composer_json), true);
-            if (!is_array($library_composer_settings)) {
-                echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "$path_to_composer_json contains invalid JSON, continuing\n";
-                continue;
-            }
-
-            [$library_directory_list, $library_file_list] = self::extractAutoloadFilesAndDirectories("vendor/$requirement", $library_composer_settings);
-            $phan_directory_list = \array_merge($phan_directory_list, $library_directory_list);
-            $phan_file_list = \array_merge($phan_file_list, $library_file_list);
-        }
-        foreach (self::getArrayOption($opts, 'init-analyze-dir') as $extra_dir) {
-            $path_to_require = "$cwd/$extra_dir";
-            if (!\is_dir($path_to_require)) {
-                throw new UsageException("phan --init-analyze-dir was given a missing/invalid relative directory '$extra_dir'", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
-            }
-            $phan_directory_list[] = $extra_dir;
-        }
-
-        foreach ($composer_settings['bin'] ?? [] as $relative_path_to_binary) {
-            if (self::isPHPBinary($relative_path_to_binary)) {
-                $phan_file_list[] = $relative_path_to_binary;
+            if (!$covered) {
+                $third_party_directories[] = $dir;
             }
         }
-        foreach (self::getArrayOption($opts, 'init-analyze-file') as $extra_file) {
-            $path_to_require = "$cwd/$extra_file";
-            if (!\is_file($path_to_require)) {
-                throw new UsageException("phan --init-analyze-file was given a missing/invalid relative file '$extra_file'", EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
+        if (count($first_party_directories) === 0 && count($first_party_files) === 0) {
+            echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "Found no PHP files of the project to analyze (outside of tests and third-party code). " .
+                "Using the current directory: add the directories of your code to directory_list in .phan/config.php, or pass --init-analyze-dir\n";
+            $first_party_directories = ['.'];
+        }
+        [$directory_list, $file_list] = self::filterDirectoryAndFileList(
+            \array_merge($first_party_directories, $third_party_directories, $scanner->vendor_directories),
+            \array_merge($first_party_files, $scanner->vendor_files),
+            $scanner->getParsedExtensions()
+        );
+        // Files that autoload loads although exclude_file_regex matches them (e.g. autoload.files in an exclude-from-classmap directory):
+        // Phan doesn't apply exclude_file_regex to file_list
+        foreach ($scanner->forced_files as $file => $_) {
+            $file_list[] = (string)$file;
+        }
+        $file_list = \array_values(\array_unique($file_list));
+        \sort($file_list, \SORT_STRING);
+        $phan_settings['directory_list'] = $directory_list;
+        $phan_settings['file_list'] = $file_list;
+        $directory_comments = [];
+        if ($scanner->discovery !== null) {
+            $directory_comments[] = "phan --init used the top-level directories with PHP files ({$scanner->discovery}).";
+            $directory_comments[] = 'Remove what is not a part of the project, and add the directories of third-party code to exclude_analysis_directory_list.';
+        }
+        if ($scanner->vendor_dir !== null && $scanner->used_installed_json) {
+            $directory_comments[] = "The directories of the {$scanner->package_count} installed Composer packages (from {$scanner->vendor_dir}/composer/installed.json, also those of require-dev) are parsed,";
+            $directory_comments[] = "but not analyzed (see exclude_analysis_directory_list).";
+            foreach ($scanner->huge_packages as $description) {
+                $directory_comments[] = "Parsed in part: $description";
             }
-            $phan_file_list[] = $extra_file;
+        }
+        if (count($directory_comments) > 0) {
+            $comments['directory_list'] = $directory_comments;
         }
 
-        // Auto-discovery for non-composer projects
-        if ($vendor_path === null && count($phan_directory_list) === 0 && count(self::getArrayOption($opts, 'init-analyze-dir')) === 0) {
-            // No composer, no explicit directories specified - try auto-discovery
-            $discovered_dirs = self::autoDiscoverProjectDirectories($cwd);
-            $phan_directory_list = \array_merge($phan_directory_list, $discovered_dirs);
-        }
-
-        // Validation: ensure we have something to analyze
-        if ($vendor_path !== null && count($project_directory_list) === 0 && count($project_file_list) === 0 && count($phan_file_list) === 0 && count($phan_directory_list) === 0) {
-            throw new UsageException('phan --init expects composer.json to contain "autoload" psr-4 directories (and could not determine any directories or files to analyze)', EXIT_FAILURE, UsageException::PRINT_INIT_ONLY);
-        }
-
-        if (count($phan_file_list) === 0 && count($phan_directory_list) === 0) {
-            // Last resort: if we still have nothing, use current directory
-            echo "Warning: No PHP files found in common directories. Using current directory as fallback.\n";
-            $phan_directory_list[] = '.';
-        }
-        \sort($phan_directory_list);
-        \sort($phan_file_list);
-
-        $phan_settings['directory_list'] = \array_unique($phan_directory_list);
-        $phan_settings['file_list'] = \array_unique($phan_file_list);
-
-        $extension_counts = self::detectOtherPHPFileExtensions(\array_values($phan_settings['directory_list']));
-        if (count($extension_counts) > 0) {
+        if (count($scanner->other_extensions) > 0) {
+            $extension_counts = $scanner->other_extensions;
             $description = PHPFileFinder::describeCounts($extension_counts);
             $extension_list = \array_map('strval', \array_keys($extension_counts));
             echo 'Found ' . PHPFileFinder::describePHPFileCounts($extension_counts) . '; adding ' .
@@ -499,25 +591,101 @@ EOT;
             $phan_settings['analyzed_file_extensions'] = \array_merge(['php'], $extension_list);
             $comments['analyzed_file_extensions'] = [
                 "Added by 'phan --init', which found PHP files with these extensions in directory_list ($description)",
-                '(not counting directories named vendor, tests, test or fixtures, and directories starting with a dot)',
+                '(not counting directories of tests, vendor directories, third-party code and directories starting with a dot)',
             ];
         }
 
-        // Phan automatically loads bundled stubs for common extensions with template type support.
-        // See Config::getDefaultInternalStubConfiguration() for the full list.
-        // No need to configure these in generated config files - they're always available.
-        //
-        // To add custom stubs or override bundled stubs, uncomment and modify:
-        // $phan_settings['autoload_internal_extension_signatures'] = [
-        //     'myext' => '.phan/stubs/myext.phan_php',  // Add your own stub
-        //     'spl' => '.phan/stubs/custom_spl.phan_php',  // Override bundled stub
-        // ];
-        //
-        // Note: Phan will automatically
-        // use Config::getDefaultInternalStubConfiguration() which provides paths to
-        // bundled stubs that work for phar and global installs.
+        // What was found, printed before the summary
+        if ($scanner->discovery !== null) {
+            echo 'Using the top-level directories with PHP files, because ' . $scanner->discovery . ' (' .
+                self::describeList(\array_merge($first_party_directories, $first_party_files), 12) . ")\n";
+        }
+        if (count($scanner->third_party) > 0) {
+            $parts = [];
+            foreach ($scanner->third_party as $dir => $reason) {
+                $parts[] = "$dir ($reason)";
+            }
+            echo 'Treating these directories as third-party code, which is parsed but not analyzed (edit exclude_analysis_directory_list if this is wrong): ' .
+                self::describeList($parts, 10) . "\n";
+        }
+        foreach ($scanner->messages as $message) {
+            echo $message, "\n";
+        }
 
-        return new InitializedSettings($phan_settings, $comments, $level);
+        $summary[] = 'Summary:';
+        $summary[] = \sprintf(
+            '- First-party code (analyzed): %s and %s with %s PHP %s%s',
+            self::pluralize(count($first_party_directories), 'directory', 'directories'),
+            self::pluralize(count($first_party_files), 'file', 'files'),
+            \number_format($scanner->first_party_file_count),
+            $scanner->first_party_file_count === 1 ? 'file' : 'files',
+            $scanner->discovery !== null ? ' (discovered: ' . $scanner->discovery . ')' : ''
+        );
+        if ($scanner->vendor_dir !== null) {
+            if ($scanner->used_installed_json) {
+                $summary[] = \sprintf(
+                    '- Composer packages (parsed, not analyzed): %d (%d required directly by "require", %d others, also of require-dev)',
+                    $scanner->package_count,
+                    $scanner->direct_package_count,
+                    $scanner->package_count - $scanner->direct_package_count
+                );
+            } else {
+                $summary[] = \sprintf('- Composer packages (parsed, not analyzed): the %d packages that composer.json requires (%s/composer/installed.json was not found)', $scanner->package_count, $scanner->vendor_dir);
+            }
+        }
+        foreach ($scanner->huge_packages as $description) {
+            $summary[] = "- Parsed in part: $description";
+        }
+        if (count($scanner->excluded_tests) > 0) {
+            $summary[] = '- Excluded as tests: ' . self::describeList($scanner->excluded_tests, 6) . ' (see exclude_file_regex to include them)';
+        }
+        if (count($scanner->third_party) > 0) {
+            $summary[] = '- Third-party code (parsed, not analyzed): ' . self::describeList(\array_keys($scanner->third_party), 6);
+        }
+        $summary[] = '- Plugins: ' . (count($plugins) > 0 ? \implode(', ', $plugins) : 'none') . ($is_laravel ? ' (LaravelPlugin because laravel/framework is required)' : '');
+        $summary[] = '- PHP versions: ' . ($target_php_version === null
+            ? 'target_php_version is not set (there is no requirement for "php" in composer.json): set it in .phan/config.php'
+            : ($minimum_target_php_version !== null ? "minimum_target_php_version $minimum_target_php_version, " : '') . "target_php_version $target_php_version");
+        $summary[] = 'Next: run ' . self::getPhanCommand() . ' in this directory (see https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base to deal with the first results)';
+
+        return new InitializedSettings($phan_settings, $comments, $level, $summary, $exclude_patterns);
+    }
+
+    /** The number of PHP files of the project from which phan --init sets 'processes' to 4 (if pcntl is loaded) */
+    public const MANY_FILES = 1000;
+
+    /** @var ?bool whether the pcntl extension is available (null: whether it is loaded; set by tests) */
+    public static ?bool $pcntl_available = null;
+
+    /**
+     * @param list<string> $items
+     */
+    private static function describeList(array $items, int $max): string
+    {
+        if (count($items) <= $max) {
+            return \implode(', ', $items);
+        }
+        return \implode(', ', \array_slice($items, 0, $max)) . ' and ' . (count($items) - $max) . ' more';
+    }
+
+    private static function pluralize(int $count, string $singular, string $plural): string
+    {
+        return \number_format($count) . ' ' . ($count === 1 ? $singular : $plural);
+    }
+
+    /**
+     * Returns the command that ran phan --init (e.g. `vendor/bin/phan` or `phan`), for the hint about the next command
+     */
+    private static function getPhanCommand(): string
+    {
+        $argv0 = $_SERVER['argv'][0] ?? null;
+        if (!is_string($argv0) || $argv0 === '' || \str_contains(\basename($argv0), 'phpunit')) {
+            return "'phan'";
+        }
+        if (\preg_match('@(?:^|[/\\\\])phan(?:\.phar)?$@D', $argv0) && !\str_contains($argv0, ' ')) {
+            return "'$argv0'";
+        }
+        return "'phan'";
     }
 
     /**
@@ -576,52 +744,74 @@ EOT;
         return [$version_guess, ['Automatically inferred from composer.json requirement for "php" of ' . \json_encode($php_version_constraint)]];
     }
 
+    /** The PHP versions that phan --init chooses minimum_target_php_version from */
+    private const KNOWN_PHP_VERSIONS = ['5.6', '7.0', '7.1', '7.2', '7.3', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6'];
+
+    /** The oldest value of target_php_version that phan --init generates (Phan 6 analyzes code as PHP 8.1 or newer) */
+    private const OLDEST_TARGET_PHP_VERSION = '8.1';
+
+    /** The newest value of target_php_version that Phan supports */
+    private const NEWEST_TARGET_PHP_VERSION = '8.6';
+
+    /**
+     * Determines target_php_version and minimum_target_php_version from the "php" requirement of composer.json:
+     *
+     * - minimum_target_php_version is the oldest minor version that the requirement allows,
+     * - target_php_version is the newest minor version that it allows, but not newer than the PHP version running Phan
+     *   (and not older than the minimum, or than 8.1).
+     *
+     * Without a requirement (or with one that can't be parsed), both are null.
+     *
+     * @param array<string,mixed> $composer_settings parsed from composer.json
+     * @param ?string $running_version the minor version of PHP that runs Phan (for tests)
+     * @return array{0:?string,1:?string,2:array{target_php_version:list<string>,minimum_target_php_version:list<string>}}
+     */
+    public static function determinePHPVersionRange(array $composer_settings, ?string $running_version = null): array
+    {
+        $todo = ['TODO: Choose a target_php_version for this project, or leave as null and remove this comment'];
+        $php_version_constraint = $composer_settings['require']['php'] ?? null;
+        if (!$php_version_constraint || !is_string($php_version_constraint)) {
+            return [null, null, ['target_php_version' => $todo, 'minimum_target_php_version' => []]];
+        }
+        try {
+            $constraint = self::parseConstraintsForRange($php_version_constraint);
+            $allowed = [];
+            foreach (self::KNOWN_PHP_VERSIONS as $version) {
+                if ($constraint->matches(self::parseConstraintsForRange(">=$version.0-dev <=$version.99999"))) {
+                    $allowed[] = $version;
+                }
+            }
+        } catch (\UnexpectedValueException) {
+            return [null, null, ['target_php_version' => $todo, 'minimum_target_php_version' => []]];
+        }
+        if (count($allowed) === 0) {
+            return [null, null, ['target_php_version' => $todo, 'minimum_target_php_version' => []]];
+        }
+        $running_version ??= \PHP_MAJOR_VERSION . '.' . \PHP_MINOR_VERSION;
+        if (\version_compare($running_version, self::NEWEST_TARGET_PHP_VERSION, '>')) {
+            $running_version = self::NEWEST_TARGET_PHP_VERSION;
+        }
+        $minimum = $allowed[0];
+        $target = $minimum;
+        foreach ($allowed as $version) {
+            if (\version_compare($version, $running_version, '<=')) {
+                $target = $version;
+            }
+        }
+        if (\version_compare($target, self::OLDEST_TARGET_PHP_VERSION, '<')) {
+            $target = self::OLDEST_TARGET_PHP_VERSION;
+        }
+        $requirement = \json_encode($php_version_constraint, \JSON_UNESCAPED_SLASHES);
+        $target_comment = "Automatically inferred from composer.json requirement for \"php\" of $requirement: the newest version it allows, up to the PHP version that ran 'phan --init' ($running_version)";
+        return [$target, $minimum, [
+            'target_php_version' => [$target_comment],
+            'minimum_target_php_version' => ["Automatically inferred from composer.json requirement for \"php\" of $requirement: the oldest version it allows"],
+        ]];
+    }
+
     private static function parseConstraintsForRange(string $constraints): ConstraintInterface
     {
         return (new VersionParser())->parseConstraints($constraints);
-    }
-
-    /**
-     * @param array<string,mixed> $composer_settings settings parsed from composer.json
-     * @return list<list<string>> [$directory_list, $file_list]
-     */
-    private static function extractAutoloadFilesAndDirectories(string $relative_dir, array $composer_settings): array
-    {
-        $directory_list = [];
-        $file_list = [];
-        $autoload_setting = $composer_settings['autoload'] ?? [];
-        $autoload_directories = \array_merge(
-            $autoload_setting['psr-4'] ?? [],
-            $autoload_setting['psr-0'] ?? [],
-            $autoload_setting['classmap'] ?? []
-        );
-
-        foreach ($autoload_directories as $lib_list) {
-            if (is_string($lib_list)) {
-                $lib_list = [$lib_list];
-            }
-            foreach ($lib_list as $lib) {
-                if (!is_string($lib)) {
-                    echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "unexpected autoload field in '$relative_dir/composer.json'\n";
-                    continue;
-                }
-                $composer_lib_relative_path = "$relative_dir/$lib";
-                $composer_lib_absolute_path = \getcwd() . "/$composer_lib_relative_path";
-                if (!\file_exists($composer_lib_absolute_path)) {
-                    echo CLI::colorizeHelpSectionIfSupported("WARNING: ") . "could not find '$composer_lib_relative_path'\n";
-                    continue;
-                }
-                $composer_lib_relative_path = \trim(\str_replace(\DIRECTORY_SEPARATOR, '/', $composer_lib_relative_path), '/');
-
-                $composer_lib_relative_path = \preg_replace('@(/+\.)+$@D', '', $composer_lib_relative_path);
-                if (\is_dir($composer_lib_absolute_path)) {
-                    $directory_list[] = \trim($composer_lib_relative_path, '/');
-                } elseif (\is_file($composer_lib_relative_path)) {
-                    $file_list[] = \trim($composer_lib_relative_path, '/');
-                }
-            }
-        }
-        return self::filterDirectoryAndFileList($directory_list, $file_list);
     }
 
     /**
@@ -630,16 +820,20 @@ EOT;
      *
      * @param list<string> $directory_list
      * @param list<string> $file_list
+     * @param ?list<string> $parsed_extensions if set, the extensions of the files that Phan parses in directories (analyzed_file_extensions):
+     * a file with another extension (`functions.inc`) is kept in file_list, where Phan parses it whatever its extension
      * @return list<list<string>> [$directory_list, $file_list]
      */
-    public static function filterDirectoryAndFileList(array $directory_list, array $file_list): array
+    public static function filterDirectoryAndFileList(array $directory_list, array $file_list, ?array $parsed_extensions = null): array
     {
-        \sort($directory_list);
-        \sort($file_list);
+        \sort($directory_list, \SORT_STRING);
+        \sort($file_list, \SORT_STRING);
         if (count($directory_list) > 0) {
             $filter = self::createNotInDirectoryFilter($directory_list);
             $directory_list = \array_filter($directory_list, $filter);
-            $file_list = \array_filter($file_list, $filter);
+            // (Phan compares extensions case-sensitively)
+            $file_list = \array_filter($file_list, static fn(string $file): bool => $filter($file) ||
+                ($parsed_extensions !== null && !\in_array(\pathinfo($file, \PATHINFO_EXTENSION), $parsed_extensions, true)));
         }
         return [
             \array_values(\array_unique($directory_list)),
@@ -677,75 +871,6 @@ EOT;
             return [$values];
         }
         return is_array($values) ? $values : [];
-    }
-
-    /**
-     * Auto-discover common PHP project directories in the given directory.
-     * Returns a list of relative directory paths that contain PHP files.
-     *
-     * @param string $cwd Current working directory (absolute path)
-     * @return list<string> List of discovered relative directory paths
-     */
-    private static function autoDiscoverProjectDirectories(string $cwd): array
-    {
-        // Common PHP project directory names
-        $common_dirs = ['src', 'lib', 'app', 'includes', 'public'];
-        $found_dirs = [];
-
-        foreach ($common_dirs as $dir) {
-            $path = "$cwd/$dir";
-            if (\is_dir($path)) {
-                // Check if it contains PHP files
-                if (self::directoryContainsPhpFiles($path)) {
-                    $found_dirs[] = $dir;
-                }
-            }
-        }
-
-        // If no common directories found, check if current directory has PHP files
-        if (count($found_dirs) === 0) {
-            if (self::directoryContainsPhpFiles($cwd)) {
-                echo "No standard directories found, will analyze current directory.\n";
-                return ['.'];
-            }
-        } else {
-            echo "Auto-discovered PHP directories: " . \implode(', ', $found_dirs) . "\n";
-        }
-
-        return $found_dirs;
-    }
-
-    /**
-     * Check if a directory contains any PHP files (non-recursively).
-     * This is used to avoid adding empty directories to the analysis list.
-     *
-     * @param string $directory_path Absolute path to directory
-     * @return bool True if directory contains at least one .php file
-     */
-    private static function directoryContainsPhpFiles(string $directory_path): bool
-    {
-        if (!\is_dir($directory_path) || !\is_readable($directory_path)) {
-            return false;
-        }
-
-        // Scan directory for PHP files (non-recursive check)
-        $files = @\scandir($directory_path);
-        if ($files === false) {
-            return false;
-        }
-
-        foreach ($files as $file) {
-            if ($file === '.' || $file === '..') {
-                continue;
-            }
-            $full_path = $directory_path . \DIRECTORY_SEPARATOR . $file;
-            // Check for .php files (both files and directories that might contain PHP files)
-            if (\is_file($full_path) && str_ends_with($file, '.php')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
