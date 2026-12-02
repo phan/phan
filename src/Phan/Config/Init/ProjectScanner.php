@@ -144,6 +144,13 @@ final class ProjectScanner
     /** @var array<string,string> packages installed from a path repository inside the project => their directory */
     public array $path_packages = [];
 
+    /**
+     * @var array<string,array{0:string,1:bool}> packages that Composer installed inside the project outside of the vendor directory, not from
+     * a path repository (e.g. by composer/installers: drupal/token in `web/modules/contrib/token`) => [their name, whether the project needs them
+     * outside of development]: third-party code
+     */
+    public array $installed_third_party = [];
+
     /** @var list<mixed> the autoload sections of the path packages inside the project */
     private array $path_package_autoloads = [];
 
@@ -242,9 +249,12 @@ final class ProjectScanner
             $this->discoverDirectoriesIfNeeded();
         }
         // Keep the third-party directories in first-party directories, and those at the top level (which are parsed, not analyzed)
+        // (and the packages installed outside of the vendor directory that the project needs, which are parsed like those in it)
         foreach ($this->third_party as $dir => $_) {
             $dir_without_slash = \rtrim($dir, '/');
-            if (\str_contains($dir_without_slash, '/') && !$this->isCovered($dir_without_slash)) {
+            $installed_package = $this->installed_third_party[$dir_without_slash] ?? null;
+            if ($installed_package !== null ? !$installed_package[1] && !$this->isCovered($dir_without_slash) :
+                \str_contains($dir_without_slash, '/') && !$this->isCovered($dir_without_slash)) {
                 unset($this->third_party[$dir]);
             }
         }
@@ -453,16 +463,29 @@ final class ProjectScanner
     /**
      * Adds the packages that are installed from a path repository inside the project but outside of the vendor directory
      * (e.g. drupal/core in `core/`, mautic/core-lib in `app/`): they are a part of the project.
+     * The other packages installed there (by composer/installers, e.g. drupal/token in `web/modules/contrib/token`) are third-party code
+     * (installed_third_party).
      */
     private function addPathPackages(InstalledPackages $installed): void
     {
         $needed = $installed->computeClosure(is_array($this->composer['require'] ?? null) ? $this->composer['require'] : []);
-        foreach (self::stringKeys($needed) as $name) {
-            $relative = $this->relative($installed->getInstallPath($name));
-            if ($relative === null || $relative === '.' || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir))) {
+        foreach ($installed->getNames() as $name) {
+            $install_path = $installed->getInstallPath($name);
+            $relative = $this->relative($install_path);
+            if ($relative === null || $relative === '.' || ($this->vendor_dir !== null && self::isInDirectory($relative, $this->vendor_dir)) ||
+                $installed->isMetapackage($name)) {
                 continue;
             }
             $package = $installed->getPackage($name);
+            if (!self::isFromPathRepository($package, $install_path)) {
+                if (\is_dir($install_path)) {
+                    $this->installed_third_party[$relative] = [$name, isset($needed[$name])];
+                }
+                continue;
+            }
+            if (!isset($needed[$name])) {
+                continue;
+            }
             $this->addAutoload($package['autoload'] ?? null, $this->absolute($relative), "autoload of $name");
             $this->addAutoloadDev($package['autoload-dev'] ?? null, $this->absolute($relative));
             $this->path_packages[$name] = $relative;
@@ -472,6 +495,23 @@ final class ProjectScanner
                 $this->path_package_php_requirement = [$name, $php];
             }
         }
+    }
+
+    /**
+     * Returns true if a package was installed from a path repository (`"dist": {"type": "path"}` or `"source": {"type": "path"}`
+     * in installed.json, or installed as a symlink), so that it is a part of the project when it is in the project.
+     *
+     * @param array<string,mixed> $package the entry of installed.json
+     */
+    private static function isFromPathRepository(array $package, string $install_path): bool
+    {
+        foreach (['dist', 'source'] as $key) {
+            $type = $package[$key]['type'] ?? null;
+            if (is_string($type) && \strtolower($type) === 'path') {
+                return true;
+            }
+        }
+        return \is_link(\rtrim($install_path, '/'));
     }
 
     /**
@@ -829,6 +869,9 @@ final class ProjectScanner
         if (!$walker) {
             return;
         }
+        foreach ($this->installed_third_party as $dir => [$name, $is_needed]) {
+            $this->third_party[$dir . '/'] = "the Composer package $name, installed there" . ($is_needed ? '' : ' (only for development)');
+        }
         foreach ($walker->order as $dir) {
             if ($dir === '') {
                 continue;
@@ -938,11 +981,17 @@ final class ProjectScanner
     /**
      * Returns true if a package name has the vendor prefix of the project (its own `name`, the packages it `replace`s,
      * and the packages installed from path repositories inside the project), e.g. `drupal/core-utility` in Drupal.
+     * The prefixes of the packages that Composer installs in the project's directories (drupal/token in `web/modules/contrib/`) count
+     * too, for the directories that are not installed packages: they are the project's own (a custom module `drupal/mine` in
+     * `web/modules/custom/mine`). The installed packages themselves are third-party code (classifyThirdParty()).
      */
     private function isOwnPackageName(string $package_name): bool
     {
         if ($this->own_vendors === null) {
             $names = self::stringKeys($this->path_packages);
+            foreach ($this->installed_third_party as [$name, $_]) {
+                $names[] = $name;
+            }
             if (is_string($this->composer['name'] ?? null)) {
                 $names[] = $this->composer['name'];
             }
@@ -1486,7 +1535,14 @@ final class ProjectScanner
                     continue;
                 }
                 if ($relative === null || !self::isInDirectory($relative, $vendor_dir) || $installed->isMetapackage($name) || !\is_dir($path)) {
-                    // A path package (first-party, see addPathPackages()), a metapackage, or a package that is not installed (e.g. replaced)
+                    // A path package (first-party, see addPathPackages()), a metapackage, or a package that is not installed (e.g. replaced).
+                    // A package installed elsewhere in the project (installed_third_party) is parsed as third-party code.
+                    if ($relative !== null && isset($this->installed_third_party[$relative])) {
+                        $this->package_count++;
+                        if ($needed[$name]) {
+                            $this->direct_package_count++;
+                        }
+                    }
                     continue;
                 }
                 $package = $installed->getPackage($name);

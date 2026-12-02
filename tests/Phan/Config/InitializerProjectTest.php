@@ -1884,4 +1884,68 @@ final class InitializerProjectTest extends TestBase
         [$settings, $output] = $this->runInit($root);
         $this->assertSame(['src'], $settings['directory_list'], $output);
     }
+
+    /**
+     * A package that is installed in the project outside of the vendor directory is first-party code only if it comes from a path
+     * repository (dist or source type `path`, or a symlink). A package that composer/installers puts elsewhere (drupal/token in
+     * `web/modules/contrib/token`) is third-party code: parsed, not analyzed, and its vendor prefix is not the project's own
+     * (`web/modules/custom/mine`, named drupal/mine, stays first-party). A dev-only one is left out, unless a first-party directory
+     * contains it (then it is excluded from analysis).
+     *
+     * @param array<string,string> $opts
+     * @param list<string> $expected_dirs
+     * @param list<string> $expected_excluded
+     * @dataProvider customInstallPathsProvider
+     */
+    public function testCustomInstallPathsAreThirdParty(array $opts, array $expected_dirs, array $expected_excluded): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'name' => 'me/site',
+                'require' => ['me/module' => '*', 'drupal/token' => '*', 'composer/installers' => '*'],
+                'require-dev' => ['drupal/devel' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => 'src/']],
+            ]),
+            'src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'packages/module/composer.json' => self::json(['name' => 'me/module']),
+            'packages/module/src/M.php' => "<?php\nnamespace Me\\Module;\nclass M {}\n",
+            'web/index.php' => "<?php\n",
+            'web/modules/contrib/token/composer.json' => self::json(['name' => 'drupal/token']),
+            'web/modules/contrib/token/src/Token.php' => "<?php\nnamespace Drupal\\token;\nclass Token {}\n",
+            'web/modules/contrib/devel/composer.json' => self::json(['name' => 'drupal/devel']),
+            'web/modules/contrib/devel/src/Devel.php' => "<?php\nnamespace Drupal\\devel;\nclass Devel {}\n",
+            'web/modules/custom/mine/composer.json' => self::json(['name' => 'drupal/mine']),
+            'web/modules/custom/mine/src/Mine.php' => "<?php\nnamespace Drupal\\mine;\nclass Mine {}\n",
+            'vendor/composer/installed.json' => self::json(['packages' => [
+                ['name' => 'me/module', 'install-path' => '../../packages/module', 'dist' => ['type' => 'path', 'url' => 'packages/module'],
+                    'autoload' => ['psr-4' => ['Me\\Module\\' => 'src/']]],
+                ['name' => 'drupal/token', 'type' => 'drupal-module', 'install-path' => '../../web/modules/contrib/token', 'dist' => ['type' => 'zip']],
+                ['name' => 'drupal/devel', 'type' => 'drupal-module', 'install-path' => '../../web/modules/contrib/devel', 'dist' => ['type' => 'zip']],
+                ['name' => 'composer/installers', 'install-path' => './installers', 'autoload' => ['psr-4' => ['Composer\\Installers\\' => 'src/']]],
+            ], 'dev' => true, 'dev-package-names' => ['drupal/devel']]),
+            'vendor/composer/installers/src/Installer.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root, $opts);
+        $this->assertSame($expected_dirs, $settings['directory_list'], $output);
+        $this->assertSame($expected_excluded, $settings['exclude_analysis_directory_list'], $output);
+    }
+
+    /**
+     * @return array<string,array{0:array<string,string>,1:list<string>,2:list<string>}>
+     */
+    public static function customInstallPathsProvider(): array
+    {
+        return [
+            'web is not analyzed' => [
+                [],
+                ['packages/module/src', 'src', 'vendor/composer/installers/src', 'web/modules/contrib/token'],
+                ['vendor/', 'web/modules/contrib/token/', '.phan/'],
+            ],
+            'web is analyzed' => [
+                ['init-analyze-dir' => 'web'],
+                ['packages/module/src', 'src', 'vendor/composer/installers/src', 'web'],
+                ['vendor/', 'web/modules/contrib/devel/', 'web/modules/contrib/token/', '.phan/'],
+            ],
+        ];
+    }
 }
