@@ -1051,6 +1051,30 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A file that is kept in file_list although its directory is excluded (autoload.files in an exclude-from-classmap directory)
+     * is scanned for the packages and the class_alias() calls it uses, once.
+     */
+    public function testForcedFilesAreScanned(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'composer.json' => self::json([
+                'require-dev' => ['dev/tool' => '*'],
+                'autoload' => ['psr-4' => ['App\\' => 'src/'], 'files' => ['src/generated/functions.php'], 'exclude-from-classmap' => ['src/generated/']],
+            ]),
+            'src/App.php' => "<?php\n",
+            'src/generated/functions.php' => "<?php\nuse Dev\\Tool\\X;\nclass_alias('App\\\\App', 'OldApp');\nfunction f(X \$x) {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'dev/tool', 'install-path' => '../dev/tool', 'autoload' => ['psr-4' => ['Dev\\Tool\\' => 'src/']]],
+            ])),
+            'vendor/dev/tool/src/X.php' => "<?php\n",
+        ]);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertContains('vendor/dev/tool/src', $settings['directory_list'], $output);
+        $this->assertTrue($settings['enable_class_alias_support']);
+        $this->assertStringContainsString('Found 1 class_alias() call', $output);
+    }
+
+    /**
      * Pruning a huge package keeps every part that a parsed file refers to: the project's code, the packages that require the
      * huge package (a client method that returns a class of an unused-looking part), and the kept parts themselves, to a fixpoint
      * (a kept part that extends a class of another part). Namespace-relative names in namespaced files count.

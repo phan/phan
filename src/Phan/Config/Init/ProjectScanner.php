@@ -1963,7 +1963,10 @@ final class ProjectScanner
         }
         foreach ($this->files as $file => $_) {
             $file = (string)$file;
-            if (!\str_contains($file, '/') || !$this->isCoveredByDirectory($file)) {
+            // The files that the walk above did not read: at the top level, outside of the first-party directories,
+            // and those kept in file_list whose directory exclude_file_regex excludes (forced_files)
+            if (!\str_contains($file, '/') || !$this->isCoveredByDirectory($file) ||
+                (isset($this->forced_files[$file]) && $this->isExcludedByPatterns(\dirname($file) . '/'))) {
                 $callback($this->absolute($file));
             }
         }
