@@ -83,13 +83,14 @@ final class PropertyWrites
     }
 
     /**
-     * @param array{0:string,1:?string,2:?Property,3:bool} $target [receiver ('this', the name of a variable, or '' for static properties),
+     * @param array{0:string,1:?string,2:?Property,3:bool,4?:?Node} $target [receiver ('this', the name of a variable, or '' for static properties),
      *        the name of the property (or the key of a static property), or null for all of them, the property if known,
-     *        whether something inside the property is written (an offset of it)]
+     *        whether something inside the property is written (an offset of it), the node of the access `$x->prop` for an instance property]
      */
     private static function applyToTarget(CodeBase $code_base, Context $context, array $target, int $kind, bool $in_place): Context
     {
         [$receiver, $name, $property, $is_inside] = $target;
+        $property_node = $target[4] ?? null;
         if ($name === null) {
             // A property that is not known: any of them may be written
             if ($receiver === '') {
@@ -105,6 +106,12 @@ final class PropertyWrites
             }
             return $context;
         }
+        $type_after_untracked_write = null;
+        if ($property && $kind !== self::WRITE_FORGET) {
+            $type_after_untracked_write = $receiver === ''
+                ? self::getTypeAfterUntrackedWrite($property)
+                : self::getTypeAfterUntrackedWriteOfInstanceProperty($code_base, $context, $receiver, $name, $property, $property_node);
+        }
         if ($receiver !== '') {
             if (!$in_place) {
                 $context = $context->withScope(clone($context->getScope()));
@@ -115,15 +122,15 @@ final class PropertyWrites
                 $code_base,
                 $receiver,
                 $name,
-                $property && $kind !== self::WRITE_FORGET && ($is_inside || $kind !== self::WRITE_REFERENCE) ? self::getTypeAfterUntrackedWrite($property) : null
+                $is_inside || $kind !== self::WRITE_REFERENCE ? $type_after_untracked_write : null
             );
         }
         $type = null;
-        if ($property && $kind !== self::WRITE_FORGET) {
+        if ($type_after_untracked_write !== null) {
             if ($is_inside || $kind === self::WRITE_NON_NULL) {
-                $type = self::getTypeAfterUntrackedWrite($property);
-            } elseif ($kind === self::WRITE_CONTENTS && !self::mayBeNull($context, $receiver, $name, $property)) {
-                $type = self::getTypeAfterUntrackedWrite($property);
+                $type = $type_after_untracked_write;
+            } elseif ($kind === self::WRITE_CONTENTS && $property && !self::mayBeNull($context, $receiver, $name, $property)) {
+                $type = $type_after_untracked_write;
             }
         }
         if ($type === null && !self::hasOverride($context, $receiver, $name)) {
@@ -203,6 +210,60 @@ final class PropertyWrites
     }
 
     /**
+     * The type of `$receiver->$name` that is not null after a write that is not tracked: the type of a read of it without what was inferred
+     * in the scope (the declared type, with the template types of the receiver, of each class that the receiver may be an instance of),
+     * without null. Null if it is not known (the declared type applies when the property is read).
+     */
+    private static function getTypeAfterUntrackedWriteOfInstanceProperty(CodeBase $code_base, Context $context, string $receiver, string $name, Property $property, ?Node $property_node): ?UnionType
+    {
+        if ($property_node === null || self::getTypeAfterUntrackedWrite($property) === null) {
+            return null;
+        }
+        $context_without = $receiver === 'this' ? $context->withoutThisPropertyOverrides([$name]) : $context->withoutVariablePropertyOverrides($receiver, [$name]);
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $read_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context_without, $property_node, false);
+        } catch (Exception) {
+            return null;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        if ($read_type->isEmpty() || $read_type->isNull() || $read_type->hasMixedOrNonEmptyMixedType()) {
+            return null;
+        }
+        if ($receiver !== 'this' && self::countClassesWithProperty($code_base, $context, $property_node, $name) > 1) {
+            // `A|B $x`: a read gives the type of the property of one of the classes, and what is inferred is not changed by `instanceof B`
+            return null;
+        }
+        $non_null = $read_type->nonNullableClone();
+        return $non_null->isEmpty() ? null : $non_null;
+    }
+
+    /**
+     * The number of the classes that the receiver of $property_node may be an instance of that have a property $name
+     */
+    private static function countClassesWithProperty(CodeBase $code_base, Context $context, Node $property_node, string $name): int
+    {
+        $expr = $property_node->children['expr'];
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $count = 0;
+            foreach (UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false)->asClassList($code_base, $context) as $clazz) {
+                if ($clazz->hasPropertyWithName($code_base, $name)) {
+                    $count++;
+                }
+            }
+            return $count;
+        } catch (Exception) {
+            return 0;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+    }
+
+    /**
      * The type of a property that is not null after a write that is not tracked: the declared type without null,
      * and the declared real type unchanged. Null if the declared type is only null, unknown or mixed (or there is none).
      */
@@ -223,7 +284,7 @@ final class PropertyWrites
     }
 
     /**
-     * @return list<array{0:string,1:?string,2:?Property,3:bool}> the properties that a write to $node writes (see applyToTarget())
+     * @return list<array{0:string,1:?string,2:?Property,3:bool,4?:?Node}> the properties that a write to $node writes (see applyToTarget())
      */
     private static function getTargets(CodeBase $code_base, Context $context, Node|string|int|float|null $node, bool $is_inside = false): array
     {
@@ -286,7 +347,7 @@ final class PropertyWrites
         if (!\is_string($property_name)) {
             return [];
         }
-        return [[$receiver, $property_name, self::getInstanceProperty($code_base, $context, $node), $is_inside]];
+        return [[$receiver, $property_name, self::getInstanceProperty($code_base, $context, $node), $is_inside, $node]];
     }
 
     /**

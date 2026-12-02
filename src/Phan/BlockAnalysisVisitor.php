@@ -1736,6 +1736,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             }
             return $context;
         }
+        // `foreach ($values as $x->prop[])`: the assignment of each element to the offset was recorded as a write inside `$x->prop`
+        while ($node->kind === ast\AST_DIM) {
+            $container = $node->children['expr'];
+            if (!$container instanceof Node) {
+                break;
+            }
+            $node = $container;
+        }
         $expr = $node->children['expr'] ?? null;
         $property_name = $node->children['prop'] ?? null;
         if ($node->kind === ast\AST_PROP && $property_name instanceof Node) {

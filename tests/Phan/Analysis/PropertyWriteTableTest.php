@@ -72,7 +72,8 @@ final class PropertyWriteTableTest extends TestBase
         'parent::$p' => ['parent::$sp', 'parent::$sp', 'child', true, '', '', null, false, '%s'],
         // A dynamic name that is a known string: the same property as `$obj->p`
         '$obj->$name' => ['$obj->$name', '$obj->p', '', false, '$name = \'p\';', 'C $obj', null, false, '%s'],
-        // The property of each class that the variable may be an instance of
+        // The property of each class that the variable may be an instance of (after a write that is not tracked, what was inferred is forgotten:
+        // a read gives the type of the property of one of the classes)
         'C|C2 $box' => ['$box->p', '$box->p', '', false, '', 'C|C2 $box', null, false, '%s'],
         // A write through another variable that may refer to the same object: what was inferred for `$obj->p` also gets the type after the write
         // (or is forgotten after a reference to the whole property), and the property of an object without an inferred type keeps its declared type
@@ -192,8 +193,8 @@ final class PropertyWriteTableTest extends TestBase
                     'offset' => null,
                     'null_read' => 0,
                     'read_from_null' => 0,
-                    'non_null' => $non_null,
-                    'non_null_from_null' => ($non_null_from_null && !$reported_from_null)
+                    'non_null' => $non_null && !($receiver_name === 'C|C2 $box' && $shape_forgotten),
+                    'non_null_from_null' => ($non_null_from_null && !$reported_from_null && !($receiver_name === 'C|C2 $box' && $shape_forgotten))
                         || (\str_contains($read_access, '::') && \in_array($write_name, self::NOT_REPORTED_FROM_NULL_FOR_STATIC_PROPERTIES, true))
                         || ($receiver_name === 'self::$p in a branch' && $non_null_from_null),
                 ];

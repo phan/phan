@@ -1880,9 +1880,12 @@ class Context extends FileRef
         if ($classes_a === null || $classes_b === null) {
             return true;
         }
-        foreach ($classes_a as [$type_a, $class_a]) {
-            foreach ($classes_b as [$type_b, $class_b]) {
-                if ($type_a->asExpandedTypes($code_base)->hasType($type_b) || $type_b->asExpandedTypes($code_base)->hasType($type_a)) {
+        foreach ($classes_a as $class_a) {
+            foreach ($classes_b as $class_b) {
+                // (Compared without template arguments: `CBox<Child>` and `CBox<Base>` may be the same object)
+                $type_a = $class_a->getFQSEN()->asType();
+                $type_b = $class_b->getFQSEN()->asType();
+                if ($class_a === $class_b || $type_a->asExpandedTypes($code_base)->hasType($type_b) || $type_b->asExpandedTypes($code_base)->hasType($type_a)) {
                     return true;
                 }
                 $is_class_a = !$class_a->isInterface() && !$class_a->isTrait();
@@ -1899,7 +1902,7 @@ class Context extends FileRef
     }
 
     /**
-     * @return ?list<array{0:Type,1:Clazz}> the classes of the object types (not null), or null if a type is not a known class
+     * @return ?list<Clazz> the classes of the object types (not null), or null if a type is not a known class
      */
     private static function getClassesOfObjectType(CodeBase $code_base, UnionType $union_type): ?array
     {
@@ -1915,7 +1918,7 @@ class Context extends FileRef
             if (!$code_base->hasClassWithFQSEN($fqsen)) {
                 return null;
             }
-            $result[] = [$type->withIsNullable(false), $code_base->getClassByFQSEN($fqsen)];
+            $result[] = $code_base->getClassByFQSEN($fqsen);
         }
         return $result ?: null;
     }

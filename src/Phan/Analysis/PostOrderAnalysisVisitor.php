@@ -3757,14 +3757,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return $this->context;
         }
 
-        if ($class_node instanceof Node && $class_node->kind === ast\AST_NAME) {
+        if ($class_node instanceof Node && $class_node->kind === ast\AST_NAME && $this->callRunsBodyNow($node, $method)) {
             $class_name = $class_node->children['name'] ?? null;
             if (\is_string($class_name)) {
                 $class_name_lower = \strtolower($class_name);
                 if (\in_array($class_name_lower, ['self', 'static', 'parent'], true)) {
                     $this->applyStaticPropertyModificationsFromMethod($method);
                     $this->widenStaticPropertyOverridesAssignedByMethod($method);
-                    if (!$method->isStatic() && !self::isCallableConvert($node)) {
+                    if (!$method->isStatic()) {
                         // `parent::connect()` is a call on $this.
                         $this->widenThisPropertyOverridesAssignedByMethod($method, $class_name_lower === 'static');
                     }
@@ -4847,6 +4847,24 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
+     * Returns true if the call $node runs the body of $function_like now, so that what the body assigns applies after it:
+     * not for `f(...)`, `C::m(...)` or `$o->m(...)`, which create a closure, nor for a generator function, whose body runs when the generator is iterated
+     * (unless it is a method that may be overridden: the override that is called may not be a generator).
+     * (Every effect of a call on the properties in the scope goes through this)
+     */
+    private function callRunsBodyNow(Node $node, FunctionInterface $function_like): bool
+    {
+        if (self::isCallableConvert($node)) {
+            return false;
+        }
+        if (!$function_like->hasYield()) {
+            return true;
+        }
+        return $function_like instanceof Method && !$function_like->isPrivate() && !$function_like->isFinal()
+            && !$function_like->getClass($this->code_base)->isFinal();
+    }
+
+    /**
      * @return bool whether this call node is `name(...)`, which creates a closure and calls nothing
      */
     private static function isCallableConvert(Node $node): bool
@@ -5470,7 +5488,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $this->checkNoDiscardAttribute($node, $method);
 
         // (`$this->method(...)` creates a closure and does not call the method)
-        if (!self::isCallableConvert($node) && !$method->isStatic()) {
+        if ($this->callRunsBodyNow($node, $method) && !$method->isStatic()) {
             $expr = $node->children['expr'];
             if (self::isThisNode($expr)) {
                 $this->widenThisPropertyOverridesAssignedByMethod($method, true);
@@ -6487,9 +6505,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         // What the call may assign: before the arguments passed by reference get the types that the call assigns to them
-        // (Calling a generator function only creates the generator: its body runs later)
-        if (!$method->hasYield() && !$this->isStaticCallOnClassInScope($node)) {
-            $widened_keys = $this->widenStaticPropertyOverridesAssignedByCallee($context, $method);
+        // (For `self::m()` and the other calls on the class in scope, visitStaticCall() updates the static properties of the class in scope;
+        // those of other classes are updated here, as for the other calls)
+        if ($this->callRunsBodyNow($node, $method)) {
+            $widened_keys = $this->isStaticCallOnClassInScope($node) ? [] : $this->widenStaticPropertyOverridesAssignedByCallee($context, $method);
             if (!$method->isPHPInternal()) {
                 // The static properties of other classes may be assigned by the functions that this one calls, which are not looked at:
                 // they get the type after a write that is not tracked. (For those of the class in scope, as for `self::$prop`)
