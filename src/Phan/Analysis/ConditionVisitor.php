@@ -870,10 +870,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
      */
     public function visitStaticProp(Node $node): Context
     {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $this->context;
-        }
-        if (!\is_string($node->children['prop'])) {
+        if (AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $this->context, $node) === null) {
             return $this->context;
         }
         return $this->modifyStaticPropertySimple(

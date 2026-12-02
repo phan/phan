@@ -29,5 +29,4 @@
 %s:214 PhanNonClassMethodCall Call to method only on non-class type int|string
 %s:215 PhanTypeMismatchPropertyReal Assigning new Text() of type \NS6139\Text to property but \NS6139\Texts->ns is ?string
 %s:216 PhanNonClassMethodCall Call to method only on non-class type ?string
-%s:229 PhanTypeMismatchArgumentNullableInternal Argument 1 ($value) is StaticMatches::$matches of type ?array but \count() takes \Countable|\ResourceBundle|\SimpleXMLElement|array (expected type to be non-nullable)
-%s:250 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)
+%s:249 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $obj->p of type ?string but \NS6139\takesString() takes string defined at %s:19 (expected type to be non-nullable)

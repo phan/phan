@@ -1133,11 +1133,7 @@ trait ConditionVisitorUtil
         Closure $filter_union_type_cb,
         bool $suppress_issues
     ): Context {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $context;
-        }
-        $property_name = $node->children['prop'];
-        if (!is_string($property_name)) {
+        if (AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $context, $node) === null) {
             return $context;
         }
         return $this->modifyStaticPropertySimple(
@@ -1766,6 +1762,9 @@ trait ConditionVisitorUtil
             // e.g. `$x?->method() === true` implies that `$x` is not null.
             return $this->removeNullFromNullsafeReceivers($var_node, $this->context);
         }
+        $static_property_key = $var_node->kind === ast\AST_STATIC_PROP
+            ? AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $this->context, $var_node)
+            : null;
         '@phan-var ConditionVisitorUtil|ConditionVisitorInterface $this';
         $kind = $var_node->kind;
         if ($kind === ast\AST_VAR || $kind === ast\AST_DIM) {
@@ -1787,7 +1786,7 @@ trait ConditionVisitorUtil
             return null;
         }
         if ($kind === ast\AST_STATIC_PROP) {
-            if (self::isSelfOrStaticClassNode($var_node->children['class']) && is_string($var_node->children['prop'])) {
+            if ($static_property_key !== null) {
                 return $condition->analyzeVar($this, $var_node, $expr_node);
             }
             return null;
@@ -2353,11 +2352,9 @@ trait ConditionVisitorUtil
      */
     protected function modifyStaticPropertyOfSelfOrStatic(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
     {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $context;
-        }
-        $property_name = $node->children['prop'];
-        if (!is_string($property_name)) {
+        // (Also `ClassName::$prop`: see AssignmentVisitor::getStaticPropertyOverrideKey())
+        $property_name = AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $context, $node);
+        if ($property_name === null) {
             return $context;
         }
         // Give the static property a type and compute the new type
@@ -2509,11 +2506,9 @@ trait ConditionVisitorUtil
      */
     protected function modifyStaticPropertySimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {
-        if (!self::isSelfOrStaticClassNode($node->children['class'])) {
-            return $context;
-        }
-        $property_name = $node->children['prop'];
-        if (!is_string($property_name)) {
+        // (Also `ClassName::$prop`: see AssignmentVisitor::getStaticPropertyOverrideKey())
+        $property_name = AssignmentVisitor::getStaticPropertyOverrideKey($this->code_base, $context, $node);
+        if ($property_name === null) {
             return $context;
         }
         // Compute the old type and the new narrowed type

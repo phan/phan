@@ -1,0 +1,6 @@
+%s:86 PhanTypeMismatchArgumentReal Argument 1 ($a) is Reg::$items of type null but \NS6143\takesArray() takes array defined at %s:5
+%s:97 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Reg::$items of type ?array but \NS6143\takesArray() takes array defined at %s:5 (expected type to be non-nullable)
+%s:105 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Reg::$items of type ?array but \NS6143\takesArray() takes array defined at %s:5 (expected type to be non-nullable)
+%s:109 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Other::$items of type ?array but \NS6143\takesArray() takes array defined at %s:5 (expected type to be non-nullable)
+%s:113 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Redeclares::$items of type ?array but \NS6143\takesArray() takes array defined at %s:5 (expected type to be non-nullable)
+%s:118 PhanTypeMismatchArgumentNullable Argument 1 ($a) is Reg::$items of type ?array but \NS6143\takesArray() takes array defined at %s:5 (expected type to be non-nullable)

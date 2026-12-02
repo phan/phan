@@ -3763,6 +3763,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                         // `parent::connect()` is a call on $this.
                         $this->widenThisPropertyOverridesAssignedByMethod($method, $class_name_lower === 'static');
                     }
+                } elseif ($this->isClassInScopeOrAncestor($class_node)) {
+                    // `ClassName::reset()` for the class in scope (or a parent class) affects its static properties as `self::reset()` does
+                    $this->applyStaticPropertyModificationsFromMethod($method);
+                    $this->widenStaticPropertyOverridesAssignedByMethod($method);
                 }
             }
         }
@@ -6307,6 +6311,21 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         FunctionInterface $method,
         Node $node
     ): void {
+        try {
+            $this->analyzeCallToFunctionLikeInner($method, $node);
+        } finally {
+            if (!$method->isPHPInternal()) {
+                // The function or method may assign the static properties of other classes (`ClassName::$prop`) whose types were inferred in this scope.
+                // (Those of the class in scope are handled as for `self::$prop`, see applyStaticPropertyModificationsFromMethod())
+                $this->context->forgetStaticPropertyOverridesOfOtherClassesInPlace();
+            }
+        }
+    }
+
+    private function analyzeCallToFunctionLikeInner(
+        FunctionInterface $method,
+        Node $node
+    ): void {
         $code_base = $this->code_base;
         $context = $this->context;
 
@@ -7819,6 +7838,30 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // Otherwise, 'stmts' would always be a Node due to preconditions.
         $stmts_node = $node->children['stmts'];
         return $stmts_node instanceof Node && BlockExitStatusChecker::willFunctionBodyUnconditionallyNeverReturn($stmts_node, $this->code_base, $this->context);
+    }
+
+    /**
+     * Returns true if the class name $class_node refers to the class in scope or to one of its ancestors.
+     */
+    private function isClassInScopeOrAncestor(Node $class_node): bool
+    {
+        $calling_class = $this->context->getClassFQSENOrNull();
+        if ($calling_class === null) {
+            return false;
+        }
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $types = UnionTypeVisitor::unionTypeFromClassNode($this->code_base, $this->context, $class_node)->getTypeSet();
+        } catch (Exception) {
+            return false;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        if (\count($types) !== 1 || !$types[0]->isObjectWithKnownFQSEN()) {
+            return false;
+        }
+        return $calling_class->asType()->isSubtypeOf($types[0], $this->code_base);
     }
 
     private function canApplyStaticPropertyOverride(FullyQualifiedClassName $calling_class, FullyQualifiedClassName $target_class): bool

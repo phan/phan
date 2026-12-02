@@ -2222,6 +2222,39 @@ class AssignmentVisitor extends AnalysisVisitor
         return null;
     }
 
+    /**
+     * `ClassName::$prop = v` (also `ClassName::$prop[...] = v`): the property has the assigned type in the rest of the scope, as for `self::$prop`.
+     * For the property of the class in scope (getStaticPropertyOverrideKey() returns its name), this is the same as `self::$prop = v`.
+     */
+    private function handleClassNameStaticPropertyAssignmentInLocalScope(Node $node, string $prop_name): void
+    {
+        $key = self::getStaticPropertyOverrideKey($this->code_base, $this->context, $node);
+        if ($key === null) {
+            return;
+        }
+        if ($key === $prop_name) {
+            $this->handleStaticPropertyAssignmentInLocalScopeByName($node, $prop_name);
+            return;
+        }
+        $class_node = $node->children['class'];
+        $property = $class_node instanceof Node ? self::getStaticPropertyOfClassNameNode($this->code_base, $this->context, $class_node, $prop_name) : null;
+        if ($property === null || $this->is_conditional_check) {
+            return;
+        }
+        if ($this->dim_depth > 0) {
+            $old_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node);
+            $new_type = $this->computeTypeOfDimAssignmentToContainer($old_type, $node);
+        } elseif ($this->right_type->isEmpty() || $this->right_type->hasMixedOrNonEmptyMixedType()
+            || !$this->right_type->canCastToUnionType($property->getUnionType(), $this->code_base)) {
+            $new_type = null;
+        } else {
+            $new_type = self::getTypeStoredByAssignmentToProperty($this->code_base, $this->context, $property, $this->right_type);
+        }
+        $this->context = $new_type !== null
+            ? $this->context->withStaticPropertySetToTypeByName($key, $new_type)
+            : $this->context->withoutStaticPropertyOverrides([$key]);
+    }
+
     private function handleStaticPropertyAssignmentInLocalScopeByName(Node $node, string $prop_name): void
     {
         $target = $this->getStaticPropertyAssignmentTarget($node);
@@ -2297,6 +2330,11 @@ class AssignmentVisitor extends AnalysisVisitor
                 return null;
             }
             return [$clazz->getParentClassFQSEN(), false];
+        }
+        // `ClassName::$prop` for the property of the class in scope (see getStaticPropertyOverrideKey())
+        $property_name = $node->children['prop'] ?? null;
+        if (\is_string($property_name) && self::getStaticPropertyOverrideKey($this->code_base, $this->context, $node) === $property_name) {
+            return [$context_class_fqsen, false];
         }
         return null;
     }
@@ -2994,6 +3032,81 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
+     * The key of the type inferred in the scope for the static property that $node (of kind ast\AST_STATIC_PROP) accesses,
+     * or null if it is not tracked (a dynamic class or property name, or a class that is not known).
+     *
+     * `self::$prop`, `static::$prop` and `parent::$prop` use the name of the property, as before.
+     * `ClassName::$prop` (also a `use` alias, or a subclass that inherits the property) uses the name too
+     * when it is the same property as `self::$prop` (the class in scope), and otherwise the FQSEN of the property that declares it
+     * (`\Reg::items`), so that two classes with a property of the same name, or a subclass that redeclares it, do not share it.
+     */
+    public static function getStaticPropertyOverrideKey(CodeBase $code_base, Context $context, Node $node): ?string
+    {
+        $property_name = $node->children['prop'];
+        $class_node = $node->children['class'];
+        if (!\is_string($property_name) || !$class_node instanceof Node || $class_node->kind !== ast\AST_NAME) {
+            return null;
+        }
+        $class_name = $class_node->children['name'];
+        if (!\is_string($class_name)) {
+            return null;
+        }
+        if (\in_array(\strtolower($class_name), ['self', 'static', 'parent'], true)) {
+            return $property_name;
+        }
+        $property = self::getStaticPropertyOfClassNameNode($code_base, $context, $class_node, $property_name);
+        if ($property === null) {
+            return null;
+        }
+        $defining_fqsen = $property->hasDefiningFQSEN() ? (string)$property->getDefiningFQSEN() : (string)$property->getFQSEN();
+        $scope_class_fqsen = $context->getClassFQSENOrNull();
+        if ($scope_class_fqsen !== null) {
+            $scope_property = self::getStaticPropertyOfClass($code_base, $scope_class_fqsen, $property_name);
+            if ($scope_property !== null && ($scope_property->hasDefiningFQSEN() ? (string)$scope_property->getDefiningFQSEN() : (string)$scope_property->getFQSEN()) === $defining_fqsen) {
+                return $property_name;
+            }
+        }
+        return $defining_fqsen;
+    }
+
+    /**
+     * @return ?Property the static property $property_name of the class that the name $class_node (not self, static or parent) refers to
+     */
+    private static function getStaticPropertyOfClassNameNode(CodeBase $code_base, Context $context, Node $class_node, string $property_name): ?Property
+    {
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $types = UnionTypeVisitor::unionTypeFromClassNode($code_base, $context, $class_node)->getTypeSet();
+        } catch (\Exception) {
+            return null;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        if (\count($types) !== 1 || !$types[0]->isObjectWithKnownFQSEN()) {
+            return null;
+        }
+        return self::getStaticPropertyOfClass($code_base, FullyQualifiedClassName::fromType($types[0]), $property_name);
+    }
+
+    private static function getStaticPropertyOfClass(CodeBase $code_base, FullyQualifiedClassName $class_fqsen, string $property_name): ?Property
+    {
+        if (!$code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        $class = $code_base->getClassByFQSEN($class_fqsen);
+        if (!$class->hasPropertyWithName($code_base, $property_name)) {
+            return null;
+        }
+        try {
+            $property = $class->getPropertyByName($code_base, $property_name);
+        } catch (\Exception) {
+            return null;
+        }
+        return $property->isStatic() ? $property : null;
+    }
+
+    /**
      * After a call that assigns `$this->prop` or `$x->prop` (for a variable $x) through a reference parameter, for a property with a declared type,
      * the property has the assigned type in the rest of the scope (the declared type is not changed): `preg_match($re, $s, $this->matches)`.
      * Nothing is inferred if the type is not known or not compatible with the declared type.
@@ -3001,11 +3114,11 @@ class AssignmentVisitor extends AnalysisVisitor
     public static function recordPropertyAssignedByReference(CodeBase $code_base, Context $context, Node $node, Property $property, UnionType $type): void
     {
         if ($node->kind === ast\AST_STATIC_PROP) {
-            // `self::$prop`, `static::$prop` and `parent::$prop` have types inferred in the scope, as for a plain assignment.
-            // (`ClassName::$prop` has none: the declared type is used)
-            $class_node = $node->children['class'];
-            $class_name = $class_node instanceof Node && $class_node->kind === ast\AST_NAME ? $class_node->children['name'] : null;
-            if (!\is_string($class_name) || !\in_array(\strtolower($class_name), ['self', 'static', 'parent'], true)) {
+            // `self::$prop`, `static::$prop`, `parent::$prop` and `ClassName::$prop` have types inferred in the scope, as for a plain assignment.
+            $key = self::getStaticPropertyOverrideKey($code_base, $context, $node);
+            if ($key === null) {
+                // `$class::$prop`: the type inferred for any static property may be the one that was written
+                $context->forgetStaticPropertyOverridesInPlace();
                 return;
             }
             if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
@@ -3015,7 +3128,7 @@ class AssignmentVisitor extends AnalysisVisitor
             if (!$type->isEmpty() && !$type->hasMixedOrNonEmptyMixedType() && $type->canCastToUnionType($property->getUnionType(), $code_base)) {
                 $stored_type = self::getTypeStoredByAssignmentToProperty($code_base, $context, $property, $type);
             }
-            $context->setStaticPropertyTypeInPlace($property->getName(), $stored_type);
+            $context->setStaticPropertyTypeInPlace($key, $stored_type);
             return;
         }
         if ($node->kind !== ast\AST_PROP) {
@@ -3217,6 +3330,10 @@ class AssignmentVisitor extends AnalysisVisitor
 
         // Things like self::${$x}
         if (!\is_string($property_name)) {
+            if (!$this->is_conditional_check) {
+                // Any static property may be the one that is written
+                $this->context = $this->context->withoutStaticPropertyOverrides();
+            }
             return $this->context;
         }
 
@@ -3226,7 +3343,12 @@ class AssignmentVisitor extends AnalysisVisitor
             $name = $class_node->children['name'] ?? null;
             if (\is_string($name) && \in_array(\strtolower($name), ['self', 'static', 'parent'], true)) {
                 $this->handleStaticPropertyAssignmentInLocalScopeByName($node, $property_name);
+            } else {
+                $this->handleClassNameStaticPropertyAssignmentInLocalScope($node, $property_name);
             }
+        } elseif (!$this->is_conditional_check) {
+            // `$class::$prop = v`: the type inferred for any static property with that name may be the one that was written
+            $this->context = $this->context->withoutStaticPropertyOverrides();
         }
 
         $class_node_context = new ContextNode(

@@ -216,8 +216,7 @@ function stringableIntoString(Texts $t): void {
     $t->ns->only();
 }
 
-// A property passed by reference: `self::$prop`, `static::$prop` and `parent::$prop` get the type assigned by the function.
-// (`ClassName::$prop` has no type inferred in the scope, also after `ClassName::$prop = []`: the declared type is used)
+// A property passed by reference: `self::$prop`, `static::$prop`, `parent::$prop` and `ClassName::$prop` get the type assigned by the function.
 class StaticMatches {
     public static ?array $matches = null;
     public function viaSelf(string $s): int { preg_match('/x/', $s, self::$matches); return count(self::$matches); }
@@ -226,7 +225,7 @@ class StaticMatches {
 class StaticMatchesChild extends StaticMatches {
     public function viaParent(string $s): int { preg_match('/x/', $s, parent::$matches); return count(parent::$matches); }
 }
-function viaClassName(string $s): int { preg_match('/x/', $s, StaticMatches::$matches); return count(StaticMatches::$matches); }  // reported
+function viaClassName(string $s): int { preg_match('/x/', $s, StaticMatches::$matches); return count(StaticMatches::$matches); }
 
 // foreach into a property: in the loop body, the property has the type of the elements
 class ForeachTarget {
