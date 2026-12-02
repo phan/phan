@@ -158,21 +158,26 @@ final class PropertyWriteTableTest extends TestBase
             throw new RuntimeException('Failed to start Phan');
         }
         $stdout = (string)\stream_get_contents($pipes[1]);
-        $unused_stderr = \stream_get_contents($pipes[2]);
+        $stderr = (string)\stream_get_contents($pipes[2]);
         \fclose($pipes[1]);
         \fclose($pipes[2]);
         \proc_close($process);
         \unlink($file);
         \rmdir($directory);
         $issues_by_line = [];
-        foreach (\explode("\n", $stdout) as $issue) {
-            if (\preg_match('/^[^:]*:(\d+) (Phan\w+) (.*)$/D', $issue, $match)) {
+        // Windows: lines end in "\r\n", and a path may start with a drive letter
+        foreach (\preg_split('/\R/', $stdout) ?: [] as $issue) {
+            if (\preg_match('/^.*?:(\d+) (Phan\w+) (.*)$/D', $issue, $match)) {
                 $issue_type = $match[2];
                 if (\in_array($issue_type, ['PhanUnusedVariable', 'PhanUnusedVariableReference', 'PhanUnreferencedFunction', 'PhanEmptyForeachBody'], true)) {
                     continue;
                 }
                 $issues_by_line[(int)$match[1]][] = "$issue_type $match[3]";
             }
+        }
+        if (!$issues_by_line) {
+            // Every combination expects a report after `= null`, so this is a failure to run Phan or to read its output
+            throw new RuntimeException("Saw no issues from Phan. stdout: $stdout\nstderr: $stderr");
         }
         return self::$issues_by_line = $issues_by_line;
     }
