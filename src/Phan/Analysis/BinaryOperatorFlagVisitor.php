@@ -614,6 +614,16 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
         return new UnionType([$literal], true, [StringType::instance(false)]);
     }
 
+    private static function hasIterableType(UnionType $type): bool
+    {
+        foreach ($type->getTypeSet() as $t) {
+            if ($t instanceof IterableType) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static function realTypeIsUnknownOrExclusivelyArrayLike(CodeBase $code_base, UnionType $type): bool
     {
         return !$type->hasRealTypeSet() || $type->getRealUnionType()->isExclusivelyArrayLike($code_base);
@@ -650,15 +660,17 @@ final class BinaryOperatorFlagVisitor extends FlagVisitorImplementation
         $left_is_array_like = $left->isExclusivelyArrayLike($code_base) && !$left->hasPossiblyObjectTypes() && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $left);
         $right_is_array_like = $right->isExclusivelyArrayLike($code_base) && !$right->hasPossiblyObjectTypes() && self::realTypeIsUnknownOrExclusivelyArrayLike($code_base, $right);
 
+        // (an `iterable` can be an array)
         $left_can_cast_to_array = $left->canCastToUnionType(
             ArrayType::instance(false)->asPHPDocUnionType(),
             $this->code_base
-        );
+        ) || self::hasIterableType($left);
 
+        // (an `iterable` can be an array)
         $right_can_cast_to_array = $right->canCastToUnionType(
             ArrayType::instance(false)->asPHPDocUnionType(),
             $this->code_base
-        );
+        ) || self::hasIterableType($right);
 
         if ($left_is_array_like
             && !$right->hasArrayLike($code_base)
