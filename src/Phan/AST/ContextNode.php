@@ -2320,7 +2320,8 @@ class ContextNode
 
             $kind = $is_static ? TraitUsingClasses::STATIC_PROPERTY : ($is_known_assignment ? TraitUsingClasses::PROPERTY_WRITE : TraitUsingClasses::PROPERTY);
             if (isset($class) && \count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class, $expr_node, $kind, $property_name)) {
-                throw new NodeException($node, "Every class using the trait has the property $property_name");
+                // Not a plain NodeException: getOrCreateProperty() still creates its placeholder for this one.
+                throw new UnanalyzableException($node, "Every class using the trait has the property $property_name");
             }
             if (!($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF_IN_ISSET_EMPTY)) {
                 if ($is_static) {

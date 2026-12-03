@@ -241,3 +241,20 @@ class S6171 { use V6171; public function inst(): int { return 1; } public static
 trait V6171 {
     public static function s(): int { return self::inst() + self::viaCallStatic(); } // inst() is reported: __callStatic is not used for an accessible instance method
 }
+
+// A property passed by reference: no report there, and none moved to a later read through another variable.
+trait ByRef6171
+{
+    public function a(): int
+    {
+        sort($this->items);
+        $copy = $this;
+        return count($copy->items);
+    }
+}
+class ByRefHost6171
+{
+    use ByRef6171;
+    /** @var list<int> */
+    public array $items = [];
+}
