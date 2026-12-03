@@ -7546,6 +7546,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private static function getClassTemplateTypesOfCall(CodeBase $code_base, Context $context, Method $method, Node $call_node, array $template_types): ?array
     {
+        // A template type that the method declares itself (with the name of one of the class: PhanTemplateTypeShadowsClass)
+        // is inferred from the arguments, and is not the template type of the class.
+        $own_template_names = [];
+        foreach ($method->getOwnTemplateTypeList() as $method_template_type) {
+            $own_template_names[$method_template_type->getName()] = true;
+        }
+        $template_types = \array_diff_key($template_types, $own_template_names);
+        if (!$template_types) {
+            return [];
+        }
         $class_fqsen = $method->getClassFQSEN();
         $object_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $call_node->children['expr'], false);
         $object_parts = $object_type->makeFromFilter(static function (Type $object_part) use ($class_fqsen): bool {
@@ -7574,7 +7584,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $result[$name] = isset($result[$name]) ? $result[$name]->withUnionType($type) : $type;
             }
         }
-        return $result;
+        return \array_diff_key($result, $own_template_names);
     }
 
     /**

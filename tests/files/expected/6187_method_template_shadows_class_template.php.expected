@@ -1,0 +1,24 @@
+%s:26 PhanTemplateTypeShadowsClass Template type T is already declared in the containing class
+%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type 's'
+%s:44 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type 's'
+%s:44 PhanUnusedVariable Unused definition of variable $r
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $o1 - it has union type 'x'
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $r1 - it has union type 'x'
+%s:55 PhanUnusedVariable Unused definition of variable $r1 (Did you mean $o1)
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $o2 - it has union type 123
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $r2 - it has union type 123
+%s:57 PhanUnusedVariable Unused definition of variable $r2 (Did you mean $o2)
+%s:59 PhanDebugAnnotation @phan-debug-var requested for variable $o3 - it has union type 123
+%s:59 PhanDebugAnnotation @phan-debug-var requested for variable $r3 - it has union type 123
+%s:59 PhanUnusedVariable Unused definition of variable $r3 (Did you mean $o3)
+%s:61 PhanDebugAnnotation @phan-debug-var requested for variable $o4 - it has union type 'x'
+%s:61 PhanDebugAnnotation @phan-debug-var requested for variable $r4 - it has union type 'x'
+%s:61 PhanUnusedVariable Unused definition of variable $r4 (Did you mean $o4)
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $o5 - it has union type 123
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $r5 - it has union type 123
+%s:63 PhanUnusedVariable Unused definition of variable $r5 (Did you mean $o5)
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $o6 - it has union type array<int,'x'>|array<int,int>
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $r6 - it has union type 'x'
+%s:66 PhanUnusedVariable Unused definition of variable $r6 (Did you mean $o6)
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $o7 - it has union type int
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $o8 - it has union type mixed
