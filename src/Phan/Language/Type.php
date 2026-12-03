@@ -5184,10 +5184,15 @@ class Type implements Stringable
             }
             $closure = TemplateType::combineParameterClosures(
                 $closure,
-                static function (UnionType $type, Context $context) use ($inner_extractor_closure, $i): UnionType {
+                function (UnionType $type, Context $context) use ($code_base, $inner_extractor_closure, $i): UnionType {
                     $result = UnionType::empty();
                     foreach ($type->getTypeSet() as $inner_type) {
                         $replacement_type = $inner_type->template_parameter_type_list[$i] ?? null;
+                        if (!$replacement_type && $inner_type->isObjectWithKnownFQSEN() && $inner_type->hasSameNamespaceAndName($this)) {
+                            // A type of this class without a template argument for this position (`Box` for `Box<T>`) gives the
+                            // template type its default, else its bound, else mixed.
+                            $replacement_type = \array_values($inner_type->getTemplateParameterTypeMapWithBounds($code_base))[$i] ?? null;
+                        }
                         if ($replacement_type) {
                             $result = $result->withUnionType($inner_extractor_closure($replacement_type, $context));
                         }
