@@ -1,0 +1,2 @@
+src/005_function_exists_early_exit.php:17 PhanUndeclaredFunction Call to undeclared function \declined5_else()
+src/005_function_exists_early_exit.php:21 PhanUndeclaredFunction Call to undeclared function \declined5_no_exit()

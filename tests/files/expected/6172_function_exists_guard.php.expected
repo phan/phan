@@ -18,7 +18,6 @@
 %s:98 PhanUnusedVariable Unused definition of variable $d
 %s:101 PhanUndeclaredFunctionInCallable Call to undeclared function declined6172_in_callable in callable
 %s:101 PhanUnusedVariable Unused definition of variable $e
-%s:110 PhanUndeclaredFunction Call to undeclared function \declined6172_early_return() (Did you mean \declined_early_return())
 %s:117 PhanUndeclaredFunction Call to undeclared function \declined6172_function_boundary() (Did you mean \declined6172_function_boundary_user())
 %s:121 PhanUndeclaredFunction Call to undeclared function \declined6172_function_boundary() (Did you mean \declined6172_function_boundary_user())
 %s:135 PhanUndeclaredFunction Call to undeclared function \fallback6172_unguarded() (Did you mean \fallback_unguarded())
