@@ -1,0 +1,11 @@
+%s:4 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type ''|'0'|0|0.0|array{}|false|null(real=''|'0'|0|0.0|array{}|false|null)
+%s:4 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type mixed(real=mixed)
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type mixed(real=mixed)
+%s:15 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type mixed(real=mixed)
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type ?non-empty-mixed(real=?non-empty-mixed)
+%s:45 PhanTypeArraySuspiciousNullable Suspicious array access to $m of nullable type ?non-empty-mixed
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type ''|'0'|0|0.0|array{}|false|null(real=''|'0'|0|0.0|array{}|false|null)
+%s:51 PhanTypeInvalidDimOffset Invalid offset "open" of $m of array type ''|'0'|0|0.0|array{}|false|null
+%s:51 PhanTypeSuspiciousEcho Suspicious argument $m['open'] of type null for an echo/print statement

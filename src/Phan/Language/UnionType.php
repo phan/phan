@@ -5324,6 +5324,12 @@ class UnionType implements Serializable, Stringable
         }
         $nullable = ($flags & Type::_bit_nullable) !== 0;
         if ($nullable) {
+            if (\count($type_set) >= 7) {
+                $mixed_type_set = self::asMixedIfFalseyAndNonEmptyMixed($type_set);
+                if ($mixed_type_set) {
+                    return $mixed_type_set;
+                }
+            }
             $new_types = [];
             foreach ($type_set as $type) {
                 if ($type instanceof NullType || $type instanceof VoidType) {
@@ -5354,6 +5360,48 @@ class UnionType implements Serializable, Stringable
             return $type_set;
         }
         return $result_type_set;
+    }
+
+    /**
+     * If the type set contains `non-empty-mixed` and every falsey value (`null`, `false`, `0`, `0.0`, `''`, `'0'`, `array{}`),
+     * as it does after the branches of a falsey check on `mixed` are merged (see toNonTruthyTypeSet()),
+     * returns the type set with those types replaced by `mixed`. Otherwise returns null.
+     *
+     * @param list<Type> $type_set
+     * @return ?non-empty-list<Type>
+     */
+    private static function asMixedIfFalseyAndNonEmptyMixed(array $type_set): ?array
+    {
+        $seen = 0;
+        $other_types = [];
+        foreach ($type_set as $type) {
+            if ($type->isNullable()) {
+                $seen |= 1;
+            }
+            if ($type instanceof NullType || $type instanceof VoidType) {
+                continue;
+            } elseif ($type instanceof NonEmptyMixedType) {
+                $seen |= 2;
+            } elseif ($type instanceof FalseType) {
+                $seen |= 4;
+            } elseif ($type instanceof LiteralIntType && $type->getValue() === 0) {
+                $seen |= 8;
+            } elseif ($type instanceof LiteralFloatType && $type->getValue() === 0.0) {
+                $seen |= 16;
+            } elseif ($type instanceof LiteralStringType && $type->getValue() === '') {
+                $seen |= 32;
+            } elseif ($type instanceof LiteralStringType && $type->getValue() === '0') {
+                $seen |= 64;
+            } elseif ($type instanceof ArrayShapeType && $type->isEmptyArrayShape()) {
+                $seen |= 128;
+            } else {
+                $other_types[] = $type->withIsNullable(false);
+            }
+        }
+        if ($seen !== 255) {
+            return null;
+        }
+        return self::getUniqueTypes(\array_merge([MixedType::instance(false)], $other_types));
     }
 
     /**
