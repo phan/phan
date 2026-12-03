@@ -1,0 +1,20 @@
+%s:12 PhanRedundantCondition Redundant attempt to cast $x of type \NS6170\Foo to truthy
+%s:13 PhanImpossibleCondition Impossible attempt to cast $x of type \NS6170\Foo to falsey
+%s:14 PhanRedundantCondition Redundant attempt to cast $x of type \NS6170\Foo to truthy
+%s:15 PhanImpossibleCondition Impossible attempt to cast $x of type \NS6170\Foo to falsey
+%s:16 PhanRedundantCondition Redundant attempt to cast $x of type \NS6170\Foo to truthy
+%s:17 PhanRedundantConditionInLoop Redundant attempt to cast $x of type \NS6170\Foo to truthy in a loop body (likely a false positive)
+%s:18 PhanImpossibleCondition Impossible attempt to cast $x of type \NS6170\Foo to empty
+%s:18 PhanRedundantCondition Redundant attempt to cast $b of type true to truthy
+%s:19 PhanRedundantCondition Redundant attempt to cast $x of type \NS6170\Foo to truthy
+%s:20 PhanImpossibleCondition Impossible attempt to cast $x of type \NS6170\Foo to falsey
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6170\Foo(real=\NS6170\Foo)
+%s:21 PhanRedundantCondition Redundant attempt to cast $x of type \NS6170\Foo to truthy
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \SimpleXMLElement(real=\SimpleXMLElement)
+%s:22 PhanRedundantCondition Redundant attempt to cast $x of type \SimpleXMLElement to truthy
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\NS6170\Foo(real=?\NS6170\Foo)
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6170\Foo(real=\NS6170\Foo)
+%s:29 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type null(real=null)
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false(real=?''|?'0'|?0|?0.0|?array{}|?false|?non-empty-mixed)
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 0(real=0)
+%s:38 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false(real=?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false)
