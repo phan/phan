@@ -312,6 +312,9 @@ Example: ['spl' => '.phan/stubs/custom_spl.phan_php'] replaces bundled SPL stub.
 NOTE: Bundled stubs are computed at runtime to support phar/global installs.
 See Config::getDefaultInternalStubConfiguration() for bundled stub list.
 
+If `included_extension_subset` is a list, a bundled stub is only loaded for an extension in that list.
+A stub configured here is loaded even for an extension outside of that list.
+
 (Default: `null`)
 
 ## autoload_internal_extension_signatures_template_classes
@@ -539,7 +542,9 @@ This can be set to a list of extensions to limit Phan to using the reflection in
 If this is a list, then Phan will not use the reflection information of extensions outside of this list.
 The extensions loaded for a given php installation can be seen with `php -m` or `get_loaded_extensions(true)`.
 
-Note that this will only prevent Phan from loading reflection information for extensions outside of this set.
+Phan will not load reflection information or its bundled stubs for extensions outside of this set.
+A stub that you configured in `autoload_internal_extension_signatures` is still loaded for an extension outside of this set
+(e.g. for an extension that is available in production but not where Phan runs).
 If you want to add stubs, see `autoload_internal_extension_signatures`.
 
 If this is used, 'core', 'date', 'pcre', 'reflection', 'spl', and 'standard' will be automatically added.
