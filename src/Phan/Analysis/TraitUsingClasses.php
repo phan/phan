@@ -8,6 +8,7 @@ use ast;
 use ast\Node;
 use Phan\CodeBase;
 use Phan\Language\Context;
+use Phan\Language\Element\ClassElement;
 use Phan\Language\Element\Clazz;
 
 /**
@@ -80,15 +81,26 @@ final class TraitUsingClasses
     {
         $class->hydrate($code_base);
         if ($kind === self::CONSTANT) {
-            return $class->hasConstantWithName($code_base, $name);
+            return $class->hasConstantWithName($code_base, $name) && self::isAccessible($class, $class->getConstantMap($code_base)[$name]);
         }
         if ($kind <= self::STATIC_METHOD) {
-            return $class->hasMethodWithName($code_base, $name, true)
-                || $class->hasMethodWithName($code_base, $kind === self::METHOD ? '__call' : '__callStatic', true);
+            if ($class->hasMethodWithName($code_base, $name, true)) {
+                return self::isAccessible($class, $class->getMethodByName($code_base, $name));
+            }
+            return $class->hasMethodWithName($code_base, $kind === self::METHOD ? '__call' : '__callStatic', true);
         }
         if ($class->hasPropertyWithName($code_base, $name)) {
-            return $class->getPropertyByName($code_base, $name)->isStatic() === ($kind === self::STATIC_PROPERTY);
+            $property = $class->getPropertyByName($code_base, $name);
+            return $property->isStatic() === ($kind === self::STATIC_PROPERTY) && self::isAccessible($class, $property);
         }
         return $kind !== self::STATIC_PROPERTY && $class->hasMethodWithName($code_base, $kind === self::PROPERTY ? '__get' : '__set', true);
+    }
+
+    /**
+     * A private member that the using class inherits from an ancestor cannot be used from the body of the trait.
+     */
+    private static function isAccessible(Clazz $class, ClassElement $element): bool
+    {
+        return !$element->isPrivate() || $element->getDefiningClassFQSEN() === $class->getFQSEN();
     }
 }

@@ -10,3 +10,6 @@
 %s:150 PhanUndeclaredProperty Reference to undeclared property \TraitHostMembers6171\WrongStaticness->staticHere
 %s:151 PhanUndeclaredStaticProperty Static property 'instanceHere' on \TraitHostMembers6171\WrongStaticness is undeclared
 %s:170 PhanTraitParentReference Reference to parent from trait \TraitHostMembers6171\UsesParent
+%s:213 PhanUndeclaredConstantOfClass Reference to undeclared class constant \TraitHostMembers6171\UsesPrivate6171::INHERITED_PRIVATE_CONST
+%s:213 PhanUndeclaredMethod Call to undeclared method \TraitHostMembers6171\UsesPrivate6171::inheritedPrivate
+%s:213 PhanUndeclaredProperty Reference to undeclared property \TraitHostMembers6171\UsesPrivate6171->inheritedPrivateProp

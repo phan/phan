@@ -184,3 +184,41 @@ class ChildUsesParent extends ParentWithMethod {
 (new ConcreteUser())->run();
 (new StaticnessHost())->run();
 (new ChildUsesParent())->run();
+
+// A private member that the using class only inherits cannot be used from the trait: still reported.
+class PrivateBase6171
+{
+    private int $inheritedPrivateProp = 1;
+    private const INHERITED_PRIVATE_CONST = 1;
+    private function inheritedPrivate(): int
+    {
+        return 1;
+    }
+    public function touch(): int
+    {
+        return $this->inheritedPrivate() + $this->inheritedPrivateProp + self::INHERITED_PRIVATE_CONST;
+    }
+}
+trait PrivateOwner6171
+{
+    private function fromOtherTrait(): int
+    {
+        return 1;
+    }
+}
+trait UsesPrivate6171
+{
+    public function run(): int
+    {
+        return $this->inheritedPrivate() + $this->inheritedPrivateProp + self::INHERITED_PRIVATE_CONST
+            + $this->ownPrivate() + $this->fromOtherTrait();
+    }
+}
+class PrivateHost6171 extends PrivateBase6171
+{
+    use PrivateOwner6171, UsesPrivate6171;
+    private function ownPrivate(): int
+    {
+        return 1;
+    }
+}
