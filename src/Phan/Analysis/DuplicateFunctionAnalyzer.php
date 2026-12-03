@@ -120,11 +120,14 @@ class DuplicateFunctionAnalyzer
     /**
      * @return bool whether one of the functions is declared in `if (!function_exists('name'))`, so that only one of the two gets declared.
      * A pair that takes a different number of parameters is still reported: calls are only checked against one of them.
+     * A polyfill of an internal function may differ in the optional parameters (polyfills often leave them out): calls are checked against the internal function.
      */
     private static function isGuardedPair(FunctionInterface $a, FunctionInterface $b): bool
     {
-        return (($a->getPhanFlags() | $b->getPhanFlags()) & Flags::IS_GUARDED_DECLARATION) !== 0
-            && $a->getNumberOfRequiredParameters() === $b->getNumberOfRequiredParameters()
-            && $a->getNumberOfParameters() === $b->getNumberOfParameters();
+        if ((($a->getPhanFlags() | $b->getPhanFlags()) & Flags::IS_GUARDED_DECLARATION) === 0) {
+            return false;
+        }
+        return $a->getNumberOfRequiredParameters() === $b->getNumberOfRequiredParameters()
+            && ($a->isPHPInternal() || $b->isPHPInternal() || $a->getNumberOfParameters() === $b->getNumberOfParameters());
     }
 }
