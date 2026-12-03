@@ -91,6 +91,11 @@ class AssignmentVisitor extends AnalysisVisitor
     private $type_of_variable_property_before_dim_write = null;
 
     /**
+     * @var ?UnionType for `$this->prop[...] = expr` and `self::$prop[...] = expr`, the type of the property in this scope before the write
+     */
+    private $type_of_property_before_dim_write = null;
+
+    /**
      * @var ?UnionType
      * Non-null if this assignment is to an array parameter such as
      * in `$foo[3] = 42` (type would be int). We need to know this in order to decide
@@ -1906,6 +1911,7 @@ class AssignmentVisitor extends AnalysisVisitor
             $new_type = null;
         } else {
             $old_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node);
+            $this->type_of_property_before_dim_write = $old_type;
             $new_type = $this->computeTypeOfDimAssignmentToContainer($old_type, $node);
         }
         if ($new_type === null) {
@@ -2297,6 +2303,7 @@ class AssignmentVisitor extends AnalysisVisitor
         } else {
             // Copied from visitVar
             $old_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node);
+            $this->type_of_property_before_dim_write = $old_type;
             $right_type = $this->typeCheckDimAssignment($old_type, $node);
             $container_may_be_absent = !$this->is_conditional_check && self::typeSetContainsNullOrFalse($old_type);
             $old_type = $old_type->nonNullableClone();
@@ -3094,11 +3101,29 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
+     * True if the property that `$node` refers to (the container of an assignment to an offset) is known to hold
+     * a non-null object in this context before the write (e.g. after `$this->container = new Box();`):
+     * an assignment to its offset does not add array types to it.
+     */
+    private function isDimAssignmentToNonNullObject(Node $node): bool
+    {
+        $type = $this->type_of_property_before_dim_write
+            ?? $this->type_of_variable_property_before_dim_write
+            ?? UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node, false);
+        return $type->isObject() && !$type->containsNullable();
+    }
+
+    /**
      * @param Property $property - The property which should have types added to it
      */
     private function addTypesToProperty(Property $property, Node $node): void
     {
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+            if ($this->dim_depth > 0 && $this->isDimAssignmentToNonNullObject($node)) {
+                // `$this->container['key'] = $value` where `$this->container` is an ArrayAccess object calls offsetSet():
+                // the property does not become an array.
+                return;
+            }
             $property->setUnionType(
                 $this->right_type
                      ->withUnionType($property->getUnionType())
