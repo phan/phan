@@ -213,10 +213,12 @@ abstract class ClassElement extends AddressableElement
      */
     public function isNSInternal(CodeBase $code_base): bool
     {
-        return (
-            parent::isNSInternal($code_base)
-            || $this->getClass($code_base)->isNSInternal($code_base)
-        );
+        if (parent::isNSInternal($code_base)) {
+            return true;
+        }
+        // A copy that a class has for its `@mixin` is internal only if the method or property of the mixin is (at)internal itself:
+        // the (at)internal of the class with the `@mixin` (or of the mixin class) is about using that class.
+        return !($this->getPhanFlags() & Flags::IS_FROM_MIXIN) && $this->getClass($code_base)->isNSInternal($code_base);
     }
 
     /**
@@ -248,6 +250,18 @@ abstract class ClassElement extends AddressableElement
         // from a trait can be the one of that class.)
         $class_fqsen = $this->getRealDefiningFQSEN()->getFullyQualifiedClassName();
         return [$class_fqsen->getNamespace() ?: '\\', $this->getFileRef()->getFile()];
+    }
+
+    /**
+     * A copy that a class has for its `@mixin` is internal to the namespace of the declaration in the mixin
+     * @override
+     */
+    protected function getInternalOwnerNamespace(CodeBase $code_base): string
+    {
+        if ($this->getPhanFlags() & Flags::IS_FROM_MIXIN) {
+            return $this->getInternalOwnerNamespaceAndFile($code_base)[0];
+        }
+        return parent::getInternalOwnerNamespace($code_base);
     }
 
     public function getElementNamespace(): string

@@ -202,7 +202,7 @@ abstract class AddressableElement extends TypedElement implements AddressableEle
         if ($is_package_scope) {
             [$element_namespace, $element_file] = $this->getInternalOwnerNamespaceAndFile($code_base);
         } else {
-            $element_namespace = $this->getElementNamespace() ?: '\\';
+            $element_namespace = $this->getInternalOwnerNamespace($code_base);
             $element_file = '';
         }
 
@@ -230,6 +230,15 @@ abstract class AddressableElement extends TypedElement implements AddressableEle
     protected function getInternalOwnerNamespaceAndFile(CodeBase $code_base): array
     {
         return [$this->getElementNamespace() ?: '\\', $this->getFileRef()->getFile()];
+    }
+
+    /**
+     * @return string the namespace that this `(at)internal` element is internal to, for `internal_access_scope` set to `'namespace'`
+     * @suppress PhanUnusedProtectedMethodParameter used by subclasses
+     */
+    protected function getInternalOwnerNamespace(CodeBase $code_base): string
+    {
+        return $this->getElementNamespace() ?: '\\';
     }
 
     /**
