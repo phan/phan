@@ -1,5 +1,5 @@
 %s:14 PhanParamTooFewInternal Call with 0 arg(s) to \bin2hex(string $string) which requires 1 arg(s)
 %s:18 PhanRedefineFunctionInternal Function str_contains defined at %s:18 was previously defined internally
-%s:26 PhanRedefineFunctionInternal Function strrev defined at %s:26 was previously defined internally
-%s:34 PhanRedefineFunctionInternal Function json_decode defined at %s:34 was previously defined internally
-%s:39 PhanRedefineFunctionInternal Function strlen defined at %s:39 was previously defined internally
+%s:31 PhanRedefineFunctionInternal Function strrev defined at %s:31 was previously defined internally
+%s:39 PhanRedefineFunctionInternal Function json_decode defined at %s:39 was previously defined internally
+%s:44 PhanRedefineFunctionInternal Function strlen defined at %s:44 was previously defined internally

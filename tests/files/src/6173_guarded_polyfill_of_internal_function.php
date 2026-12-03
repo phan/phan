@@ -21,7 +21,12 @@ if (!function_exists('str_contains')) {
 }
 var_dump(str_contains('a', 'b', true));
 
-// So is a variadic polyfill
+// A variadic polyfill has to take the same number of parameters
+if (!function_exists('array_merge')) {
+    function array_merge(array ...$arrays): array {
+        return $arrays[0] ?? [];
+    }
+}
 if (!function_exists('strrev')) {
     function strrev(string $string, ...$args): string {
         return $string . implode('', $args);
