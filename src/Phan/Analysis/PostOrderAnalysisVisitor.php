@@ -3320,6 +3320,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * in the statements of `if (C)`/`elseif (C)`, in `C ? <here> : ...`, or in `C && <here>`,
      * where C is `function_exists('name')` or a chain of `&&` with that call as an operand,
      * or after an earlier statement `if (!C) { return; }` of an enclosing statement list (see isAfterEarlyExitGuard()).
+     * For a function that Phan only knows from its internal signature map (its extension is not available), C may also be
+     * `extension_loaded('any literal')`: the extension name is not compared with the function.
      * This does not look beyond the enclosing function, method, closure, arrow function or class.
      */
     private function isCallGuardedByFunctionExists(Node $node, Node $name_node): bool
@@ -3340,6 +3342,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $original_names = $names;
         $names = \array_map('strtolower', $names);
+        // (The first name is the global function for an unqualified call, which is all that the signature map can have)
+        $is_declared = isset(UnionType::internalFunctionSignatureMap(Config::get_closest_target_php_version_id())[$names[0]]) ?
+            $this->isAnyFunctionDeclared($original_names) : null;
+        $any_extension = $is_declared === false;
         $child = $node;
         // The enclosing statement lists, each with the statement of it that contains the call
         $stmt_lists = [];
@@ -3359,11 +3365,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if ($cond === false) {
                 break;
             }
-            if ($cond instanceof Node && $this->isFunctionExistsCheck($cond, $names)) {
+            if ($cond instanceof Node && $this->isFunctionExistsCheck($cond, $names, $any_extension)) {
                 return true;
             }
         }
-        return $stmt_lists && !$this->isAnyFunctionDeclared($original_names) && $this->isAfterEarlyExitGuard($stmt_lists, $names);
+        return $stmt_lists && !($is_declared ?? $this->isAnyFunctionDeclared($original_names)) && $this->isAfterEarlyExitGuard($stmt_lists, $names, $any_extension);
     }
 
     /**
@@ -3392,8 +3398,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Checked only for calls of functions that are not declared, because it looks at every earlier statement.
      * @param list<array{0:Node,1:Node}> $stmt_lists the enclosing statement lists, each with its statement that contains the call
      * @param list<string> $names
+     * @param bool $any_extension whether `extension_loaded('...')` is accepted in place of `function_exists('name')`
      */
-    private function isAfterEarlyExitGuard(array $stmt_lists, array $names): bool
+    private function isAfterEarlyExitGuard(array $stmt_lists, array $names, bool $any_extension): bool
     {
         foreach ($stmt_lists as [$stmts, $stmt]) {
             $index = \array_search($stmt, $stmts->children, true);
@@ -3417,10 +3424,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     // `if (!C) {X}` as rewritten by ASTSimplifier (simplify_ast): `if (C) {} else {X}`
                     $then = $elem->children['stmts'];
                     $body = $else->children['stmts'];
-                    $guards = $else->children['cond'] === null && $then instanceof Node && !$then->children && $this->isFunctionExistsCheck($cond, $names);
+                    $guards = $else->children['cond'] === null && $then instanceof Node && !$then->children && $this->isFunctionExistsCheck($cond, $names, $any_extension);
                 } else {
                     $body = $elem->children['stmts'];
-                    $guards = $this->isNegatedFunctionExistsCheck($cond, $names);
+                    $guards = $this->isNegatedFunctionExistsCheck($cond, $names, $any_extension);
                 }
                 if ($guards && $body instanceof Node && BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($body) &&
                     !self::containsLabel(\array_slice($stmts->children, $i + 1, $index - $i))) {
@@ -3449,33 +3456,38 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Returns true if $cond is `!C` where C is accepted by isFunctionExistsCheck(), or a chain of `||` with such an operand.
      * @param list<string> $names
      */
-    private function isNegatedFunctionExistsCheck(Node $cond, array $names): bool
+    private function isNegatedFunctionExistsCheck(Node $cond, array $names, bool $any_extension): bool
     {
         if ($cond->kind === ast\AST_BINARY_OP && $cond->flags === flags\BINARY_BOOL_OR) {
-            return ($cond->children['left'] instanceof Node && $this->isNegatedFunctionExistsCheck($cond->children['left'], $names)) ||
-                ($cond->children['right'] instanceof Node && $this->isNegatedFunctionExistsCheck($cond->children['right'], $names));
+            return ($cond->children['left'] instanceof Node && $this->isNegatedFunctionExistsCheck($cond->children['left'], $names, $any_extension)) ||
+                ($cond->children['right'] instanceof Node && $this->isNegatedFunctionExistsCheck($cond->children['right'], $names, $any_extension));
         }
         $expr = $cond->kind === ast\AST_UNARY_OP && $cond->flags === flags\UNARY_BOOL_NOT ? $cond->children['expr'] : null;
-        return $expr instanceof Node && $this->isFunctionExistsCheck($expr, $names);
+        return $expr instanceof Node && $this->isFunctionExistsCheck($expr, $names, $any_extension);
     }
 
     /**
      * Returns true if $cond is `function_exists('name')` for a name of $names (lowercase), or a chain of `&&` with such an operand.
+     * With $any_extension, `extension_loaded('...')` with any literal name is accepted as well.
      * @param list<string> $names
      */
-    private function isFunctionExistsCheck(Node $cond, array $names): bool
+    private function isFunctionExistsCheck(Node $cond, array $names, bool $any_extension): bool
     {
         if ($cond->kind === ast\AST_BINARY_OP && $cond->flags === flags\BINARY_BOOL_AND) {
-            return ($cond->children['left'] instanceof Node && $this->isFunctionExistsCheck($cond->children['left'], $names)) ||
-                ($cond->children['right'] instanceof Node && $this->isFunctionExistsCheck($cond->children['right'], $names));
+            return ($cond->children['left'] instanceof Node && $this->isFunctionExistsCheck($cond->children['left'], $names, $any_extension)) ||
+                ($cond->children['right'] instanceof Node && $this->isFunctionExistsCheck($cond->children['right'], $names, $any_extension));
         }
-        if ($cond->kind !== ast\AST_CALL || ConditionVisitor::getGlobalFunctionName($cond, $this->context, $this->code_base) !== 'function_exists') {
+        if ($cond->kind !== ast\AST_CALL) {
+            return false;
+        }
+        $checker = ConditionVisitor::getGlobalFunctionName($cond, $this->context, $this->code_base);
+        if ($checker !== 'function_exists' && !($any_extension && $checker === 'extension_loaded')) {
             return false;
         }
         $args = $cond->children['args'];
         // (Not `function_exists(...)`, which creates a closure)
         $arg = $args instanceof Node && $args->kind === ast\AST_ARG_LIST && \count($args->children) === 1 ? $args->children[0] : null;
-        return \is_string($arg) && \in_array(\strtolower(\ltrim($arg, '\\')), $names, true);
+        return \is_string($arg) && ($checker === 'extension_loaded' || \in_array(\strtolower(\ltrim($arg, '\\')), $names, true));
     }
 
     private function analyzeAssert(Context $context, Node $node): Context

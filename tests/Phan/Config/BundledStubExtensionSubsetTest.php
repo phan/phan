@@ -98,6 +98,51 @@ final class BundledStubExtensionSubsetTest extends TestBase
     }
 
     /**
+     * A call of a function of an extension that the subset leaves out is not reported when it is guarded by
+     * extension_loaded() with any literal name, in the positions where function_exists() guards it.
+     * A call of a function that Phan has no signature for is still reported.
+     */
+    public function testCallGuardedByExtensionLoadedIsNotReported(): void
+    {
+        if (!\extension_loaded('curl')) {
+            $this->markTestSkipped('The PHP extension curl is not loaded');
+        }
+        $root = $this->createTemporaryFileTree([
+            'src/a.php' => <<<'EOT'
+<?php
+function f1() { if (extension_loaded('curl')) { curl_init(); } }
+function f2() { return extension_loaded('curl') && curl_init(); }
+function f3() { return extension_loaded('curl') ? curl_init() : null; }
+function f4() { if (!extension_loaded('curl')) { throw new RuntimeException('no curl'); } curl_init(); }
+function f5($x) { if ($x || !extension_loaded('curl')) { return; } curl_init(); }
+function f6() { if (extension_loaded('gd')) { curl_init(); } }
+function r1() { curl_init(); }
+function r2() { if (extension_loaded('curl')) { no_such_function_xyz(); } }
+function r3(string $name) { if (extension_loaded($name)) { curl_init(); } }
+function r4() { if (extension_loaded('curl')) { return function () { return curl_init(); }; } return null; }
+function r5() { if (extension_loaded('curl')) { echo 1; } else { curl_init(); } }
+
+EOT,
+            '.phan/config.php' => '',
+        ]);
+        // (runPhan() replaces the backslash of the function name as well)
+        $undeclared = "src/a.php:8 PhanUndeclaredFunction Call to undeclared function /curl_init()\n" .
+            "src/a.php:9 PhanUndeclaredFunction Call to undeclared function /no_such_function_xyz()\n" .
+            "src/a.php:10 PhanUndeclaredFunction Call to undeclared function /curl_init()\n" .
+            "src/a.php:11 PhanUndeclaredFunction Call to undeclared function /curl_init()\n" .
+            "src/a.php:12 PhanUndeclaredFunction Call to undeclared function /curl_init()\n";
+        $cases = [
+            'not in subset' => ["'included_extension_subset' => ['core', 'standard', 'spl']", $undeclared],
+            'no subset' => ["", "src/a.php:9 PhanUndeclaredFunction Call to undeclared function /no_such_function_xyz()\n"],
+        ];
+        foreach ($cases as $description => [$config, $expected]) {
+            \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => ['src'], $config];\n");
+            [$stdout, $stderr] = self::runPhan($root);
+            $this->assertSame($expected, $stdout, "$description: $stderr");
+        }
+    }
+
+    /**
      * @return array{0:string,1:string} stdout (with "\n" line endings) and stderr
      */
     private static function runPhan(string $directory): array

@@ -1,0 +1,23 @@
+%s:107 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\MixedDefault(real=\NS6180\MixedDefault)
+%s:107 PhanUnusedVariable Unused definition of variable $x
+%s:109 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed
+%s:109 PhanUnusedVariable Unused definition of variable $x
+%s:111 PhanDebugAnnotation @phan-debug-var requested for variable $written - it has union type \NS6180\MixedDefault<mixed>(real=\NS6180\MixedDefault)
+%s:111 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed
+%s:111 PhanUnusedVariable Unused definition of variable $x
+%s:114 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\NoDefault(real=\NS6180\NoDefault)
+%s:114 PhanUnusedVariable Unused definition of variable $x
+%s:116 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\Pair(real=\NS6180\Pair)
+%s:116 PhanUnusedVariable Unused definition of variable $x
+%s:118 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed
+%s:118 PhanUnusedVariable Unused definition of variable $x
+%s:121 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\FromArray<'a',\NS6180\Foo>(real=\NS6180\FromArray<'a',\NS6180\Foo>)
+%s:121 PhanUnusedVariable Unused definition of variable $x
+%s:123 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\IntDefault<int>(real=\NS6180\IntDefault<int>)
+%s:123 PhanUnusedVariable Unused definition of variable $x
+%s:125 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\Bounded<mixed>(real=\NS6180\Bounded<mixed>)
+%s:125 PhanUnusedVariable Unused definition of variable $x
+%s:138 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\Pair<mixed,mixed>(real=\NS6180\Pair)
+%s:138 PhanUnusedVariable Unused definition of variable $x
+%s:161 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6180\Seeded<mixed>(real=object)
+%s:161 PhanUnusedVariable Unused definition of variable $x

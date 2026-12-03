@@ -5,7 +5,7 @@
 %s:65 PhanDebugAnnotation @phan-debug-var requested for variable $cont - it has union type \Container<T>(real=\Container<T>)
 %s:65 PhanDebugAnnotation @phan-debug-var requested for variable $cont - it has union type \Container<T|null>(real=\Container<T|null>)
 %s:76 PhanDebugAnnotation @phan-debug-var requested for variable $cont - it has union type \Container<T>(real=\Container<T>)
-%s:86 PhanDebugAnnotation @phan-debug-var requested for variable $cont - it has union type \Container<mixed>(real=\Container<mixed>)
+%s:86 PhanDebugAnnotation @phan-debug-var requested for variable $cont - it has union type \Container(real=\Container)
 %s:86 PhanDebugAnnotation @phan-debug-var requested for variable $cont - it has union type \Container<mixed|null>(real=\Container<mixed|null>)
 %s:101 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \Container<\stdClass>(real=\Container<\stdClass>)
 %s:101 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \Container<\stdClass>
