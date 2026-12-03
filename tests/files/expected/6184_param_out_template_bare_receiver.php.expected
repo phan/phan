@@ -1,0 +1,10 @@
+%s:62 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \Box6184 defined at %s:8
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $out - it has union type array
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $from_bound - it has union type \Countable[]
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $from_default - it has union type string[]
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $from_extends - it has union type int[]
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $from_mixed - it has union type array
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $one_mixed - it has union type mixed
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $from_int - it has union type int[]
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $from_union - it has union type array|int[]
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $one_int - it has union type int

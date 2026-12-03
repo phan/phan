@@ -7541,7 +7541,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * @param array<string,TemplateType> $template_types the template types in the type of the annotation
      * @return ?array<string,UnionType> the types of the template types of the class of $method for this call, from the type of the object:
      * the union of their types for each class of the object (`int|string` for `Box<int>|Box<string>`). For an object without template
-     * arguments (`Box`), the default (`(at)template T = string`) or the bound of each one. Null if one that the annotation uses can be any type.
+     * arguments (`Box`), the default (`(at)template T = string`) or the bound of each one, else mixed.
+     * Null if the default or bound of one that the annotation uses has template types.
      */
     private static function getClassTemplateTypesOfCall(CodeBase $code_base, Context $context, Method $method, Node $call_node, array $template_types): ?array
     {
@@ -7563,7 +7564,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     continue;
                 }
                 $type = $default_map[$name] ?? $class_template_type->getBoundUnionType();
-                if ($type === null || $type->isEmpty() || $type->hasTemplateTypeRecursive()) {
+                if ($type === null || $type->isEmpty()) {
+                    // A template type without a default or a bound is mixed for an object without template arguments
+                    $type = MixedType::instance(false)->asPHPDocUnionType();
+                } elseif ($type->hasTemplateTypeRecursive()) {
                     // What the template type is for this class of the object is not known
                     return null;
                 }

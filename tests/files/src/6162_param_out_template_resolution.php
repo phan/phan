@@ -40,7 +40,7 @@ class Box
 
 /**
  * An object without template arguments: the default, or the bound, of the template type of the class.
- * Without either, the annotation is not used for the call.
+ * Without either, the template type is mixed.
  * @param DBox<int>|DBox $d
  * @param CBox<\ArrayObject>|CBox $c
  * @param Box<int>|Box $b
