@@ -22,4 +22,5 @@
 %s:117 PhanUndeclaredFunction Call to undeclared function \declined6172_function_boundary() (Did you mean \declined6172_function_boundary_user())
 %s:121 PhanUndeclaredFunction Call to undeclared function \declined6172_function_boundary() (Did you mean \declined6172_function_boundary_user())
 %s:135 PhanUndeclaredFunction Call to undeclared function \fallback6172_unguarded() (Did you mean \fallback_unguarded())
-%s:151 PhanUndeclaredFunction Call to undeclared function \foreach6172_unguarded()
+%s:158 PhanUndeclaredFunction Call to undeclared function \foreach6172_nested_unguarded()
+%s:162 PhanUndeclaredFunction Call to undeclared function \foreach6172_unguarded()

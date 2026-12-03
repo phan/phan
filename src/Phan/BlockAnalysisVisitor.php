@@ -1578,34 +1578,33 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $expr_node = $node->children['expr'];
 
-        if ($expr_node instanceof Node && $expr_node->kind === ast\AST_CALL) {
-            $name_node = $expr_node->children['expr'];
-            if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && PostOrderAnalysisVisitor::isCallGuardedByFunctionExists($code_base, $context, $this->parent_node_list, $node, $name_node)) {
-                // The type of the call is inferred below, before the call itself is analyzed (which would mark it)
-                $name_node->is_guarded_by_function_exists = true;
-            }
-        }
-
         $has_at_least_one_iteration = false;
-        $expression_union_type = UnionTypeVisitor::unionTypeFromNode(
-            $code_base,
-            $context,
-            $expr_node
-        )->withStaticResolvedInContext($context);
+        // The iterable is analyzed below, which reports the undeclared functions it calls (unless they are guarded by function_exists())
+        $old_is_inferring = ContextNode::$is_inferring_type_before_analysis;
+        ContextNode::$is_inferring_type_before_analysis = true;
+        try {
+            $expression_union_type = UnionTypeVisitor::unionTypeFromNode(
+                $code_base,
+                $context,
+                $expr_node
+            )->withStaticResolvedInContext($context);
 
-        if ($expr_node instanceof Node) {
-            if ($expr_node->kind === ast\AST_ARRAY) {
-                // e.g. foreach ([1, 2] as $value) has at least one
-                $has_at_least_one_iteration = \count($expr_node->children) > 0;
-            } else {
-                // e.g. look up global constants and class constants.
-                // TODO: Handle non-empty-array, etc.
-                $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $this->context, $expr_node);
-                $has_at_least_one_iteration = !$union_type->containsFalsey() && !$union_type->isEmpty() &&
-                    !$union_type->hasTypeMatchingCallback(static function (Type $type): bool {
-                        return !$type instanceof ArrayType;
-                    });
+            if ($expr_node instanceof Node) {
+                if ($expr_node->kind === ast\AST_ARRAY) {
+                    // e.g. foreach ([1, 2] as $value) has at least one
+                    $has_at_least_one_iteration = \count($expr_node->children) > 0;
+                } else {
+                    // e.g. look up global constants and class constants.
+                    // TODO: Handle non-empty-array, etc.
+                    $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $this->context, $expr_node);
+                    $has_at_least_one_iteration = !$union_type->containsFalsey() && !$union_type->isEmpty() &&
+                        !$union_type->hasTypeMatchingCallback(static function (Type $type): bool {
+                            return !$type instanceof ArrayType;
+                        });
+                }
             }
+        } finally {
+            ContextNode::$is_inferring_type_before_analysis = $old_is_inferring;
         }
 
         // Check the expression type to make sure it's

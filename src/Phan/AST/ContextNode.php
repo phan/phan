@@ -84,6 +84,13 @@ class ContextNode
     private $report_undeclared_function = true;
 
     /**
+     * @var bool true while the type of an expression is inferred before the expression itself is analyzed (the iterable of a `foreach`):
+     * getFunctionFromNode() does not report PhanUndeclaredFunction then, the analysis of the call does.
+     * @internal
+     */
+    public static $is_inferring_type_before_analysis = false;
+
+    /**
      * @param CodeBase $code_base The code base within which we're operating
      * @param Context $context The context in which we are requesting information about the Node.
      * @param ?(Node|string|float|int) $node the node which we're requesting information about.
@@ -1555,6 +1562,9 @@ class ContextNode
      */
     public function getFunctionFromNode(bool $return_placeholder_for_undefined = false, bool $report_undeclared_function = true): iterable
     {
+        if (self::$is_inferring_type_before_analysis) {
+            $report_undeclared_function = false;
+        }
         $this->report_undeclared_function = $report_undeclared_function;
         $expression = $this->node;
         if (!($expression instanceof Node)) {

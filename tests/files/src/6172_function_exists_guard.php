@@ -147,6 +147,17 @@ namespace ForeachGuard6172 {
                 echo $value;
             }
         }
+        if (function_exists('foreach6172_nested')) {
+            foreach (@foreach6172_nested() as $value) {
+                echo $value;
+            }
+        }
+        foreach (function_exists('foreach6172_ternary') ? foreach6172_ternary() : [] as $value) {
+            echo $value;
+        }
+        foreach (@foreach6172_nested_unguarded() as $value) {
+            echo $value;
+        }
         if (function_exists('foreach6172_other')) {
             foreach (foreach6172_unguarded() as $value) {
                 echo $value;
