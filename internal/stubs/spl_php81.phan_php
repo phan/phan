@@ -24,6 +24,12 @@ class AppendIterator extends \IteratorIterator {
     public function getArrayIterator() : \ArrayIterator {}
 }
 
+/**
+ * @template TKey = mixed
+ * @template TValue = mixed
+ * @implements SeekableIterator<TKey,TValue>
+ * @implements ArrayAccess<TKey,TValue>
+ */
 class ArrayIterator implements \SeekableIterator, \ArrayAccess, \Serializable, \Countable {
 
     // constants
@@ -31,12 +37,35 @@ class ArrayIterator implements \SeekableIterator, \ArrayAccess, \Serializable, \
     const ARRAY_AS_PROPS = 2;
 
     // methods
+    /**
+     * @param array<TKey,TValue>|object $array
+     */
     public function __construct(array|object $array = [], int $flags = 0) {}
+    /**
+     * @param TKey $key
+     */
     public function offsetExists(mixed $key) : bool {}
+    /**
+     * @param TKey $key
+     * @return TValue
+     */
     public function offsetGet(mixed $key) : mixed {}
+    /**
+     * @param TKey|null $key
+     * @param TValue $value
+     */
     public function offsetSet(mixed $key, mixed $value) : void {}
+    /**
+     * @param TKey $key
+     */
     public function offsetUnset(mixed $key) : void {}
+    /**
+     * @param TValue $value
+     */
     public function append(mixed $value) : void {}
+    /**
+     * @return array<TKey,TValue>
+     */
     public function getArrayCopy() : array {}
     public function count() : int {}
     public function getFlags() : int {}
@@ -52,7 +81,13 @@ class ArrayIterator implements \SeekableIterator, \ArrayAccess, \Serializable, \
     public function __serialize() : array {}
     public function __unserialize(array $data) : void {}
     public function rewind() : void {}
+    /**
+     * @return TValue
+     */
     public function current() : mixed {}
+    /**
+     * @return TKey
+     */
     public function key() : int|null|string {}
     public function next() : void {}
     public function valid() : bool {}
@@ -60,6 +95,12 @@ class ArrayIterator implements \SeekableIterator, \ArrayAccess, \Serializable, \
     public function __debugInfo() : array {}
 }
 
+/**
+ * @template TKey = mixed
+ * @template TValue = mixed
+ * @implements IteratorAggregate<TKey,TValue>
+ * @implements ArrayAccess<TKey,TValue>
+ */
 class ArrayObject implements \IteratorAggregate, \ArrayAccess, \Serializable, \Countable {
 
     // constants
@@ -67,12 +108,35 @@ class ArrayObject implements \IteratorAggregate, \ArrayAccess, \Serializable, \C
     const ARRAY_AS_PROPS = 2;
 
     // methods
+    /**
+     * @param array<TKey,TValue>|object $array
+     */
     public function __construct(array|object $array = [], int $flags = 0, string $iteratorClass = 'ArrayIterator') {}
+    /**
+     * @param TKey $key
+     */
     public function offsetExists(mixed $key) : bool {}
+    /**
+     * @param TKey $key
+     * @return TValue
+     */
     public function offsetGet(mixed $key) : mixed {}
+    /**
+     * @param TKey|null $key
+     * @param TValue $value
+     */
     public function offsetSet(mixed $key, mixed $value) : void {}
+    /**
+     * @param TKey $key
+     */
     public function offsetUnset(mixed $key) : void {}
+    /**
+     * @param TValue $value
+     */
     public function append(mixed $value) : void {}
+    /**
+     * @return array<TKey,TValue>
+     */
     public function getArrayCopy() : array {}
     public function count() : int {}
     public function getFlags() : int {}
@@ -87,7 +151,14 @@ class ArrayObject implements \IteratorAggregate, \ArrayAccess, \Serializable, \C
     public function serialize() : string {}
     public function __serialize() : array {}
     public function __unserialize(array $data) : void {}
+    /**
+     * @return ArrayIterator<TKey,TValue>
+     */
     public function getIterator() : \Iterator {}
+    /**
+     * @param array<TKey,TValue>|object $array
+     * @return array<TKey,TValue>
+     */
     public function exchangeArray(array|object $array) : array {}
     public function setIteratorClass(string $iteratorClass) : void {}
     public function getIteratorClass() : string {}
@@ -564,6 +635,11 @@ class RuntimeException extends \Exception {
     protected $line;
 }
 
+/**
+ * @template TKey = mixed
+ * @template TValue = mixed
+ * @extends Iterator<TKey,TValue>
+ */
 interface SeekableIterator extends \Iterator, \Traversable {
 
     // methods

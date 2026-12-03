@@ -1,0 +1,54 @@
+%s:23 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6179\Foo(real=\NS6179\Foo)
+%s:23 PhanUnusedVariable Unused definition of variable $x
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6179\Foo
+%s:25 PhanUnusedVariable Unused definition of variable $x
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array<string,\NS6179\Foo>
+%s:27 PhanUnusedVariable Unused definition of variable $x
+%s:29 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array<string,\NS6179\Foo>
+%s:29 PhanUnusedVariable Unused definition of variable $x
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $it - it has union type \ArrayIterator<string,\NS6179\Foo>
+%s:31 PhanUnusedVariable Unused definition of variable $it
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type string
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type \NS6179\Foo
+%s:33 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:33 PhanUnusedVariable Unused definition of variable $k
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string(real=int|string)
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type mixed(real=mixed)
+%s:37 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:37 PhanUnusedVariable Unused definition of variable $k
+%s:42 PhanTypeMismatchArgumentInternalProbablyReal Argument 2 ($value) is 42 of type int (value: 42) but \ArrayObject::offsetSet() takes \NS6179\Foo
+%s:43 PhanTypeMismatchArgumentInternalProbablyReal Argument 1 ($value) is 'not a Foo' of type string but \ArrayObject::append() takes \NS6179\Foo
+%s:44 PhanTypeMismatchArgumentInternalReal Argument 1 ($num1) is $o['k'] of type \NS6179\Foo but \intdiv() takes int
+%s:58 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:58 PhanUnusedVariable Unused definition of variable $x
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:60 PhanUnusedVariable Unused definition of variable $x
+%s:62 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string(real=string)
+%s:62 PhanUnusedVariable Unused definition of variable $x
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array<int,string>
+%s:64 PhanUnusedVariable Unused definition of variable $x
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int(real=int|string)
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string(real=mixed)
+%s:66 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:66 PhanUnusedVariable Unused definition of variable $k
+%s:69 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $it->current() of type string but \intdiv() takes int
+%s:77 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int(real=mixed)
+%s:77 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type \NS6179\Foo(real=mixed)
+%s:77 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:77 PhanUnusedVariable Unused definition of variable $k
+%s:91 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6179\Foo
+%s:91 PhanUnusedVariable Unused definition of variable $x
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type \NS6179\Foo
+%s:93 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:93 PhanUnusedVariable Unused definition of variable $k
+%s:138 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:138 PhanUnusedVariable Unused definition of variable $x
+%s:148 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int|null|string(real=int|null|string)
+%s:148 PhanUnusedVariable Unused definition of variable $x
+%s:150 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed
+%s:150 PhanUnusedVariable Unused definition of variable $x
+%s:156 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type mixed
+%s:156 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type mixed
+%s:156 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
+%s:156 PhanUnusedVariable Unused definition of variable $k
