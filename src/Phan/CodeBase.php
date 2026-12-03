@@ -702,9 +702,10 @@ class CodeBase
     }
 
     /**
-     * @return ?array<string,true> if non-null, the subset of extensions phan will limit the loading of reflection information to.
+     * @return ?array<string,true> if non-null, the subset of extensions phan will limit the loading of reflection information and bundled stubs to.
+     * @internal
      */
-    private static function getIncludedExtensionSubset(): ?array
+    public static function getIncludedExtensionSubset(): ?array
     {
         $included_extension_subset = Config::getValue('included_extension_subset');
         if (!is_array($included_extension_subset)) {
