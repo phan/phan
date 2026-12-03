@@ -1,7 +1,7 @@
 # Template Annotations Inventory - Phan Internal Stubs
 
 ## Overview
-This document tracks all hand-crafted template annotations in `.phan/internal_stubs/` that MUST be preserved during stub regeneration.
+This document tracks all hand-crafted template annotations in `internal/stubs/` that MUST be preserved during stub regeneration.
 
 Generated: 2025-10-27
 
@@ -60,6 +60,47 @@ class WeakMap implements \ArrayAccess, \IteratorAggregate, \Countable {
 - `offsetExists(object $object)`: `@param TKey $object`
 - `offsetUnset(object $object)`: `@param TKey $object`
 - `getIterator()`: `@return \Iterator<TKey, TValue>`
+
+### ArrayIterator, ArrayObject and SeekableIterator (#5730)
+**Note:** Identical in spl.phan_php and spl_php81.phan_php (apart from the typed constants).
+The template types default to `mixed`, so that classes that extend or implement them without
+`@extends`/`@implements` are not `PhanGenericMissingParameters`, and an `ArrayObject`
+without template arguments is not checked against them.
+
+```php
+/**
+ * @template TKey = mixed
+ * @template TValue = mixed
+ * @implements SeekableIterator<TKey,TValue>
+ * @implements ArrayAccess<TKey,TValue>
+ */
+class ArrayIterator implements \SeekableIterator, \ArrayAccess, \Serializable, \Countable {
+
+/**
+ * @template TKey = mixed
+ * @template TValue = mixed
+ * @implements IteratorAggregate<TKey,TValue>
+ * @implements ArrayAccess<TKey,TValue>
+ */
+class ArrayObject implements \IteratorAggregate, \ArrayAccess, \Serializable, \Countable {
+
+/**
+ * @template TKey = mixed
+ * @template TValue = mixed
+ * @extends Iterator<TKey,TValue>
+ */
+interface SeekableIterator extends \Iterator, \Traversable {
+```
+
+**Method-level annotations (ArrayIterator and ArrayObject):**
+- `__construct(array|object $array, ...)`: `@param array<TKey,TValue>|object $array`
+- `offsetExists(mixed $key)`, `offsetUnset(mixed $key)`: `@param TKey $key`
+- `offsetGet(mixed $key)`: `@param TKey $key`, `@return TValue`
+- `offsetSet(mixed $key, mixed $value)`: `@param TKey|null $key`, `@param TValue $value`
+- `append(mixed $value)`: `@param TValue $value`
+- `getArrayCopy()`: `@return array<TKey,TValue>`
+- ArrayObject only: `exchangeArray(array|object $array)`: `@param array<TKey,TValue>|object $array`, `@return array<TKey,TValue>`; `getIterator()`: `@return ArrayIterator<TKey,TValue>`
+- ArrayIterator only: `current()`: `@return TValue`; `key()`: `@return TKey`
 
 ---
 
