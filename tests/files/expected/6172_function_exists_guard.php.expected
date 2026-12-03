@@ -24,3 +24,6 @@
 %s:135 PhanUndeclaredFunction Call to undeclared function \fallback6172_unguarded() (Did you mean \fallback_unguarded())
 %s:158 PhanUndeclaredFunction Call to undeclared function \foreach6172_nested_unguarded()
 %s:162 PhanUndeclaredFunction Call to undeclared function \foreach6172_unguarded()
+%s:177 PhanUndeclaredFunction Call to undeclared function \key6172_unguarded()
+%s:183 PhanRedundantCondition Redundant attempt to cast function_exists(...) of type Closure(string):bool to truthy
+%s:184 PhanUndeclaredFunction Call to undeclared function \callable6172_unguarded()

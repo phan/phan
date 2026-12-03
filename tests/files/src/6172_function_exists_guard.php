@@ -165,3 +165,23 @@ namespace ForeachGuard6172 {
         }
     }
 }
+
+namespace ArrayKeyGuard6172 {
+    // The type of an array key is inferred before the key itself is analyzed
+    function array_key_guarded(array $values): void {
+        if (function_exists('key6172_guarded')) {
+            $a = [key6172_guarded() => 1];
+            [key6172_guarded() => $b] = $values;
+            echo count($a), $b;
+        }
+        $c = [key6172_unguarded() => 1];
+        echo count($c);
+    }
+
+    // `function_exists(...)` creates a closure, it is not a check
+    function first_class_callable_is_not_a_guard(): void {
+        if (function_exists(...)) {
+            callable6172_unguarded();
+        }
+    }
+}

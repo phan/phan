@@ -511,7 +511,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $key = $node->children['key'];
         if ($key !== null) {
-            $this->analyzeArrayKeyType($key, $node->lineno);
+            // The key is analyzed below, which reports the undeclared functions it calls (unless they are guarded by function_exists())
+            $old_is_inferring = ContextNode::$is_inferring_type_before_analysis;
+            ContextNode::$is_inferring_type_before_analysis = true;
+            try {
+                $this->analyzeArrayKeyType($key, $node->lineno);
+            } finally {
+                ContextNode::$is_inferring_type_before_analysis = $old_is_inferring;
+            }
         }
 
         // With a context that is inside of the node passed

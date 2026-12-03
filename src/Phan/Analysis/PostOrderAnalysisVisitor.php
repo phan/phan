@@ -3354,7 +3354,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return false;
         }
         $args = $cond->children['args'];
-        $arg = $args instanceof Node && \count($args->children) === 1 ? $args->children[0] : null;
+        // (Not `function_exists(...)`, which creates a closure)
+        $arg = $args instanceof Node && $args->kind === ast\AST_ARG_LIST && \count($args->children) === 1 ? $args->children[0] : null;
         return \is_string($arg) && \in_array(\strtolower(\ltrim($arg, '\\')), $names, true);
     }
 
