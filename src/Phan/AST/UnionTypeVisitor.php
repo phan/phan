@@ -2121,8 +2121,9 @@ class UnionTypeVisitor extends AnalysisVisitor
             foreach ($template_type_resolvers as $template_type_resolver) {
                 $template_type_list[] = $template_type_resolver($arg_type_list, $this->context);
             }
-            if (self::isTemplateTypeListOfBareClass($class, $template_type_list)) {
-                // Nothing was inferred: `new ArrayObject()` is `\ArrayObject`, not `\ArrayObject<mixed,mixed>`
+            if (!$type->hasTemplateParameterTypes() && self::isTemplateTypeListOfBareClass($class, $template_type_list)) {
+                // Nothing was inferred: `new ArrayObject()` is `\ArrayObject`, not `\ArrayObject<mixed,mixed>`.
+                // (`new $box()` of a `Box<int> $box` has template parameter types of its own, which are not the ones of the new object)
                 return $type;
             }
 

@@ -138,3 +138,26 @@ function test_written(): void
     $x = written_return();
     '@phan-debug-var $x';
 }
+
+/** @template T */
+class Seeded
+{
+    /** @var T */
+    public $v;
+    /** @param T $v */
+    public function __construct($v)
+    {
+        $this->v = $v;
+    }
+}
+
+/**
+ * @param Seeded<int> $seed
+ * @param mixed $value
+ */
+function test_new_from_object(Seeded $seed, $value): void
+{
+    // Not `\Seeded<int>`: the template parameter types of $seed are not the ones of the new object
+    $x = new $seed($value);
+    '@phan-debug-var $x';
+}
