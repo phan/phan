@@ -1,0 +1,15 @@
+%s:128 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type float
+%s:130 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type float
+%s:132 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type string
+%s:134 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type bool
+%s:136 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type string
+%s:138 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type bool|float
+%s:140 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type float
+%s:142 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type bool
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type bool
+%s:147 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type int
+%s:149 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type bool
+%s:151 PhanDebugAnnotation @phan-debug-var requested for variable $l - it has union type int[]
+%s:153 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type array<int,\Item6185>
+%s:155 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type array<string,\Item6185>
+%s:157 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type array<int,\Item6185>

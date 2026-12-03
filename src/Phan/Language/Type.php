@@ -5187,6 +5187,16 @@ class Type implements Stringable
                 function (UnionType $type, Context $context) use ($code_base, $inner_extractor_closure, $i): UnionType {
                     $result = UnionType::empty();
                     foreach ($type->getTypeSet() as $inner_type) {
+                        if ($inner_type->isObjectWithKnownFQSEN()
+                            && (strcasecmp($inner_type->name, $this->name) !== 0 || strcasecmp($inner_type->namespace, $this->namespace) !== 0)) {
+                            // A subclass or implementer (`Sub` with `(at)extends Box<int>` for `Box<T>`) is converted to
+                            // the type of this class it inherits from, with the template arguments of its declaration.
+                            // (Not when that type has no template arguments but $inner_type does, e.g. `Iterator` for `Generator<int, Foo>`)
+                            $ancestor_type = $this->getInstantiatedAncestorTypeOf($code_base, $inner_type);
+                            if ($ancestor_type && ($ancestor_type->template_parameter_type_list || !$inner_type->template_parameter_type_list)) {
+                                $inner_type = $ancestor_type;
+                            }
+                        }
                         $replacement_type = $inner_type->template_parameter_type_list[$i] ?? null;
                         if (!$replacement_type && $inner_type->isObjectWithKnownFQSEN()
                             && strcasecmp($inner_type->name, $this->name) === 0 && strcasecmp($inner_type->namespace, $this->namespace) === 0) {
@@ -5204,6 +5214,30 @@ class Type implements Stringable
         }
 
         return $closure;
+    }
+
+    /**
+     * Returns the type of the class of this type that the class of $type inherits from (through any number of
+     * parent classes and interfaces), with the template parameter types of the `(at)extends` and `(at)implements`
+     * annotations on the way mapped (`Box<float>` for `Sub` with `(at)extends Box<float>`), or null if the class of
+     * $type does not have the class of this type as an ancestor.
+     */
+    private function getInstantiatedAncestorTypeOf(CodeBase $code_base, Type $type): ?Type
+    {
+        $fqsen = FullyQualifiedClassName::fromType($this);
+        $type_fqsen = FullyQualifiedClassName::fromType($type);
+        if (!$code_base->hasClassWithFQSEN($fqsen) || !$code_base->hasClassWithFQSEN($type_fqsen)) {
+            return null;
+        }
+        $visited = [];
+        return $code_base->getClassByFQSEN($type_fqsen)->getInstantiatedAncestorType(
+            $code_base,
+            $code_base->getClassByFQSEN($fqsen)->getFQSEN(),
+            $type->getTemplateParameterTypeMapWithBounds($code_base),
+            $visited,
+            false,
+            true
+        );
     }
 
     /**

@@ -76,7 +76,7 @@ function test6183($bare, $explicit, $union, $bare_string, $nullable_bare_string,
     '@phan-debug-var $i';
     $j = unwrap_bounded6183($bounded);
     '@phan-debug-var $j';
-    // A subclass is not a type of the generic class without template arguments (the template types are not inferred from it)
+    // A subclass gives the template arguments of its `@extends` annotation (float)
     $k = unwrap_string6183($sub);
     '@phan-debug-var $k';
     return [$a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k];
