@@ -130,3 +130,26 @@ class ByRefHost340
     public static $byRefItems340 = [3, 1];
 }
 echo ByRefHost340::sorted340();
+
+// A class that is only referenced from the body of its own trait is still unreferenced.
+trait OnlyOwnTrait340
+{
+    public function sum340(): void
+    {
+        echo $this->ownProp340, self::OWN_CONST_340, $this->ownMethod340();
+    }
+}
+
+class UnusedHost340
+{
+    use OnlyOwnTrait340;
+
+    /** @var int */
+    public $ownProp340 = 1;
+    public const OWN_CONST_340 = 2;
+
+    public function ownMethod340(): int
+    {
+        return 3;
+    }
+}

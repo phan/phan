@@ -6,3 +6,6 @@ src/340_trait_host_member_references.php:52 PhanWriteOnlyProtectedProperty Possi
 src/340_trait_host_member_references.php:71 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\Unrelated340::hostPrivateMethod340()
 src/340_trait_host_member_references.php:76 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\Unrelated340::hostStaticMethod340()
 src/340_trait_host_member_references.php:104 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\UnrelatedMagic340::magicOnly340()
+src/340_trait_host_member_references.php:137 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\OnlyOwnTrait340::sum340()
+src/340_trait_host_member_references.php:143 PhanUnreferencedClass Possibly zero references to class \NS340\UnusedHost340
+src/340_trait_host_member_references.php:148 PhanReadOnlyPublicProperty Possibly zero write references to public property \NS340\UnusedHost340->ownProp340
