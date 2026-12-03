@@ -1,0 +1,13 @@
+src/340_trait_host_member_references.php:24 PhanReadOnlyPublicProperty Possibly zero write references to public property \NS340\FirstHost340->hostReadProp340
+src/340_trait_host_member_references.php:25 PhanWriteOnlyPublicProperty Possibly zero read references to public property \NS340\FirstHost340->hostWrittenProp340
+src/340_trait_host_member_references.php:41 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\FirstHost340::hostUnusedMethod340()
+src/340_trait_host_member_references.php:51 PhanReadOnlyProtectedProperty Possibly zero write references to protected property \NS340\SecondHost340->hostReadProp340
+src/340_trait_host_member_references.php:52 PhanWriteOnlyProtectedProperty Possibly zero read references to protected property \NS340\SecondHost340->hostWrittenProp340
+src/340_trait_host_member_references.php:71 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\Unrelated340::hostPrivateMethod340()
+src/340_trait_host_member_references.php:76 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\Unrelated340::hostStaticMethod340()
+src/340_trait_host_member_references.php:104 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\UnrelatedMagic340::magicOnly340()
+src/340_trait_host_member_references.php:137 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\OnlyOwnTrait340::sum340()
+src/340_trait_host_member_references.php:143 PhanUnreferencedClass Possibly zero references to class \NS340\UnusedHost340
+src/340_trait_host_member_references.php:148 PhanReadOnlyPublicProperty Possibly zero write references to public property \NS340\UnusedHost340->ownProp340
+src/340_trait_host_member_references.php:160 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\InnerTrait340::inner340()
+src/340_trait_host_member_references.php:171 PhanUnreferencedClass Possibly zero references to class \NS340\UnusedNestedHost340

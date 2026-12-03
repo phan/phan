@@ -409,7 +409,7 @@ class ReferenceCountsAnalyzer
     /**
      * @return list<FullyQualifiedClassName> the traits used by $class, directly or through other traits
      */
-    private static function getTraitFQSENListRecursively(CodeBase $code_base, Clazz $class): array
+    public static function getTraitFQSENListRecursively(CodeBase $code_base, Clazz $class): array
     {
         $result = [];
         $pending = $class->getTraitFQSENList();
