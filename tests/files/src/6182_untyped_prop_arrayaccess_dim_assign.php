@@ -57,3 +57,23 @@ class Test6182 {
         var_dump($c, $s, $i, $u, $m, $n);
     }
 }
+
+class Holder6182 {
+    public $container;
+    public function init(bool $b): void {
+        $this->container = $b ? new Box6182() : [];
+    }
+}
+
+function narrowed6182(Holder6182 $h): void {
+    if ($h->container instanceof Box6182) {
+        // The property of another object, narrowed to the object: no array types are added either
+        $h->container['svc'] = new Svc6182();
+    }
+}
+
+function read6182(Holder6182 $h): void {
+    $c = $h->container;
+    '@phan-debug-var $c';
+    var_dump($c);
+}

@@ -3108,6 +3108,7 @@ class AssignmentVisitor extends AnalysisVisitor
     private function isDimAssignmentToNonNullObject(Node $node): bool
     {
         $type = $this->type_of_property_before_dim_write
+            ?? $this->type_of_variable_property_before_dim_write
             ?? UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node, false);
         return $type->isObject() && !$type->containsNullable();
     }
