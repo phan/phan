@@ -79,6 +79,9 @@ class ContextNode
     /** @var Node|string|float|int|null the node which we're requesting information about. */
     private $node;
 
+    /** @var bool false if getFunctionFromNode() should not report PhanUndeclaredFunction (for type inference that the analysis of the call repeats) */
+    private $report_undeclared_function = true;
+
     /**
      * @param CodeBase $code_base The code base within which we're operating
      * @param Context $context The context in which we are requesting information about the Node.
@@ -1549,8 +1552,9 @@ class ContextNode
      * Yields a list of FunctionInterface objects for the 'expr' of an AST_CALL.
      * @return iterable<mixed, FunctionInterface>
      */
-    public function getFunctionFromNode(bool $return_placeholder_for_undefined = false): iterable
+    public function getFunctionFromNode(bool $return_placeholder_for_undefined = false, bool $report_undeclared_function = true): iterable
     {
+        $this->report_undeclared_function = $report_undeclared_function;
         $expression = $this->node;
         if (!($expression instanceof Node)) {
             if (!\is_string($expression)) {
@@ -1583,7 +1587,7 @@ class ContextNode
                     $this->getFunction($name, false, $return_placeholder_for_undefined),
                 ];
             } catch (IssueException $exception) {
-                if (isset($expression->is_guarded_by_function_exists) && $exception->getIssueInstance()->getIssue()->getType() === Issue::UndeclaredFunction) {
+                if ((!$report_undeclared_function || isset($expression->is_guarded_by_function_exists)) && $exception->getIssueInstance()->getIssue()->getType() === Issue::UndeclaredFunction) {
                     return [];
                 }
                 Issue::maybeEmitInstance(
@@ -1620,7 +1624,7 @@ class ContextNode
             // Only emit UndeclaredFunction if no placeholder was found in the signature map,
             // and the call isn't guarded by function_exists() (see PostOrderAnalysisVisitor::isCallGuardedByFunctionExists())
             // @phan-suppress-next-line PhanUndeclaredProperty, PhanPossiblyUndeclaredProperty set by PostOrderAnalysisVisitor::visitCall()
-            if (!$functions && !isset($this->node->is_guarded_by_function_exists)) {
+            if (!$functions && $this->report_undeclared_function && !isset($this->node->is_guarded_by_function_exists)) {
                 Issue::maybeEmitWithParameters(
                     $this->code_base,
                     $this->context,

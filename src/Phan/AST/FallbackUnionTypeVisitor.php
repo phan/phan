@@ -639,7 +639,7 @@ class FallbackUnionTypeVisitor extends KindVisitorImplementation
                 $this->code_base,
                 $this->context,
                 $expression
-            ))->getFunctionFromNode(true);
+            ))->getFunctionFromNode(true, false);  // The analysis of the call reports an undeclared function
 
             $possible_types = null;
             foreach ($function_list_generator as $function) {

@@ -122,4 +122,19 @@ namespace {
             }
         }
     }
+
+    // The variable's type is inferred again for the negated condition (from the function's stored body), which must not report the guarded call
+    function fallback_guarded(): void {
+        $s = function_exists('fallback6172_guarded') ? @fallback6172_guarded() : false;
+        if (!$s) {
+            echo 'not called';
+        }
+    }
+
+    function fallback_unguarded(): void {
+        $s = fallback6172_unguarded();
+        if (!$s) {
+            echo 'reported once';
+        }
+    }
 }
