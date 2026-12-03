@@ -6841,6 +6841,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                         $argument
                     ))->getOrCreateProperty($property_name, $argument->kind === ast\AST_STATIC_PROP);
                     $property->setHasWriteReference();
+                } catch (TraitHostMemberException $exception) {
+                    // `sort(self::$prop)` in a trait: the call may write the properties of the classes using the trait.
+                    foreach ($exception->members as $member) {
+                        if ($member instanceof Property) {
+                            $member->setHasWriteReference();
+                        }
+                    }
                 } catch (IssueException $exception) {
                     Issue::maybeEmitInstance(
                         $this->code_base,

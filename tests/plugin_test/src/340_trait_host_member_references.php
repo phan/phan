@@ -111,3 +111,22 @@ class UnrelatedMagic340
 (new SecondHost340())->useHostMembers340();
 (new MagicHost340())->useMagic340();
 \var_dump(new Unrelated340(), new UnrelatedMagic340());
+
+// A static property of the using class passed by reference from the trait is written: not read-only.
+trait ByRefTrait340
+{
+    public static function sorted340(): int
+    {
+        \sort(self::$byRefItems340);
+        return \count(self::$byRefItems340);
+    }
+}
+
+class ByRefHost340
+{
+    use ByRefTrait340;
+
+    /** @var list<int> */
+    public static $byRefItems340 = [3, 1];
+}
+echo ByRefHost340::sorted340();
