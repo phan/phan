@@ -1632,10 +1632,11 @@ class ContextNode
     ): Func {
         if ($return_placeholder_for_undefined) {
             $functions = $this->code_base->getPlaceholdersForUndeclaredFunction($function_fqsen);
-            // Only emit UndeclaredFunction if no placeholder was found in the signature map,
-            // and the call isn't guarded by function_exists() (see PostOrderAnalysisVisitor::isCallGuardedByFunctionExists())
+            // A function of the signature map that is not available is reported too (this is reached when ignore_undeclared_functions_with_known_signatures is false),
+            // except exit()/die(): they are AST_CALL nodes in AST version 120, but only functions in PHP 8.4+.
+            // Not reported: a call guarded by function_exists() (see PostOrderAnalysisVisitor::isCallGuardedByFunctionExists())
             // @phan-suppress-next-line PhanUndeclaredProperty, PhanPossiblyUndeclaredProperty set by PostOrderAnalysisVisitor::visitCall()
-            if (!$functions && $this->report_undeclared_function && !isset($this->node->is_guarded_by_function_exists)) {
+            if ((!$functions || !\in_array(\strtolower($function_fqsen->getNamespacedName()), ['exit', 'die'], true)) && $this->report_undeclared_function && !isset($this->node->is_guarded_by_function_exists)) {
                 Issue::maybeEmitWithParameters(
                     $this->code_base,
                     $this->context,
