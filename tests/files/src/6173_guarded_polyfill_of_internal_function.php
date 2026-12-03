@@ -21,6 +21,14 @@ if (!function_exists('str_contains')) {
 }
 var_dump(str_contains('a', 'b', true));
 
+// So is a variadic polyfill
+if (!function_exists('strrev')) {
+    function strrev(string $string, ...$args): string {
+        return $string . implode('', $args);
+    }
+}
+var_dump(strrev('a', '1', '2'));
+
 // Not guarded by its own name
 if (!function_exists('json_encode')) {
     function json_decode($value) {

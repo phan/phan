@@ -120,16 +120,26 @@ class DuplicateFunctionAnalyzer
     /**
      * @return bool whether one of the functions is declared in `if (!function_exists('name'))`, so that only one of the two gets declared.
      * A pair that takes a different number of parameters is still reported: calls are only checked against one of them.
-     * A polyfill of an internal function may leave out optional parameters (polyfills often do): every call that it accepts is accepted by the internal function.
+     * A polyfill of an internal function may leave out optional parameters (polyfills often do), but not add any or be variadic:
+     * every call that it accepts has to be accepted by the internal function.
      */
     private static function isGuardedPair(FunctionInterface $a, FunctionInterface $b): bool
     {
         if ((($a->getPhanFlags() | $b->getPhanFlags()) & Flags::IS_GUARDED_DECLARATION) === 0) {
             return false;
         }
-        return $a->getNumberOfRequiredParameters() === $b->getNumberOfRequiredParameters()
-            && ($a->isPHPInternal() ? $b->getNumberOfParameters() <= $a->getNumberOfParameters()
-                : ($b->isPHPInternal() ? $a->getNumberOfParameters() <= $b->getNumberOfParameters()
-                : $a->getNumberOfParameters() === $b->getNumberOfParameters()));
+        if ($a->getNumberOfRequiredParameters() !== $b->getNumberOfRequiredParameters()) {
+            return false;
+        }
+        if ($a->isPHPInternal() === $b->isPHPInternal()) {
+            return $a->getNumberOfParameters() === $b->getNumberOfParameters();
+        }
+        $polyfill = $a->isPHPInternal() ? $b : $a;
+        foreach ($polyfill->getParameterList() as $parameter) {
+            if ($parameter->isVariadic()) {
+                return false;
+            }
+        }
+        return $polyfill->getNumberOfParameters() <= ($a->isPHPInternal() ? $a : $b)->getNumberOfParameters();
     }
 }
