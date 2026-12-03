@@ -71,6 +71,33 @@ final class BundledStubExtensionSubsetTest extends TestBase
     }
 
     /**
+     * A direct call of a function of an extension that the subset leaves out is reported
+     * (Phan still has its signature), unless it is guarded by function_exists().
+     */
+    public function testDirectCallOfFunctionOutsideSubsetIsReported(): void
+    {
+        if (!\extension_loaded('curl')) {
+            $this->markTestSkipped('The PHP extension curl is not loaded');
+        }
+        $root = $this->createTemporaryFileTree([
+            'src/a.php' => "<?php\n\$c = curl_init();\nif (function_exists('curl_version')) { echo count(curl_version()); }\nexit(0);\n",
+            '.phan/config.php' => '',
+        ]);
+        // (runPhan() replaces the backslash of the function name as well)
+        $undeclared = "src/a.php:2 PhanUndeclaredFunction Call to undeclared function /curl_init()\n";
+        $cases = [
+            'not in subset' => ["'included_extension_subset' => ['core', 'standard', 'spl']", $undeclared],
+            'in subset' => ["'included_extension_subset' => ['core', 'standard', 'spl', 'curl']", ''],
+            'no subset' => ["", ''],
+        ];
+        foreach ($cases as $description => [$config, $expected]) {
+            \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => ['src'], $config];\n");
+            [$stdout, $stderr] = self::runPhan($root);
+            $this->assertSame($expected, $stdout, "$description: $stderr");
+        }
+    }
+
+    /**
      * @return array{0:string,1:string} stdout (with "\n" line endings) and stderr
      */
     private static function runPhan(string $directory): array
