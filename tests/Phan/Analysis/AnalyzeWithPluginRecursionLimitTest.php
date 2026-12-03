@@ -6,6 +6,7 @@ namespace Phan\Tests\Analysis;
 
 use Closure;
 use Phan\Analysis;
+use Phan\BlockAnalysisVisitor;
 use Phan\IssueInstance;
 use Phan\Language\Element\Method;
 use Phan\Language\FQSEN\FullyQualifiedMethodName;
@@ -35,6 +36,9 @@ class C {
     public function m(array $x) {
         '@phan-debug-var $x';
     }
+}
+
+class Child extends C {
 }
 EOT;
 
@@ -66,6 +70,7 @@ EOT;
     public function tearDown(): void
     {
         self::setPhanRecursionDepth(0);
+        (new ReflectionProperty(BlockAnalysisVisitor::class, 'skip_method_nodes'))->setValue(null, null);
         Phan::setIssueCollector(new BufferingCollector());
         parent::tearDown();
     }
@@ -134,6 +139,30 @@ EOT;
         $this->assertSame(["$max: " . self::DEBUG_X], $this->issues);
         $this->assertSame($max, $this->method->getRecursionDepth());
         $this->assertSame($scope, $this->method->getInternalScope());
+    }
+
+    public function testInheritedMethodHasDeclaredParameterTypes(): void
+    {
+        $child_method = $this->code_base->getMethodByFQSEN(FullyQualifiedMethodName::fromFullyQualifiedString('\AnalyzeWithPluginRecursionLimitTest\Child::m'));
+        $this->assertNotSame($this->method, $child_method);
+        $max = Method::getMaxRecursionDepth();
+        self::setPhanRecursionDepth($max);
+        $scopes = [$this->method->getInternalScope(), $child_method->getInternalScope()];
+        $child_method->analyzeWithPluginRecursionLimit($child_method->getContext(), $this->code_base, 1);
+        $this->assertSame(["$max: " . self::DEBUG_X], $this->issues);
+        $this->assertSame($scopes, [$this->method->getInternalScope(), $child_method->getInternalScope()]);
+    }
+
+    public function testMethodNodeMarkedAsAlreadyAnalyzed(): void
+    {
+        $node = $this->method->getNode();
+        $this->assertNotNull($node);
+        BlockAnalysisVisitor::markMethodNodeAsAlreadyAnalyzed($node);
+        $this->analyzeWithPluginRecursionLimit(1);
+        $this->assertSame(['0: ' . self::DEBUG_X], $this->issues, 'The body is analyzed although the node is marked');
+        $skip_method_nodes = (new ReflectionProperty(BlockAnalysisVisitor::class, 'skip_method_nodes'))->getValue();
+        $this->assertInstanceOf(\WeakMap::class, $skip_method_nodes);
+        $this->assertTrue($skip_method_nodes->offsetExists($node), 'The mark is left for the next analysis by Phan');
     }
 
     public function testPluginLimitStopsRecursion(): void

@@ -186,6 +186,7 @@ trait Analyzable
      *
      * The parameters have their declared types in the body, also when Phan's depth is not 0
      * (where PreOrderAnalysisVisitor leaves the parameters in the scope as the caller set them, for an analysis with the types of the arguments).
+     * A method node that Phan marked as already analyzed (BlockAnalysisVisitor::markMethodNodeAsAlreadyAnalyzed()) is analyzed, and stays marked for Phan.
      * Like analyze(), this does nothing in quick mode, or for a closure with `use` variables.
      */
     public function analyzeWithPluginRecursionLimit(Context $context, CodeBase $code_base, int $max_depth): Context
@@ -198,22 +199,31 @@ trait Analyzable
         if ($definition_node->kind === \ast\AST_CLOSURE && isset($definition_node->children['uses'])) {
             return $context;
         }
+        // PreOrderAnalysisVisitor::visitMethod() uses the scope of the method of the class of $context (e.g. of the parent class for an inherited method)
+        $owner = $definition_node->kind === \ast\AST_METHOD && $context->isInClassScope()
+            ? $context->getClassInScope($code_base)->getMethodByName($code_base, (string)$definition_node->children['name'])
+            : $this;
         $original_scope = null;
         if (self::$recursion_depth !== 0) {
-            $original_scope = $this->getInternalScope();
+            $original_scope = $owner->getInternalScope();
             $scope = clone $original_scope;
-            foreach ($this->getParameterList() as $parameter) {
+            foreach ($owner->getParameterList() as $parameter) {
                 $scope->addVariable($parameter->cloneForFunctionScope());
             }
-            $this->setInternalScope($scope);
+            $owner->setInternalScope($scope);
         }
+        // Analyze a method node that Phan marked as already analyzed (the mark is for Phan's own next analysis of the node, so it is put back)
+        $was_marked = BlockAnalysisVisitor::shouldSkipMethodNode($definition_node);
         self::$plugin_recursion_depth++;
         try {
             return (new BlockAnalysisVisitor($code_base, clone($context)))->__invoke($definition_node);
         } finally {
             self::$plugin_recursion_depth--;
             if ($original_scope) {
-                $this->setInternalScope($original_scope);
+                $owner->setInternalScope($original_scope);
+            }
+            if ($was_marked) {
+                BlockAnalysisVisitor::markMethodNodeAsAlreadyAnalyzed($definition_node);
             }
         }
     }
