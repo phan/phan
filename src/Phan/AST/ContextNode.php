@@ -80,6 +80,16 @@ class ContextNode
     /** @var Node|string|float|int|null the node which we're requesting information about. */
     private $node;
 
+    /** @var bool false if getFunctionFromNode() should not report PhanUndeclaredFunction (for type inference that the analysis of the call repeats) */
+    private $report_undeclared_function = true;
+
+    /**
+     * @var bool true while the type of an expression is inferred before the expression itself is analyzed (the iterable of a `foreach`):
+     * getFunctionFromNode() does not report PhanUndeclaredFunction then, the analysis of the call does.
+     * @internal
+     */
+    public static $is_inferring_type_before_analysis = false;
+
     /**
      * @param CodeBase $code_base The code base within which we're operating
      * @param Context $context The context in which we are requesting information about the Node.
@@ -1550,8 +1560,12 @@ class ContextNode
      * Yields a list of FunctionInterface objects for the 'expr' of an AST_CALL.
      * @return iterable<mixed, FunctionInterface>
      */
-    public function getFunctionFromNode(bool $return_placeholder_for_undefined = false): iterable
+    public function getFunctionFromNode(bool $return_placeholder_for_undefined = false, bool $report_undeclared_function = true): iterable
     {
+        if (self::$is_inferring_type_before_analysis) {
+            $report_undeclared_function = false;
+        }
+        $this->report_undeclared_function = $report_undeclared_function;
         $expression = $this->node;
         if (!($expression instanceof Node)) {
             if (!\is_string($expression)) {
@@ -1584,6 +1598,9 @@ class ContextNode
                     $this->getFunction($name, false, $return_placeholder_for_undefined),
                 ];
             } catch (IssueException $exception) {
+                if ((!$report_undeclared_function || isset($expression->is_guarded_by_function_exists)) && $exception->getIssueInstance()->getIssue()->getType() === Issue::UndeclaredFunction) {
+                    return [];
+                }
                 Issue::maybeEmitInstance(
                     $this->code_base,
                     $this->context,
@@ -1615,8 +1632,10 @@ class ContextNode
     ): Func {
         if ($return_placeholder_for_undefined) {
             $functions = $this->code_base->getPlaceholdersForUndeclaredFunction($function_fqsen);
-            // Only emit UndeclaredFunction if no placeholder was found in the signature map
-            if (!$functions) {
+            // Only emit UndeclaredFunction if no placeholder was found in the signature map,
+            // and the call isn't guarded by function_exists() (see PostOrderAnalysisVisitor::isCallGuardedByFunctionExists())
+            // @phan-suppress-next-line PhanUndeclaredProperty, PhanPossiblyUndeclaredProperty set by PostOrderAnalysisVisitor::visitCall()
+            if (!$functions && $this->report_undeclared_function && !isset($this->node->is_guarded_by_function_exists)) {
                 Issue::maybeEmitWithParameters(
                     $this->code_base,
                     $this->context,

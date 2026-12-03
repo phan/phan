@@ -398,7 +398,7 @@ class InferPureVisitor extends AnalysisVisitor
                 $this->code_base,
                 $this->context,
                 $expr
-            ))->getFunctionFromNode(true);
+            ))->getFunctionFromNode(true, false);  // The analysis of the call reports an undeclared function
 
             foreach ($function_list_generator as $function) {
                 $this->checkCalledFunction($node, $function);
