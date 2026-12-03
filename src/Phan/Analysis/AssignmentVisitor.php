@@ -1466,6 +1466,9 @@ class AssignmentVisitor extends AnalysisVisitor
                 }
             }
             $first_class = $class_list[0];
+            if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $first_class, $expr_node, TraitUsingClasses::PROPERTY_WRITE, $property_name)) {
+                return $this->context;
+            }
             $this->emitIssueWithSuggestion(
                 Issue::UndeclaredProperty,
                 $node->lineno ?? 0,
@@ -3262,6 +3265,9 @@ class AssignmentVisitor extends AnalysisVisitor
             // `class-string<I>`, whose implementing class may declare it.
             if ($class_node_context->isInterfaceWithUnknownStaticMembers($clazz)) {
                 continue;
+            }
+            if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $clazz, $node->children['class'], TraitUsingClasses::STATIC_PROPERTY, $property_name)) {
+                break;
             }
             $this->emitIssue(
                 Issue::UndeclaredStaticProperty,

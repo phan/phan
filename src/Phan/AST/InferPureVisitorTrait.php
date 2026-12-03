@@ -30,7 +30,6 @@ trait InferPureVisitorTrait
     {
         foreach ($node->children as $c) {
             if ($c instanceof Node) {
-                // @phan-suppress-next-line PhanUndeclaredMethod
                 $this->__invoke($c);
             }
         }

@@ -10,6 +10,7 @@ use ast\Node;
 use Error;
 use Exception;
 use Phan\Analysis\ConditionVisitor;
+use Phan\Analysis\TraitUsingClasses;
 use Phan\CodeBase;
 use Phan\Config;
 use Phan\Exception\CodeBaseException;
@@ -1363,6 +1364,12 @@ class ContextNode
             );
         }
 
+        // `self::m()` in a method with `$this` can call an instance method (or `__call`).
+        $kind = $is_static && !$this->context->getScope()->hasVariableWithName('this') ? TraitUsingClasses::STATIC_METHOD : TraitUsingClasses::METHOD;
+        if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $first_class, $node->children['expr'] ?? $node->children['class'] ?? null, $kind, $method_name)) {
+            throw new NodeException($node, "Every class using the trait has the method $method_name");
+        }
+
         // Figure out an FQSEN for the method we couldn't find
         $method_fqsen = FullyQualifiedMethodName::make(
             $first_class->getFQSEN(),
@@ -2311,6 +2318,11 @@ class ContextNode
                 $suggestion = IssueFixSuggester::suggestSimilarProperty($this->code_base, $this->context, $class, $property_name, $is_static);
             }
 
+            $kind = $is_static ? TraitUsingClasses::STATIC_PROPERTY : ($is_known_assignment ? TraitUsingClasses::PROPERTY_WRITE : TraitUsingClasses::PROPERTY);
+            if (isset($class) && \count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class, $expr_node, $kind, $property_name)) {
+                // Not a plain NodeException: getOrCreateProperty() still creates its placeholder for this one.
+                throw new UnanalyzableException($node, "Every class using the trait has the property $property_name");
+            }
             if (!($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF_IN_ISSET_EMPTY)) {
                 if ($is_static) {
                     throw new IssueException(
@@ -2858,6 +2870,9 @@ class ContextNode
 
         // If no class is found, we'll emit the error elsewhere
         if ($class_fqsen) {
+            if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class_list[0], $node->children['class'], TraitUsingClasses::CONSTANT, $constant_name)) {
+                throw new NodeException($node, "Every class using the trait has the constant $constant_name");
+            }
             $class_constant_fqsen = FullyQualifiedClassConstantName::make($class_fqsen, $constant_name);
             throw new IssueException(
                 Issue::fromType(Issue::UndeclaredConstantOfClass)(
