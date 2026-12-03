@@ -1,4 +1,4 @@
-%s:14 PhanParamTooFewInternal Call with 1 arg(s) to \str_contains(string $haystack, string $needle) which requires 2 arg(s)
-%s:14 PhanTypeSuspiciousEcho Suspicious argument str_contains('a') of type bool for an echo/print statement
-%s:18 PhanRedefineFunctionInternal Function json_decode defined at %s:18 was previously defined internally
-%s:23 PhanRedefineFunctionInternal Function strlen defined at %s:23 was previously defined internally
+%s:14 PhanParamTooFewInternal Call with 0 arg(s) to \bin2hex(string $string) which requires 1 arg(s)
+%s:18 PhanRedefineFunctionInternal Function str_contains defined at %s:18 was previously defined internally
+%s:26 PhanRedefineFunctionInternal Function json_decode defined at %s:26 was previously defined internally
+%s:31 PhanRedefineFunctionInternal Function strlen defined at %s:31 was previously defined internally

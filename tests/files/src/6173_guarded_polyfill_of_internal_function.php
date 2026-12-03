@@ -1,17 +1,25 @@
 <?php
-// A polyfill of an internal function in `if (!function_exists('name'))` does not redefine it, also when its optional parameters differ.
+// A polyfill of an internal function in `if (!function_exists('name'))` does not redefine it, also when it leaves out optional parameters.
 if (!function_exists('json_encode')) {
     function json_encode($value) {
         return serialize($value);
     }
 }
+if (!function_exists('bin2hex')) {
+    function bin2hex(string $string): string {
+        return $string;
+    }
+}
+// Calls are still checked against the internal function
+echo json_encode([1], 0, 512), bin2hex();
+
+// A polyfill with more parameters than the internal function is reported: the call below would otherwise be accepted
 if (!function_exists('str_contains')) {
     function str_contains(string $haystack, string $needle, bool $extra = false): bool {
         return $extra || strpos($haystack, $needle) !== false;
     }
 }
-// Calls are still checked against the internal function
-echo json_encode([1], 0, 512), str_contains('a');
+var_dump(str_contains('a', 'b', true));
 
 // Not guarded by its own name
 if (!function_exists('json_encode')) {
