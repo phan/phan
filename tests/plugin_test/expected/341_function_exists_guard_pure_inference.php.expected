@@ -1,0 +1,1 @@
+src/341_function_exists_guard_pure_inference.php:10 PhanUndeclaredFunction Call to undeclared function \undeclared341_unguarded()

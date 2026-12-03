@@ -3260,7 +3260,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     public function visitCall(Node $node): Context
     {
         $expression = $node->children['expr'];
-        if ($expression instanceof Node && $expression->kind === ast\AST_NAME && $this->isCallGuardedByFunctionExists($node, $expression)) {
+        if ($expression instanceof Node && $expression->kind === ast\AST_NAME && self::isCallGuardedByFunctionExists($this->code_base, $this->context, $this->parent_node_list, $node, $expression)) {
             // Read by ContextNode, which does not report PhanUndeclaredFunction for this call (for every visitor that resolves it).
             // @phan-suppress-next-line PhanUndeclaredProperty
             $expression->is_guarded_by_function_exists = true;
@@ -3302,16 +3302,18 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * in the statements of `if (C)`/`elseif (C)`, in `C ? <here> : ...`, or in `C && <here>`,
      * where C is `function_exists('name')` or a chain of `&&` with that call as an operand.
      * This does not look beyond the enclosing function, method, closure, arrow function or class.
+     * @param list<Node> $parent_node_list the ancestors of $node ($node may also be a node that contains the call, such as the `foreach` that iterates over its result)
+     * @internal
      */
-    private function isCallGuardedByFunctionExists(Node $node, Node $name_node): bool
+    public static function isCallGuardedByFunctionExists(CodeBase $code_base, Context $context, array $parent_node_list, Node $node, Node $name_node): bool
     {
         $name = $name_node->children['name'];
         if (!\is_string($name)) {
             return false;
         }
-        $namespace = \ltrim($this->context->getNamespace(), '\\');
+        $namespace = \ltrim($context->getNamespace(), '\\');
         if ($name_node->flags & flags\NAME_NOT_FQ) {
-            if (\str_contains($name, '\\') || $this->context->hasNamespaceMapFor(flags\USE_FUNCTION, $name)) {
+            if (\str_contains($name, '\\') || $context->hasNamespaceMapFor(flags\USE_FUNCTION, $name)) {
                 return false;
             }
             // An unqualified call in a namespace calls the namespaced function if it exists, and the global function otherwise.
@@ -3321,8 +3323,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $names = \array_map('strtolower', $names);
         $child = $node;
-        for ($i = \count($this->parent_node_list) - 1; $i >= 0; $child = $this->parent_node_list[$i--]) {
-            $parent = $this->parent_node_list[$i];
+        for ($i = \count($parent_node_list) - 1; $i >= 0; $child = $parent_node_list[$i--]) {
+            $parent = $parent_node_list[$i];
             $cond = match ($parent->kind) {
                 ast\AST_FUNC_DECL, ast\AST_METHOD, ast\AST_CLOSURE, ast\AST_ARROW_FUNC, ast\AST_CLASS => false,
                 ast\AST_IF_ELEM => $parent->children['stmts'] === $child ? $parent->children['cond'] : null,
@@ -3333,7 +3335,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if ($cond === false) {
                 return false;
             }
-            if ($cond instanceof Node && $this->isFunctionExistsCheck($cond, $names)) {
+            if ($cond instanceof Node && self::isFunctionExistsCheck($code_base, $context, $cond, $names)) {
                 return true;
             }
         }
@@ -3344,13 +3346,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Returns true if $cond is `function_exists('name')` for a name of $names (lowercase), or a chain of `&&` with such an operand.
      * @param list<string> $names
      */
-    private function isFunctionExistsCheck(Node $cond, array $names): bool
+    private static function isFunctionExistsCheck(CodeBase $code_base, Context $context, Node $cond, array $names): bool
     {
         if ($cond->kind === ast\AST_BINARY_OP && $cond->flags === flags\BINARY_BOOL_AND) {
-            return ($cond->children['left'] instanceof Node && $this->isFunctionExistsCheck($cond->children['left'], $names)) ||
-                ($cond->children['right'] instanceof Node && $this->isFunctionExistsCheck($cond->children['right'], $names));
+            return ($cond->children['left'] instanceof Node && self::isFunctionExistsCheck($code_base, $context, $cond->children['left'], $names)) ||
+                ($cond->children['right'] instanceof Node && self::isFunctionExistsCheck($code_base, $context, $cond->children['right'], $names));
         }
-        if ($cond->kind !== ast\AST_CALL || ConditionVisitor::getGlobalFunctionName($cond, $this->context, $this->code_base) !== 'function_exists') {
+        if ($cond->kind !== ast\AST_CALL || ConditionVisitor::getGlobalFunctionName($cond, $context, $code_base) !== 'function_exists') {
             return false;
         }
         $args = $cond->children['args'];

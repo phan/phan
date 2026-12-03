@@ -1578,6 +1578,14 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $expr_node = $node->children['expr'];
 
+        if ($expr_node instanceof Node && $expr_node->kind === ast\AST_CALL) {
+            $name_node = $expr_node->children['expr'];
+            if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && PostOrderAnalysisVisitor::isCallGuardedByFunctionExists($code_base, $context, $this->parent_node_list, $node, $name_node)) {
+                // The type of the call is inferred below, before the call itself is analyzed (which would mark it)
+                $name_node->is_guarded_by_function_exists = true;
+            }
+        }
+
         $has_at_least_one_iteration = false;
         $expression_union_type = UnionTypeVisitor::unionTypeFromNode(
             $code_base,

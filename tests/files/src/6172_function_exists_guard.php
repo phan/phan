@@ -138,3 +138,19 @@ namespace {
         }
     }
 }
+
+namespace ForeachGuard6172 {
+    // The type of the iterated call is inferred before the call itself is analyzed
+    function foreach_guarded(): void {
+        if (function_exists('foreach6172_guarded')) {
+            foreach (foreach6172_guarded() as $value) {
+                echo $value;
+            }
+        }
+        if (function_exists('foreach6172_other')) {
+            foreach (foreach6172_unguarded() as $value) {
+                echo $value;
+            }
+        }
+    }
+}
