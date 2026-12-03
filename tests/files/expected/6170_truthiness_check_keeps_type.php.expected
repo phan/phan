@@ -15,6 +15,6 @@
 %s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\NS6170\Foo(real=?\NS6170\Foo)
 %s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \NS6170\Foo(real=\NS6170\Foo)
 %s:29 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type null(real=null)
-%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false(real=?''|?'0'|?0|?0.0|?array{}|?false|?non-empty-mixed)
+%s:36 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false(real=mixed|non-empty-mixed)
 %s:37 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 0(real=0)
 %s:38 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false(real=?''|?'0'|?0|?0.0|?\NS6170\Foo|?array{}|?false)
