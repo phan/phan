@@ -579,6 +579,63 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A small application whose autoload paths miss its pages and entry points (YOURLS: `includes/` is autoloaded, `admin/`, `user/`
+     * and `yourls-*.php` are not) gets them too; with most of its files autoloaded, it does not.
+     *
+     * @param list<string> $expected_dirs
+     * @param list<string> $expected_files
+     * @dataProvider smallApplicationProvider
+     */
+    public function testSmallApplicationWithPartialAutoload(int $autoloaded, array $expected_dirs, array $expected_files, string $expected_output): void
+    {
+        $tree = [
+            'composer.json' => self::json([
+                'type' => 'project',
+                'autoload' => ['classmap' => ['includes/']],
+                'config' => ['vendor-dir' => 'includes/vendor'],
+            ]),
+            'includes/vendor/composer/installed.json' => self::json(['packages' => [], 'dev' => true, 'dev-package-names' => []]),
+            'yourls-api.php' => "<?php\n",
+            'yourls-go.php' => "<?php\n",
+            'yourls-loader.php' => "<?php\n",
+            'yourls-infos.php' => "<?php\n",
+        ];
+        for ($i = 0; $i < $autoloaded; $i++) {
+            $tree["includes/functions-$i.php"] = "<?php\n";
+        }
+        for ($i = 0; $i < 6; $i++) {
+            $tree["admin/page-$i.php"] = "<?php\n";
+            $tree["user/config-$i.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame($expected_dirs, $settings['directory_list'], $output);
+        $this->assertSame($expected_files, $settings['file_list'], $output);
+        $this->assertSame(['includes/vendor/', '.phan/'], $settings['exclude_analysis_directory_list'], $output);
+        if ($expected_output !== '') {
+            $this->assertStringContainsString($expected_output, $output);
+        } else {
+            $this->assertStringNotContainsString('Using the top-level directories', $output);
+        }
+    }
+
+    /**
+     * @return array<string,array{0:int,1:list<string>,2:list<string>,3:string}>
+     */
+    public static function smallApplicationProvider(): array
+    {
+        return [
+            '16 of 32 autoloaded' => [
+                16,
+                ['admin', 'includes', 'user'],
+                ['yourls-api.php', 'yourls-go.php', 'yourls-infos.php', 'yourls-loader.php'],
+                'because the autoload paths of composer.json have only 16 of the 32 PHP files of the project',
+            ],
+            '100 of 116 autoloaded' => [100, ['includes'], [], ''],
+        ];
+    }
+
+    /**
      * @dataProvider determinePHPVersionRangeProvider
      */
     public function testDeterminePHPVersionRange(?string $expected_target, ?string $expected_minimum, string $constraint, string $running): void

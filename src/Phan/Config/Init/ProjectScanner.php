@@ -73,8 +73,11 @@ final class ProjectScanner
     /** The discovery of directories is used when the autoload paths cover less than this share of the PHP files of the project */
     public const MINIMUM_AUTOLOAD_COVERAGE = 2 / 3;
 
-    /** ... and at least this many PHP files are not covered */
-    public const MINIMUM_UNCOVERED_FILES = 50;
+    /**
+     * ... and at least this many PHP files are not covered: a handful of uncovered files (a front controller, a script) doesn't add
+     * every top-level directory, but a small application whose autoload paths miss its entry points and pages (YOURLS: 18 of 50) is discovered
+     */
+    public const MINIMUM_UNCOVERED_FILES = 10;
 
     /** The most files that are followed from the files of autoload.files */
     public const MAX_FOLLOWED_FILES = 200;
