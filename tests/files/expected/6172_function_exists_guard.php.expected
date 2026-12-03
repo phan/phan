@@ -1,0 +1,23 @@
+%s:23 PhanUndeclaredFunction Call to undeclared function \NS6172\fq6172_e()
+%s:26 PhanUndeclaredFunction Call to undeclared function \global6172_f()
+%s:30 PhanUndeclaredFunction Call to undeclared function \NS6172\Sub\qualified6172_g()
+%s:33 PhanUndeclaredFunction Call to undeclared function \Other6172\imported6172()
+%s:71 PhanUndeclaredFunction Call to undeclared function \declined6172_else()
+%s:74 PhanUndeclaredFunction Call to undeclared function \declined6172_different_name()
+%s:77 PhanUndeclaredFunction Call to undeclared function \declined6172_or()
+%s:79 PhanUndeclaredFunction Call to undeclared function \declined6172_or_expr()
+%s:81 PhanUndeclaredFunction Call to undeclared function \declined6172_negated()
+%s:83 PhanUndeclaredFunction Call to undeclared function \declined6172_ternary_false()
+%s:84 PhanUndeclaredFunction Call to undeclared function \declined6172_short_ternary()
+%s:86 PhanUndeclaredFunction Call to undeclared function \declined6172_variable()
+%s:89 PhanUndeclaredFunction Call to undeclared function \declined6172_constant()
+%s:92 PhanUndeclaredFunction Call to undeclared function \declined6172_is_callable()
+%s:95 PhanUnusedVariable Unused definition of variable $c
+%s:96 PhanUndeclaredFunction Call to undeclared function \declined6172_closure()
+%s:98 PhanUndeclaredFunction Call to undeclared function \declined6172_closure()
+%s:98 PhanUnusedVariable Unused definition of variable $d
+%s:101 PhanUndeclaredFunctionInCallable Call to undeclared function declined6172_in_callable in callable
+%s:101 PhanUnusedVariable Unused definition of variable $e
+%s:110 PhanUndeclaredFunction Call to undeclared function \declined6172_early_return() (Did you mean \declined_early_return())
+%s:117 PhanUndeclaredFunction Call to undeclared function \declined6172_function_boundary() (Did you mean \declined6172_function_boundary_user())
+%s:121 PhanUndeclaredFunction Call to undeclared function \declined6172_function_boundary() (Did you mean \declined6172_function_boundary_user())

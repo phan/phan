@@ -1583,6 +1583,9 @@ class ContextNode
                     $this->getFunction($name, false, $return_placeholder_for_undefined),
                 ];
             } catch (IssueException $exception) {
+                if (isset($expression->is_guarded_by_function_exists) && $exception->getIssueInstance()->getIssue()->getType() === Issue::UndeclaredFunction) {
+                    return [];
+                }
                 Issue::maybeEmitInstance(
                     $this->code_base,
                     $this->context,
@@ -1614,8 +1617,10 @@ class ContextNode
     ): Func {
         if ($return_placeholder_for_undefined) {
             $functions = $this->code_base->getPlaceholdersForUndeclaredFunction($function_fqsen);
-            // Only emit UndeclaredFunction if no placeholder was found in the signature map
-            if (!$functions) {
+            // Only emit UndeclaredFunction if no placeholder was found in the signature map,
+            // and the call isn't guarded by function_exists() (see PostOrderAnalysisVisitor::isCallGuardedByFunctionExists())
+            // @phan-suppress-next-line PhanUndeclaredProperty, PhanPossiblyUndeclaredProperty set by PostOrderAnalysisVisitor::visitCall()
+            if (!$functions && !isset($this->node->is_guarded_by_function_exists)) {
                 Issue::maybeEmitWithParameters(
                     $this->code_base,
                     $this->context,
