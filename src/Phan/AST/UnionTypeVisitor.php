@@ -2121,6 +2121,10 @@ class UnionTypeVisitor extends AnalysisVisitor
             foreach ($template_type_resolvers as $template_type_resolver) {
                 $template_type_list[] = $template_type_resolver($arg_type_list, $this->context);
             }
+            if (self::isTemplateTypeListOfBareClass($class, $template_type_list)) {
+                // Nothing was inferred: `new ArrayObject()` is `\ArrayObject`, not `\ArrayObject<mixed,mixed>`
+                return $type;
+            }
 
             // Create a new type that assigns concrete
             // types to template type identifiers.
@@ -2138,6 +2142,31 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return UnionType::of($type_set, $real_type_set);
+    }
+
+    /**
+     * Returns true if each type of $template_type_list (from `new $class(...)`) is `mixed`, and is what the class type
+     * without template parameter types gives that template type: a default of `mixed`, or no default and no bound.
+     * @param list<UnionType> $template_type_list
+     */
+    private static function isTemplateTypeListOfBareClass(Clazz $class, array $template_type_list): bool
+    {
+        $default_map = $class->getTemplateTypeDefaultMap();
+        $is_mixed = static function (UnionType $union_type): bool {
+            $types = $union_type->getTypeSet();
+            return \count($types) === 1 && \get_class(\reset($types)) === MixedType::class;
+        };
+        foreach (\array_values($class->getTemplateTypeMap()) as $i => $template_type) {
+            $argument = $template_type_list[$i] ?? null;
+            if (!$argument || !$is_mixed($argument)) {
+                return false;
+            }
+            $bare_type = $default_map[$template_type->getName()] ?? $template_type->getBoundUnionType();
+            if ($bare_type && !$bare_type->isEmpty() && !$is_mixed($bare_type)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
