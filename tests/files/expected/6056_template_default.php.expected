@@ -54,7 +54,7 @@
 %s:280 PhanUnusedVariable Unused definition of variable $r
 %s:302 PhanDebugAnnotation @phan-debug-var requested for variable $box - it has union type \NS6056\DefaultBox<int>(real=\NS6056\DefaultBox<int>)
 %s:302 PhanUnusedVariable Unused definition of variable $box
-%s:304 PhanDebugAnnotation @phan-debug-var requested for variable $box - it has union type \NS6056\NoDefaultBox<mixed>(real=\NS6056\NoDefaultBox<mixed>)
+%s:304 PhanDebugAnnotation @phan-debug-var requested for variable $box - it has union type \NS6056\NoDefaultBox(real=\NS6056\NoDefaultBox)
 %s:304 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \NS6056\NoDefaultBox defined at %s:298
 %s:304 PhanUnusedVariable Unused definition of variable $box
 %s:346 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
