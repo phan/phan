@@ -1,0 +1,6 @@
+%s:45 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Box6182
+%s:47 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \Box6182
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type array|array<string,int>
+%s:51 PhanDebugAnnotation @phan-debug-var requested for variable $u - it has union type array<string,int>
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type \Box6182|array|array<string,\Svc6182>
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type ?\Box6182|array<string,string>
