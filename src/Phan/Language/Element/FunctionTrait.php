@@ -1294,6 +1294,19 @@ trait FunctionTrait
     }
 
     /**
+     * Forgets the lists of parameter types that this was already analyzed with (see analyzeWithNewParams()).
+     * Called before pass 2 of --analyze-twice, which reports the issues: the issues of pass 1 are discarded,
+     * and the types that the body uses may have changed since.
+     */
+    public function clearCheckedParameterListHashes(): void
+    {
+        if ($this->checked_parameter_list_hashes) {
+            $this->bumpStateVersion();
+            $this->checked_parameter_list_hashes = [];
+        }
+    }
+
+    /**
      * analyzeWithNewParams is called only when the quick_mode config is false.
      * The new types are inferred based on the caller's types.
      * As an optimization, this refrains from re-analyzing the method/function it has already been analyzed for those param types
