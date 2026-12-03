@@ -8,6 +8,6 @@
 %s:73 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type int
 %s:75 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type mixed
 %s:77 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type \Countable
-%s:80 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:80 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type float
 %s:98 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
 %s:98 PhanUnusedVariable Unused definition of variable $x
