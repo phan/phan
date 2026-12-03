@@ -1,0 +1,5 @@
+%s:16 PhanImpossibleTypeComparison Impossible attempt to check if $i of type int is identical to [] of type array{}
+%s:16 PhanImpossibleTypeComparison Impossible attempt to check if $t of type \Traversable is identical to [] of type array{}
+%s:16 PhanImpossibleTypeComparison Impossible attempt to check if [] of type array{} is identical to $s of type string
+%s:16 PhanTypeComparisonToArray \Traversable to array comparison
+%s:16 PhanTypeComparisonToArray int to array comparison
