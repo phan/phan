@@ -86,6 +86,7 @@ final class BundledStubExtensionSubsetTest extends TestBase
         \fclose($pipes[2]);
         \proc_close($process);
         $lines = \preg_split('/\R/', $stdout) ?: [];
-        return [\implode("\n", $lines), $stderr];
+        // Windows prints src\\a.php
+        return [\str_replace("\\\\", "/", \implode("\n", $lines)), $stderr];
     }
 }
