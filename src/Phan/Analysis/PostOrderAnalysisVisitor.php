@@ -44,6 +44,7 @@ use Phan\Language\Element\Property;
 use Phan\Language\Element\Variable;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\FQSEN\FullyQualifiedFunctionLikeName;
+use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\Language\FQSEN\FullyQualifiedGlobalConstantName;
 use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Type;
@@ -3300,7 +3301,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     /**
      * Returns true if the call $node of the function named by $name_node is only reached when `function_exists('name')` is true:
      * in the statements of `if (C)`/`elseif (C)`, in `C ? <here> : ...`, or in `C && <here>`,
-     * where C is `function_exists('name')` or a chain of `&&` with that call as an operand.
+     * where C is `function_exists('name')` or a chain of `&&` with that call as an operand,
+     * or after an earlier statement `if (!C) { return; }` of an enclosing statement list (see isAfterEarlyExitGuard()).
      * This does not look beyond the enclosing function, method, closure, arrow function or class.
      */
     private function isCallGuardedByFunctionExists(Node $node, Node $name_node): bool
@@ -3319,10 +3321,17 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         } else {
             $names = [\ltrim(($name_node->flags & flags\NAME_RELATIVE) && $namespace !== '' ? "$namespace\\$name" : $name, '\\')];
         }
+        $original_names = $names;
         $names = \array_map('strtolower', $names);
         $child = $node;
+        // The enclosing statement lists, each with the statement of it that contains the call
+        $stmt_lists = [];
         for ($i = \count($this->parent_node_list) - 1; $i >= 0; $child = $this->parent_node_list[$i--]) {
             $parent = $this->parent_node_list[$i];
+            if ($parent->kind === ast\AST_STMT_LIST) {
+                $stmt_lists[] = [$parent, $child];
+                continue;
+            }
             $cond = match ($parent->kind) {
                 ast\AST_FUNC_DECL, ast\AST_METHOD, ast\AST_CLOSURE, ast\AST_ARROW_FUNC, ast\AST_CLASS => false,
                 ast\AST_IF_ELEM => $parent->children['stmts'] === $child ? $parent->children['cond'] : null,
@@ -3331,13 +3340,106 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 default => null,
             };
             if ($cond === false) {
-                return false;
+                break;
             }
             if ($cond instanceof Node && $this->isFunctionExistsCheck($cond, $names)) {
                 return true;
             }
         }
+        return $stmt_lists && !$this->isAnyFunctionDeclared($original_names) && $this->isAfterEarlyExitGuard($stmt_lists, $names);
+    }
+
+    /**
+     * @param list<string> $names function names without a leading backslash, as the call spells them
+     * (not lowercase: the first FQSEN created for a name is the one that issues render)
+     */
+    private function isAnyFunctionDeclared(array $names): bool
+    {
+        foreach ($names as $name) {
+            try {
+                if ($this->code_base->hasFunctionWithFQSEN(FullyQualifiedFunctionName::fromFullyQualifiedString('\\' . $name))) {
+                    return true;
+                }
+            } catch (FQSENException) {
+            }
+        }
         return false;
+    }
+
+    /**
+     * Returns true if a statement before the one containing the call in one of $stmt_lists is
+     * `if (!function_exists('name')) { ...; return; }` (or a chain of `||` with such an operand) without `else`/`elseif`,
+     * where the statements of the `if` never fall through (return, throw, exit, continue, break),
+     * or `if (function_exists('name')) {} else { ...; return; }`, which is what ASTSimplifier makes of the former.
+     * Not when a label is declared between that statement and the call (`goto` may skip the check).
+     * Checked only for calls of functions that are not declared, because it looks at every earlier statement.
+     * @param list<array{0:Node,1:Node}> $stmt_lists the enclosing statement lists, each with its statement that contains the call
+     * @param list<string> $names
+     */
+    private function isAfterEarlyExitGuard(array $stmt_lists, array $names): bool
+    {
+        foreach ($stmt_lists as [$stmts, $stmt]) {
+            $index = \array_search($stmt, $stmts->children, true);
+            if (!\is_int($index)) {
+                continue;
+            }
+            for ($i = 0; $i < $index; $i++) {
+                $prev = $stmts->children[$i] ?? null;
+                if (!$prev instanceof Node || $prev->kind !== ast\AST_IF) {
+                    continue;
+                }
+                [$elem, $else] = $prev->children + [null, null];
+                if (!$elem instanceof Node || \count($prev->children) > 2) {
+                    continue;
+                }
+                $cond = $elem->children['cond'];
+                if (!$cond instanceof Node) {
+                    continue;
+                }
+                if ($else instanceof Node) {
+                    // `if (!C) {X}` as rewritten by ASTSimplifier (simplify_ast): `if (C) {} else {X}`
+                    $then = $elem->children['stmts'];
+                    $body = $else->children['stmts'];
+                    $guards = $else->children['cond'] === null && $then instanceof Node && !$then->children && $this->isFunctionExistsCheck($cond, $names);
+                } else {
+                    $body = $elem->children['stmts'];
+                    $guards = $this->isNegatedFunctionExistsCheck($cond, $names);
+                }
+                if ($guards && $body instanceof Node && BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($body) &&
+                    !self::containsLabel(\array_slice($stmts->children, $i + 1, $index - $i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if a label is declared in $nodes: `goto` may jump there without passing the statements before it.
+     * @param array<mixed,mixed> $nodes
+     */
+    private static function containsLabel(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            if ($node instanceof Node && ($node->kind === ast\AST_LABEL || self::containsLabel($node->children))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if $cond is `!C` where C is accepted by isFunctionExistsCheck(), or a chain of `||` with such an operand.
+     * @param list<string> $names
+     */
+    private function isNegatedFunctionExistsCheck(Node $cond, array $names): bool
+    {
+        if ($cond->kind === ast\AST_BINARY_OP && $cond->flags === flags\BINARY_BOOL_OR) {
+            return ($cond->children['left'] instanceof Node && $this->isNegatedFunctionExistsCheck($cond->children['left'], $names)) ||
+                ($cond->children['right'] instanceof Node && $this->isNegatedFunctionExistsCheck($cond->children['right'], $names));
+        }
+        $expr = $cond->kind === ast\AST_UNARY_OP && $cond->flags === flags\UNARY_BOOL_NOT ? $cond->children['expr'] : null;
+        return $expr instanceof Node && $this->isFunctionExistsCheck($expr, $names);
     }
 
     /**

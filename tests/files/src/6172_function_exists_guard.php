@@ -103,11 +103,11 @@ namespace {
         echo $a, $b;
     }
 
-    function declined_early_return(): void {
-        if (!function_exists('declined6172_early_return')) {
+    function guarded_early_return(): void {
+        if (!function_exists('guarded6172_early_return')) {
             return;
         }
-        declined6172_early_return();
+        guarded6172_early_return();
     }
 
     const DECLINED6172_CONSTANT = 'declined6172_constant';
