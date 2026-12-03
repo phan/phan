@@ -1,0 +1,2 @@
+%s:17 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
+%s:21 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)

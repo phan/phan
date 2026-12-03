@@ -155,7 +155,15 @@ final class AlwaysReturnPlugin extends PluginV3 implements
         $returnUnion = $function->getUnionType();
         $unionTypes = $returnUnion->getTypeSet();
         $isNeverReturn = count($unionTypes) === 1 && $unionTypes[0] instanceof NeverType;
-        if ($isNeverReturn && !BlockExitStatusChecker::willFunctionBodyUnconditionallyNeverReturn($stmts_list, $code_base, $function->getContext())) {
+        // For `fn (): never => expr`, check whether the expression of the implicit return never completes
+        $never_checked_node = $stmts_list;
+        if ($stmts_list->kind === ast\AST_RETURN) {
+            $expr = $stmts_list->children['expr'];
+            if ($expr instanceof Node) {
+                $never_checked_node = $expr;
+            }
+        }
+        if ($isNeverReturn && !BlockExitStatusChecker::willFunctionBodyUnconditionallyNeverReturn($never_checked_node, $code_base, $function->getContext())) {
             if (!$function->checkHasSuppressIssueAndIncrementCount('PhanPluginNeverReturnFunction')) {
                 self::emitIssue(
                     $code_base,
