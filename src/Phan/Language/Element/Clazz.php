@@ -4732,13 +4732,14 @@ class Clazz extends AddressableElement
     ): int {
         $count = parent::getReferenceCount($code_base);
 
+        // A reference from the body of a trait that this class uses is a reference from the class itself.
+        $own_fqsens = \array_merge([$this->fqsen], $this->trait_fqsen_list);
+
         /**
          * A function that maps a list of elements to the
          * total reference count for all elements
          * @param array<string,AddressableElement> $list
          */
-        // A reference from the body of a trait that this class uses is a reference from the class itself.
-        $own_fqsens = \array_merge([$this->fqsen], $this->getTraitFQSENList());
         $list_count = static function (array $list) use ($own_fqsens): int {
             return \array_reduce($list, static function (
                 int $count,
