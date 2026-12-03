@@ -85,15 +85,23 @@ final class TraitUsingClasses
         }
         if ($kind <= self::STATIC_METHOD) {
             if ($class->hasMethodWithName($code_base, $name, true)) {
-                return self::isAccessible($class, $class->getMethodByName($code_base, $name));
+                $method = $class->getMethodByName($code_base, $name);
+                // A static call from a static method needs a static method.
+                if (self::isAccessible($class, $method) && ($kind === self::METHOD || $method->isStatic())) {
+                    return true;
+                }
             }
-            return $class->hasMethodWithName($code_base, $kind === self::METHOD ? '__call' : '__callStatic', true);
+            // `@phan-forbid-undeclared-magic-methods` is honored by these.
+            return $kind === self::METHOD ? $class->allowsCallingUndeclaredInstanceMethod($code_base) : $class->allowsCallingUndeclaredStaticMethod($code_base);
         }
         if ($class->hasPropertyWithName($code_base, $name)) {
             $property = $class->getPropertyByName($code_base, $name);
-            return $property->isStatic() === ($kind === self::STATIC_PROPERTY) && self::isAccessible($class, $property);
+            if (self::isAccessible($class, $property)) {
+                return $property->isStatic() === ($kind === self::STATIC_PROPERTY);
+            }
         }
-        return $kind !== self::STATIC_PROPERTY && $class->hasMethodWithName($code_base, $kind === self::PROPERTY ? '__get' : '__set', true);
+        return $kind !== self::STATIC_PROPERTY && !$class->getForbidUndeclaredMagicProperties($code_base)
+            && $class->hasMethodWithName($code_base, $kind === self::PROPERTY ? '__get' : '__set', true);
     }
 
     /**

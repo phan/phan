@@ -13,3 +13,9 @@
 %s:213 PhanUndeclaredConstantOfClass Reference to undeclared class constant \TraitHostMembers6171\UsesPrivate6171::INHERITED_PRIVATE_CONST
 %s:213 PhanUndeclaredMethod Call to undeclared method \TraitHostMembers6171\UsesPrivate6171::inheritedPrivate
 %s:213 PhanUndeclaredProperty Reference to undeclared property \TraitHostMembers6171\UsesPrivate6171->inheritedPrivateProp
+%s:231 PhanUndeclaredMethod Call to undeclared method \TraitHostMembers6171\T6171::typo
+%s:231 PhanUndeclaredProperty Reference to undeclared property \TraitHostMembers6171\T6171->typoProp
+%s:231 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\T6171::typo2
+%s:232 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\T6171::inst
+%s:237 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\U6171::viaCallBad
+%s:238 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\U6171::viaCall2

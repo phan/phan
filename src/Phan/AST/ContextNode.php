@@ -1364,7 +1364,8 @@ class ContextNode
             );
         }
 
-        $kind = $is_static ? TraitUsingClasses::STATIC_METHOD : TraitUsingClasses::METHOD;
+        // `self::m()` in a method with `$this` can call an instance method (or `__call`).
+        $kind = $is_static && !$this->context->getScope()->hasVariableWithName('this') ? TraitUsingClasses::STATIC_METHOD : TraitUsingClasses::METHOD;
         if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $first_class, $node->children['expr'] ?? $node->children['class'] ?? null, $kind, $method_name)) {
             throw new NodeException($node, "Every class using the trait has the method $method_name");
         }

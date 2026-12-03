@@ -222,3 +222,18 @@ class PrivateHost6171 extends PrivateBase6171
         return 1;
     }
 }
+
+// Restricted magic handlers, static calls from static methods, private members of an ancestor with a magic handler.
+/** @phan-forbid-undeclared-magic-methods
+ *  @phan-forbid-undeclared-magic-properties */
+class F6171 { use T6171; public function __call(string $n, array $a): int { return 1; } public static function __callStatic(string $n, array $a): int { return 1; } public function __get(string $n): int { return 1; } public function inst(): int { return 1; } public static function stat(): int { return 1; } }
+trait T6171 {
+    public function a(): int { return $this->typo() + self::typo2() + $this->typoProp + self::inst() + self::stat(); } // 3 reports
+    public static function s(): int { return self::inst() + self::stat() + static::inst(); } // 2 reports
+}
+class P6171 { private function hidden(): int { return 1; } private int $hp = 1; }
+class G6171 extends P6171 { use U6171; public function __call(string $n, array $a): int { return 1; } public function __get(string $n): int { return 1; } }
+trait U6171 {
+    public function a(): int { $f = fn() => self::viaCall(); $g = static fn() => self::viaCallBad(); return $this->hidden() + $this->hp + self::viaCall() + $f() + $g(); } // 1 report: viaCallBad
+    public static function s(): int { return self::viaCall2(); } // report: no __callStatic
+}
