@@ -1,0 +1,1 @@
+%s:3 PhanParamTooManyInternal Call with 2 arg(s) to \xdebug_info(string $category = unknown) which only takes 1 arg(s). This would throw an ArgumentCountError.
