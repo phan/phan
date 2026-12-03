@@ -4739,7 +4739,7 @@ class Clazz extends AddressableElement
          */
         // A reference from the body of a trait that this class uses is a reference from the class itself.
         $own_fqsens = \array_merge([$this->fqsen], $this->getTraitFQSENList());
-        $list_count = function (array $list) use ($own_fqsens): int {
+        $list_count = static function (array $list) use ($own_fqsens): int {
             return \array_reduce($list, static function (
                 int $count,
                 ClassElement $element
