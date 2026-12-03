@@ -1300,10 +1300,8 @@ trait FunctionTrait
      */
     public function clearCheckedParameterListHashes(): void
     {
-        if ($this->checked_parameter_list_hashes) {
-            $this->bumpStateVersion();
-            $this->checked_parameter_list_hashes = [];
-        }
+        $this->bumpStateVersion();
+        $this->checked_parameter_list_hashes = [];
     }
 
     /**

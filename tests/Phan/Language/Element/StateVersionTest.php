@@ -161,6 +161,7 @@ final class StateVersionTest extends CodeBaseAwareTestBase
             'inheritRealParameterDefaults' => static fn(Method $m) => $m->inheritRealParameterDefaults(),
             'setRealReturnType' => static fn(Method $m) => $m->setRealReturnType(self::intType()),
             'clearParameterList' => static fn(Method $m) => $m->clearParameterList(),
+            'clearCheckedParameterListHashes' => static fn(Method $m) => $m->clearCheckedParameterListHashes(),
             'setPHPDocParameterTypeMap' => static fn(Method $m) => $m->setPHPDocParameterTypeMap(['x' => self::intType()]),
             'recordOutputReferenceParamName' => static fn(Method $m) => $m->recordOutputReferenceParamName('x'),
             'setParamOutType' => static fn(Method $m) => $m->setParamOutType('x', self::intType()),
