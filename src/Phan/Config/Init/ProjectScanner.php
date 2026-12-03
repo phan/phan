@@ -82,6 +82,13 @@ final class ProjectScanner
     /** The most files that are followed from the files of autoload.files */
     public const MAX_FOLLOWED_FILES = 200;
 
+    /**
+     * The files in the `composer` directory of the vendor directory that declare classes which Composer makes available to every project
+     * (Composer\InstalledVersions of Composer 2, and Composer\Autoload\ClassLoader, which vendor/autoload.php returns).
+     * (Not autoload_real.php or autoload_static.php: their class names contain a hash, and platform_check.php runs code)
+     */
+    public const COMPOSER_CLASS_FILES = ['ClassLoader.php', 'InstalledVersions.php'];
+
     /** @var string the absolute project directory, with `/` as the separator */
     private string $root;
 
@@ -1515,9 +1522,12 @@ final class ProjectScanner
             \sort($this->vendor_files, \SORT_STRING);
             return;
         }
-        if ($installed && \is_file($this->absolute($vendor_dir) . '/composer/InstalledVersions.php')) {
-            // Composer 2 makes the class Composer\InstalledVersions available to every project
-            $files[$vendor_dir . '/composer/InstalledVersions.php'] = true;
+        if ($installed) {
+            foreach (self::COMPOSER_CLASS_FILES as $file) {
+                if (\is_file($this->absolute($vendor_dir) . '/composer/' . $file)) {
+                    $files[$vendor_dir . '/composer/' . $file] = true;
+                }
+            }
         }
         [$this->vendor_directories, $this->vendor_files] = \Phan\Config\Initializer::filterDirectoryAndFileList(self::stringKeys($directories), self::stringKeys($files), $this->getParsedExtensions());
     }
