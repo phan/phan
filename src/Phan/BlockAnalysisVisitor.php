@@ -171,7 +171,11 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         self::$skip_method_nodes[$node] = true;
     }
 
-    private static function shouldSkipMethodNode(Node $node): bool
+    /**
+     * Returns true (and removes the mark) if the given method node was marked with markMethodNodeAsAlreadyAnalyzed()
+     * @internal
+     */
+    public static function shouldSkipMethodNode(Node $node): bool
     {
         if (self::$skip_method_nodes === null) {
             return false;
