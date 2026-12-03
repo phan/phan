@@ -3371,6 +3371,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * `if (!function_exists('name')) { ...; return; }` (or a chain of `||` with such an operand) without `else`/`elseif`,
      * where the statements of the `if` never fall through (return, throw, exit, continue, break),
      * or `if (function_exists('name')) {} else { ...; return; }`, which is what ASTSimplifier makes of the former.
+     * Not when a label is declared between that statement and the call (`goto` may skip the check).
      * Checked only for calls of functions that are not declared, because it looks at every earlier statement.
      * @param list<array{0:Node,1:Node}> $stmt_lists the enclosing statement lists, each with its statement that contains the call
      * @param list<string> $names
@@ -3382,7 +3383,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if (!\is_int($index)) {
                 continue;
             }
-            foreach (\array_slice($stmts->children, 0, $index) as $prev) {
+            for ($i = 0; $i < $index; $i++) {
+                $prev = $stmts->children[$i] ?? null;
                 if (!$prev instanceof Node || $prev->kind !== ast\AST_IF) {
                     continue;
                 }
@@ -3403,9 +3405,24 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     $body = $elem->children['stmts'];
                     $guards = $this->isNegatedFunctionExistsCheck($cond, $names);
                 }
-                if ($guards && $body instanceof Node && BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($body)) {
+                if ($guards && $body instanceof Node && BlockExitStatusChecker::willUnconditionallySkipRemainingStatements($body) &&
+                    !self::containsLabel(\array_slice($stmts->children, $i + 1, $index - $i))) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if a label is declared in $nodes: `goto` may jump there without passing the statements before it.
+     * @param array<mixed,mixed> $nodes
+     */
+    private static function containsLabel(array $nodes): bool
+    {
+        foreach ($nodes as $node) {
+            if ($node instanceof Node && ($node->kind === ast\AST_LABEL || self::containsLabel($node->children))) {
+                return true;
             }
         }
         return false;

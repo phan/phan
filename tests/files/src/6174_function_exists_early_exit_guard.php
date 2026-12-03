@@ -152,3 +152,41 @@ namespace {
     }
     accepted6174_global();
 }
+
+namespace Goto6174 {
+    // A label between the guard and the call: goto may skip the check
+    function label_after_guard(bool $skip): void {
+        if ($skip) {
+            goto invoke;
+        }
+        if (!function_exists('declined6174_goto')) {
+            return;
+        }
+        invoke:
+        declined6174_goto();
+    }
+    function nested_label_after_guard(bool $skip): void {
+        if ($skip) {
+            goto inner;
+        }
+        if (!function_exists('declined6174_goto_nested')) {
+            return;
+        }
+        if (rand(0, 1)) {
+            inner:
+            echo 'x';
+        }
+        declined6174_goto_nested();
+    }
+    // A label before the guard does not matter
+    function label_before_guard(): void {
+        start:
+        if (!function_exists('accepted6174_goto')) {
+            return;
+        }
+        if (rand(0, 1)) {
+            goto start;
+        }
+        accepted6174_goto();
+    }
+}

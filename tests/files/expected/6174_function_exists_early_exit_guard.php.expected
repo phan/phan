@@ -12,3 +12,5 @@
 %s:130 PhanUndeclaredFunction Call to undeclared function \declined6174_sibling_block()
 %s:137 PhanUndeclaredFunction Call to undeclared function \declined6174_maybe_exit()
 %s:145 PhanUndeclaredFunction Call to undeclared function \declined6174_function_boundary() (Did you mean \declined6174_function_boundary_user())
+%s:166 PhanUndeclaredFunction Call to undeclared function \declined6174_goto()
+%s:179 PhanUndeclaredFunction Call to undeclared function \declined6174_goto_nested()
