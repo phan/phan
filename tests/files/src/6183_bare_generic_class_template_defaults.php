@@ -81,3 +81,20 @@ function test6183($bare, $explicit, $union, $bare_string, $nullable_bare_string,
     '@phan-debug-var $k';
     return [$a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k];
 }
+
+/**
+ * @template U = int
+ * @param stringdefault6183<U> $box written in another case than the class
+ * @return U
+ */
+function unwrap_other_case6183($box)
+{
+    throw new \Exception(\get_class($box));
+}
+
+function test_other_case6183(StringDefault6183 $bare): void
+{
+    // Class names are case-insensitive: still the default of the class (string)
+    $x = unwrap_other_case6183($bare);
+    '@phan-debug-var $x';
+}

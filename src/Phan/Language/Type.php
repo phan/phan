@@ -5188,7 +5188,8 @@ class Type implements Stringable
                     $result = UnionType::empty();
                     foreach ($type->getTypeSet() as $inner_type) {
                         $replacement_type = $inner_type->template_parameter_type_list[$i] ?? null;
-                        if (!$replacement_type && $inner_type->isObjectWithKnownFQSEN() && $inner_type->hasSameNamespaceAndName($this)) {
+                        if (!$replacement_type && $inner_type->isObjectWithKnownFQSEN()
+                            && strcasecmp($inner_type->name, $this->name) === 0 && strcasecmp($inner_type->namespace, $this->namespace) === 0) {
                             // A type of this class without a template argument for this position (`Box` for `Box<T>`) gives the
                             // template type its default, else its bound, else mixed.
                             $replacement_type = \array_values($inner_type->getTemplateParameterTypeMapWithBounds($code_base))[$i] ?? null;
