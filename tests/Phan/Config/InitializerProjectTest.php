@@ -1789,6 +1789,47 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * Composer's vendor/composer/ClassLoader.php (Composer\Autoload\ClassLoader, which vendor/autoload.php returns) is parsed like
+     * InstalledVersions.php when it exists, and the other files of vendor/composer are not.
+     *
+     * @dataProvider composerClassFilesProvider
+     * @param list<string> $composer_files the files in vendor/composer besides installed.json
+     * @param list<string> $expected_file_list
+     */
+    public function testComposerClassFilesAreParsed(array $composer_files, array $expected_file_list): void
+    {
+        $tree = [
+            'composer.json' => self::json(['require' => ['acme/lib' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/']]],
+            ])),
+            'vendor/acme/lib/src/L.php' => "<?php\n",
+        ];
+        foreach ($composer_files as $file) {
+            $tree["vendor/composer/$file"] = "<?php\n";
+        }
+        [$settings, $output] = $this->runInit($this->createTemporaryFileTree($tree));
+        $this->assertSame($expected_file_list, $settings['file_list'], $output);
+        $this->assertSame(['vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
+    }
+
+    /** @return array<string,array{0:list<string>,1:list<string>}> */
+    public static function composerClassFilesProvider(): array
+    {
+        $other_files = ['autoload_real.php', 'autoload_static.php', 'platform_check.php'];
+        return [
+            'ClassLoader.php and InstalledVersions.php' => [
+                \array_merge(['ClassLoader.php', 'InstalledVersions.php'], $other_files),
+                ['vendor/composer/ClassLoader.php', 'vendor/composer/InstalledVersions.php'],
+            ],
+            'only InstalledVersions.php' => [\array_merge(['InstalledVersions.php'], $other_files), ['vendor/composer/InstalledVersions.php']],
+            'only ClassLoader.php' => [\array_merge(['ClassLoader.php'], $other_files), ['vendor/composer/ClassLoader.php']],
+            'neither' => [$other_files, []],
+        ];
+    }
+
+    /**
      * A directory that --init-analyze-dir requests is never excluded, also when it is the tests directory of a package
      * (the vendor tests pattern is dropped, not replaced by the same pattern).
      *
