@@ -237,3 +237,7 @@ trait U6171 {
     public function a(): int { $f = fn() => self::viaCall(); $g = static fn() => self::viaCallBad(); return $this->hidden() + $this->hp + self::viaCall() + $f() + $g(); } // 1 report: viaCallBad
     public static function s(): int { return self::viaCall2(); } // report: no __callStatic
 }
+class S6171 { use V6171; public function inst(): int { return 1; } public static function __callStatic(string $n, array $a): int { return 1; } }
+trait V6171 {
+    public static function s(): int { return self::inst() + self::viaCallStatic(); } // inst() is reported: __callStatic is not used for an accessible instance method
+}

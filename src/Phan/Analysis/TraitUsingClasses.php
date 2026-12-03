@@ -86,9 +86,9 @@ final class TraitUsingClasses
         if ($kind <= self::STATIC_METHOD) {
             if ($class->hasMethodWithName($code_base, $name, true)) {
                 $method = $class->getMethodByName($code_base, $name);
-                // A static call from a static method needs a static method.
-                if (self::isAccessible($class, $method) && ($kind === self::METHOD || $method->isStatic())) {
-                    return true;
+                if (self::isAccessible($class, $method)) {
+                    // A static call from a static method needs a static method: PHP does not try `__callStatic` then.
+                    return $kind === self::METHOD || $method->isStatic();
                 }
             }
             // `@phan-forbid-undeclared-magic-methods` is honored by these.

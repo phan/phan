@@ -19,3 +19,4 @@
 %s:232 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\T6171::inst
 %s:237 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\U6171::viaCallBad
 %s:238 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\U6171::viaCall2
+%s:242 PhanUndeclaredStaticMethod Static call to undeclared method \TraitHostMembers6171\V6171::inst
