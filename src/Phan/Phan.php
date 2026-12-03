@@ -151,6 +151,15 @@ class Phan implements IgnoredFilesFilterInterface
             self::setIssueCollector($real_collector);
         }
 
+        // Analyze the bodies of functions and methods with the types of the arguments again in pass 2:
+        // what pass 1 found there was discarded with the issues of pass 1.
+        foreach ($code_base->getFunctionMap() as $function) {
+            $function->clearCheckedParameterListHashes();
+        }
+        foreach ($code_base->getMethodSetWithoutLazyEntries() as $method) {
+            $method->clearCheckedParameterListHashes();
+        }
+
         // Reorder files for pass 2: producers before consumers
         $pass2_file_list = $convergence_worklist->reorderForPass2($file_list);
         $pass2_file_count = count($pass2_file_list);
