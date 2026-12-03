@@ -1217,6 +1217,7 @@ class Phan implements IgnoredFilesFilterInterface
             $stubs = $default_config['autoload_internal_extension_signatures'];
         }
 
+        $included_extension_subset = CodeBase::getIncludedExtensionSubset();
         foreach ($stubs as $extension_name => $path_to_extension) {
             $extension_name = (string)$extension_name;
 
@@ -1232,6 +1233,9 @@ class Phan implements IgnoredFilesFilterInterface
 
             if (!is_string($path_to_extension)) {
                 throw new \InvalidArgumentException("Invalid autoload_internal_extension_signatures: path for $extension_name is not a string: value: " . var_representation($path_to_extension));
+            }
+            if (self::isBundledStubExcludedByExtensionSubset($extension_name, $path_to_extension, $included_extension_subset, $default_config['autoload_internal_extension_signatures'])) {
+                continue;
             }
             $path_to_extension = Config::projectPath($path_to_extension);
             if (!is_file($path_to_extension)) {
@@ -1253,5 +1257,25 @@ class Phan implements IgnoredFilesFilterInterface
 
             Analysis::parseFile($code_base, $path_to_extension, false, null, true);
         }
+    }
+
+    /**
+     * Returns true if the stub $path for $extension_name is one of Phan's bundled stubs
+     * and `included_extension_subset` declares that the extension is not available.
+     * (A stub that the user configured in `autoload_internal_extension_signatures` is always loaded.)
+     *
+     * @param ?array<string,true> $included_extension_subset the normalized subset from CodeBase::getIncludedExtensionSubset()
+     * @param array<string,string> $bundled_stubs the bundled stub paths, from Config::getDefaultInternalStubConfiguration()
+     * @internal
+     */
+    public static function isBundledStubExcludedByExtensionSubset(string $extension_name, string $path, ?array $included_extension_subset, array $bundled_stubs): bool
+    {
+        if ($included_extension_subset === null || isset($included_extension_subset[\strtolower($extension_name)])) {
+            return false;
+        }
+        // Compare directories rather than paths: the bundled file chosen for an extension (e.g. pcntl) depends on target_php_version,
+        // which may have changed after Config::setValue() merged the bundled defaults into the user's config.
+        $bundled_path = $bundled_stubs[$extension_name] ?? null;
+        return $bundled_path !== null && \dirname($path) === \dirname($bundled_path);
     }
 }

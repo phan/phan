@@ -20,6 +20,7 @@ use Phan\Analysis\ParentConstructorCalledAnalyzer;
 use Phan\Analysis\PostOrderAnalysisVisitor;
 use Phan\Analysis\PropertyHookAnalyzer;
 use Phan\Analysis\PropertyTypesAnalyzer;
+use Phan\Analysis\ReferenceCountsAnalyzer;
 use Phan\AST\ASTReverter;
 use Phan\AST\ASTSimplifier;
 use Phan\AST\InferValue;
@@ -4732,18 +4733,21 @@ class Clazz extends AddressableElement
     ): int {
         $count = parent::getReferenceCount($code_base);
 
+        // A reference from the body of a trait that this class uses (also through another trait) is a reference from the class itself.
+        $own_fqsens = \array_merge([$this->fqsen], ReferenceCountsAnalyzer::getTraitFQSENListRecursively($code_base, $this));
+
         /**
          * A function that maps a list of elements to the
          * total reference count for all elements
          * @param array<string,AddressableElement> $list
          */
-        $list_count = function (array $list): int {
-            return \array_reduce($list, function (
+        $list_count = static function (array $list) use ($own_fqsens): int {
+            return \array_reduce($list, static function (
                 int $count,
                 ClassElement $element
-            ): int {
+            ) use ($own_fqsens): int {
                 foreach ($element->reference_list as $reference) {
-                    if ($reference instanceof Context && $reference->getClassFQSENOrNull() === $this->fqsen) {
+                    if ($reference instanceof Context && \in_array($reference->getClassFQSENOrNull(), $own_fqsens, true)) {
                         continue;
                     }
                     $count++;

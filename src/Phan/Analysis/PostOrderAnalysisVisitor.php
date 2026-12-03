@@ -29,6 +29,7 @@ use Phan\Exception\IssueException;
 use Phan\Exception\NodeException;
 use Phan\Exception\NullsafeShortCircuitException;
 use Phan\Exception\RecursionDepthException;
+use Phan\Exception\TraitHostMemberException;
 use Phan\Issue;
 use Phan\IssueFixSuggester;
 use Phan\Language\Context;
@@ -2098,6 +2099,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $this->context,
                 $exception->getIssueInstance()
             );
+        } catch (TraitHostMemberException $exception) {
+            // `self::C` in a trait: the constants of the classes using the trait are referenced.
+            $exception->addReferences($this->context);
         } catch (Exception) {
             // Swallow any other types of exceptions. We'll log the errors
             // elsewhere.
@@ -5211,7 +5215,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // If we can't figure out the class for this method
             // call, cry YOLO and mark every method with that
             // name with a reference.
-            if (Config::get_track_references()
+            if ($e instanceof TraitHostMemberException) {
+                // `self::m()` in a trait: only the methods of the classes using the trait are referenced.
+                $e->addReferences($this->context);
+            } elseif (Config::get_track_references()
                 && Config::getValue('dead_code_detection_prefer_false_negative')
             ) {
                 foreach ($this->code_base->getMethodSetByName(
@@ -5514,7 +5521,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         } catch (NullsafeShortCircuitException) {
             // The call is part of a chain that PHP short-circuits to null: it never happens, so it references no method.
             return $this->context;
-        } catch (NodeException) {
+        } catch (NodeException $e) {
             // We already checked for NonClassMethodCall.
             // A receiver such as `?object` has no known class, but its null part is still worth a strict warning,
             // the same as for `?SomeClass`.
@@ -5524,7 +5531,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // If we can't figure out the class for this method
             // call, cry YOLO and mark every method with that
             // name with a reference.
-            if (Config::get_track_references()
+            if ($e instanceof TraitHostMemberException) {
+                // `$this->m()` in a trait: only the methods of the classes using the trait are referenced.
+                $e->addReferences($this->context);
+            } elseif (Config::get_track_references()
                 && Config::getValue('dead_code_detection_prefer_false_negative')
             ) {
                 foreach ($this->code_base->getMethodSetByName(
@@ -6156,6 +6166,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // We'll check out some reasons it might not exist
             // before logging the issue
             $exception_or_null = $exception;
+        } catch (TraitHostMemberException $exception) {
+            // `$this->prop` in a trait: the properties of the classes using the trait are referenced.
+            if (Config::get_track_references()) {
+                foreach ($exception->members as $member) {
+                    if ($member instanceof Property) {
+                        $this->trackPropertyReference($member, $node);
+                    }
+                }
+            }
         } catch (Exception) {
             // Swallow any exceptions. We'll catch it later.
         }
@@ -6888,6 +6907,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                         $argument
                     ))->getOrCreateProperty($property_name, $argument->kind === ast\AST_STATIC_PROP);
                     $property->setHasWriteReference();
+                } catch (TraitHostMemberException $exception) {
+                    // `sort(self::$prop)` in a trait: the call may write the properties of the classes using the trait.
+                    foreach ($exception->members as $member) {
+                        if ($member instanceof Property) {
+                            $member->setHasWriteReference();
+                        }
+                    }
                 } catch (IssueException $exception) {
                     Issue::maybeEmitInstance(
                         $this->code_base,

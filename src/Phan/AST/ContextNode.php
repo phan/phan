@@ -20,6 +20,7 @@ use Phan\Exception\IssueException;
 use Phan\Exception\NodeException;
 use Phan\Exception\NullsafeShortCircuitException;
 use Phan\Exception\RecursionDepthException;
+use Phan\Exception\TraitHostMemberException;
 use Phan\Exception\UnanalyzableException;
 use Phan\Exception\UnanalyzableMagicPropertyException;
 use Phan\Issue;
@@ -1369,8 +1370,8 @@ class ContextNode
 
         // `self::m()` in a method with `$this` can call an instance method (or `__call`).
         $kind = $is_static && !$this->context->getScope()->hasVariableWithName('this') ? TraitUsingClasses::STATIC_METHOD : TraitUsingClasses::METHOD;
-        if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $first_class, $node->children['expr'] ?? $node->children['class'] ?? null, $kind, $method_name)) {
-            throw new NodeException($node, "Every class using the trait has the method $method_name");
+        if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $first_class, $node->children['expr'] ?? $node->children['class'] ?? null, $kind, $method_name, $members)) {
+            throw new TraitHostMemberException($node, "Every class using the trait has the method $method_name", $members);
         }
 
         // Figure out an FQSEN for the method we couldn't find
@@ -2328,9 +2329,9 @@ class ContextNode
             }
 
             $kind = $is_static ? TraitUsingClasses::STATIC_PROPERTY : ($is_known_assignment ? TraitUsingClasses::PROPERTY_WRITE : TraitUsingClasses::PROPERTY);
-            if (isset($class) && \count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class, $expr_node, $kind, $property_name)) {
+            if (isset($class) && \count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class, $expr_node, $kind, $property_name, $members)) {
                 // Not a plain NodeException: getOrCreateProperty() still creates its placeholder for this one.
-                throw new UnanalyzableException($node, "Every class using the trait has the property $property_name");
+                throw new TraitHostMemberException($node, "Every class using the trait has the property $property_name", $members);
             }
             if (!($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF_IN_ISSET_EMPTY)) {
                 if ($is_static) {
@@ -2879,8 +2880,8 @@ class ContextNode
 
         // If no class is found, we'll emit the error elsewhere
         if ($class_fqsen) {
-            if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class_list[0], $node->children['class'], TraitUsingClasses::CONSTANT, $constant_name)) {
-                throw new NodeException($node, "Every class using the trait has the constant $constant_name");
+            if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $class_list[0], $node->children['class'], TraitUsingClasses::CONSTANT, $constant_name, $members)) {
+                throw new TraitHostMemberException($node, "Every class using the trait has the constant $constant_name", $members);
             }
             $class_constant_fqsen = FullyQualifiedClassConstantName::make($class_fqsen, $constant_name);
             throw new IssueException(
