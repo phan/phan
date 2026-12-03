@@ -1,0 +1,5 @@
+%s:38 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
+%s:39 PhanSyntaxReturnStatementInNever Syntax error: function Closure(int $x) : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
+%s:40 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
+%s:41 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
+%s:48 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)

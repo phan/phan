@@ -2432,6 +2432,13 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     {
         $expr = $node->children['expr'];
         if ($real_type->isNeverType()) {
+            // `fn (): never => throw ...`: the implicit return is never reached.
+            // (PHP 8.1 rejects every arrow function with the return type never at compile time)
+            if ($expr instanceof Node && Config::get_closest_minimum_target_php_version_id() >= 80200
+                && $this->isImplicitReturnOfArrowFunc($node)
+                && BlockExitStatusChecker::willUnconditionallyNeverReturn($expr, $this->code_base, $this->context)) {
+                return false;
+            }
             $this->emitIssue(
                 Issue::SyntaxReturnStatementInNever,
                 $expr->lineno ?? $node->lineno,
@@ -2467,6 +2474,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             }
         }
         return true;
+    }
+
+    /**
+     * @param Node $node a node of kind ast\AST_RETURN
+     * @return bool whether $node is the implicit `return` of the body of an arrow function
+     */
+    private function isImplicitReturnOfArrowFunc(Node $node): bool
+    {
+        $parent_node = \end($this->parent_node_list);
+        return $parent_node instanceof Node && $parent_node->kind === ast\AST_ARROW_FUNC && $parent_node->children['stmts'] === $node;
     }
 
     /**
