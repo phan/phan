@@ -1,0 +1,186 @@
+<?php
+
+namespace TraitHostMembers6171;
+
+// In the body of a trait, a member of $this/self/static that the trait lacks is not reported
+// when every class using the trait (directly or through other traits) has it.
+
+trait EveryUserHasIt {
+    public function run(): void {
+        $this->hostMethod();
+        static::hostStatic();
+        self::hostStatic();
+        echo $this->hostProp;
+        echo static::$hostStaticProp;
+        echo self::HOST_CONST, static::HOST_CONST;
+        $this->hostProp = 'x';
+        $this->hostArray['k'] = 1;
+        static::$hostStaticProp = 2;
+        $f = function (): void {
+            $this->hostMethod();
+        };
+        $f();
+        // Still reported: a receiver other than $this, self or static
+        $that = $this;
+        $that->hostMethod();
+    }
+}
+
+class DeclaresAll {
+    use EveryUserHasIt;
+    const HOST_CONST = 1;
+    /** @var string */
+    public $hostProp = '';
+    /** @var array<string,int> */
+    public $hostArray = [];
+    /** @var int */
+    public static $hostStaticProp = 0;
+    public function hostMethod(): void {}
+    public static function hostStatic(): void {}
+}
+
+class BaseWithAll {
+    const HOST_CONST = 2;
+    /** @var string */
+    protected $hostProp = '';
+    /** @var array<string,int> */
+    protected $hostArray = [];
+    /** @var int */
+    protected static $hostStaticProp = 0;
+    protected function hostMethod(): void {}
+    protected static function hostStatic(): void {}
+}
+
+class InheritsAll extends BaseWithAll {
+    use EveryUserHasIt;
+}
+
+// @method, @property and magic handlers count as members.
+trait MagicUser {
+    public function run(): void {
+        $this->annotated();
+        $this->viaCall();
+        static::viaCallStatic();
+        echo $this->annotatedProp, $this->viaGet;
+        $this->viaSet = 1;
+    }
+}
+
+/**
+ * @method void annotated()
+ * @property int $annotatedProp
+ */
+class AnnotatedHost {
+    use MagicUser;
+    public function __call(string $name, array $args): mixed { return null; }
+    public static function __callStatic(string $name, array $args): mixed { return null; }
+    public function __get(string $name): mixed { return null; }
+    public function __set(string $name, mixed $value): void {}
+}
+
+// Still reported: one using class lacks the members.
+trait OneUserLacksIt {
+    public function run(): void {
+        $this->onlyInA();
+        echo $this->propOnlyInA;
+        echo self::CONST_ONLY_IN_A;
+        static::$staticOnlyInA = 1;
+        $this->propOnlyInA = 2;
+    }
+}
+
+class HasItA {
+    use OneUserLacksIt;
+    const CONST_ONLY_IN_A = 1;
+    /** @var int */
+    public $propOnlyInA = 0;
+    /** @var int */
+    public static $staticOnlyInA = 0;
+    public function onlyInA(): void {}
+}
+
+class LacksItB {
+    use OneUserLacksIt;
+}
+
+// Still reported: no class uses the trait.
+trait NoUser {
+    public function run(): void {
+        $this->nobodyHasThis();
+        echo self::NOBODY_CONST;
+    }
+}
+
+// A trait used through another trait.
+trait Inner {
+    public function run(): void {
+        $this->outerHostMethod();
+        echo static::OUTER_HOST_CONST;
+    }
+}
+
+trait Outer {
+    use Inner;
+}
+
+class UsesOuter {
+    use Outer;
+    const OUTER_HOST_CONST = 1;
+    public function outerHostMethod(): void {}
+}
+
+// Still reported: the abstract using class lacks the member, although its subclass has it.
+trait UsedByAbstract {
+    public function run(): void {
+        $this->onlyInSubclass();
+    }
+}
+
+abstract class AbstractUser {
+    use UsedByAbstract;
+}
+
+class ConcreteUser extends AbstractUser {
+    public function onlyInSubclass(): void {}
+}
+
+// Not suppressed: a static property used as an instance property, and an instance property used as a static property.
+trait WrongStaticness {
+    public function run(): void {
+        echo $this->staticHere;
+        echo static::$instanceHere;
+    }
+}
+
+class StaticnessHost {
+    use WrongStaticness;
+    /** @var int */
+    public static $staticHere = 0;
+    /** @var int */
+    public $instanceHere = 0;
+}
+
+// parent:: is unchanged.
+class ParentWithMethod {
+    public function parentMethod(): void {}
+}
+
+trait UsesParent {
+    public function run(): void {
+        parent::parentMethod();
+    }
+}
+
+class ChildUsesParent extends ParentWithMethod {
+    use UsesParent;
+}
+
+(new DeclaresAll())->run();
+(new InheritsAll())->run();
+(new AnnotatedHost())->run();
+(new HasItA())->run();
+(new LacksItB())->run();
+(new UsesOuter())->run();
+(new ConcreteUser())->run();
+(new StaticnessHost())->run();
+(new ChildUsesParent())->run();

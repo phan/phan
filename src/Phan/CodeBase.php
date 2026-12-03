@@ -1876,7 +1876,9 @@ class CodeBase
     private function computeDirectChildClassIndex(): array
     {
         $index = [];
-        foreach ($this->fqsen_class_map_user_defined as $class) {
+        // Iterate over a shallow clone: the index can be built during another iteration over this map
+        // (e.g. in Analysis::analyzeClasses()), which shares the map's iteration pointer.
+        foreach (clone($this->fqsen_class_map_user_defined) as $class) {
             $fqsen = $class->getFQSEN();
             if ($class->hasParentType()) {
                 $index[$this->canonicalClassFQSENString($class->getParentClassFQSEN())][] = $fqsen;
