@@ -20,6 +20,7 @@ use Phan\Analysis\ParentConstructorCalledAnalyzer;
 use Phan\Analysis\PostOrderAnalysisVisitor;
 use Phan\Analysis\PropertyHookAnalyzer;
 use Phan\Analysis\PropertyTypesAnalyzer;
+use Phan\Analysis\ReferenceCountsAnalyzer;
 use Phan\AST\ASTReverter;
 use Phan\AST\ASTSimplifier;
 use Phan\AST\InferValue;
@@ -4732,8 +4733,8 @@ class Clazz extends AddressableElement
     ): int {
         $count = parent::getReferenceCount($code_base);
 
-        // A reference from the body of a trait that this class uses is a reference from the class itself.
-        $own_fqsens = \array_merge([$this->fqsen], $this->trait_fqsen_list);
+        // A reference from the body of a trait that this class uses (also through another trait) is a reference from the class itself.
+        $own_fqsens = \array_merge([$this->fqsen], ReferenceCountsAnalyzer::getTraitFQSENListRecursively($code_base, $this));
 
         /**
          * A function that maps a list of elements to the

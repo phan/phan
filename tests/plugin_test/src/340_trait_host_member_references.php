@@ -153,3 +153,24 @@ class UnusedHost340
         return 3;
     }
 }
+
+// The same through a trait that uses the trait.
+trait InnerTrait340
+{
+    public function inner340(): void
+    {
+        echo self::NESTED_CONST_340;
+    }
+}
+
+trait OuterTrait340
+{
+    use InnerTrait340;
+}
+
+class UnusedNestedHost340
+{
+    use OuterTrait340;
+
+    public const NESTED_CONST_340 = 2;
+}

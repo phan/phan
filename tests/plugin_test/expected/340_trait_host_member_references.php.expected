@@ -9,3 +9,5 @@ src/340_trait_host_member_references.php:104 PhanUnreferencedPublicMethod Possib
 src/340_trait_host_member_references.php:137 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\OnlyOwnTrait340::sum340()
 src/340_trait_host_member_references.php:143 PhanUnreferencedClass Possibly zero references to class \NS340\UnusedHost340
 src/340_trait_host_member_references.php:148 PhanReadOnlyPublicProperty Possibly zero write references to public property \NS340\UnusedHost340->ownProp340
+src/340_trait_host_member_references.php:160 PhanUnreferencedPublicMethod Possibly zero references to public method \NS340\InnerTrait340::inner340()
+src/340_trait_host_member_references.php:171 PhanUnreferencedClass Possibly zero references to class \NS340\UnusedNestedHost340
