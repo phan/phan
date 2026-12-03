@@ -1,0 +1,13 @@
+%s:59 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type mixed
+%s:61 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type int
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type int|mixed
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type string
+%s:69 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type string
+%s:71 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type bool
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $h - it has union type int
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type mixed
+%s:77 PhanDebugAnnotation @phan-debug-var requested for variable $j - it has union type \Countable
+%s:80 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:98 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
+%s:98 PhanUnusedVariable Unused definition of variable $x
