@@ -2,6 +2,10 @@ modules/custom/src/Module.php:9: [W15004] PhanAccessMethodInternal: Cannot acces
 src/Child.php:17: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Base::innerOfBase() of namespace \Acme\Lib defined at third_party/acme/lib/src/Base.php:6 from namespace \App
 src/Child.php:29: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Parts::innerPart() of namespace \Acme\Lib defined at third_party/acme/lib/src/Parts.php:9 from namespace \App
 src/Child.php:29: [W15003] PhanAccessPropertyInternal: Cannot access internal property \Acme\Lib\Parts->part of namespace \Acme\Lib defined at third_party/acme/lib/src/Parts.php:6 from namespace \App
+src/Sub/MixinUser.php:11: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Matcher::innerMatch() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Matcher.php:10 from namespace \App\Sub
+src/Sub/MixinUser.php:12: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Arch\Pending::own() of namespace \Acme\Lib\Arch defined at third_party/acme/lib/src/Pending.php:11 from namespace \App\Sub
+src/Sub/MixinUser.php:16: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Arch\Pending::__construct() of namespace \Acme\Lib\Arch defined at third_party/acme/lib/src/Pending.php:10 from namespace \App\Sub
+src/Sub/MixinUser.php:19: [W15001] PhanAccessClassInternal: Cannot access internal Class \Acme\Lib\Arch\Pending defined at third_party/acme/lib/src/Pending.php:10
 src/Sub/User.php:18: [W15002] PhanAccessClassConstantInternal: Cannot access internal class constant \Acme\Lib\Tool::SECRET defined at third_party/acme/lib/src/Tool.php:11
 src/Sub/User.php:18: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Addon::inner() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Addon.php:8 from namespace \App\Sub
 src/Sub/User.php:18: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Internals\Helper::help() of namespace \Acme\Lib\Internals defined at third_party/acme/lib/src/Internals/Helper.php:6 from namespace \App\Sub

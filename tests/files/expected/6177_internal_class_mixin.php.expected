@@ -1,0 +1,4 @@
+%s:59 PhanAccessMethodInternal Cannot access internal method \NS6177\Expect\Expectation::innerExpect() of namespace \NS6177\Expect defined at %s:15 from namespace \NS6177\Other
+%s:61 PhanAccessMethodInternal Cannot access internal method \NS6177\Arch\Pending::own() of namespace \NS6177\Arch defined at %s:39 from namespace \NS6177\Other
+%s:65 PhanAccessMethodInternal Cannot access internal method \NS6177\Arch\Pending::__construct() of namespace \NS6177\Arch defined at %s:38 from namespace \NS6177\Other
+%s:68 PhanAccessClassInternal Cannot access internal Class \NS6177\Arch\Pending defined at %s:38
