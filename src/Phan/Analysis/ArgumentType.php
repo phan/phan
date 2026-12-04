@@ -2445,7 +2445,8 @@ final class ArgumentType
         } elseif ($node->kind === ast\AST_CALL) {
             // For function calls, check if the expression is a variable with mixed type
             $expr = $node->children['expr'];
-            if ($expr instanceof Node) {
+            // (Not for the name of a function: it is not a class name, and its type would create a class type with the spelling of the function)
+            if ($expr instanceof Node && $expr->kind !== ast\AST_NAME) {
                 try {
                     $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr);
                     return $type->hasMixedOrNonEmptyMixedType() || self::hasCallableTypeWithUnknownSignature($code_base, $context, $type);
