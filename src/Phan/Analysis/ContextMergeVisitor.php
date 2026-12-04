@@ -496,9 +496,13 @@ class ContextMergeVisitor extends KindVisitorImplementation
                         $saw_loop_carried = true;
                         continue;
                     }
-                    if (self::isUnknownType($type)) {
-                        $saw_unknown = true;
-                    } elseif (self::isKnownType($type)) {
+                    // The same as isUnknownType() and isKnownType(), written out here because this runs
+                    // for every variable of every scope of every merge.
+                    if ($type->isEmpty()) {
+                        if (!$saw_unknown && !$type->isDefinitelyUndefined() && $type !== UnionType::impossible()) {
+                            $saw_unknown = true;
+                        }
+                    } elseif (!$saw_known && !$type->isDefinitelyUndefined()) {
                         $saw_known = true;
                     }
                     // Frequently, a branch won't even modify a variable's type.
