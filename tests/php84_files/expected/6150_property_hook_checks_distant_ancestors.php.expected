@@ -1,0 +1,11 @@
+%s:8 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6150\GrandParentFinal->fp
+%s:11 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6150\MiddleParent->other
+%s:14 PhanAccessOverridesFinalProperty Declaration of property \NS6150\OverridesGrandParentFinal->fp overrides final property \NS6150\GrandParentFinal->fp defined at %s:8
+%s:18 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6150\BaseInterface->name
+%s:22 PhanClassContainsAbstractMethod non-abstract class \NS6150\MissingInheritedInterfaceHook contains abstract method \NS6150\BaseInterface::$name::get declared at %s:18
+%s:23 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6150\MissingInheritedInterfaceHook->other
+%s:27 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6150\PrivateSetTrait->ps
+%s:35 PhanAccessOverridesFinalProperty Declaration of property \NS6150\OverridesTraitPrivateSet->ps overrides final property \NS6150\PrivateSetTrait->ps defined at %s:27
+%s:38 PhanNoopNewNoSideEffects Unused result of new object creation expression in new OverridesGrandParentFinal() (this is likely free of side effects - there is no known non-empty constructor or destructor)
+%s:39 PhanNoopNewNoSideEffects Unused result of new object creation expression in new MissingInheritedInterfaceHook() (this is likely free of side effects - there is no known non-empty constructor or destructor)
+%s:40 PhanNoopNewNoSideEffects Unused result of new object creation expression in new OverridesTraitPrivateSet() (this is likely free of side effects - there is no known non-empty constructor or destructor)
