@@ -1,0 +1,5 @@
+%s:6 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type mixed(real=mixed)
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type mixed(real=mixed|non-empty-array<mixed,mixed>|object)
+%s:21 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type array{k:''|'0'|0|0.0|array{}|false|null}|non-empty-mixed(real=array{k:''|'0'|0|0.0|array{}|false|null}|non-empty-mixed)
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type ?''|?'0'|?0|?array{k?:''|'0'|0|0.0|array{}|false|null}|?false|?non-empty-mixed(real=?''|?'0'|?0|?array{k?:''|'0'|0|0.0|array{}|false|null}|?false|?non-empty-mixed)
+%s:41 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type ?''|?'0'|?0|?0.0|?array{k:1}|?false|?non-empty-mixed(real=?''|?'0'|?0|?0.0|?array{k:1}|?false|?non-empty-mixed)
