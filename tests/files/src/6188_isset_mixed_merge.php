@@ -61,3 +61,15 @@ function union_with_mixed6188(mixed $p) {
     '@phan-debug-var $p';
     echo $p['a'];
 }
+// true and false in a union with mixed and null are bool, not ?bool.
+function bools_with_mixed6188(mixed $p) {
+    if (rand(0, 1)) {
+        $p = true;
+    } elseif (rand(0, 1)) {
+        $p = false;
+    } elseif (rand(0, 1)) {
+        $p = null;
+    }
+    '@phan-debug-var $p';
+    echo $p['a'];
+}

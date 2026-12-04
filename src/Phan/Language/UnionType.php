@@ -5323,6 +5323,7 @@ class UnionType implements Serializable, Stringable
             return $type_set;
         }
         $nullable = ($flags & Type::_bit_nullable) !== 0;
+        $has_mixed = false;
         if ($nullable) {
             if (\count($type_set) >= 7) {
                 $mixed_type_set = self::asMixedIfFalseyAndNonEmptyMixed($type_set);
@@ -5332,7 +5333,6 @@ class UnionType implements Serializable, Stringable
             }
             // mixed and non-null-mixed|null already include null: null is not added to the other types of the union.
             // (e.g. after merging the branches of isset() on mixed, the type is mixed, not ?mixed)
-            $has_mixed = false;
             foreach ($type_set as $type) {
                 if ($type instanceof NonNullMixedType || (\get_class($type) === MixedType::class && !$type->isNullableLabeled())) {
                     $has_mixed = true;
@@ -5359,7 +5359,7 @@ class UnionType implements Serializable, Stringable
 
         // If this contains both true and false types, filter out both and add "bool" (or "?bool" for nullable)
         if (($flags & Type::_bit_bool_combination) === Type::_bit_bool_combination) {
-            if ($nullable) {
+            if ($nullable && !$has_mixed) {
                 self::convertToTypeSetWithNormalizedNullableBools($builder);
             } else {
                 self::convertToTypeSetWithNormalizedNonNullableBools($builder);
