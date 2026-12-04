@@ -1,0 +1,3 @@
+%s:3 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type (empty union type)
+%s:3 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type array{a:int}(real=array)
+%s:3 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type list<int>(real=array)

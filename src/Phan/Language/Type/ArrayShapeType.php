@@ -1229,6 +1229,28 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
 
     private const MAX_RESOLVE_DEPTH = 10;
 
+    /** @var ?bool the cached result of isStaticResolutionNoOp() (array shapes are immutable) */
+    private $is_static_resolution_no_op = null;
+
+    /**
+     * withStaticResolvedInContext(), withSelfResolvedInContext() and withStaticResolvedTo()
+     * only map the field types, and return $this when none of them changes.
+     * @override
+     */
+    public function isStaticResolutionNoOp(): bool
+    {
+        if ($this->is_static_resolution_no_op === null) {
+            $this->is_static_resolution_no_op = true;
+            foreach ($this->field_types as $field_type) {
+                if (!$field_type->isStaticResolutionNoOp()) {
+                    $this->is_static_resolution_no_op = false;
+                    break;
+                }
+            }
+        }
+        return $this->is_static_resolution_no_op;
+    }
+
     public function withStaticResolvedInContext(Context $context): Type
     {
         static $resolve_depth = 0;
