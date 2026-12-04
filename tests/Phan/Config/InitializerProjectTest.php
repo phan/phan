@@ -525,7 +525,7 @@ final class InitializerProjectTest extends TestBase
         $command = [\PHP_BINARY, \dirname(__DIR__, 3) . '/phan', '--no-progress-bar', '--disable-cache'];
         $process = \proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
         $this->assertIsResource($process);
-        $stdout = \str_replace('\\', '/', (string)\stream_get_contents($pipes[1]));
+        $stdout = \str_replace(['\\', "\r\n"], ['/', "\n"], (string)\stream_get_contents($pipes[1]));
         $stderr = (string)\stream_get_contents($pipes[2]);
         \fclose($pipes[1]);
         \fclose($pipes[2]);
