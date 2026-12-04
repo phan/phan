@@ -1,0 +1,1 @@
+src/001_legacy.php:9 PhanUndeclaredClassMethod Call to method help from undeclared class \Helper

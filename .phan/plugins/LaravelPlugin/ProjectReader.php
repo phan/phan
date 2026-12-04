@@ -66,8 +66,9 @@ final class ProjectReader
     private ?string $framework_root = null;
 
     /**
-     * @var bool true if the application is bootstrapped as a standard Laravel 11+ application, so that the framework's base
-     * configuration files are merged into its configuration (and used for the files it does not have)
+     * @var bool true if the framework's base configuration files (Laravel 11+) are merged into the application's configuration
+     * (and used for the files it does not have): bootstrap/app.php does not call dontMergeFrameworkConfiguration(), and the
+     * application does not extend the container
      */
     private bool $uses_base_config = false;
 
@@ -92,10 +93,8 @@ final class ProjectReader
         $custom_container_class = $this->findCustomContainerClass();
         if ($custom_container_class !== null) {
             $this->note("the application extends the container ($custom_container_class): not using the framework's container keys or base configuration");
-        } elseif ($this->usesStandardBootstrap()) {
-            $this->uses_base_config = true;
         } else {
-            $this->note("bootstrap/app.php does not call Application::configure(): not using the framework's base configuration");
+            $this->uses_base_config = $this->mergesFrameworkConfiguration();
         }
 
         $default_aliases = $facade_file !== null ? $this->readDefaultAliases($facade_file) : null;
@@ -139,12 +138,22 @@ final class ProjectReader
     }
 
     /**
-     * Returns true if bootstrap/app.php calls Application::configure() (the bootstrap of the Laravel 11+ application skeleton).
+     * Returns true if bootstrap/app.php (which creates the application) does not call dontMergeFrameworkConfiguration():
+     * Laravel 11+ (LoadConfiguration) merges the framework's base configuration for any bootstrap unless that is called.
+     * A missing or unparsable bootstrap/app.php gives false (the application may load its configuration in its own way).
      */
-    private function usesStandardBootstrap(): bool
+    private function mergesFrameworkConfiguration(): bool
     {
         $root = StaticEvaluator::parseFile($this->project_root . \DIRECTORY_SEPARATOR . 'bootstrap' . \DIRECTORY_SEPARATOR . 'app.php');
-        return $root !== null && StaticEvaluator::containsStaticCall($root, self::APPLICATION_CLASS, 'configure');
+        if ($root === null) {
+            $this->note("no bootstrap/app.php that can be parsed: not using the framework's base configuration");
+            return false;
+        }
+        if (StaticEvaluator::containsMethodCall($root, 'dontMergeFrameworkConfiguration')) {
+            $this->note("bootstrap/app.php calls dontMergeFrameworkConfiguration(): not using the framework's base configuration");
+            return false;
+        }
+        return true;
     }
 
     private function note(string $note): void
