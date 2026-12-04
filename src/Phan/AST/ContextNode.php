@@ -83,6 +83,9 @@ class ContextNode
     /** @var bool false if getFunctionFromNode() should not report PhanUndeclaredFunction (for type inference that the analysis of the call repeats) */
     private $report_undeclared_function = true;
 
+    /** @var ?\Closure():bool returns true if the call is guarded by function_exists(), only computed when the function is undeclared */
+    private $is_guarded_by_function_exists = null;
+
     /**
      * @var bool true while the type of an expression is inferred before the expression itself is analyzed (the iterable of a `foreach`):
      * getFunctionFromNode() does not report PhanUndeclaredFunction then, the analysis of the call does.
@@ -1558,14 +1561,16 @@ class ContextNode
 
     /**
      * Yields a list of FunctionInterface objects for the 'expr' of an AST_CALL.
+     * @param ?\Closure():bool $is_guarded_by_function_exists called if the function is undeclared, and marks the name node if it returns true
      * @return iterable<mixed, FunctionInterface>
      */
-    public function getFunctionFromNode(bool $return_placeholder_for_undefined = false, bool $report_undeclared_function = true): iterable
+    public function getFunctionFromNode(bool $return_placeholder_for_undefined = false, bool $report_undeclared_function = true, ?\Closure $is_guarded_by_function_exists = null): iterable
     {
         if (self::$is_inferring_type_before_analysis) {
             $report_undeclared_function = false;
         }
         $this->report_undeclared_function = $report_undeclared_function;
+        $this->is_guarded_by_function_exists = $is_guarded_by_function_exists;
         $expression = $this->node;
         if (!($expression instanceof Node)) {
             if (!\is_string($expression)) {
@@ -1630,6 +1635,15 @@ class ContextNode
         ?FullyQualifiedFunctionName $namespaced_function_fqsen = null,
         bool $return_placeholder_for_undefined = false
     ): Func {
+        $is_guarded_by_function_exists = $this->is_guarded_by_function_exists;
+        if ($is_guarded_by_function_exists) {
+            // Only computed for an undeclared function. The mark is also read by the visitors that resolve this call later.
+            $this->is_guarded_by_function_exists = null;
+            if ($is_guarded_by_function_exists()) {
+                // @phan-suppress-next-line PhanUndeclaredProperty, PhanPossiblyUndeclaredProperty read below and by getFunctionFromNode()
+                $this->node->is_guarded_by_function_exists = true;
+            }
+        }
         if ($return_placeholder_for_undefined) {
             $functions = $this->code_base->getPlaceholdersForUndeclaredFunction($function_fqsen);
             // A function of the signature map that is not available is reported too (this is reached when ignore_undeclared_functions_with_known_signatures is false),
