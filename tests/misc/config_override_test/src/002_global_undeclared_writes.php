@@ -12,3 +12,6 @@ function global_writes_in_function002(): void {
     $port_stats['a']['ifAlias'] = 'x';
     $total += 1;
 }
+// The old value of the variable is unknown, not null
+$flags002 |= 1;
+$list002 += ['a' => 1];
