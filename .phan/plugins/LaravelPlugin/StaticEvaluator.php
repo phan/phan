@@ -274,7 +274,7 @@ final class StaticEvaluator
             case 'except':
             case 'only':
                 $collection = $this->evaluateDefaultAliasesChain($object);
-                $keys = $this->evaluateKeys($args, \strcasecmp($method, 'forget') !== 0);
+                $keys = self::evaluateKeys($args, \strcasecmp($method, 'forget') !== 0);
                 if ($collection === null || $keys === null) {
                     return null;
                 }
@@ -285,22 +285,33 @@ final class StaticEvaluator
     }
 
     /**
-     * Evaluates the keys passed to forget(), except() or only(): one key, or a list of keys
+     * Evaluates the keys passed to forget(), except() or only(): one literal key, or a list of literal keys
      * (except() and only() also take several keys as separate arguments).
      *
      * @return ?array<int|string,true> the keys (as the keys of the array), or null if they are not known
      */
-    private function evaluateKeys(Node $args, bool $allow_variadic): ?array
+    private static function evaluateKeys(Node $args, bool $allow_variadic): ?array
     {
         $count = \count($args->children);
         if ($count === 0 || ($count > 1 && !$allow_variadic)) {
             return null;
         }
-        $keys = $count === 1 ? $this->evaluate($args->children[0]) : \array_map($this->evaluate(...), $args->children);
+        $nodes = $args->children;
+        $list = $nodes[0];
+        if ($count === 1 && $list instanceof Node && $list->kind === ast\AST_ARRAY) {
+            $nodes = [];
+            foreach ($list->children as $elem) {
+                if (!($elem instanceof Node) || $elem->kind !== ast\AST_ARRAY_ELEM) {
+                    // A spread
+                    return null;
+                }
+                $nodes[] = $elem->children['value'];
+            }
+        }
         $result = [];
-        foreach (\is_array($keys) ? $keys : [$keys] as $key) {
+        foreach ($nodes as $key) {
             if (!\is_string($key) && !\is_int($key)) {
-                // An unknown key, a named argument, a spread, or a key that is not a string or an integer (e.g. null)
+                // Not a literal (a key that depends on the environment must not remove an alias), a named argument or a spread
                 return null;
             }
             $result[$key] = true;
