@@ -2368,7 +2368,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     /**
      * A closure with `use (&$var)` may be called at any later point (or never), and it may change `$var` in the outer scope.
      * After the closure expression, `$var` has the types it had before and the types it has at the end of the body of the closure,
-     * without literal values or array shapes, if the body may modify it.
+     * without literal values, if the body may modify it.
      * (Assignments on paths of the body that return early are not seen.)
      */
     private function addClosureWritesToVariablesUsedByReference(Node $node, Context $closure_context): void
@@ -2420,7 +2420,7 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 // An unknown type in the closure makes the type unknown.
                 $union_type = $closure_type->isEmpty() ? UnionType::empty() : $union_type->withUnionType($closure_type->withIsPossiblyUndefined(false));
             }
-            $variable->setUnionType($union_type->withFlattenedTopLevelArrayShapeTypeInstances()->asNonLiteralType()->eraseRealTypeSetRecursively());
+            $variable->setUnionType($union_type->asNonLiteralType()->eraseRealTypeSetRecursively());
             $this->context->addScopeVariable($variable);
         }
     }

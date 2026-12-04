@@ -93,3 +93,15 @@ function rebindingDetachesTheReference(): void {
     '@phan-debug-var $text';
     $text->render();  // still warns: the closure's $text refers to $replacement
 }
+
+class Box6193 { public int $value = 0; }
+
+function shapeIsKept(Box6193 $box): string {
+    $row = ['obj' => $box, 'label' => 'x'];
+    $f = function () use (&$row): void {
+        $row['obj']->value = 1;
+    };
+    $f();
+    '@phan-debug-var $row';
+    return $row['label'];  // a string: the fields of the shape are not merged
+}

@@ -1,4 +1,4 @@
-%s:12 PhanDebugAnnotation @phan-debug-var requested for variable $captured - it has union type list<string>
+%s:12 PhanDebugAnnotation @phan-debug-var requested for variable $captured - it has union type array{}|non-empty-list<string>
 %s:24 PhanDebugAnnotation @phan-debug-var requested for variable $node - it has union type \NS6193\Node6193|null
 %s:34 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type int
 %s:40 PhanDebugAnnotation @phan-debug-var requested for variable $label - it has union type int|string
@@ -13,3 +13,4 @@
 %s:83 PhanNonClassMethodCall Call to method render on non-class type 'abc'
 %s:92 PhanDebugAnnotation @phan-debug-var requested for variable $text - it has union type 'abc'
 %s:94 PhanNonClassMethodCall Call to method render on non-class type 'abc'
+%s:104 PhanDebugAnnotation @phan-debug-var requested for variable $row - it has union type array{obj:\NS6193\Box6193,label:'x'}
