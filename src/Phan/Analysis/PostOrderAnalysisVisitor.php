@@ -3278,19 +3278,21 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     public function visitCall(Node $node): Context
     {
         $expression = $node->children['expr'];
-        if ($expression instanceof Node && $expression->kind === ast\AST_NAME && $this->isCallGuardedByFunctionExists($node, $expression)) {
-            // Read by ContextNode, which does not report PhanUndeclaredFunction for this call (for every visitor that resolves it).
-            // @phan-suppress-next-line PhanUndeclaredProperty
-            $expression->is_guarded_by_function_exists = true;
-        }
         try {
             // Get the function.
             // If the function is undefined, always try to create a placeholder from Phan's type signatures for internal functions so they can still be type checked.
+            // If it is undeclared, ContextNode marks the name node as guarded when the closure returns true (once it is marked, the ancestors are not walked again),
+            // and does not report PhanUndeclaredFunction for it (for every visitor that resolves it).
             $function_list_generator = (new ContextNode(
                 $this->code_base,
                 $this->context,
                 $expression
-            ))->getFunctionFromNode(true);
+            ))->getFunctionFromNode(
+                true,
+                true,
+                $expression instanceof Node && $expression->kind === ast\AST_NAME && !isset($expression->is_guarded_by_function_exists) ?
+                    fn(): bool => $this->isCallGuardedByFunctionExists($node, $expression) : null
+            );
 
             foreach ($function_list_generator as $function) {
                 // Check the call for parameter and argument types
