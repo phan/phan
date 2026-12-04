@@ -79,6 +79,12 @@ final class ProjectScanner
      */
     public const MINIMUM_UNCOVERED_FILES = 10;
 
+    /**
+     * The discovery of directories is also used when at least this many PHP files are not covered, whatever the share: the include-style
+     * pages and libraries of a large application whose autoload paths cover only its newer classes are too much code to leave out
+     */
+    public const MANY_UNCOVERED_FILES = 500;
+
     /** The most files that are followed from the files of autoload.files */
     public const MAX_FOLLOWED_FILES = 200;
 
@@ -721,7 +727,7 @@ final class ProjectScanner
 
     /**
      * Uses the top-level directories with PHP files if composer.json has no usable autoload paths,
-     * or if those cover less than MINIMUM_AUTOLOAD_COVERAGE of the PHP files of the project.
+     * or if those cover less than MINIMUM_AUTOLOAD_COVERAGE of the PHP files of the project or leave out MANY_UNCOVERED_FILES of them.
      */
     private function discoverDirectoriesIfNeeded(): void
     {
@@ -748,7 +754,8 @@ final class ProjectScanner
                     $covered++;
                 }
             }
-            if ($total - $covered < self::MINIMUM_UNCOVERED_FILES || $covered >= $total * self::MINIMUM_AUTOLOAD_COVERAGE ||
+            $uncovered = $total - $covered;
+            if ($uncovered < self::MINIMUM_UNCOVERED_FILES || ($covered >= $total * self::MINIMUM_AUTOLOAD_COVERAGE && $uncovered < self::MANY_UNCOVERED_FILES) ||
                 ($this->composer['type'] ?? null) === 'library') {
                 // (The autoload paths of a library are the code that it is made of)
                 return;
