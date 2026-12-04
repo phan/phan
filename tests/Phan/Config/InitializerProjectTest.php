@@ -667,6 +667,50 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * A large application whose autoload paths cover most of its files (its newer classes) but leave out hundreds of include-style
+     * pages and libraries that they require gets its top-level directories too; with fewer files left out, it does not.
+     *
+     * @param list<string> $expected_dirs
+     * @dataProvider manyUncoveredFilesProvider
+     */
+    public function testManyUncoveredFilesAddTopLevelDirectories(int $pages, array $expected_dirs, string $expected_output): void
+    {
+        $tree = [
+            'composer.json' => self::json(['type' => 'project', 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'library/sql.inc.php' => "<?php\nfunction sqlStatement(string \$sql) {}\n",
+        ];
+        for ($i = 0; $i < 1200; $i++) {
+            $tree["src/C$i.php"] = "<?php\nnamespace App;\nclass C$i {}\n";
+        }
+        for ($i = 0; $i < $pages; $i++) {
+            $tree["interface/page-$i.php"] = "<?php\nrequire_once __DIR__ . '/../library/sql.inc.php';\nsqlStatement('SELECT 1');\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        [$settings, $output] = $this->runInit($root);
+        $this->assertSame($expected_dirs, $settings['directory_list'], $output);
+        if ($expected_output !== '') {
+            $this->assertStringContainsString($expected_output, $output);
+        } else {
+            $this->assertStringNotContainsString('Using the top-level directories', $output);
+        }
+    }
+
+    /**
+     * @return array<string,array{0:int,1:list<string>,2:string}>
+     */
+    public static function manyUncoveredFilesProvider(): array
+    {
+        return [
+            '521 of 1,721 left out' => [
+                520,
+                ['interface', 'library', 'src'],
+                'because the autoload paths of composer.json have only 1,200 of the 1,721 PHP files of the project',
+            ],
+            '401 of 1,601 left out' => [400, ['src'], ''],
+        ];
+    }
+
+    /**
      * @dataProvider determinePHPVersionRangeProvider
      */
     public function testDeterminePHPVersionRange(?string $expected_target, ?string $expected_minimum, string $constraint, string $running): void
