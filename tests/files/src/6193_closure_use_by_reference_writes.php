@@ -71,3 +71,14 @@ function readOnlyIsUnchanged(): string {
     '@phan-debug-var $data';
     return $data['missing'];  // still warns: the closure only reads $data
 }
+
+function unsetDetachesTheReference(): void {
+    $text = 'abc';
+    $f = function () use (&$text): void {
+        unset($text);
+        $text = new Node6193();
+    };
+    $f();
+    '@phan-debug-var $text';
+    $text->render();  // still warns: the closure's $text is a new local variable after unset()
+}
