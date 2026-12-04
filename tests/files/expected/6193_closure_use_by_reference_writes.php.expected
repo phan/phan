@@ -11,3 +11,5 @@
 %s:72 PhanTypeMismatchReturn Returning $data['missing'] of type null but readOnlyIsUnchanged() is declared to return string
 %s:81 PhanDebugAnnotation @phan-debug-var requested for variable $text - it has union type 'abc'
 %s:83 PhanNonClassMethodCall Call to method render on non-class type 'abc'
+%s:92 PhanDebugAnnotation @phan-debug-var requested for variable $text - it has union type 'abc'
+%s:94 PhanNonClassMethodCall Call to method render on non-class type 'abc'

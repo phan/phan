@@ -2396,8 +2396,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 continue;
             }
             $scan ??= VariableWriteScanner::scan($stmts, $closure_context, $this->code_base);
-            if (isset($scan['unset'][$name])) {
-                // After unset($name), the variable of the closure is no longer the captured variable, and writes to it are not writes to the outer variable.
+            if (isset($scan['unset'][$name]) || isset($scan['references'][$name])) {
+                // After unset($name) or `$name =& $other`, the variable of the closure is no longer the captured variable,
+                // and writes to it are not writes to the outer variable. (Any other reference to or from $name is not followed either.)
                 continue;
             }
             if (!$scan['all'] && !isset($scan['written'][$name])) {
