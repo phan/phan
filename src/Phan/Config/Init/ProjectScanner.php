@@ -1563,7 +1563,7 @@ final class ProjectScanner
                 return;
             }
             if (\stripos($contents, 'class_alias') !== false) {
-                $class_alias_count += \preg_match_all('/\bclass_alias\s*\(\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)\s*,\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)/i', $contents);
+                $class_alias_count += (int)\preg_match_all('/\bclass_alias\s*\(\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)\s*,\s*(?:\'[^\']+\'|"[^"$]+"|\\\\?[A-Za-z_][\w\\\\]*::class)/i', $contents);
             }
             [$file_referenced, $file_imported] = self::extractReferencedNames($contents);
             $referenced += $file_referenced;

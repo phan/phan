@@ -49,7 +49,7 @@ final class ForkPoolTest extends TestBase
                 $worker_data[] = $data;
             },
             /**
-             * @return list<array>
+             * @return list<int|string>
              */
             static function () use (&$worker_data): array {
                 return $worker_data;
