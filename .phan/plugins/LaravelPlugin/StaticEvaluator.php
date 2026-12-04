@@ -40,7 +40,7 @@ final class UnresolvedValue
  * - literals (`'x'`, `1`, `1.5`, `true`, `false`, `null`; `-1`) and arrays of them (`[...]`, `array(...)`) with literal keys,
  * - `Foo::class` (resolved with the namespace and the `use` statements of the file, and `self::class` in a class),
  * - `env('NAME', <default>)`: the default, evaluated in the same way. The environment and `.env` are never read,
- * - `Facade::defaultAliases()`, `->merge([...])` and `->toArray()` on it (only when the value of
+ * - `Facade::defaultAliases()`, `->merge([...])`, `->forget($keys)`, `->except($keys)`, `->only($keys)` and `->toArray()` on it (only when the value of
  *   `Illuminate\Support\Facades\Facade::defaultAliases()` was passed to the constructor).
  *
  * Anything else (`env('NAME')` without a default, concatenation with something that is not a literal, ternaries, other calls,
@@ -211,7 +211,8 @@ final class StaticEvaluator
     }
 
     /**
-     * Evaluates `Facade::defaultAliases()`, `Facade::defaultAliases()->merge([...])` and `...->toArray()`.
+     * Evaluates `Facade::defaultAliases()`, `Facade::defaultAliases()->merge([...])`, `->forget($keys)`, `->except($keys)`,
+     * `->only($keys)` (with keys that are known statically) and `...->toArray()`.
      * (A Collection is represented as an array)
      *
      * @return ?array<mixed> null if this is not such an expression or the default aliases are unknown
@@ -269,8 +270,53 @@ final class StaticEvaluator
                 }
                 // Collection::merge() is array_merge() of the items: string keys replace, integer keys are appended
                 return \array_merge($collection, $items);
+            case 'forget':
+            case 'except':
+            case 'only':
+                $collection = $this->evaluateDefaultAliasesChain($object);
+                $keys = self::evaluateKeys($args, \strcasecmp($method, 'forget') !== 0);
+                if ($collection === null || $keys === null) {
+                    return null;
+                }
+                // forget() and except() remove the keys (Arr::forget() unsets a key that exists), only() keeps just them
+                return \strcasecmp($method, 'only') === 0 ? \array_intersect_key($collection, $keys) : \array_diff_key($collection, $keys);
         }
         return null;
+    }
+
+    /**
+     * Evaluates the keys passed to forget(), except() or only(): one literal key, or a list of literal keys
+     * (except() and only() also take several keys as separate arguments).
+     *
+     * @return ?array<int|string,true> the keys (as the keys of the array), or null if they are not known
+     */
+    private static function evaluateKeys(Node $args, bool $allow_variadic): ?array
+    {
+        $count = \count($args->children);
+        if ($count === 0 || ($count > 1 && !$allow_variadic)) {
+            return null;
+        }
+        $nodes = $args->children;
+        $list = $nodes[0];
+        if ($count === 1 && $list instanceof Node && $list->kind === ast\AST_ARRAY) {
+            $nodes = [];
+            foreach ($list->children as $elem) {
+                if (!($elem instanceof Node) || $elem->kind !== ast\AST_ARRAY_ELEM) {
+                    // A spread
+                    return null;
+                }
+                $nodes[] = $elem->children['value'];
+            }
+        }
+        $result = [];
+        foreach ($nodes as $key) {
+            if (!\is_string($key) && !\is_int($key)) {
+                // Not a literal (a key that depends on the environment must not remove an alias), a named argument or a spread
+                return null;
+            }
+            $result[$key] = true;
+        }
+        return $result;
     }
 
     /**

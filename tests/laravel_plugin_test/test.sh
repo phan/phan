@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests LaravelPlugin on small Laravel projects that use the minimal framework stand-in in framework/:
-# - merge: config/app.php merges its aliases into Facade::defaultAliases(), two guards, package aliases (composer.json vendor-dir and dont-discover)
+# - merge: config/app.php merges its aliases into Facade::defaultAliases() and forgets one, two guards, package aliases (composer.json vendor-dir and dont-discover)
 # - literal: a literal 'aliases' array in config/app.php, a user model that is not known statically
 # - absent: no config/app.php or config/auth.php (the framework's base configuration)
 # - custom: its own Application subclass that rebinds a core container key, no config files and no Laravel 11+ bootstrap

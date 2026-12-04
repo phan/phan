@@ -159,7 +159,14 @@ return [
     ])->toArray(),
     'plain' => Facade::defaultAliases()->toArray(),
     'fq' => \Illuminate\Support\Facades\Facade::defaultAliases()->merge([])->toArray(),
-    'other_method' => Facade::defaultAliases()->except(['DB'])->toArray(),
+    'forget' => Facade::defaultAliases()->merge(['Example' => Example::class])->forget(['DB', 'Missing'])->toArray(),
+    'forget_one' => Facade::defaultAliases()->forget('DB')->toArray(),
+    'except' => Facade::defaultAliases()->except('DB', 'Missing')->toArray(),
+    'only' => Facade::defaultAliases()->only(['DB'])->toArray(),
+    'unknown_key' => Facade::defaultAliases()->forget([$key])->toArray(),
+    'env_key' => Facade::defaultAliases()->forget(env('REMOVED_ALIAS', 'DB'))->toArray(),
+    'env_key_in_list' => Facade::defaultAliases()->except(['App', env('REMOVED_ALIAS', 'DB')])->toArray(),
+    'other_method' => Facade::defaultAliases()->reject('is_null')->toArray(),
     'other_class' => Other::defaultAliases()->toArray(),
 ];
 EOT;
@@ -171,6 +178,14 @@ EOT;
         );
         $this->assertSame($defaults, $value['plain']);
         $this->assertSame($defaults, $value['fq']);
+        $this->assertSame(['App' => 'Illuminate\Support\Facades\App', 'Example' => 'App\Facades\Example'], $value['forget']);
+        $this->assertSame(['App' => 'Illuminate\Support\Facades\App'], $value['forget_one']);
+        $this->assertSame(['App' => 'Illuminate\Support\Facades\App'], $value['except']);
+        $this->assertSame(\array_intersect_key($defaults, ['DB' => true]), $value['only']);
+        $this->assertSame(UnresolvedValue::instance(), $value['unknown_key']);
+        // The default of env() is not the key at runtime
+        $this->assertSame(UnresolvedValue::instance(), $value['env_key']);
+        $this->assertSame(UnresolvedValue::instance(), $value['env_key_in_list']);
         $this->assertSame(UnresolvedValue::instance(), $value['other_method']);
         $this->assertSame(UnresolvedValue::instance(), $value['other_class']);
 
