@@ -413,6 +413,25 @@ final class StaticEvaluator
     }
 
     /**
+     * Returns true if the code calls an instance method named $method_name anywhere (e.g. `$app->dontMergeFrameworkConfiguration()`).
+     */
+    public static function containsMethodCall(Node $node, string $method_name): bool
+    {
+        if ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_NULLSAFE_METHOD_CALL) {
+            $method = $node->children['method'];
+            if (\is_string($method) && \strcasecmp($method, $method_name) === 0) {
+                return true;
+            }
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && self::containsMethodCall($child, $method_name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The most files that evaluateFile() follows through `return require __DIR__ . '/other.php';`
      */
     public const MAX_INCLUDE_DEPTH = 5;

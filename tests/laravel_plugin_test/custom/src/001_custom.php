@@ -17,11 +17,11 @@ class CustomSettings
 
 function custom_application(): void
 {
-    // No config/app.php, and not the Laravel 11+ bootstrap: no default aliases
+    // No config/app.php, and the application extends the container: no default aliases
     \DB::select('select 1');
     // Package aliases are registered (PackageManifest reads installed.json in any application that registers facades)
     \Debugbar::info('a package alias');
-    // No config/auth.php, and not the Laravel 11+ bootstrap: as declared
+    // No config/auth.php, and the application extends the container: as declared
     $user = auth()->user();                    '@phan-debug-var $user';
 }
 

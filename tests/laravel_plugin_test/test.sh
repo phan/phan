@@ -3,6 +3,7 @@
 # - merge: config/app.php merges its aliases into Facade::defaultAliases() and forgets one, two guards, package aliases (composer.json vendor-dir and dont-discover)
 # - literal: a literal 'aliases' array in config/app.php, a user model that is not known statically
 # - absent: no config/app.php or config/auth.php (the framework's base configuration)
+# - legacy: the bootstrap/app.php of Laravel 10 (new Application(...)) and no 'aliases' in config/app.php (the base configuration is still merged)
 # - custom: its own Application subclass that rebinds a core container key, no config files and no Laravel 11+ bootstrap
 # - notlaravel: the plugin is enabled for a project without laravel/framework
 # - unresolved: config/app.php and config/auth.php exist but cannot be read statically (the base configuration is not used)
@@ -13,7 +14,7 @@ if [ ! -d framework  ]; then
 	exit 1
 fi
 EXIT_CODE=0
-for project in absent custom eloquent eloquent10 literal merge notlaravel unresolved; do
+for project in absent custom eloquent eloquent10 legacy literal merge notlaravel unresolved; do
 	echo "Running phan in '$PWD/$project' ..."
 	EXPECTED_PATH=expected/all_output.expected
 	ACTUAL_PATH=all_output.actual

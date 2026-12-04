@@ -301,6 +301,24 @@ EOT;
     }
 
     /**
+     * A bootstrap/app.php that turns off the framework's base configuration is recognized by a call of dontMergeFrameworkConfiguration().
+     */
+    public function testContainsMethodCall(): void
+    {
+        $cases = [
+            "<?php\n\$app = new Illuminate\\Foundation\\Application(dirname(__DIR__));\n\$app->dontMergeFrameworkConfiguration();\nreturn \$app;\n" => true,
+            "<?php\nreturn Illuminate\\Foundation\\Application::configure(dirname(__DIR__))->create()?->dontMergeFrameworkConfiguration();\n" => true,
+            "<?php\n// \$app->dontMergeFrameworkConfiguration();\n\$app = new Illuminate\\Foundation\\Application(dirname(__DIR__));\nreturn \$app;\n" => false,
+            "<?php\nuse Illuminate\\Foundation\\Application;\nreturn Application::configure(basePath: dirname(__DIR__))->create();\n" => false,
+        ];
+        foreach ($cases as $code => $expected) {
+            $root = StaticEvaluator::parseCode($code);
+            $this->assertInstanceOf(Node::class, $root);
+            $this->assertSame($expected, StaticEvaluator::containsMethodCall($root, 'dontMergeFrameworkConfiguration'), $code);
+        }
+    }
+
+    /**
      * Only a file with a single `return` (not counting those of the functions, closures and classes it declares) has a known value.
      */
     public function testOnlyOneReturn(): void

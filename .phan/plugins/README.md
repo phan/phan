@@ -155,9 +155,9 @@ A value that is anything else, such as `env('AUTH_MODEL')` without a default or 
 A file with more than one `return` (e.g. an early `return` in an `if`) cannot be read.
 When `config/app.php` or `config/auth.php` exists but what it returns cannot be read, nothing is taken from it or from the framework's
 base configuration: no aliases from the configuration or the defaults (package aliases are still added), and `user()` keeps its declared type.
-The framework's base configuration (Laravel 11+) is only used for an application with the standard bootstrap
-(`bootstrap/app.php` calls `Illuminate\Foundation\Application::configure()`): otherwise a missing `config/app.php` gives no default aliases,
-and a missing `config/auth.php` gives no user model.
+The framework's base configuration (Laravel 11+) is used as the framework does, for any `bootstrap/app.php` (`Application::configure()`
+or `new Application(...)`), unless it calls `dontMergeFrameworkConfiguration()` or cannot be parsed (or does not exist): then a missing
+`config/app.php` gives no default aliases, and a missing `config/auth.php` gives no user model.
 If the analyzed code has a class that extends `Illuminate\Foundation\Application` or `Illuminate\Container\Container`, the application
 may bind its own classes to the core container keys, so `app('config')` and the other keys keep their declared types, and the base configuration is not used.
 A service provider that binds another class to a core key (`$this->app->singleton('config', ...)`) is not detected.
