@@ -7135,6 +7135,10 @@ class UnionType implements Serializable, Stringable
         if ($type instanceof MixedType || $type instanceof TemplateType) {
             return false;
         }
+        if ($type instanceof VoidType) {
+            // The result of a void call is null. (VoidType stays nullable after withIsNullable(false), so the split below would not end.)
+            $type = NullType::instance(false);
+        }
         if ($type->isNullable() && !($type instanceof NullType)) {
             // `?Entity` is `Entity|null`: both parts must be accepted
             return self::isArgumentTypeWhollyAcceptedBy($code_base, $type->withIsNullable(false), $accepting_type) &&

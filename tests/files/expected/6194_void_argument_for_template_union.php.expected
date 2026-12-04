@@ -1,0 +1,9 @@
+%s:16 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type void
+%s:16 PhanTypeVoidArgument Cannot use void return value v6194() as a function argument
+%s:16 PhanTypeVoidAssignment Cannot assign void return value
+%s:16 PhanUnusedVariable Unused definition of variable $a
+%s:18 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type (empty union type)
+%s:18 PhanTypeVoidArgument Cannot use void return value v6194() as a function argument
+%s:18 PhanUnusedVariable Unused definition of variable $b
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type (empty union type)
+%s:20 PhanUnusedVariable Unused definition of variable $c
