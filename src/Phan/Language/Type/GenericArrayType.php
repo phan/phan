@@ -774,6 +774,16 @@ class GenericArrayType extends ArrayType implements GenericArrayInterface
     }
 
     /**
+     * withStaticResolvedInContext(), withSelfResolvedInContext() and withStaticResolvedTo()
+     * (also in subclasses) only map the element type, and return $this when it is unchanged.
+     * @override
+     */
+    public function isStaticResolutionNoOp(): bool
+    {
+        return $this->element_type->isStaticResolutionNoOp();
+    }
+
+    /**
      * Given a type such as array<int,static>, return array<int,$static_type>
      */
     public function withStaticResolvedTo(Type $static_type): Type

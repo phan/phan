@@ -28,6 +28,7 @@ use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\GenericIterableType;
 use Phan\Language\Type\IntType;
 use Phan\Language\Type\IterableType;
+use Phan\Language\Type\ListType;
 use Phan\Language\Type\LiteralFloatType;
 use Phan\Language\Type\LiteralIntType;
 use Phan\Language\Type\LiteralStringType;
@@ -1088,17 +1089,32 @@ final class TypeTest extends CodeBaseAwareTestBase
             new ClassScope(new GlobalScope(), FullyQualifiedClassName::fromFullyQualifiedString('\stdClass'), 0)
         );
         // (An intersection type is a no-op when every part is: \stdClass&\Countable resolves to itself)
-        foreach (['int', '?string', 'mixed', 'void', '\stdClass', '?\ArrayObject', 'callable(int):int', '\stdClass&\Countable'] as $type_string) {
+        // Generic arrays and array shapes are no-ops when their element/field types are.
+        foreach (['int', '?string', 'mixed', 'void', '\stdClass', '?\ArrayObject', 'callable(int):int', '\stdClass&\Countable', 'array<string,int>', 'list<int>', 'array{a:int}', 'array{a:\stdClass,b?:list<array{c:?int}>}', 'non-empty-list<int[]>'] as $type_string) {
             $union_type = UnionType::fromFullyQualifiedPHPDocString($type_string);
             $this->assertTrue($union_type->isStaticResolutionNoOp(), "expected $type_string to be a static resolution no-op");
             $this->assertSame($union_type, $union_type->withStaticResolvedInContext($context), "expected resolving static in $type_string to return the same union type");
             foreach ($union_type->getTypeSet() as $type) {
                 $this->assertTrue($type->isStaticResolutionNoOp(), "expected $type_string to be a static resolution no-op");
                 $this->assertSame($type, $type->withStaticResolvedInContext($context), "expected resolving static in $type_string to return the same type");
+                $this->assertSame($type, $type->withSelfResolvedInContext($context), "expected resolving self in $type_string to return the same type");
             }
         }
+        // Arrays and shapes with self or static (also nested) are not no-ops, and resolving them changes them.
+        $self_shape = ArrayShapeType::fromFieldTypes(['a' => IntType::instance(false)->asPHPDocUnionType(), 'b' => SelfType::instance(false)->asPHPDocUnionType()], false);
+        $static_shape = ArrayShapeType::fromFieldTypes(['b' => StaticType::instance(true)->asPHPDocUnionType()->withIsPossiblyUndefined(true)], false);
+        foreach ([
+            ListType::fromElementType(StaticType::instance(false), false),
+            GenericArrayType::fromElementType(SelfType::instance(false), false, GenericArrayType::KEY_STRING),
+            $self_shape,
+            ArrayShapeType::fromFieldTypes(['a' => $static_shape->asPHPDocUnionType()], false),
+            ListType::fromElementType($self_shape, false),
+        ] as $type) {
+            $this->assertFalse($type->isStaticResolutionNoOp(), "expected $type not to be a static resolution no-op");
+            $this->assertTrue($type->withStaticResolvedInContext($context) !== $type || $type->withSelfResolvedInContext($context) !== $type, "expected resolving $type to change it");
+        }
         // Types that override withStaticResolvedInContext() or have template parameters are not no-ops.
-        foreach (['static', '?static', 'static[]', 'array<string,int>', 'list<int>', 'array{a:int}', '\Countable&static', '\ArrayObject<int>'] as $type_string) {
+        foreach (['static', '?static', 'static[]', '\Countable&static', '\ArrayObject<int>'] as $type_string) {
             $union_type = UnionType::fromFullyQualifiedPHPDocString($type_string);
             $this->assertFalse($union_type->isStaticResolutionNoOp(), "expected $type_string not to be a static resolution no-op");
             foreach ($union_type->getTypeSet() as $type) {
