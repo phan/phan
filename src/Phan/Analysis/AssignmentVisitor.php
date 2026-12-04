@@ -4488,20 +4488,29 @@ class AssignmentVisitor extends AnalysisVisitor
      */
     private function invalidateStaleConditionExpressions(string $assigned_var_name): void
     {
-        $scope = $this->context->getScope();
-        foreach ($scope->getVariableMap() as $var) {
-            // Check if this variable has a cached condition expression
-            if (!isset($var->phan_condition_expr)) {
-                continue;
-            }
-            $expr_node = $var->phan_condition_expr;
-            if (!($expr_node instanceof Node)) {
-                continue;
-            }
+        // Visit the same variables as iterating over getVariableMap() would, without building that combined map:
+        // a variable in an outer map is skipped if an inner map has a variable with the same name.
+        $maps = $this->context->getScope()->getVariableMapsInnermostFirst();
+        foreach ($maps as $i => $map) {
+            foreach ($map as $name => $var) {
+                // Check if this variable has a cached condition expression
+                if (!isset($var->phan_condition_expr)) {
+                    continue;
+                }
+                $expr_node = $var->phan_condition_expr;
+                if (!($expr_node instanceof Node)) {
+                    continue;
+                }
+                for ($j = 0; $j < $i; $j++) {
+                    if (isset($maps[$j][$name])) {
+                        continue 2;
+                    }
+                }
 
-            // If the stored expression references the variable being assigned, clear it
-            if (PostOrderAnalysisVisitor::exprReferencesVariable($expr_node, $assigned_var_name)) {
-                unset($var->phan_condition_expr);
+                // If the stored expression references the variable being assigned, clear it
+                if (PostOrderAnalysisVisitor::exprReferencesVariable($expr_node, $assigned_var_name)) {
+                    unset($var->phan_condition_expr);
+                }
             }
         }
     }
