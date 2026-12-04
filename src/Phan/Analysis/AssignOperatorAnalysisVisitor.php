@@ -13,6 +13,7 @@ use Phan\AST\UnionTypeVisitor;
 use Phan\AST\Visitor\Element;
 use Phan\AST\Visitor\FlagVisitorImplementation;
 use Phan\CodeBase;
+use Phan\Config;
 use Phan\Exception\IssueException;
 use Phan\Issue;
 use Phan\IssueFixSuggester;
@@ -133,7 +134,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
         $old_type = NullType::instance(false)->asPHPDocUnionType();
         if ($this->context->isVariablePossiblyDefinedByUnknownVariables($variable_name)) {
             $old_type = $this->context->getTypeOfPossiblyUnknownVariable($variable_name)?->withIsPossiblyUndefined(false) ?? $old_type;
-        } else {
+        } elseif (!($this->context->isInGlobalScope() && Config::getValue('ignore_undeclared_variables_in_global_scope'))) {
             Issue::maybeEmitWithParameters(
                 $this->code_base,
                 $this->context,

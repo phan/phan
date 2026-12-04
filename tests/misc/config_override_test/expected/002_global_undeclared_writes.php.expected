@@ -1,0 +1,4 @@
+src/002_global_undeclared_writes.php:11: [W10040] PhanTypeExpectedObjectPropAccessButGotNull: Expected an object instance when accessing an instance property, but saw an expression $graph_params with type null
+src/002_global_undeclared_writes.php:11: [W11018] PhanUndeclaredVariable: Variable $graph_params is undeclared
+src/002_global_undeclared_writes.php:12: [C11027] PhanUndeclaredVariableDim: Variable $port_stats was undeclared, but array fields are being added to it.
+src/002_global_undeclared_writes.php:13: [C11037] PhanUndeclaredVariableAssignOp: Variable $total was undeclared, but it is being used as the left-hand side of an assignment operation

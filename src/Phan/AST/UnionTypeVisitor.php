@@ -3454,6 +3454,10 @@ class UnionTypeVisitor extends AnalysisVisitor
             if ($variable_name === 'this') {
                 return ObjectType::instance(false)->asRealUnionType();
             }
+            if (Config::getValue('ignore_undeclared_variables_in_global_scope')) {
+                // e.g. `$x->prop = 1;` in a file that is included: the including file may have defined $x, with any type.
+                return MixedType::instance(false)->asPHPDocUnionType();
+            }
             return NullType::instance(false)->asPHPDocUnionType();
         }
 
