@@ -1,0 +1,14 @@
+%s:48 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type ?int[]
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $p - it has union type ?int[]
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $a1 - it has union type ?int[]
+%s:54 PhanDebugAnnotation @phan-debug-var requested for variable $a2 - it has union type ?int[]
+%s:56 PhanDebugAnnotation @phan-debug-var requested for variable $a3 - it has union type ?array<int,int>
+%s:58 PhanDebugAnnotation @phan-debug-var requested for variable $a4 - it has union type ?int[]
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $a5 - it has union type int[]
+%s:62 PhanDebugAnnotation @phan-debug-var requested for variable $a6 - it has union type array<int,int>
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type ?\ArrayObject[]
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $n1 - it has union type ?(?int)[]
+%s:68 PhanDebugAnnotation @phan-debug-var requested for variable $n2 - it has union type (?int)[]
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $u1 - it has union type ?int[]|?string[]
+%s:72 PhanDebugAnnotation @phan-debug-var requested for variable $u2 - it has union type int[]|string[]
+%s:74 PhanTypeMismatchArgumentNullableInternal Argument 1 ($array) is $b->nullableArray() of type ?int[] but \array_sum() takes array (expected type to be non-nullable)

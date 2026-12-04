@@ -691,7 +691,9 @@ class GenericArrayType extends ArrayType implements GenericArrayInterface
             return $this->asPHPDocUnionType();
         }
         // TODO: Override in array shape subclass
-        return $new_element_type->asGenericArrayTypes($this->key_type);
+        $result = $new_element_type->asGenericArrayTypes($this->key_type);
+        // Keep the nullability of this array type: `?array<T>`
+        return $this->is_nullable ? $result->nullableClone() : $result;
     }
 
     /**
