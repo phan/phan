@@ -321,6 +321,17 @@ abstract class Scope
     }
 
     /**
+     * @return non-empty-list<array<string|int,Variable>>
+     * The maps that getVariableMap() combines with `+`, innermost first:
+     * a variable is visible under a name only in the first map that has that name.
+     * This avoids building the combined map.
+     */
+    public function getVariableMapsInnermostFirst(): array
+    {
+        return [$this->getVariableMap()];
+    }
+
+    /**
      * @return array<string|int,Variable> (keys are variable names, which are *almost* always strings)
      * The variables that were added to this scope object itself (not to a parent scope of a BranchScope)
      */

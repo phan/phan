@@ -62,6 +62,14 @@ class BranchScope extends Scope
     }
 
     /**
+     * @return non-empty-list<array<string|int,Variable>>
+     */
+    public function getVariableMapsInnermostFirst(): array
+    {
+        return [$this->variable_map, ...$this->parent_scope->getVariableMapsInnermostFirst()];
+    }
+
+    /**
      * @return array<string|int,Variable> (keys are variable names, which are *almost* always strings)
      * A map from name to Variable in this scope
      */
