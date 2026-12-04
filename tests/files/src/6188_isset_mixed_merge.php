@@ -73,3 +73,16 @@ function bools_with_mixed6188(mixed $p) {
     '@phan-debug-var $p';
     echo $p['a'];
 }
+// A boolean that is already nullable from an earlier merge with an assigned null stays ?bool (unchanged).
+function nested_bools_with_mixed6188(mixed $p, bool $c) {
+    if ($c) {
+        if (rand(0, 1)) {
+            $p = true;
+        } else {
+            $p = null;
+        }
+    } elseif (rand(0, 1)) {
+        $p = false;
+    }
+    '@phan-debug-var $p';
+}
