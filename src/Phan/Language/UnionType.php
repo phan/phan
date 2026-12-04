@@ -502,8 +502,39 @@ class UnionType implements Serializable, Stringable
      */
     private static function mergeUniqueTypes(array $type_list, array $other_type_list): array
     {
+        if ($type_list === $other_type_list) {
+            // Same types in the same order: every type is already present.
+            return $type_list;
+        }
+        if (\count($type_list) * \count($other_type_list) <= 64) {
+            foreach ($other_type_list as $type) {
+                $type_list = self::addTypeToList($type_list, $type);
+            }
+            return $type_list;
+        }
+        // For large lists, check membership with a set of object ids instead of a linear scan.
+        // Types are interned, so this is the same identity check that addTypeToList does.
+        $id_set = [];
+        foreach ($type_list as $type) {
+            $id_set[\spl_object_id($type)] = true;
+        }
         foreach ($other_type_list as $type) {
-            $type_list = self::addTypeToList($type_list, $type);
+            if (isset($id_set[\spl_object_id($type)])) {
+                continue;
+            }
+            if ($type instanceof StdClassShapeType || self::isPlainStdClass($type)) {
+                // These helpers may replace or remove existing entries, so rebuild the set.
+                $type_list = $type instanceof StdClassShapeType
+                    ? self::addStdClassShapeTypeToSet($type_list, $type)
+                    : self::addPlainStdClassTypeToSet($type_list, $type);
+                $id_set = [];
+                foreach ($type_list as $existing_type) {
+                    $id_set[\spl_object_id($existing_type)] = true;
+                }
+                continue;
+            }
+            $type_list[] = $type;
+            $id_set[\spl_object_id($type)] = true;
         }
         return $type_list;
     }

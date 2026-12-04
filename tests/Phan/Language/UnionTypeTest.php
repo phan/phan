@@ -669,6 +669,33 @@ final class UnionTypeTest extends TestBase
         $this->assertGreaterThanOrEqual(1, $generic_and->typeCount());
     }
 
+    /**
+     * Merging large unions uses a set of object ids; the result must match adding the types one at a time.
+     */
+    public function testWithUnionTypeLargeListsMatchesAddingTypesOneByOne(): void
+    {
+        $make = static function (int $start, string $other_type): UnionType {
+            $parts = \array_map('strval', \range($start, $start + 39));
+            \array_splice($parts, 20, 0, [$other_type]);
+            return self::makePHPDocUnionType(\implode('|', $parts));
+        };
+        $left = $make(0, 'stdClass{a:int}');
+        foreach (['stdClass{b:string}', '\stdClass', '?\stdClass', '?stdClass{a:int}'] as $other_type) {
+            $right = $make(20, $other_type);
+            $expected = $left;
+            foreach ($right->getTypeSet() as $type) {
+                $expected = $expected->withType($type);
+            }
+            // Merged stdClass shapes are new objects, so compare the types by string, in order.
+            $this->assertSame(
+                \array_map('strval', $expected->getTypeSet()),
+                \array_map('strval', $left->withUnionType($right)->getTypeSet()),
+                $other_type
+            );
+        }
+        $this->assertSame($left->getTypeSet(), $left->withUnionType($left)->getTypeSet());
+    }
+
     public function testFlattenEmptyArrayShape(): void
     {
         $union_type = self::makePHPDocUnionType('array{}|array<int,\stdClass>');
