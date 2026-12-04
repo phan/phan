@@ -62,10 +62,18 @@ class PropertyHookAnalyzer
         $class->hydrate($code_base);
         $parent_class_list = self::getParentClassList($code_base, $class);
         $interface_list = [];
+        // The checks below can only emit issues if a declaration that they look at has a hook, or is final or private(set).
+        // They look at the declarations of $class, its parent classes and their traits (recursively), and its interfaces:
+        // all of these are $class or one of its recursive ancestors.
+        $may_have_issues = $class->hasPropertyWithHookOrFinal($code_base);
         foreach ($class->getAncestorClassListRecursive($code_base) as $ancestor) {
             if ($ancestor->isInterface()) {
                 $interface_list[] = $ancestor;
             }
+            $may_have_issues = $may_have_issues || $ancestor->hasPropertyWithHookOrFinal($code_base);
+        }
+        if (!$may_have_issues) {
+            return;
         }
         $must_implement_hooks = !$class->isAbstract() && !$class->isInterface();
 

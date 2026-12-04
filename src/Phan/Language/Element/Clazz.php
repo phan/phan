@@ -3243,6 +3243,27 @@ class Clazz extends AddressableElement
     }
 
     /**
+     * Used by PropertyHookAnalyzer to skip classes that cannot have issues for property hooks or final properties.
+     *
+     * @return bool whether a property in the property map of this class (which contains at least the properties that it declares)
+     * has a hook, or is final or private(set)
+     */
+    public function hasPropertyWithHookOrFinal(CodeBase $code_base): bool
+    {
+        if (\array_key_exists(__METHOD__, $this->memoized_data)) {
+            return $this->memoized_data[__METHOD__];
+        }
+        $result = false;
+        foreach ($this->getPropertyMap($code_base) as $property) {
+            if ($property->hasHooks() || ($property->getFlags() & (ast\flags\MODIFIER_FINAL | ast\flags\MODIFIER_PRIVATE_SET))) {
+                $result = true;
+                break;
+            }
+        }
+        return $this->memoized_data[__METHOD__] = $result;
+    }
+
+    /**
      * Add class constants from all ancestors (parents, traits, ...)
      * to this class
      *
