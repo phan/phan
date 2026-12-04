@@ -506,6 +506,37 @@ final class InitializerProjectTest extends TestBase
     }
 
     /**
+     * With enable_include_path_checks, include_paths has the project root as well as the directory of the including file,
+     * so a path relative to the project root (the working directory of the script) is found, and a missing file is still reported.
+     */
+    public function testIncludePathsHaveTheProjectRoot(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'index.php' => "<?php\nrequire 'includes/html/page.php';\n",
+            'includes/common.php' => "<?php\nfunction common() {}\n",
+            'includes/html/page.php' => "<?php\nrequire 'includes/common.php';\nrequire 'page_helper.php';\nrequire 'includes/missing.php';\n",
+            'includes/html/page_helper.php' => "<?php\n",
+        ]);
+        [$settings, , $contents] = $this->runInit($root, ['init-level' => 3]);
+        $this->assertTrue($settings['enable_include_path_checks']);
+        $this->assertSame(['.', Config::getProjectRootDirectory()], $settings['include_paths']);
+        $this->assertStringContainsString("    'include_paths' => [\n        '.',\n        \\Phan\\Config::getProjectRootDirectory(),\n    ],\n", $contents);
+
+        $command = [\PHP_BINARY, \dirname(__DIR__, 3) . '/phan', '--no-progress-bar', '--disable-cache'];
+        $process = \proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+        $this->assertIsResource($process);
+        $stdout = \str_replace('\\', '/', (string)\stream_get_contents($pipes[1]));
+        $stderr = (string)\stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        \proc_close($process);
+        $this->assertSame("includes/html/page.php:4 PhanMissingRequireFile Missing required file \"includes/missing.php\"\n", $stdout, $stderr);
+
+        // The weak levels do not check includes
+        $this->assertArrayNotHasKey('include_paths', $this->runInit($root, ['init-level' => 4, 'init-overwrite' => true])[0]);
+    }
+
+    /**
      * --init-no-composer still reads the "php" requirement of composer.json for the target versions.
      */
     public function testInitNoComposerReadsPHPVersion(): void
