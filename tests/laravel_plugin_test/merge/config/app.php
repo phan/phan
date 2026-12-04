@@ -10,5 +10,7 @@ return [
         'Helper' => Helper::class,
         // A declared class has precedence over an alias with its name
         'Thing' => App\Support\Thing::class,
+    ])->forget([
+        'Auth',
     ])->toArray(),
 ];

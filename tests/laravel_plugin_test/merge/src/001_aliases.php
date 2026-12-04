@@ -22,4 +22,6 @@ function laravel_aliases(\Eloquent $model): void
     // Thing is a declared class, so the alias with its name is not used
     echo \Thing::own();
     echo \Thing::help();
+    // config/app.php forgets this default alias
+    \Auth::user();
 }
