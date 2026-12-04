@@ -1,0 +1,8 @@
+%s:12 PhanDebugAnnotation @phan-debug-var requested for variable $captured - it has union type list<string>
+%s:24 PhanDebugAnnotation @phan-debug-var requested for variable $node - it has union type \NS6193\Node6193|null
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type int
+%s:40 PhanDebugAnnotation @phan-debug-var requested for variable $label - it has union type int|string
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $values - it has union type array{}(real=array{})
+%s:52 PhanTypeInvalidDimOffset Invalid offset 0 of $values of array type array{}
+%s:60 PhanDebugAnnotation @phan-debug-var requested for variable $text - it has union type string
+%s:62 PhanNonClassMethodCall Call to method render on non-class type string

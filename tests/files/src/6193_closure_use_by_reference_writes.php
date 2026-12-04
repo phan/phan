@@ -1,0 +1,63 @@
+<?php
+namespace NS6193;
+
+class Node6193 {
+    public function render(): string { return ''; }
+}
+
+function register(callable $cb): void { $cb('a'); }
+
+function appendInClosure(): string {
+    $captured = [];
+    register(function (string $cmd) use (&$captured): void {
+        $captured[] = $cmd;
+    });
+    '@phan-debug-var $captured';
+    return $captured[0];
+}
+
+function objectInClosure(): string {
+    $node = null;
+    $f = function () use (&$node): void {
+        $node = new Node6193();
+    };
+    $f();
+    '@phan-debug-var $node';
+    return $node->render();
+}
+
+function scalarInClosure(): void {
+    $count = 0;
+    $f = function () use (&$count): void {
+        $count++;
+    };
+    $f();
+    '@phan-debug-var $count';
+    $label = 0;
+    $g = function () use (&$label): void {
+        $label = 'x';
+    };
+    $g();
+    '@phan-debug-var $label';
+}
+
+function byValueIsUnchanged(): string {
+    $values = [];
+    $f = function () use ($values): void {
+        $values[] = 'x';
+        echo \count($values);
+    };
+    $f();
+    '@phan-debug-var $values';
+    return $values[0];  // still warns: the closure has its own copy
+}
+
+function stillWarns(): void {
+    $text = 'abc';
+    $f = function () use (&$text): void {
+        $text = 'def';
+    };
+    $f();
+    '@phan-debug-var $text';
+    $text->render();  // string or string: never an object
+}

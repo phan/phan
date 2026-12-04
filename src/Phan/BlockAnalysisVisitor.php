@@ -23,6 +23,7 @@ use Phan\Analysis\PostOrderAnalysisVisitor;
 use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\PreOrderAnalysisVisitor;
 use Phan\Analysis\RedundantCondition;
+use Phan\Analysis\VariableWriteScanner;
 use Phan\AST\AnalysisVisitor;
 use Phan\AST\ASTReverter;
 use Phan\AST\ContextNode;
@@ -2281,7 +2282,11 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $context = $this->preOrderAnalyze(clone($context), $node);
         $quick_mode_function = ($node->kind === ast\AST_CLOSURE || $node->kind === ast\AST_ARROW_FUNC) ? $this->recordQuickModeFunctionNode($context, $node) : null;
         try {
-            return $this->visitClosedContextInner($node, $context);
+            $inner_context = $this->visitClosedContextInner($node, $context);
+            if ($node->kind === ast\AST_CLOSURE) {
+                $this->addClosureWritesToVariablesUsedByReference($node, $inner_context);
+            }
+            return $this->context;
         } finally {
             if ($quick_mode_function) {
                 FallbackMethodTypesVisitor::setNodeBeingAnalyzed($quick_mode_function, null);
@@ -2356,8 +2361,54 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
         $this->postOrderAnalyze($context, $node);
 
-        // Return the initial context as we exit
-        return $this->context;
+        // Return the context at the end of the closed context (the caller returns the initial context)
+        return $context;
+    }
+
+    /**
+     * A closure with `use (&$var)` may be called at any later point (or never), and it may change `$var` in the outer scope.
+     * After the closure expression, `$var` has the types it had before and the types it has at the end of the body of the closure,
+     * without literal values or array shapes, if the body may modify it.
+     * (Assignments on paths of the body that return early are not seen.)
+     */
+    private function addClosureWritesToVariablesUsedByReference(Node $node, Context $closure_context): void
+    {
+        $uses = $node->children['uses'];
+        $stmts = $node->children['stmts'];
+        if (!($uses instanceof Node) || !($stmts instanceof Node)) {
+            return;
+        }
+        $outer_scope = $this->context->getScope();
+        $closure_scope = $closure_context->getScope();
+        $scan = null;
+        foreach ($uses->children as $use) {
+            if (!($use instanceof Node) || !($use->flags & ast\flags\CLOSURE_USE_REF)) {
+                continue;
+            }
+            $name = $use->children['name'];
+            if (!is_string($name) || $name === 'this' || !$outer_scope->hasVariableWithName($name)) {
+                continue;
+            }
+            $variable = $outer_scope->getVariableByName($name);
+            $union_type = $variable->getUnionType();
+            if ($union_type->isEmpty()) {
+                // The type is unknown (or `$name` was undefined and is null if the closure is not called): leave it unknown.
+                continue;
+            }
+            $scan ??= VariableWriteScanner::scan($stmts, $closure_context, $this->code_base);
+            if (!$scan['all'] && !isset($scan['written'][$name]) && !isset($scan['calls'][$name])) {
+                // The closure only reads $name.
+                continue;
+            }
+            $variable = clone($variable);
+            if ($closure_scope->hasVariableWithName($name)) {
+                $closure_type = $closure_scope->getVariableByName($name)->getUnionType();
+                // An unknown type in the closure makes the type unknown.
+                $union_type = $closure_type->isEmpty() ? UnionType::empty() : $union_type->withUnionType($closure_type->withIsPossiblyUndefined(false));
+            }
+            $variable->setUnionType($union_type->withFlattenedTopLevelArrayShapeTypeInstances()->asNonLiteralType()->eraseRealTypeSetRecursively());
+            $this->context->addScopeVariable($variable);
+        }
     }
 
     /**
