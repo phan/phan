@@ -5330,12 +5330,23 @@ class UnionType implements Serializable, Stringable
                     return $mixed_type_set;
                 }
             }
+            // mixed and non-null-mixed|null already include null: null is not added to the other types of the union.
+            // (e.g. after merging the branches of isset() on mixed, the type is mixed, not ?mixed)
+            $has_mixed = false;
+            foreach ($type_set as $type) {
+                if ($type instanceof NonNullMixedType || (\get_class($type) === MixedType::class && !$type->isNullableLabeled())) {
+                    $has_mixed = true;
+                    break;
+                }
+            }
             $new_types = [];
             foreach ($type_set as $type) {
                 if ($type instanceof NullType || $type instanceof VoidType) {
                     continue;
                 }
-                if ($type->isNullable()) {
+                if ($type instanceof NonNullMixedType) {
+                    $new_types[] = MixedType::instance(false);
+                } elseif ($has_mixed || $type->isNullable()) {
                     $new_types[] = $type;
                 } else {
                     $new_types[] = $type->withIsNullable(true);
