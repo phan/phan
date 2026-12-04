@@ -199,6 +199,11 @@ class Initializer
                 } else {
                     // Handle simple list array
                     foreach ($setting_value as $element) {
+                        if ($setting_name === 'include_paths' && $element === Config::getProjectRootDirectory()) {
+                            // The project root of the analysis, not of 'phan --init'
+                            $source .= "        \\Phan\\Config::getProjectRootDirectory(),\n";
+                            continue;
+                        }
                         $source .= '        ' . StringUtil::varExportPretty($element) . ",\n";
                     }
                 }
@@ -489,11 +494,19 @@ EOT;
             'exclude_file_list' => [],
             'exclude_analysis_directory_list' => $exclude_analysis_directory_list,
             'enable_include_path_checks' => !$is_weak_level,
+            // ('.' is the directory of the including file; the generated config refers to the project root with Config::getProjectRootDirectory())
+            ...($is_weak_level ? [] : ['include_paths' => ['.', Config::getProjectRootDirectory()]]),
             'enable_class_alias_support' => $scanner->class_alias_count > 0,
             'processes' => $use_processes ? 4 : 1,
             'analyzed_file_extensions' => ['php'],
             'plugins' => $plugins,
         ];
+        if (!$is_weak_level) {
+            $comments['include_paths'] = [
+                "Added by 'phan --init': a relative path in require/include is also looked up in the project root,",
+                "since PHP looks it up in the working directory of the script, which is usually the project root.",
+            ];
+        }
         if ($scanner->class_alias_count > 0) {
             $comments['enable_class_alias_support'] = [
                 "Set by 'phan --init': the project calls class_alias() with literal class names ({$scanner->class_alias_count} " . ($scanner->class_alias_count === 1 ? 'call' : 'calls') . ')',
