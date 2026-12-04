@@ -6,3 +6,6 @@
 %s:52 PhanTypeInvalidDimOffset Invalid offset 0 of $values of array type array{}
 %s:60 PhanDebugAnnotation @phan-debug-var requested for variable $text - it has union type string
 %s:62 PhanNonClassMethodCall Call to method render on non-class type string
+%s:70 PhanDebugAnnotation @phan-debug-var requested for variable $data - it has union type array{name:'x'}
+%s:72 PhanTypeInvalidDimOffset Invalid offset "missing" of $data of array type array{name:'x'}
+%s:72 PhanTypeMismatchReturn Returning $data['missing'] of type null but readOnlyIsUnchanged() is declared to return string

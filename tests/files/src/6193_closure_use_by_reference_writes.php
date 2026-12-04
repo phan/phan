@@ -61,3 +61,13 @@ function stillWarns(): void {
     '@phan-debug-var $text';
     $text->render();  // string or string: never an object
 }
+
+function readOnlyIsUnchanged(): string {
+    $data = ['name' => 'x'];
+    $f = function () use (&$data): void {
+        echo \count($data), $data['name'];
+    };
+    $f();
+    '@phan-debug-var $data';
+    return $data['missing'];  // still warns: the closure only reads $data
+}

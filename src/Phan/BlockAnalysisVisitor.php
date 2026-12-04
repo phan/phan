@@ -2396,9 +2396,18 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 continue;
             }
             $scan ??= VariableWriteScanner::scan($stmts, $closure_context, $this->code_base);
-            if (!$scan['all'] && !isset($scan['written'][$name]) && !isset($scan['calls'][$name])) {
-                // The closure only reads $name.
-                continue;
+            if (!$scan['all'] && !isset($scan['written'][$name])) {
+                $may_modify = false;
+                foreach ($scan['calls'][$name] ?? [] as $call) {
+                    if (!CorrelatedDefinedness::isCallSafeForArgument($call, $name, $closure_context, $this->code_base)) {
+                        $may_modify = true;
+                        break;
+                    }
+                }
+                if (!$may_modify) {
+                    // The closure only reads $name (also when it passes it by value to an internal function, e.g. count($name)).
+                    continue;
+                }
             }
             $variable = clone($variable);
             if ($closure_scope->hasVariableWithName($name)) {
