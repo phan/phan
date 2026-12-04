@@ -1980,10 +1980,36 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         // Should always be a node for valid ASTs, tolerant-php-parser may produce invalid nodes
         if (\in_array($var_node->kind, [ast\AST_VAR, ast\AST_PROP, ast\AST_STATIC_PROP, ast\AST_DIM], true)) {
             // Don't emit notices for if (empty($x)) {}, etc. We already do that in RedundantConditionPlugin.
-            return $this->removeTruthyFromVariable($var_node, $this->context, true, true);
+            return $this->removeTruthyFromVariable($var_node, $this->withUnknownGlobalForEmptyDim($var_node), true, true);
         }
         $this->checkVariablesDefinedInIsset($var_node);
         return $this->context;
+    }
+
+    /**
+     * For `empty($x['key'])` in the global scope, where `$x` does not exist yet, define `$x` with an unknown type.
+     *
+     * The negation `!empty($x['key'])` defines `$x` as a non-empty array (NegatedConditionVisitor::checkComplexNegatedEmpty()).
+     * Without this, `$x` would exist on only that branch, and merging the branches would keep the non-empty array type
+     * after the `if` on the path where the condition was false. (Like getVariableFromScope() does for `empty($x)`)
+     */
+    private function withUnknownGlobalForEmptyDim(Node $var_node): Context
+    {
+        $context = $this->context;
+        if ($var_node->kind !== ast\AST_DIM || !$context->isInGlobalScope()) {
+            return $context;
+        }
+        do {
+            $var_node = $var_node->children['expr'];
+        } while ($var_node instanceof Node && $var_node->kind === ast\AST_DIM);
+        if (!$var_node instanceof Node || $var_node->kind !== ast\AST_VAR) {
+            return $context;
+        }
+        $var_name = $var_node->children['name'];
+        if (!\is_string($var_name) || $context->getScope()->hasVariableWithName($var_name) || Variable::isHardcodedVariableInScopeWithName($var_name, true)) {
+            return $context;
+        }
+        return $context->withScopeVariable(new Variable($context->withLineNumberStart($var_node->lineno), $var_name, UnionType::empty(), 0));
     }
 
     /**
