@@ -5374,7 +5374,7 @@ class UnionType implements Serializable, Stringable
     }
 
     /**
-     * If the type set contains `non-empty-mixed` and every falsey value (`null`, `false`, `0`, `0.0`, `''`, `'0'`, `array{}`),
+     * If the type set contains `non-empty-mixed` and every falsey value (`null`, `false`, `0`, `0.0`, `''`, `'0'`, `array{}` or a shape with only optional fields),
      * as it does after the branches of a falsey check on `mixed` are merged (see toNonTruthyTypeSet()),
      * returns the type set with those types replaced by `mixed`. Otherwise returns null.
      *
@@ -5403,7 +5403,8 @@ class UnionType implements Serializable, Stringable
                 $seen |= 32;
             } elseif ($type instanceof LiteralStringType && $type->getValue() === '0') {
                 $seen |= 64;
-            } elseif ($type instanceof ArrayShapeType && $type->isEmptyArrayShape()) {
+            } elseif ($type instanceof ArrayShapeType && !$type->isDefinitelyNonEmptyArray()) {
+                // array{} or a shape with only optional fields such as array{k?:T} (after dim checks on mixed): both include the empty array
                 $seen |= 128;
             } else {
                 $other_types[] = $type->withIsNullable(false);
