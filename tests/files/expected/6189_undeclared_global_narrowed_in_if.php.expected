@@ -1,0 +1,5 @@
+%s:4 PhanDebugAnnotation @phan-debug-var requested for variable $project - it has union type mixed|non-empty-array<mixed,mixed>
+%s:4 PhanDebugAnnotation @phan-debug-var requested for variable $project - it has union type non-empty-array<mixed,mixed>(real=non-empty-mixed)
+%s:8 PhanDebugAnnotation @phan-debug-var requested for variable $nested - it has union type mixed|non-empty-array<mixed,mixed>
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $other - it has union type mixed|non-empty-array<mixed,mixed>
+%s:17 PhanDebugAnnotation @phan-debug-var requested for variable $assigned - it has union type 1=(real=1=)
