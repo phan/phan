@@ -6,11 +6,13 @@ namespace Phan\Analysis;
 
 use ast;
 use ast\Node;
+use Phan\AST\ContextNode;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
-use Phan\CodeBase\InheritedMethodLink;
 use Phan\Config;
+use Phan\Exception\CodeBaseException;
 use Phan\Exception\IssueException;
+use Phan\Exception\NodeException;
 use Phan\Exception\RecursionDepthException;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
@@ -26,8 +28,9 @@ use Phan\Phan;
  * e.g. `$this->foo = $this->createMock(Foo::class)` (`MockObject&Foo`) in setUp() for a property declared as `Foo`.
  *
  * This is only done when the method is not found (the declared type of the property is not changed by assignments).
- * The assignments are found in the AST of the class while it is analyzed (also in quick mode, which does not keep the nodes of methods)
- * and in the nodes of the methods it inherits when those are kept, and the values are inferred without local variables,
+ * Only the methods declared in the class are scanned: from the AST of the class while it is analyzed
+ * (quick mode does not keep the nodes of methods), or else from the nodes of the methods.
+ * Only values without variables other than `$this` whose calls all have declared return types are used,
  * so the result does not depend on the order of analysis.
  */
 final class AssignedPropertyIntersectionTypes
@@ -51,6 +54,14 @@ final class AssignedPropertyIntersectionTypes
     }
 
     /**
+     * Forgets what was found (for the daemon and the language server, when files changed)
+     */
+    public static function reset(): void
+    {
+        self::$cache = [];
+    }
+
+    /**
      * @param Node $node a call of an instance method
      * @param FullyQualifiedClassName $class_fqsen the class of the receiver that lacks the method
      * @return ?Method the method of a type intersected with $class_fqsen in a value that the class assigns to the property of the receiver `$this->prop`
@@ -62,7 +73,7 @@ final class AssignedPropertyIntersectionTypes
             return null;
         }
         $property_name = $receiver->children['prop'];
-        if (!\is_string($property_name) || !$context->isInClassScope()) {
+        if (!\is_string($property_name) || !$context->isInClassScope() || self::isAssignedInFunctionInScope($code_base, $context, $property_name)) {
             return null;
         }
         $class = $context->getClassInScope($code_base);
@@ -74,15 +85,17 @@ final class AssignedPropertyIntersectionTypes
             return null;
         }
         foreach (self::getAssignedTypes($code_base, $class)[$property_name] ?? [] as $type) {
-            $parts = $type->getTypeParts();
-            if (!\in_array($class_fqsen->asType(), $parts, true)) {
+            $part_fqsens = [];
+            foreach ($type->getTypeParts() as $part) {
+                if ($part->isObjectWithKnownFQSEN()) {
+                    // (the class of `Box<int>` is Box)
+                    $part_fqsens[] = FullyQualifiedClassName::fromType($part);
+                }
+            }
+            if (!\in_array($class_fqsen, $part_fqsens, true)) {
                 continue;
             }
-            foreach ($parts as $part) {
-                if (!$part->isObjectWithKnownFQSEN()) {
-                    continue;
-                }
-                $part_fqsen = FullyQualifiedClassName::fromType($part);
+            foreach ($part_fqsens as $part_fqsen) {
                 if ($part_fqsen !== $class_fqsen && $code_base->hasClassWithFQSEN($part_fqsen)) {
                     $part_class = $code_base->getClassByFQSEN($part_fqsen);
                     if ($part_class->hasMethodWithName($code_base, $method_name, true)) {
@@ -95,8 +108,25 @@ final class AssignedPropertyIntersectionTypes
     }
 
     /**
-     * @return array<string,list<IntersectionType>> the intersection types of the values of `$this->prop = <call or new without variables>`
-     * in the methods of $class, by property name
+     * Whether the type of `$this->$property_name` may be inferred from an assignment in the function in scope (e.g. `$this->foo = new Foo()`):
+     * then that type is used. A type that is only narrowed (`if ($this->foo instanceof Foo)`) is the declared type.
+     */
+    private static function isAssignedInFunctionInScope(CodeBase $code_base, Context $context, string $property_name): bool
+    {
+        if (!\in_array($property_name, $context->getThisPropertyOverrideNames(), true)) {
+            return false;
+        }
+        if (!$context->isInFunctionLikeScope()) {
+            return true;
+        }
+        $function = $context->getFunctionLikeInScope($code_base);
+        $function_node = $function->getNode() ?? FallbackMethodTypesVisitor::getNodeBeingAnalyzed($function);
+        return !$function_node instanceof Node || self::findAssignedValues($function_node, $property_name, false);
+    }
+
+    /**
+     * @return array<string,list<IntersectionType>> the intersection types of the values of `$this->prop = <call>`
+     * in the methods declared in $class, by property name
      */
     private static function getAssignedTypes(CodeBase $code_base, Clazz $class): array
     {
@@ -111,10 +141,18 @@ final class AssignedPropertyIntersectionTypes
         if (!$class_node && Config::get_quick_mode()) {
             return [];
         }
-        $declared_method_nodes = [];
+        $method_nodes = [];
         foreach ($class_node?->children['stmts']?->children ?? [] as $stmt) {
             if ($stmt instanceof Node && $stmt->kind === ast\AST_METHOD) {
-                $declared_method_nodes[\strtolower((string)$stmt->children['name'])] = $stmt;
+                $method_nodes[(string)$stmt->children['name']] = $stmt;
+            }
+        }
+        if (!$class_node) {
+            // The entries, not getMethodMap(): that would create the copies of all of the lazily inherited methods of the class.
+            foreach ($class->getMethodEntryMap($code_base) as $method) {
+                if ($method instanceof Method && $method->getDefiningClassFQSEN() === $class->getFQSEN() && ($method_node = $method->getNode())) {
+                    $method_nodes[$method->getName()] = $method_node;
+                }
             }
         }
         self::$cache[$key] = [];  // for a recursive lookup while the values are inferred
@@ -123,27 +161,20 @@ final class AssignedPropertyIntersectionTypes
         // The values are inferred outside of the analysis of their methods: those report their own issues.
         Phan::setIssueCollector(new NullCollector());
         try {
-            // The entries, not getMethodMap(): that would create the copies of all of the lazily inherited methods of the class.
-            foreach ($class->getMethodEntryMap($code_base) as $lowercase_name => $method) {
-                $lowercase_name = (string)$lowercase_name;
-                // An inherited method that has no copy yet: the method it is copied from (as LazyInheritedMethods::resolveChain() finds it)
-                while ($method instanceof InheritedMethodLink) {
-                    $method = $method->parent_map->entryAt($lowercase_name, $method->seq);
-                }
-                if (!$method instanceof Method || \str_contains($lowercase_name, ',')) {
-                    continue;
-                }
-                $method_node = $declared_method_nodes[$lowercase_name] ?? $method->getNode();
-                $stmts = $method->isStatic() ? null : $method_node?->children['stmts'] ?? null;
-                if (!$stmts instanceof Node) {
+            foreach ($method_nodes as $name => $method_node) {
+                $stmts = $method_node->children['stmts'];
+                if (!$stmts instanceof Node || ($method_node->flags & ast\flags\MODIFIER_STATIC) || !$class->hasMethodWithName($code_base, $name, true)) {
                     continue;
                 }
                 $method_context = null;
-                foreach (self::findAssignedValues($stmts) as [$property_name, $value]) {
-                    $method_context ??= self::createContextWithThis($code_base, $method);
+                foreach (self::findAssignedValues($stmts, null, true) as [$property_name, $value]) {
+                    $method_context ??= self::createContextWithThis($code_base, $class->getMethodByName($code_base, $name));
                     try {
+                        if (!self::callsHaveDeclaredReturnTypes($code_base, $method_context, $value)) {
+                            continue;
+                        }
                         $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $method_context, $value, false);
-                    } catch (IssueException | RecursionDepthException) {
+                    } catch (IssueException | RecursionDepthException | CodeBaseException | NodeException) {
                         continue;
                     }
                     foreach ($union_type->getTypeSet() as $type) {
@@ -160,9 +191,11 @@ final class AssignedPropertyIntersectionTypes
     }
 
     /**
-     * @return list<array{0:string,1:Node}> the property names and values of `$this->prop = <value>` in $node that are calls or `new` without variables other than `$this`
+     * @param ?string $only_property_name if set, only the assignments to that property are returned
+     * @param bool $only_calls whether only values that are calls without variables other than `$this` are returned
+     * @return list<array{0:string,1:Node}> the property names and values of `$this->prop = <value>` in $node
      */
-    private static function findAssignedValues(Node $node): array
+    private static function findAssignedValues(Node $node, ?string $only_property_name, bool $only_calls): array
     {
         $values = [];
         foreach ($node->children as $child) {
@@ -173,12 +206,13 @@ final class AssignedPropertyIntersectionTypes
                 $var = $child->children['var'];
                 $value = $child->children['expr'];
                 if ($var instanceof Node && $var->kind === ast\AST_PROP && \is_string($var->children['prop']) && self::isThis($var->children['expr'])
-                    && $value instanceof Node && \in_array($value->kind, [ast\AST_METHOD_CALL, ast\AST_STATIC_CALL, ast\AST_CALL, ast\AST_NEW], true)
-                    && self::usesOnlyThis($value)) {
+                    && ($only_property_name === null || $var->children['prop'] === $only_property_name)
+                    && $value instanceof Node
+                    && (!$only_calls || (\in_array($value->kind, [ast\AST_METHOD_CALL, ast\AST_STATIC_CALL, ast\AST_CALL], true) && self::usesOnlyThis($value)))) {
                     $values[] = [$var->children['prop'], $value];
                 }
             }
-            \array_push($values, ...self::findAssignedValues($child));
+            \array_push($values, ...self::findAssignedValues($child, $only_property_name, $only_calls));
         }
         return $values;
     }
@@ -199,6 +233,33 @@ final class AssignedPropertyIntersectionTypes
         }
         foreach ($node->children as $child) {
             if ($child instanceof Node && !self::usesOnlyThis($child)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether each call in $node is of functions or methods with declared return types
+     * (a type inferred from the body of a function depends on whether the body was analyzed yet)
+     * @throws IssueException|CodeBaseException|NodeException if a callee can't be found
+     */
+    private static function callsHaveDeclaredReturnTypes(CodeBase $code_base, Context $context, Node $node): bool
+    {
+        if ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_STATIC_CALL) {
+            $method_name = $node->children['method'];
+            if (!\is_string($method_name) || (new ContextNode($code_base, $context, $node))->getMethod($method_name, $node->kind === ast\AST_STATIC_CALL, true)->isReturnTypeUndefined()) {
+                return false;
+            }
+        } elseif ($node->kind === ast\AST_CALL) {
+            foreach ((new ContextNode($code_base, $context, $node->children['expr']))->getFunctionFromNode() as $function) {
+                if ($function->isReturnTypeUndefined()) {
+                    return false;
+                }
+            }
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && !self::callsHaveDeclaredReturnTypes($code_base, $context, $child)) {
                 return false;
             }
         }

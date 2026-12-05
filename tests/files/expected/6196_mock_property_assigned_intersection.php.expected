@@ -1,4 +1,9 @@
-%s:45 PhanUndeclaredMethod Call to undeclared method \NS6196\InvocationMocker::notAMethod
-%s:46 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::missing
-%s:47 PhanUndeclaredMethod Call to undeclared method \NS6196\Bar::expects
-%s:48 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects
+%s:62 PhanUndeclaredMethod Call to undeclared method \NS6196\InvocationMocker::notAMethod
+%s:63 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::missing
+%s:64 PhanUndeclaredMethod Call to undeclared method \NS6196\Bar::expects
+%s:65 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects
+%s:66 PhanNonClassMethodCall Call to method method on non-class type int
+%s:68 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects
+%s:100 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects
+%s:111 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects
+%s:129 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects
