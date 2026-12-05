@@ -138,8 +138,8 @@ final class DeclaredClassIndex
      */
     private const DECLARATION_REGEX = '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])(?|(?:class|interface|trait)' . self::DECLARATION_REGEX_REST . '|enum' . self::ENUM_DECLARATION_REGEX_REST . ')/i';
 
-    /** Whitespace and comments */
-    private const SPACE_REGEX = '(?>\s+|\/\*[^*]*+(?:\*(?!\/)[^*]*+)*+\*\/|(?:\/\/|#)[^\n]*+)';
+    /** Whitespace and comments (a line comment ends at a carriage return or a line feed) */
+    private const SPACE_REGEX = '(?>\s+|\/\*[^*]*+(?:\*(?!\/)[^*]*+)*+\*\/|(?:\/\/|#)[^\r\n]*+)';
 
     /** What follows the keyword of a declaration: whitespace and comments, then the name */
     private const DECLARATION_REGEX_NAME = self::SPACE_REGEX . '++(?!(?:extends|implements|class|interface|trait|enum)\b)(' . self::NAME_REGEX . ')';
