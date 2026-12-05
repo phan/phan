@@ -75,6 +75,9 @@ class ContextNode
     /** @var CodeBase The code base within which we're operating */
     private $code_base;
 
+    /** @var array<string,FullyQualifiedGlobalConstantName> FQSENs of true/false/null in a namespace, by namespace and name */
+    private static $special_constant_fqsen_in_namespace = [];
+
     /** @var Context The context in which we are requesting information about the Node $this->node */
     private $context;
 
@@ -2590,6 +2593,23 @@ class ContextNode
         $context = $this->context;
         $flags = $node->children['name']->flags ?? 0;
         try {
+            // Fast path for true/false/null (nearly all calls): reaches the same result as the general code below
+            // without validating a namespaced FQSEN each time. Any other outcome falls through to that code.
+            if (\strlen($constant_name) <= 5 && \in_array($constant_lower = \strtolower($constant_name), ['true', 'false', 'null'], true)) {
+                if (($flags & (ast\flags\NAME_RELATIVE | ast\flags\NAME_NOT_FQ)) === 0) {
+                    return $code_base->getGlobalConstantByFQSEN(FullyQualifiedGlobalConstantName::fromFullyQualifiedString('\\' . $constant_lower));
+                }
+                if (($flags & ast\flags\NAME_RELATIVE) === 0 && !$context->hasNamespaceMapFor(\ast\flags\USE_CONST, $constant_name)) {
+                    $namespace = $context->getNamespace();
+                    // FQSENs are interned, so this returns the same object as make().
+                    $fqsen = self::$special_constant_fqsen_in_namespace[$namespace . '\\' . $constant_name] ??= FullyQualifiedGlobalConstantName::make($namespace, $constant_name);
+                    if ($code_base->hasGlobalConstantWithFQSEN($fqsen)
+                        ? $fqsen->getNamespace() === '\\'
+                        : !$context->getScope()->getVariableByNameOrNull(ConditionVisitor::CONSTANT_EXISTS_PREFIX . \ltrim($fqsen->__toString(), '\\'))) {
+                        return $code_base->getGlobalConstantByFQSEN(FullyQualifiedGlobalConstantName::fromFullyQualifiedString('\\' . $constant_lower));
+                    }
+                }
+            }
             if (($flags & ast\flags\NAME_RELATIVE) !== 0) {
                 $fqsen = FullyQualifiedGlobalConstantName::make($context->getNamespace(), $constant_name);
             } elseif (($flags & ast\flags\NAME_NOT_FQ) !== 0) {
