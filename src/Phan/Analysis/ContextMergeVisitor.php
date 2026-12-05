@@ -591,7 +591,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
                     (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, false);
                 }
                 if ($track_correlations) {
-                    CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests);
+                    CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests, $this->context, $this->code_base);
                 }
                 $scope->addVariable($variable);
                 continue;
@@ -608,7 +608,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
                 (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, true);
             }
             if ($track_correlations) {
-                CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests);
+                CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests, $this->context, $this->code_base);
             }
 
             // Add the variable to the outgoing scope
