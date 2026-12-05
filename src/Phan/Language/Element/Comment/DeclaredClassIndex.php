@@ -134,7 +134,21 @@ final class DeclaredClassIndex
      * (`#[Attribute] class Foo`, `<?php namespace NS; class Foo {}`), also with comments before the name.
      * Not `Foo::class`, `$class`, `->class`, and not `new class extends Foo`.
      */
-    private const DECLARATION_REGEX = '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])(?:class|interface|trait|enum)(?>\s+|\/\*[^*]*+(?:\*(?!\/)[^*]*+)*+\*\/|(?:\/\/|#)[^\n]*+)++(?!(?:extends|implements|class|interface|trait|enum)\b)(' . self::NAME_REGEX . ')/i';
+    private const DECLARATION_REGEX = '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])(?:class|interface|trait|enum)' . self::DECLARATION_REGEX_REST;
+
+    /** What follows the keyword in DECLARATION_REGEX: whitespace and comments, then the name */
+    private const DECLARATION_REGEX_REST = '(?>\s+|\/\*[^*]*+(?:\*(?!\/)[^*]*+)*+\*\/|(?:\/\/|#)[^\n]*+)++(?!(?:extends|implements|class|interface|trait|enum)\b)(' . self::NAME_REGEX . ')/i';
+
+    /**
+     * DECLARATION_REGEX for each keyword. Four searches for one keyword each are faster than one search for all four:
+     * PCRE skips quickly to the first character of a single keyword.
+     */
+    private const KEYWORD_DECLARATION_REGEXES = [
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])class' . self::DECLARATION_REGEX_REST,
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])interface' . self::DECLARATION_REGEX_REST,
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])trait' . self::DECLARATION_REGEX_REST,
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])enum' . self::DECLARATION_REGEX_REST,
+    ];
 
     /**
      * @param list<string> $file_path_list
@@ -149,18 +163,44 @@ final class DeclaredClassIndex
                 continue;
             }
             $namespace = self::namespaceOfFile($contents);
-            $count = $namespace !== null ? \preg_match_all(self::DECLARATION_REGEX, $contents, $matches) : false;
-            if ($count === false) {
+            $names = $namespace !== null ? self::declaredNames($contents) : null;
+            if ($names === null) {
                 // More than one namespace, or text that looks like a namespace declaration: the tokens say which is which.
                 // (Also if the regular expression failed, e.g. at the backtrack limit)
                 self::addDeclarationsFromTokens($contents, $declared_classes);
                 continue;
             }
-            foreach ($matches[1] ?? [] as $name) {
+            foreach ($names as $name) {
                 $declared_classes[\strtolower($namespace . $name)] = true;
             }
         }
         return $declared_classes;
+    }
+
+    /**
+     * @return ?list<string> the names that DECLARATION_REGEX finds in $contents, or null if a regular expression failed
+     */
+    private static function declaredNames(string $contents): ?array
+    {
+        $names = [];
+        $matched_text = '';
+        foreach (self::KEYWORD_DECLARATION_REGEXES as $regex) {
+            $count = \preg_match_all($regex, $contents, $matches);
+            if ($count === false) {
+                return null;
+            }
+            if ($count > 0) {
+                $matched_text .= \implode('', $matches[0]);
+                \array_push($names, ...$matches[1]);
+            }
+        }
+        // The keywords start with different letters, and a match without a comment cannot contain the start of another match:
+        // the matches are the ones of a single search for all keywords.
+        // A comment can contain a keyword (`class /* enum A */ B`), and then a single search tells what comes first.
+        if (\strpbrk($matched_text, '/#') !== false) {
+            return \preg_match_all(self::DECLARATION_REGEX, $contents, $matches) === false ? null : $matches[1];
+        }
+        return $names;
     }
 
     /**
