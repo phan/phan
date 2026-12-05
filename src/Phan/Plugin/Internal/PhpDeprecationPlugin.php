@@ -1485,6 +1485,11 @@ final class PhpDeprecationPlugin extends PluginV3 implements
     public static function getDeprecatedClassConstants(): array
     {
         $target_version = Config::get_closest_target_php_version_id();
+        // Called for every class constant node: filter the table once per target version
+        static $cache = [];
+        if (isset($cache[$target_version])) {
+            return $cache[$target_version];
+        }
         $result = [];
 
         foreach (self::DEPRECATED_CLASS_CONSTANTS as $fqsen => $info) {
@@ -1493,7 +1498,7 @@ final class PhpDeprecationPlugin extends PluginV3 implements
             }
         }
 
-        return $result;
+        return $cache[$target_version] = $result;
     }
 
     /**
@@ -1504,6 +1509,11 @@ final class PhpDeprecationPlugin extends PluginV3 implements
     public static function getDeprecatedProperties(): array
     {
         $target_version = Config::get_closest_target_php_version_id();
+        // Called for every property access node: filter the table once per target version
+        static $cache = [];
+        if (isset($cache[$target_version])) {
+            return $cache[$target_version];
+        }
         $result = [];
         foreach (self::DEPRECATED_PROPERTIES as $class_name => $properties) {
             foreach ($properties as $property_name => $min_php_version) {
@@ -1512,7 +1522,7 @@ final class PhpDeprecationPlugin extends PluginV3 implements
                 }
             }
         }
-        return $result;
+        return $cache[$target_version] = $result;
     }
 
     /**
@@ -1523,6 +1533,11 @@ final class PhpDeprecationPlugin extends PluginV3 implements
     public static function getDeprecatedGlobalConstants(): array
     {
         $target_version = Config::get_closest_target_php_version_id();
+        // Called for every constant node (including true, false and null): filter the table once per target version
+        static $cache = [];
+        if (isset($cache[$target_version])) {
+            return $cache[$target_version];
+        }
         $result = [];
 
         foreach (self::DEPRECATED_GLOBAL_CONSTANTS as $name => $info) {
@@ -1531,7 +1546,7 @@ final class PhpDeprecationPlugin extends PluginV3 implements
             }
         }
 
-        return $result;
+        return $cache[$target_version] = $result;
     }
 }
 
