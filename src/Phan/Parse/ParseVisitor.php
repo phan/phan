@@ -3519,8 +3519,23 @@ class ParseVisitor extends ScopeVisitor
      */
     public static function checkIsAllowedInConstExpr(Node|bool|float|int|null|string $n, int $const_expr_context): void
     {
+        $invalid_node = self::findNodeNotAllowedInConstExpr($n, $const_expr_context);
+        if ($invalid_node) {
+            throw new InvalidArgumentException(ASTReverter::toShortString($invalid_node));
+        }
+    }
+
+    /**
+     * Finds the first node of $n that is not allowed in a constant expression, without the cost of throwing an exception
+     * and describing the node (most of the expressions that isConstExpr() is called on are not constant expressions).
+     *
+     * @param Node|string|float|int|bool|null $n
+     * @param 1|2 $const_expr_context
+     */
+    private static function findNodeNotAllowedInConstExpr(Node|bool|float|int|null|string $n, int $const_expr_context): ?Node
+    {
         if (!($n instanceof Node)) {
-            return;
+            return null;
         }
         // PHP 8.5+ allows static closures (without use()) in constant expressions.
         // Arrow functions are not allowed. Don't recurse into the closure body.
@@ -3528,12 +3543,12 @@ class ParseVisitor extends ScopeVisitor
         // can emit the compatibility warning for < 8.5.
         if ($n->kind === ast\AST_CLOSURE) {
             if (($n->flags & ast\flags\MODIFIER_STATIC) && !($n->children['uses'] ?? null)) {
-                return;
+                return null;
             }
-            throw new InvalidArgumentException(ASTReverter::toShortString($n));
+            return $n;
         }
         if ($n->kind === ast\AST_ARROW_FUNC) {
-            throw new InvalidArgumentException(ASTReverter::toShortString($n));
+            return $n;
         }
         if (
             !\array_key_exists($n->kind, self::ALLOWED_CONST_EXPRESSION_KINDS) &&
@@ -3542,14 +3557,18 @@ class ParseVisitor extends ScopeVisitor
                 \array_key_exists($n->kind, self::ALLOWED_CONST_EXPRESSION_KINDS_WITH_NEW)
             )
         ) {
-            throw new InvalidArgumentException(ASTReverter::toShortString($n));
+            return $n;
         }
         if (!self::hasValidConstExprStructure($n, $const_expr_context)) {
-            throw new InvalidArgumentException(ASTReverter::toShortString($n));
+            return $n;
         }
         foreach ($n->children as $child_node) {
-            self::checkIsAllowedInConstExpr($child_node, $const_expr_context);
+            $invalid_node = self::findNodeNotAllowedInConstExpr($child_node, $const_expr_context);
+            if ($invalid_node) {
+                return $invalid_node;
+            }
         }
+        return null;
     }
 
     /**
@@ -3678,13 +3697,15 @@ class ParseVisitor extends ScopeVisitor
      */
     public static function isConstExpr(Node|bool|float|int|null|string $n, int $const_expr_context, string &$error_message = ''): bool
     {
-        try {
-            self::checkIsAllowedInConstExpr($n, $const_expr_context);
+        $invalid_node = self::findNodeNotAllowedInConstExpr($n, $const_expr_context);
+        if (!$invalid_node) {
             return true;
-        } catch (InvalidArgumentException $e) {
-            $error_message = $e->getMessage();
-            return false;
         }
+        if (\func_num_args() >= 3) {
+            // Only describe the node for callers that use the message.
+            $error_message = ASTReverter::toShortString($invalid_node);
+        }
+        return false;
     }
 
     protected const ALLOWED_NON_VARIABLE_EXPRESSION_KINDS = [
