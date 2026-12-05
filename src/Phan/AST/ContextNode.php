@@ -1260,6 +1260,8 @@ class ContextNode
         // then the plugin's method is not used (the method of the other class may accept the call), as for the type of the call.
         $has_magic_method_from_plugin = false;
         $has_unknown_magic_method = false;
+        // getMagicMethodFromPlugins() returns null without asking when no plugin has MagicMethodCapability: skip it for every class then.
+        $use_plugins_for_magic_methods = $use_plugins_for_magic_methods && ConfigPluginSet::instance()->hasMagicMethodPlugins();
         foreach ($class_list as $class) {
             $asked = false;
             $magic_method = null;
