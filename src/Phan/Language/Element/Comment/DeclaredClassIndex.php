@@ -27,8 +27,10 @@ use Throwable;
  * The files are searched for declarations with a regular expression, once, when the first class is looked up
  * that is neither parsed yet nor internal.
  *
- * A class that is not found makes Phan ignore an annotation without saying so, so the search prefers finding too much:
- * `class Foo` in a comment or a string declares Foo. The annotation is then used as it was before,
+ * A match needs what follows the name of a declaration: `{`, `extends` or `implements` (or `:` after the name of an enum),
+ * so that `class` in prose ("this class handles requests") does not declare `handles`.
+ * A class that is not found makes Phan ignore an annotation without saying so, so the search otherwise prefers finding too much:
+ * `class Foo {` or `class Foo extends Bar` in a comment or a string declares Foo. The annotation is then used as it was before,
  * and the class is reported as undeclared.
  *
  * The namespace of the declarations is exact. A file with one namespace declaration that is a statement of its own
@@ -124,30 +126,42 @@ final class DeclaredClassIndex
         return isset(self::$declared_classes[\strtolower(\ltrim((string)$class_fqsen, '\\'))]);
     }
 
-    private const NAME_REGEX = '[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*';
+    private const NAME_REGEX = '[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*+';
 
     /** `namespace Foo\Bar;`, `namespace Foo {` and `namespace {`, not the operator `namespace\foo()` */
     private const NAMESPACE_REGEX = '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])namespace(?:\s+(' . self::NAME_REGEX . '(?:\\\\' . self::NAME_REGEX . ')*)\s*[;{]|\s*\{)/i';
 
     /**
      * The declaration of a class, interface, trait or enum, wherever it is on a line
-     * (`#[Attribute] class Foo`, `<?php namespace NS; class Foo {}`), also with comments before the name.
+     * (`#[Attribute] class Foo {`, `<?php namespace NS; class Foo {}`), also with comments before and after the name.
      * Not `Foo::class`, `$class`, `->class`, and not `new class extends Foo`.
      */
-    private const DECLARATION_REGEX = '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])(?:class|interface|trait|enum)' . self::DECLARATION_REGEX_REST;
+    private const DECLARATION_REGEX = '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])(?|(?:class|interface|trait)' . self::DECLARATION_REGEX_REST . '|enum' . self::ENUM_DECLARATION_REGEX_REST . ')/i';
 
-    /** What follows the keyword in DECLARATION_REGEX: whitespace and comments, then the name */
-    private const DECLARATION_REGEX_REST = '(?>\s+|\/\*[^*]*+(?:\*(?!\/)[^*]*+)*+\*\/|(?:\/\/|#)[^\n]*+)++(?!(?:extends|implements|class|interface|trait|enum)\b)(' . self::NAME_REGEX . ')/i';
+    /** Whitespace and comments */
+    private const SPACE_REGEX = '(?>\s+|\/\*[^*]*+(?:\*(?!\/)[^*]*+)*+\*\/|(?:\/\/|#)[^\n]*+)';
+
+    /** What follows the keyword of a declaration: whitespace and comments, then the name */
+    private const DECLARATION_REGEX_NAME = self::SPACE_REGEX . '++(?!(?:extends|implements|class|interface|trait|enum)\b)(' . self::NAME_REGEX . ')';
+
+    /**
+     * What follows `class`, `interface` or `trait` in DECLARATION_REGEX: the name,
+     * then (only looked at, not a part of the match) whitespace and comments and `{`, `extends` or `implements`.
+     */
+    private const DECLARATION_REGEX_REST = self::DECLARATION_REGEX_NAME . '(?=' . self::SPACE_REGEX . '*+(?:\{|(?:extends|implements)\b))';
+
+    /** What follows `enum` in DECLARATION_REGEX: as DECLARATION_REGEX_REST, and also `:` after the name (`enum Suit: string`) */
+    private const ENUM_DECLARATION_REGEX_REST = self::DECLARATION_REGEX_NAME . '(?=' . self::SPACE_REGEX . '*+(?:[{:]|implements\b))';
 
     /**
      * DECLARATION_REGEX for each keyword. Four searches for one keyword each are faster than one search for all four:
      * PCRE skips quickly to the first character of a single keyword.
      */
     private const KEYWORD_DECLARATION_REGEXES = [
-        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])class' . self::DECLARATION_REGEX_REST,
-        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])interface' . self::DECLARATION_REGEX_REST,
-        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])trait' . self::DECLARATION_REGEX_REST,
-        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])enum' . self::DECLARATION_REGEX_REST,
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])class' . self::DECLARATION_REGEX_REST . '/i',
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])interface' . self::DECLARATION_REGEX_REST . '/i',
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])trait' . self::DECLARATION_REGEX_REST . '/i',
+        '/(?<![a-zA-Z0-9_\x7f-\xff$>:\\\\])enum' . self::ENUM_DECLARATION_REGEX_REST . '/i',
     ];
 
     /**
@@ -196,7 +210,9 @@ final class DeclaredClassIndex
         }
         // The keywords start with different letters, and a match without a comment cannot contain the start of another match:
         // the matches are the ones of a single search for all keywords.
-        // A comment can contain a keyword (`class /* enum A */ B`), and then a single search tells what comes first.
+        // A comment can contain a keyword (`class /* enum A { */ B {`), and then a single search tells what comes first.
+        // (The text after the name that the lookahead checks is not a part of a match: a single search looks for matches in it as well,
+        // so only the matched text, which is what is checked here, can hide a match from a single search)
         if (\strpbrk($matched_text, '/#') !== false) {
             return \preg_match_all(self::DECLARATION_REGEX, $contents, $matches) === false ? null : $matches[1];
         }

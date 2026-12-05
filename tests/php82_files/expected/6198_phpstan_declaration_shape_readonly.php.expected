@@ -1,0 +1,5 @@
+%s:11 PhanDebugAnnotation @phan-debug-var requested for variable $r - it has union type \NS6198R\ShapeReadonly
+%s:11 PhanPluginUseReturnValueNoopVoid The function/method \NS6198R\f() is declared to return void and it has no side effects
+%s:11 PhanUnreferencedFunction Possibly zero references to function \NS6198R\f()
+%s:11 PhanUnusedGlobalFunctionParameter Parameter $r is never used
+%s:15 PhanUnreferencedClass Possibly zero references to class \NS6198R\ShapeReadonly
