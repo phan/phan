@@ -1,0 +1,8 @@
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6198\ShapeExtends
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6198\ShapeNextLine
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6198\ShapeComment
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type \NS6198\ShapeEnum
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type \NS6198\ShapeFinal
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $g - it has union type \NS6198\ShapeAbstract
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type \NS6198\ShapeInterface
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $prose - it has union type array
