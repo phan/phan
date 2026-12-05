@@ -1429,8 +1429,14 @@ class ParameterTypesAnalyzer
      */
     private static function mapOverriddenMethodToClass(CodeBase $code_base, Clazz $class, Method $overridden_method): Method
     {
+        $o_class_fqsen = $overridden_method->getClassFQSEN();
+        if (!$code_base->hasClassWithFQSEN($o_class_fqsen) || !$code_base->getClassByFQSEN($o_class_fqsen)->getTemplateTypeMap()) {
+            // The class of $overridden_method has no template types, so the template parameter type map
+            // of its instantiated ancestor type below would be empty: there is nothing to map.
+            return $overridden_method;
+        }
         $visited = [];
-        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $overridden_method->getClassFQSEN(), [], $visited);
+        $ancestor_type = $class->getInstantiatedAncestorType($code_base, $o_class_fqsen, [], $visited);
         if ($ancestor_type) {
             $template_parameter_type_map = $ancestor_type->getTemplateParameterTypeMap($code_base);
             if ($template_parameter_type_map) {
