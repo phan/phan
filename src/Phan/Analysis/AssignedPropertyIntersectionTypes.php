@@ -225,6 +225,7 @@ final class AssignedPropertyIntersectionTypes
                 return $node->children['name'] === 'this';
             case ast\AST_PROP:
             case ast\AST_NULLSAFE_PROP:
+            case ast\AST_NULLSAFE_METHOD_CALL:
             case ast\AST_STATIC_PROP:
             case ast\AST_CLOSURE:
             case ast\AST_ARROW_FUNC:
@@ -248,8 +249,14 @@ final class AssignedPropertyIntersectionTypes
     {
         if ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_STATIC_CALL) {
             $method_name = $node->children['method'];
-            if (!\is_string($method_name) || (new ContextNode($code_base, $context, $node))->getMethod($method_name, $node->kind === ast\AST_STATIC_CALL, true)->isReturnTypeUndefined()) {
+            if (!\is_string($method_name)) {
                 return false;
+            }
+            // (Each of the methods that the call may be of, for a receiver with more than one class)
+            foreach ((new ContextNode($code_base, $context, $node))->getMethodList($method_name, $node->kind === ast\AST_STATIC_CALL, true) as $method) {
+                if ($method->isReturnTypeUndefined()) {
+                    return false;
+                }
             }
         } elseif ($node->kind === ast\AST_CALL) {
             foreach ((new ContextNode($code_base, $context, $node->children['expr']))->getFunctionFromNode() as $function) {
