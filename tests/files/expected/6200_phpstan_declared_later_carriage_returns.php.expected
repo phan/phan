@@ -1,0 +1,2 @@
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type \NS6200\AfterComment
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type \NS6200\BeforeComment

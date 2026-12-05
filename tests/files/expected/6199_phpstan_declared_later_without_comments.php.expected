@@ -1,0 +1,5 @@
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \NS6199\LaterClass
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type \NS6199\LaterEnum
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type \NS6199\LaterInterface
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $missing - it has union type array
+%s:20 PhanDebugAnnotation @phan-debug-var requested for variable $t - it has union type class-string<\NS6199\LaterTrait>
