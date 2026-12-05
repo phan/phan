@@ -1,0 +1,4 @@
+%s:45 PhanUndeclaredMethod Call to undeclared method \NS6196\InvocationMocker::notAMethod
+%s:46 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::missing
+%s:47 PhanUndeclaredMethod Call to undeclared method \NS6196\Bar::expects
+%s:48 PhanUndeclaredMethod Call to undeclared method \NS6196\Foo::expects

@@ -9,6 +9,7 @@ use ast;
 use ast\Node;
 use Closure;
 use Phan\Analysis\ArgumentType;
+use Phan\Analysis\AssignedPropertyIntersectionTypes;
 use Phan\Analysis\AssignmentVisitor;
 use Phan\Analysis\BlockExitStatusChecker;
 use Phan\Analysis\ConditionVisitor;
@@ -2281,6 +2282,11 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         $context->setLineNumberStart($node->lineno);
         $context = $this->preOrderAnalyze(clone($context), $node);
         $quick_mode_function = ($node->kind === ast\AST_CLOSURE || $node->kind === ast\AST_ARROW_FUNC) ? $this->recordQuickModeFunctionNode($context, $node) : null;
+        // The node of a class declaration, for the values its methods assign to properties (also in quick mode, which does not keep the nodes of methods)
+        $class_fqsen = $node->kind === ast\AST_CLASS && $context->isInClassScope() ? $context->getClassFQSEN() : null;
+        if ($class_fqsen) {
+            AssignedPropertyIntersectionTypes::setClassNodeBeingAnalyzed($class_fqsen, $node);
+        }
         try {
             $inner_context = $this->visitClosedContextInner($node, $context);
             if ($node->kind === ast\AST_CLOSURE) {
@@ -2290,6 +2296,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         } finally {
             if ($quick_mode_function) {
                 FallbackMethodTypesVisitor::setNodeBeingAnalyzed($quick_mode_function, null);
+            }
+            if ($class_fqsen) {
+                AssignedPropertyIntersectionTypes::setClassNodeBeingAnalyzed($class_fqsen, null);
             }
         }
     }

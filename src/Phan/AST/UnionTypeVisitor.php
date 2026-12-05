@@ -10,6 +10,7 @@ use ast\Node;
 use Closure;
 use Exception;
 use Phan\Analysis\ArgumentType;
+use Phan\Analysis\AssignedPropertyIntersectionTypes;
 use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\AssignOperatorFlagVisitor;
 use Phan\Analysis\BinaryOperatorFlagVisitor;
@@ -4641,6 +4642,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                         $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                     } elseif ($asked) {
                         $has_unknown_magic_method = true;
+                    } elseif (!$is_static_call && ($assigned_method = AssignedPropertyIntersectionTypes::findMethod($this->code_base, $this->context, $node, $class->getFQSEN(), $method_name))) {
+                        // `$this->foo->expects()` for a property declared as Foo that the class assigns a MockObject&Foo (see ContextNode::getMethodListInternal())
+                        $union_type = $this->getDependentReturnTypeOfCall($assigned_method, $node);
+                        $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                     }
                     continue;
                 }
