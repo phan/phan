@@ -557,6 +557,8 @@ class ContextMergeVisitor extends KindVisitorImplementation
         // with the outgoing merged scope
         $scope = clone($this->context->getScope());
         $track_correlations = !$this->context->isInGlobalScope();
+        // (CorrelatedDefinedness::recordMerge() reduces $branch_tests once, for the first variable that needs them)
+        $branch_tests_are_filtered = false;
 
         foreach ($variable_map as $name => $variable) {
             $name = (string)$name;
@@ -591,7 +593,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
                     (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, false);
                 }
                 if ($track_correlations) {
-                    CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests, $this->context, $this->code_base);
+                    CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests, $branch_tests_are_filtered, $this->context, $this->code_base);
                 }
                 $scope->addVariable($variable);
                 continue;
@@ -608,7 +610,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
                 (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, true);
             }
             if ($track_correlations) {
-                CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests, $this->context, $this->code_base);
+                CorrelatedDefinedness::recordMerge($variable, $name, $scope_list, $branch_tests, $branch_tests_are_filtered, $this->context, $this->code_base);
             }
 
             // Add the variable to the outgoing scope
