@@ -3977,7 +3977,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                         // `parent::connect()` is a call on $this.
                         $this->widenThisPropertyOverridesAssignedByMethod($method, $class_name_lower === 'static');
                     }
-                } elseif ($this->isClassInScopeOrAncestor($class_node)) {
+                } elseif (($method->getStaticPropertyModifications() || $this->context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES))
+                    && $this->isClassInScopeOrAncestor($class_node)
+                ) {
+                    // (Both calls below do nothing when neither condition holds: checked first, as resolving the class is slower)
                     // `ClassName::reset()` for the class in scope (or a parent class) affects its static properties as `self::reset()` does
                     $this->applyStaticPropertyModificationsFromMethod($method);
                     $this->widenStaticPropertyOverridesAssignedByMethod($method);
@@ -6736,7 +6739,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // (For `self::m()` and the other calls on the class in scope, visitStaticCall() updates the static properties of the class in scope;
         // those of other classes are updated here, as for the other calls)
         if ($this->callRunsBodyNow($node, $method)) {
-            $widened_keys = $this->isStaticCallOnClassInScope($node) ? [] : $this->widenStaticPropertyOverridesAssignedByCallee($context, $method);
+            // (widenStaticPropertyOverridesAssignedByCallee() does nothing without inferred static properties: checked first, as isStaticCallOnClassInScope() is slower)
+            $widened_keys = !$context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES) || $this->isStaticCallOnClassInScope($node)
+                ? []
+                : $this->widenStaticPropertyOverridesAssignedByCallee($context, $method);
             if (!$method->isPHPInternal()) {
                 // The static properties of other classes may be assigned by the functions that this one calls, which are not looked at:
                 // they get the type after a write that is not tracked. (For those of the class in scope, as for `self::$prop`)
