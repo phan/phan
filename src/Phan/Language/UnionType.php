@@ -353,6 +353,7 @@ class UnionType implements Serializable, Stringable
     {
         $this->with_erased_real_type_set = null;
         $this->as_normalized = null;
+        $this->is_static_resolution_no_op = null;
     }
 
     // __clone of $this->type_set would be a no-op due to copy on write semantics.
@@ -1412,8 +1413,17 @@ class UnionType implements Serializable, Stringable
      * i.e. if every type in this union type (and its real type set) is a static resolution no-op.
      *
      * @see Type::isStaticResolutionNoOp()
+     * @suppress PhanAccessReadOnlyProperty this lazily caches a pure function of the immutable type sets
      */
     public function isStaticResolutionNoOp(): bool
+    {
+        return $this->is_static_resolution_no_op ??= $this->computeIsStaticResolutionNoOp();
+    }
+
+    /** @var ?bool the cached result of isStaticResolutionNoOp() (the type sets are immutable) */
+    private $is_static_resolution_no_op = null;
+
+    private function computeIsStaticResolutionNoOp(): bool
     {
         foreach ($this->type_set as $type) {
             if (!$type->isStaticResolutionNoOp()) {
