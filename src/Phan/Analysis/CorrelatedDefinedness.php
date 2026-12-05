@@ -104,8 +104,10 @@ final class CorrelatedDefinedness
 
     /**
      * @return list<array{0:string,1:int,2:int|string|bool|null}>
-     * the tests of effectively constant variables that are true when $cond_node is truthy (if $truthy) or falsey (if !$truthy).
+     * the tests of defined variables that are true when $cond_node is truthy (if $truthy) or falsey (if !$truthy).
      * (An empty list if there are none)
+     * recordMerge() keeps only the tests of effectively constant variables, so that the body of the function is only scanned
+     * (see getFunctionInfo()) when a variable that it may leave undefined is merged.
      */
     public static function testsForCondition(Node|int|string|float|null $cond_node, bool $truthy, Context $context, CodeBase $code_base): array
     {
@@ -124,17 +126,10 @@ final class CorrelatedDefinedness
         if (!$tests) {
             return [];
         }
-        $info = self::getFunctionInfo($context, $code_base);
-        if (!$info) {
-            return [];
-        }
         $scope = $context->getScope();
         $result = [];
         foreach ($tests as $test) {
             $name = (string)$test[0];
-            if (!isset($info['constant'][$name])) {
-                continue;
-            }
             $variable = $scope->getVariableByNameOrNull($name);
             if (!$variable || !self::isDefinedVariable($variable)) {
                 // (e.g. a test before the assignment of the local variable)
@@ -456,9 +451,14 @@ final class CorrelatedDefinedness
      *
      * @param list<Scope> $scope_list
      * @param ?list<?list<array{0:string,1:int,2:int|string|bool|null}>> $branch_tests
-     * for each scope of $scope_list, the tests that are true on that branch (null if unknown)
+     * for each scope of $scope_list, the tests that are true on that branch (null if unknown) (see testsForCondition())
+     * This is reduced to the tests of effectively constant variables the first time that they are needed, for the calls for the other variables of the same merge.
+     * @param bool $branch_tests_are_filtered whether $branch_tests was reduced already (false before the first call for a merge)
+     * @param Context $context the context of the merge, in the function of the tests
+     * @param-out ?list<?list<array{0:string,1:int,2:int|string|bool|null}>> $branch_tests
+     * @param-out bool $branch_tests_are_filtered
      */
-    public static function recordMerge(Variable $merged, string $name, array $scope_list, ?array $branch_tests): void
+    public static function recordMerge(Variable $merged, string $name, array $scope_list, ?array &$branch_tests, bool &$branch_tests_are_filtered, Context $context, ?CodeBase $code_base): void
     {
         $type = $merged->getUnionType();
         if (!$type->isPossiblyUndefined() || $type->isDefinitelyUndefined()) {
@@ -483,6 +483,22 @@ final class CorrelatedDefinedness
         if ($same_cases !== null) {
             $records[$merged] = [$merged->getStateVersion(), $same_cases];
             return;
+        }
+        if (!$branch_tests_are_filtered) {
+            // Only the tests of the effectively constant variables of the function (once per merge)
+            $branch_tests_are_filtered = true;
+            $constant = null;
+            foreach ($branch_tests ?? [] as $i => $tests) {
+                if ($tests) {
+                    $constant ??= ($code_base ? self::getFunctionInfo($context, $code_base) : null)['constant'] ?? [];
+                    $branch_tests[$i] = [];
+                    foreach ($tests as $test) {
+                        if (isset($constant[$test[0]])) {
+                            $branch_tests[$i][] = $test;
+                        }
+                    }
+                }
+            }
         }
         $cases = [];
         foreach ($scope_list as $i => $scope) {
