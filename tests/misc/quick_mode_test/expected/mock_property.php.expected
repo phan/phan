@@ -1,0 +1,9 @@
+src/mock_property.php:62: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\InvocationMocker::notAMethod
+src/mock_property.php:63: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Foo::missing
+src/mock_property.php:64: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Bar::expects
+src/mock_property.php:65: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Foo::expects
+src/mock_property.php:66: [E10019] PhanNonClassMethodCall: Call to method method on non-class type int
+src/mock_property.php:68: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Foo::expects
+src/mock_property.php:100: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Foo::expects
+src/mock_property.php:111: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Foo::expects
+src/mock_property.php:129: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMock\Foo::expects

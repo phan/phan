@@ -9,6 +9,7 @@ use ast;
 use ast\Node;
 use Error;
 use Exception;
+use Phan\Analysis\AssignedPropertyIntersectionTypes;
 use Phan\Analysis\ConditionVisitor;
 use Phan\Analysis\TraitUsingClasses;
 use Phan\CodeBase;
@@ -1376,6 +1377,14 @@ class ContextNode
                 $node,
                 "The method $method_name is not declared, and method_exists() showed that the object has it"
             );
+        }
+
+        if (!$is_static && \count($class_list) === 1) {
+            // `$this->foo->expects()` for a property declared as Foo that the class assigns `$this->createMock(Foo::class)` (MockObject&Foo)
+            $assigned_method = AssignedPropertyIntersectionTypes::findMethod($this->code_base, $this->context, $node, $first_class->getFQSEN(), $method_name);
+            if ($assigned_method) {
+                return [$assigned_method];
+            }
         }
 
         // `self::m()` in a method with `$this` can call an instance method (or `__call`).

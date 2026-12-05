@@ -10,6 +10,7 @@ use ast\Node;
 use Closure;
 use Exception;
 use Phan\Analysis\ArgumentType;
+use Phan\Analysis\AssignedPropertyIntersectionTypes;
 use Phan\Analysis\PropertyWrites;
 use Phan\Analysis\AssignOperatorFlagVisitor;
 use Phan\Analysis\BinaryOperatorFlagVisitor;
@@ -4627,7 +4628,10 @@ class UnionTypeVisitor extends AnalysisVisitor
             $has_magic_method_type = false;
             $has_unknown_magic_method = false;
             $is_static_call = $node->kind === ast\AST_STATIC_CALL;
+            $class_list_without_method = [];
+            $class_count = 0;
             foreach ($this->classListFromNode($class_node, $static_class_node !== null) as $class) {
+                $class_count++;
                 if (!$class->hasMethodWithName($this->code_base, $method_name, true)) {
                     $asked = false;
                     $magic_method = ContextNode::getMagicMethodFromPlugins($this->code_base, $this->context, $class, $node, $method_name, $is_static_call, null, $asked);
@@ -4641,6 +4645,8 @@ class UnionTypeVisitor extends AnalysisVisitor
                         $combined_union_type = $combined_union_type instanceof UnionType ? $combined_union_type->withUnionType($union_type) : $union_type;
                     } elseif ($asked) {
                         $has_unknown_magic_method = true;
+                    } else {
+                        $class_list_without_method[] = $class;
                     }
                     continue;
                 }
@@ -4929,6 +4935,11 @@ class UnionTypeVisitor extends AnalysisVisitor
                 } catch (IssueException) {
                     continue;
                 }
+            }
+            // `$this->foo->expects()` for a property declared as Foo that the class assigns a MockObject&Foo (as in ContextNode::getMethodListInternal())
+            if ($class_count === 1 && $class_list_without_method && !$is_static_call
+                && ($assigned_method = AssignedPropertyIntersectionTypes::findMethod($this->code_base, $this->context, $node, $class_list_without_method[0]->getFQSEN(), $method_name))) {
+                $combined_union_type = $this->getDependentReturnTypeOfCall($assigned_method, $node);
             }
             if ($has_magic_method_type && $has_unknown_magic_method) {
                 // E.g. `$model->where()` on a union of two classes, of which only one forwards the call to a known method:
