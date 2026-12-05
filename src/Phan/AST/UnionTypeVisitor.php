@@ -634,12 +634,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     return $parent_type ? $parent_type->asRealUnionType() : UnionType::empty();
                 }
 
-                return Type::fromStringInContext(
-                    $name,
-                    $this->context,
-                    Type::FROM_NODE,
-                    $this->code_base
-                )->asRealUnionType();
+                return self::typeFromNotFullyQualifiedName($name, $this->context, $this->code_base)->asRealUnionType();
             }
 
             if ($node->flags & \ast\flags\NAME_RELATIVE) {  // $x = new namespace\Foo();
@@ -5387,12 +5382,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         // Check to see if the name is fully qualified
         if ($node->flags & \ast\flags\NAME_NOT_FQ) {
             self::checkValidClassFQSEN($context, $node, $class_name);
-            $type = Type::fromStringInContext(
-                $class_name,
-                $context,
-                Type::FROM_NODE,
-                $code_base
-            );
+            $type = self::typeFromNotFullyQualifiedName($class_name, $context, $code_base);
         } elseif ($node->flags & \ast\flags\NAME_RELATIVE) {
             // Relative to current namespace
             if (!str_starts_with($class_name, '\\')) {
@@ -5415,6 +5405,43 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         return $type->asRealUnionType();
+    }
+
+    /**
+     * @var array<string,Type> the types of valid class names of nodes with the flag NAME_NOT_FQ, other than `self`/`static`/`parent` and native types,
+     * keyed by the name and the FQSEN of the `use` statement for its first part (or else the namespace): fromStringInContext() resolves them from only these.
+     * (Pure: the keys do not refer to a file, and types are never freed)
+     */
+    private static $not_fully_qualified_name_types = [];
+
+    /**
+     * Equivalent to Type::fromStringInContext($name, $context, Type::FROM_NODE, $code_base) for the name of a node with the flag NAME_NOT_FQ
+     * @throws FQSENException
+     */
+    private static function typeFromNotFullyQualifiedName(string $name, Context $context, CodeBase $code_base): Type
+    {
+        if ($context->getTypeAlias($name)) {
+            // fromStringInContext() warns about a type alias used outside of a comment
+            return Type::fromStringInContext($name, $context, Type::FROM_NODE, $code_base);
+        }
+        $entry = $context->getNamespaceMapEntryForClassName($name);
+        $key = $entry ? $name . '|' . $entry->fqsen->__toString() : $name . '#' . $context->getNamespace();
+        $type = self::$not_fully_qualified_name_types[$key] ?? null;
+        if ($type) {
+            if ($entry) {
+                // fromStringInContext() marks the `use` statement as used
+                $entry->is_used = true;
+            }
+            return $type;
+        }
+        $type = Type::fromStringInContext($name, $context, Type::FROM_NODE, $code_base);
+        if (\preg_match(FullyQualifiedGlobalStructuralElement::VALID_STRUCTURAL_ELEMENT_REGEX, $name)
+            && !Type::isSelfTypeString($name)
+            && !Type::isInternalTypeString($name, Type::FROM_NODE)
+        ) {
+            self::$not_fully_qualified_name_types[$key] = $type;
+        }
+        return $type;
     }
 
     /**

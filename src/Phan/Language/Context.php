@@ -191,6 +191,16 @@ class Context extends FileRef
     }
 
     /**
+     * @return ?NamespaceMapEntry the `use` statement that hasNamespaceMapFor(\ast\flags\USE_NORMAL, $name) looks for, without marking it as used
+     * @internal
+     */
+    public function getNamespaceMapEntryForClassName(string $name): ?NamespaceMapEntry
+    {
+        $pos = \strpos($name, '\\');
+        return $this->namespace_map[\ast\flags\USE_NORMAL][\strtolower($pos === false ? $name : \substr($name, 0, $pos))] ?? null;
+    }
+
+    /**
      * @return FullyQualifiedGlobalStructuralElement
      * The namespace mapped name for the given flags and name
      */
