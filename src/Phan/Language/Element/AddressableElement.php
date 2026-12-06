@@ -217,9 +217,23 @@ abstract class AddressableElement extends TypedElement implements AddressableEle
         if (!$is_package_scope) {
             return false;
         }
-        // With `internal_access_scope` set to `'package'`: or declared in a file of the same package as the file that uses it.
+        // With `internal_access_scope` set to `'package'`: or within the same root namespace (`Acme` of `\Acme\Lib`),
+        if (0 === \strcasecmp(self::getRootNamespace($element_namespace), self::getRootNamespace($context_namespace))) {
+            return true;
+        }
+        // or declared in a file of the same package as the file that uses it.
         $element_package = ComposerPackages::packageOfFile($element_file);
         return $element_package !== null && $element_package === ComposerPackages::packageOfFile($context->getFile());
+    }
+
+    /**
+     * @return string the first segment of a namespace (`Acme` for `\Acme\Lib`), or '' for the global namespace
+     */
+    private static function getRootNamespace(string $namespace): string
+    {
+        $namespace = \ltrim($namespace, '\\');
+        $pos = \strpos($namespace, '\\');
+        return $pos === false ? $namespace : \substr($namespace, 0, $pos);
     }
 
     /**

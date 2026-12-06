@@ -604,6 +604,8 @@ What `@internal` in a doc comment means for the code that may use the element.
 
   So a project may use its own `@internal` elements in all of its namespaces,
   and using an `@internal` element of a dependency is reported.
+  An element may also be used in any namespace with the same root namespace (first segment, e.g. `Acme` of `Acme\Lib`),
+  as with PHPStan and Psalm. The global namespace is not a root namespace.
 - `'namespace'` (the default before 6.1.0): the element may only be used in the namespace that it is declared in
   (not in a namespace within that namespace).
 
