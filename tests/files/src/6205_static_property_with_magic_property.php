@@ -1,0 +1,114 @@
+<?php
+// A class can declare a static property and a magic property (with @property, through __get()/__set()) of the same name:
+// `$obj->type` goes to the magic methods, `Cls::$type` reads the static property.
+
+function static_magic_expects_int(int $x): void {}
+
+/**
+ * @property ?array $type
+ */
+class StaticMagicSame {
+    public static string $type = '';
+    public function __get(string $name) { return null; }
+    public function __set(string $name, $value) {}
+    public function __unset(string $name) {}
+
+    public static function f(self $post): string {
+        return $post::$type . static::$type . self::$type;
+    }
+
+    public function g(): void {
+        static_magic_expects_int(self::$type);
+        static_magic_expects_int($this->type);
+        $this->type = [1];
+        $x = $this->type;
+        static_magic_expects_int($x);
+        $this->type = null;
+        unset($this->type);
+        self::$type = 'x';
+    }
+}
+
+function static_magic_same(StaticMagicSame $obj): void {
+    static_magic_expects_int(StaticMagicSame::$type);
+    static_magic_expects_int($obj::$type);
+    static_magic_expects_int($obj->type);
+    $obj->type = ['a'];
+    unset($obj->type);
+    StaticMagicSame::$type = 'y';
+}
+
+// The static property is declared in a parent class, and the @property on the child class
+class StaticMagicParent {
+    public static string $kind = '';
+    public function __get(string $name) { return null; }
+    public function __set(string $name, $value) {}
+}
+
+/**
+ * @property ?array $kind
+ */
+class StaticMagicChild extends StaticMagicParent {
+    public function g(): void {
+        static_magic_expects_int(static::$kind);
+        static_magic_expects_int($this->kind);
+    }
+}
+
+function static_magic_child(StaticMagicChild $obj): void {
+    static_magic_expects_int(StaticMagicChild::$kind);
+    static_magic_expects_int($obj->kind);
+    $obj->kind = [2];
+}
+
+// The @property is on a parent class, and the static property on the child class
+/**
+ * @property ?array $label
+ */
+class StaticMagicAnnotatedParent {
+    public function __get(string $name) { return null; }
+    public function __set(string $name, $value) {}
+}
+
+class StaticMagicDeclaringChild extends StaticMagicAnnotatedParent {
+    public static string $label = '';
+    public function g(): void {
+        static_magic_expects_int(self::$label);
+        static_magic_expects_int($this->label);
+    }
+}
+
+function static_magic_declaring_child(StaticMagicDeclaringChild $obj): void {
+    static_magic_expects_int(StaticMagicDeclaringChild::$label);
+    static_magic_expects_int($obj->label);
+}
+
+// A protected static property
+/**
+ * @property ?array $secret
+ */
+class StaticMagicProtected {
+    protected static string $secret = '';
+    public function __get(string $name) { return null; }
+    public function __set(string $name, $value) {}
+    public function g(): void {
+        static_magic_expects_int(static::$secret);
+        static_magic_expects_int($this->secret);
+    }
+}
+
+function static_magic_protected(StaticMagicProtected $obj): void {
+    static_magic_expects_int($obj->secret);
+    echo StaticMagicProtected::$secret;  // still inaccessible
+}
+
+// Control: a static property without @property is still reported when accessed as an instance property
+class StaticMagicControl {
+    public static string $type = '';
+    public function __get(string $name) { return null; }
+}
+
+function static_magic_control(StaticMagicControl $obj): void {
+    echo $obj->type;
+    echo StaticMagicControl::$type;
+}

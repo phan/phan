@@ -57,7 +57,7 @@ class PropertyTypesAnalyzer
         $property_list = [];
         foreach ($clazz->getPropertyMap($code_base) as $property) {
             $property_list[] = $property;
-            // Also check the magic property that the doc comment of this class declares for a real non-public property
+            // Also check the magic property that the doc comment of this class declares for a real non-public or static property
             // (it is not in the property map). A copy for a subclass keeps the defining FQSEN of the original.
             $magic_property = $property->getMagicPropertyForInaccessibleScope();
             if ($magic_property && (!$magic_property->hasDefiningFQSEN() || $magic_property->getDefiningFQSEN() === $magic_property->getFQSEN())) {

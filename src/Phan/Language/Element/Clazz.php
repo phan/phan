@@ -1472,6 +1472,21 @@ class Clazz extends AddressableElement
                 $property_fqsen
             );
             if ($is_static !== $property->isStatic()) {
+                // A real static property and a magic property of the same name (declared with (at)property(-read|-write)
+                // and accessed through __get()/__set()) have separate storage: use the one that this access is for.
+                if ($is_static) {
+                    $real_property = $property->getRealPropertyForAccessibleScope();
+                    if ($real_property && $real_property->isStatic()) {
+                        $property = $real_property;
+                    }
+                } elseif ($property->isStatic()) {
+                    $magic_property = $property->getMagicPropertyForInaccessibleScope();
+                    if ($magic_property) {
+                        return $magic_property;
+                    }
+                }
+            }
+            if ($is_static !== $property->isStatic()) {
                 if ($is_static) {
                     throw new IssueException(
                         Issue::fromType(Issue::AccessPropertyNonStaticAsStatic)(

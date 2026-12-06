@@ -807,8 +807,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     continue;
                 }
                 if ($prop->getMagicPropertyForInaccessibleScope()
-                    && !$prop->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull())) {
+                    && ($prop->isStatic() || !$prop->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull()))) {
                     // Outside of the scopes where the real property is accessible, the magic property that the doc comment declares is unset.
+                    // (Always, for a real static property)
                     continue;
                 }
                 if ($prop->isDynamicProperty()) {

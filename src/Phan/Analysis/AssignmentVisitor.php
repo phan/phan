@@ -2183,7 +2183,9 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($property->isFromPHPDoc()) {
             return true;
         }
-        if ($property->getMagicPropertyForInaccessibleScope() && !$property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), false)) {
+        if ($property->getMagicPropertyForInaccessibleScope()
+            && ($property->isStatic() || !$property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), false))) {
+            // (An instance access of a real static property goes to the magic property)
             return true;
         }
         if ($property->hasHooks() || $property->isVirtual()) {

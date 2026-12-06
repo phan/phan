@@ -415,8 +415,9 @@ class IssueFixSuggester
             if (!$property->isAccessibleFromClass($code_base, $class_fqsen_in_current_scope)) {
                 // Don't suggest inaccessible private or protected properties,
                 // but do suggest the magic property that the doc comment of the class declares for one.
+                // (Not for a static access: the magic property of an inaccessible static property is an instance property)
                 $property = $property->getMagicPropertyForInaccessibleScope();
-                if (!$property) {
+                if (!$property || $is_static) {
                     continue;
                 }
             }
