@@ -541,7 +541,7 @@ final class CLITest extends TestBase
 
     /**
      * The output is the same with one and with two analysis processes (src/a.php and src/b.php are analyzed by different workers):
-     * PhanGenericConstructorTypes is reported at each instantiation of a generic class without a constructor (not once per process),
+     * PhanGenericConstructorTypes is reported at each instantiation of a generic class of the project without a constructor (not once per process),
      * and an assignment in src/a.php does not hide the nullable read of the property in src/b.php.
      */
     public function testSameIssuesWithOneOrTwoProcesses(): void
@@ -551,13 +551,13 @@ final class CLITest extends TestBase
         }
         $root = $this->createTemporaryFileTree([
             '.phan/config.php' => "<?php\nreturn ['directory_list' => ['v', 'src'], 'exclude_analysis_directory_list' => ['v/']];\n",
-            'v/q.php' => "<?php\n/** @template T */\nclass Q { public function insert(mixed \$v): void {} }\nclass U { public ?string \$p = null; }\n",
-            'src/a.php' => "<?php\nfunction check(string \$s): bool { return \$s !== ''; }\nfunction a(U \$u, string \$s): Q { \$u->p = \$s; return new Q(); }\n",
+            'v/q.php' => "<?php\nclass U { public ?string \$p = null; }\n",
+            'src/a.php' => "<?php\nfunction check(string \$s): bool { return \$s !== ''; }\n/** @template T */\nclass Q { public function insert(mixed \$v): void {} }\nfunction a(U \$u, string \$s): Q { \$u->p = \$s; return new Q(); }\n",
             'src/b.php' => "<?php\nfunction b(U \$u): Q { check(\$u->p); return new Q(); }\n",
         ]);
         $expected = <<<EOT
-src/a.php:3 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \\Q defined at v/q.php:3
-src/b.php:2 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \\Q defined at v/q.php:3
+src/a.php:5 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \\Q defined at src/a.php:4
+src/b.php:2 PhanGenericConstructorTypes Missing template parameter for type T on constructor for generic class \\Q defined at src/a.php:4
 src/b.php:2 PhanTypeMismatchArgumentNullable Argument 1 (\$s) is \$u->p of type ?string but \\check() takes string defined at src/a.php:2 (expected type to be non-nullable)
 
 EOT;
