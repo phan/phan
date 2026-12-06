@@ -13,3 +13,4 @@
 %s:68 PhanInfiniteRecursion recursive() is calling itself in a way that may cause infinite recursion.
 %s:80 PhanParamTooManyCallable Call with 1 arg(s) to \NS6206\InlineCallables::value() (As a provided callable) which only takes 0 arg(s) defined at %s:73
 %s:80 PhanTypeMismatchReturn Returning call_user_func([$c,'value'], 1) of type array but storedClassName() is declared to return int
+%s:113 PhanStaticCallToNonStatic Static call to non-static method \NS6206\NonStatic::instanceMethod defined at %s:107. This would throw an Error.

@@ -102,3 +102,26 @@ function severalClassStrings(string $c): int {
     $cb = [$c, 'value'];
     return $cb() + call_user_func([$c, 'value']);
 }
+
+class NonStatic {
+    public function instanceMethod(): void {
+    }
+
+    public static function callsInstanceMethod(): void {
+        // Still checked as [NonStatic::class, 'instanceMethod'] is
+        $c = static::class;
+        call_user_func([$c, 'instanceMethod']);
+        // Not reported: a subclass may declare the method
+        call_user_func([$c, 'missing']);
+    }
+}
+
+interface HasNoMethods {
+}
+/** @param class-string<HasNoMethods> $c */
+function methodOfImplementation(string $c): void {
+    // Not reported: an implementation may declare the method
+    call_user_func([$c, 'value']);
+    $cb = [$c, 'value'];
+    $cb();
+}
