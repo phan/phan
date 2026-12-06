@@ -3770,7 +3770,13 @@ class UnionTypeVisitor extends AnalysisVisitor
             );
         }
         if (\is_string($name) && \strcasecmp($name, 'static') === 0 && (!isset($class) || !$class->isFinal())) {
-            return UnionType::of($types, [ClassStringType::instance(false)]);
+            // static::class is the name of the called class, which may be any subclass.
+            // It is not the literal name of the class in scope (e.g. as an array key): use class-string<ClassInScope>.
+            $class_string_types = [];
+            foreach ($class_list as $class) {
+                $class_string_types[] = Type::fromType(ClassStringType::instance(false), [$class->getFQSEN()->asType()->asPHPDocUnionType()]);
+            }
+            return UnionType::of($class_string_types, [ClassStringType::instance(false)]);
         }
         return UnionType::of($types, $types);
     }
@@ -5870,6 +5876,40 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * For a callable `[$c, 'method']` where $c is a `class-string<TheClass>` of one class that has that method
+     * (e.g. `$c = static::class`), returns the name of that class, so that the callable is checked as `[TheClass::class, 'method']` is.
+     * Returns null otherwise: a subclass or an implementation may declare a method that TheClass does not have,
+     * and the signatures of several possible classes are not combined.
+     */
+    private function classFQSENOfClassStringWithMethod(Node|string|int|float $class_or_expr, string $method_name): ?FullyQualifiedClassName
+    {
+        if (!$class_or_expr instanceof Node) {
+            return null;
+        }
+        $union_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $class_or_expr, $this->should_catch_issue_exception);
+        if ($union_type->typeCount() !== 1) {
+            return null;
+        }
+        $type = $union_type->getTypeSet()[0];
+        if (!$type instanceof ClassStringType) {
+            return null;
+        }
+        $class_union_type = $type->getClassUnionTypeResolvingBounds();
+        if ($class_union_type->typeCount() !== 1) {
+            return null;
+        }
+        $class_type = $class_union_type->getTypeSet()[0];
+        if (!$class_type->isObjectWithKnownFQSEN()) {
+            return null;
+        }
+        $class_fqsen = $class_type->asFQSEN();
+        if (!$class_fqsen instanceof FullyQualifiedClassName || !$this->code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        return $this->code_base->getClassByFQSEN($class_fqsen)->hasMethodWithName($this->code_base, $method_name, true) ? $class_fqsen : null;
+    }
+
+    /**
      * @return list<FullyQualifiedMethodName>
      * A list of `FullyQualifiedMethodName`s associated with the given node
      */
@@ -5922,7 +5962,8 @@ class UnionTypeVisitor extends AnalysisVisitor
                     }
                 }
             } else {
-                $class_fqsen = (new ContextNode($code_base, $context, $class_or_expr))->resolveClassNameInContext();
+                $class_fqsen = (new ContextNode($code_base, $context, $class_or_expr))->resolveClassNameInContext()
+                    ?? $this->classFQSENOfClassStringWithMethod($class_or_expr, $method_name);
                 if (!$class_fqsen) {
                     return $this->methodFQSENListFromObjectAndMethodName($class_or_expr, $method_name, $log_error);
                 }

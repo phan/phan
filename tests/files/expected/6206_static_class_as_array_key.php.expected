@@ -1,0 +1,16 @@
+%s:28 PhanTypeInvalidDimOffset Invalid offset "NS6206\\Base" of M::MAP of array type array{NS6206\\Child:array{a:1}}
+%s:28 PhanTypeMismatchArgumentReal Argument 1 ($m) is M::MAP[self::class] of type null but \NS6206\h() takes array defined at %s:11
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type class-string<\NS6206\Base>(real=class-string)
+%s:32 PhanUnusedVariable Unused definition of variable $x
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $o - it has union type \NS6206\Base(real=object)
+%s:34 PhanUnusedVariable Unused definition of variable $o
+%s:49 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 'NS6206\\Fin'(real='NS6206\\Fin')
+%s:49 PhanUnusedVariable Unused definition of variable $x
+%s:51 PhanTypeInvalidDimOffset Invalid offset "NS6206\\Fin" of M::MAP of array type array{NS6206\\Child:array{a:1}}
+%s:51 PhanTypeMismatchArgumentReal Argument 1 ($m) is M::MAP[static::class] of type null but \NS6206\h() takes array defined at %s:11
+%s:63 PhanParamTooMany Call with 1 arg(s) to \NS6206\Callables::value() which only takes 0 arg(s) defined at %s:56
+%s:63 PhanTypeMismatchReturnReal Returning $cb(1) of type array but stored() is declared to return int
+%s:68 PhanInfiniteRecursion recursive() is calling itself in a way that may cause infinite recursion.
+%s:80 PhanParamTooManyCallable Call with 1 arg(s) to \NS6206\InlineCallables::value() (As a provided callable) which only takes 0 arg(s) defined at %s:73
+%s:80 PhanTypeMismatchReturn Returning call_user_func([$c,'value'], 1) of type array but storedClassName() is declared to return int
+%s:113 PhanStaticCallToNonStatic Static call to non-static method \NS6206\NonStatic::instanceMethod defined at %s:107. This would throw an Error.
