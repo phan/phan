@@ -185,7 +185,7 @@ class MultiFileTest extends AbstractPhanFileTestBase
                 MULTI_EXPECTED_DIR . DIRECTORY_SEPARATOR . '6134.php' . AbstractPhanFileTestBase::EXPECTED_SUFFIX,
             ],
             // PhanGenericConstructorTypes for a generic class without a constructor is reported at each instantiation,
-            // whichever is analyzed first (for a class in the analyzed code and for one in exclude_analysis_directory_list).
+            // whichever is analyzed first (and not for the classes in exclude_analysis_directory_list).
             [
                 [
                     MULTI_FILE_DIR . DIRECTORY_SEPARATOR . '6135_vendor' . DIRECTORY_SEPARATOR . 'Queue6135.php',

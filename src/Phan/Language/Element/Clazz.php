@@ -63,6 +63,7 @@ use Phan\Library\None;
 use Phan\Library\Option;
 use Phan\Library\Some;
 use Phan\Memoize;
+use Phan\Phan;
 use Phan\Plugin\ConfigPluginSet;
 use Phan\Suggestion;
 use ReflectionClass;
@@ -6616,7 +6617,10 @@ class Clazz extends AddressableElement
                     && !$class_suppresses_template
                     && !$constructor_suppresses_template
                     && !$class_suppresses_generic
-                    && !$constructor_suppresses_generic;
+                    && !$constructor_suppresses_generic
+                    // A class in a file excluded from analysis (e.g. vendor/) is not reported at its declaration, so not at instantiations either.
+                    // (After the suppression checks above, so that their counts don't depend on this)
+                    && !Phan::isExcludedAnalysisFile($this->getFileRef()->getFile());
 
                 $definition_context = $constructor_method->getDefiningClassFQSEN() === $this->fqsen ? $constructor_method->getContext() : $this->getContext();
                 $definition_file = $this->getFileRef()->getFile();
