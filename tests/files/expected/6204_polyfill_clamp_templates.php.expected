@@ -1,0 +1,2 @@
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 1|50|int(real=mixed)
+%s:34 PhanTypeMismatchArgumentInternal Argument 1 ($value) is $x of type int|int (value: 1)|int (value: 50) but \count() takes \Countable|\ResourceBundle|\SimpleXMLElement|array

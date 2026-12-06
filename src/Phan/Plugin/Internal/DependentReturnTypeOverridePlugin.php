@@ -521,8 +521,12 @@ final class DependentReturnTypeOverridePlugin extends PluginV3 implements
             Func $function,
             array $args
         ): UnionType {
-            if (count($args) !== 3 || !$function->isPHPInternal()) {
-                // A function named clamp() declared by the analyzed code (e.g. for php < 8.6) need not behave like the built-in.
+            if (!$function->isPHPInternal()) {
+                // A function named clamp() declared by the analyzed code (e.g. a polyfill for php < 8.6) need not behave like the built-in:
+                // it has the type it would have without this plugin (e.g. symfony/polyfill-php86 declares `(at)return V|L|H` with templates).
+                return $function->getDependentReturnTypeWithoutPlugin($code_base, $context, $args);
+            }
+            if (count($args) !== 3) {
                 return $function->getUnionType();
             }
             $result = UnionType::empty();
@@ -557,7 +561,7 @@ final class DependentReturnTypeOverridePlugin extends PluginV3 implements
             // With PREG_SPLIT_OFFSET_CAPTURE in $flags, each element is [string $piece, int $offset].
             // (PREG_SPLIT_NO_EMPTY and PREG_SPLIT_DELIM_CAPTURE do not change the type of the elements)
             if (!$function->isPHPInternal()) {
-                return $function->getUnionType();
+                return $function->getDependentReturnTypeWithoutPlugin($code_base, $context, $args);
             }
             foreach ($args as $arg) {
                 if ($arg instanceof Node && ($arg->kind === \ast\AST_UNPACK || $arg->kind === \ast\AST_NAMED_ARG)) {
