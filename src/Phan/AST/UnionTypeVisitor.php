@@ -3430,6 +3430,10 @@ class UnionTypeVisitor extends AnalysisVisitor
             }
             return $unknown_variables_type;
         }
+        if ($variable_name === 'this' && Variable::isThisPossiblyBoundLater($this->code_base, $this->context)) {
+            // The class of the object that the closure will be bound to is not known, but $this is an object.
+            return ObjectType::instance(false)->asRealUnionType();
+        }
         if ($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) {
             if (!$this->context->isInGlobalScope()) {
                 if ($this->should_catch_issue_exception && !(($node->flags & PhanAnnotationAdder::FLAG_INITIALIZES) && $this->context->isInLoop())) {
