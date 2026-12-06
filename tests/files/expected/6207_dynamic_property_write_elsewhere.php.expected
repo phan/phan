@@ -1,4 +1,4 @@
-%s:41 PhanTypeMismatchForeach 2 passed to foreach instead of array
 %s:71 PhanTypeMismatchForeach int passed to foreach instead of array
 %s:88 PhanTypeMismatchForeach ?string passed to foreach instead of array
 %s:91 PhanTypeMismatchForeach int passed to foreach instead of array
+%s:108 PhanTypeMismatchForeach string passed to foreach instead of array

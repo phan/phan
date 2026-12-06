@@ -2600,7 +2600,8 @@ class ContextNode
 
         // Otherwise, we'll create it
         // (An undeclared property of a class with __get() is created as Clazz::getPropertyByNameInContext() creates it for a read through __get():
-        // a dynamic property with the type of __get(), to which assignments do not add types. See AssignmentVisitor::addTypesToProperty())
+        // a dynamic property with the type of __get(), to which assignments add their types.
+        // Otherwise the property would have only the types of the writes when a write is analyzed before any read.)
         $property = new Property(
             $this->context,
             $property_name,

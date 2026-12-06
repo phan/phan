@@ -6,7 +6,7 @@ namespace NS6207;
 // @phan-file-suppress PhanUndeclaredClassAttribute
 
 // A class with __get(): an undeclared property is read through __get() (or is what that object was given).
-// A write elsewhere does not give the property a type for every read.
+// A write elsewhere adds its type to the type of __get(), whichever of the read and the write is analyzed first.
 #[\AllowDynamicProperties]
 class Input {
     /** @return mixed */
@@ -31,14 +31,14 @@ function readGroups(Input $in): void {
     }
 }
 
-// In the same scope, the assigned value is known
+// In the same scope, the type of the write is added to the type of __get()
 function sameScope(Input $in): void {
     $in->x = [1];
     foreach ($in->x as $v) {
         echo intdiv($v, 1);
     }
     $in->y = 2;
-    foreach ($in->y as $_) {  // still reported: $in->y is 2 here
+    foreach ($in->y as $_) {  // not reported: the type is mixed|2
         echo $_;
     }
 }
@@ -91,4 +91,26 @@ function readDeclared(Declared $d): void {
     foreach ($d->magic as $_) {  // still reported
         echo $_;
     }
+}
+
+// A getter with a declared type: a write on a class without __set() creates a real property, so the written type is kept as well
+#[\AllowDynamicProperties]
+class Strings {
+    public function __get(string $k): string { return ''; }
+}
+function setList(Strings $s): void {
+    $s->list = [1, 2];
+}
+function readList(Strings $s): void {
+    foreach ($s->list as $v) {  // no PhanTypeMismatchForeach
+        echo $v;
+    }
+    foreach ($s->other as $v) {  // still reported: never written
+        echo $v;
+    }
+}
+function appendInScope(Strings $s): int {
+    $s->items = [];
+    $s->items[] = 1;
+    return count($s->items);  // no PhanTypeMismatchArgumentInternalReal
 }
