@@ -18,3 +18,4 @@
 %s:102 PhanAccessPropertyProtected Cannot access protected property \StaticMagicProtected::$secret defined at %s:91
 %s:112 PhanAccessPropertyStaticAsNonStatic Accessing static property \StaticMagicControl::$type as non static
 %s:139 PhanTypeMismatchArgument Argument 1 ($x) is $this->count of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:222 PhanTypeMismatchArgument Argument 1 ($x) is $this->label of type null|string but \static_magic_expects_int() takes int defined at %s:5

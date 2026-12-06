@@ -168,3 +168,58 @@ class StaticMagicNullableChild extends StaticMagicNullableParent
         static_magic_expects_int(StaticMagicNullableChild::$level);
     }
 }
+
+/**
+ * @property int $size
+ */
+class StaticMagicDestructured
+{
+    public static float $size = 1.5;
+
+    public function __get(string $name)
+    {
+        return 1;
+    }
+
+    public function __set(string $name, $value): void
+    {
+    }
+}
+
+function static_magic_destructure(StaticMagicDestructured $obj): void
+{
+    // An array destructuring into the magic property does not give it the type of the static property
+    [$obj->size] = [1];
+    static_magic_expects_int($obj->size);
+}
+
+/**
+ * @property ?string $label
+ */
+class StaticMagicWidened
+{
+    public static int $label = 1;
+
+    public function __get(string $name)
+    {
+        return null;
+    }
+
+    public function __set(string $name, $value): void
+    {
+    }
+
+    public function setLabel(): void
+    {
+        $this->label = 'x';
+    }
+
+    public function check(): void
+    {
+        if ($this->label === null) {
+            $this->setLabel();
+            // After the call, the magic property has its own declared type (not the type of the static property)
+            static_magic_expects_int($this->label);
+        }
+    }
+}

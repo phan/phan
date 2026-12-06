@@ -1408,6 +1408,22 @@ class Clazz extends AddressableElement
     }
 
     /**
+     * Returns the property of this class with this name that an instance access (`$obj->prop`) is for:
+     * the same as getPropertyByName(), except that for a real static property and a magic property of this name
+     * (declared with (at)property), it is the magic property (see getPropertyByNameInContext()).
+     *
+     * Precondition: hasPropertyWithName()
+     */
+    public function getInstancePropertyByName(CodeBase $code_base, string $name): Property
+    {
+        $property = $this->getPropertyByName($code_base, $name);
+        if ($property->isStatic()) {
+            return $property->getMagicPropertyForInaccessibleScope() ?? $property;
+        }
+        return $property;
+    }
+
+    /**
      * Returns the property $name of this class.
      * @see self::hasPropertyWithName()
      */
