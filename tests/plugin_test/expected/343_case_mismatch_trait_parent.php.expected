@@ -1,0 +1,3 @@
+src/343_case_mismatch_trait_parent.php:5 PhanUnreferencedClass Possibly zero references to trait \NS343\DeletesMany
+src/343_case_mismatch_trait_parent.php:7 PhanUnreferencedPublicMethod Possibly zero references to public method \NS343\DeletesMany::deleteMany()
+src/343_case_mismatch_trait_parent.php:10 PhanTraitParentReference Reference to parent from trait \NS343\DeletesMany
