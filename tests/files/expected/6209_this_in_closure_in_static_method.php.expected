@@ -1,0 +1,12 @@
+%s:32 PhanStaticCallToNonStatic Static call to non-static method \A6209::ownMethod() defined at %s:35. This would throw an Error.
+%s:40 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for Closure() at line 40))
+%s:43 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for Closure() at line 43))
+%s:48 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for directInStatic() at line 47))
+%s:54 PhanUndeclaredThis Variable $this is undeclared
+%s:57 PhanUndeclaredThis Variable $this is undeclared
+%s:59 PhanUndeclaredThis Variable $this is undeclared
+%s:60 PhanUndeclaredThis Variable $this is undeclared
+%s:68 PhanTypeMismatchReturnReal Returning $this of type object but Closure() : int is declared to return int
+%s:72 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $this of type object but \strlen() takes string
+%s:89 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for direct() at line 88))
+%s:104 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for direct() at line 103))

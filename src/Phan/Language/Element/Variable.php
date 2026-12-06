@@ -310,4 +310,27 @@ class Variable extends UnaddressableTypedElement implements TypedElementInterfac
 
         return $context->isInGlobalScope() ? Issue::UndeclaredGlobalVariable : Issue::UndeclaredVariable;
     }
+
+    /**
+     * Returns true if an undeclared $this is in a closure or arrow function that is not static and is declared in a class
+     * (e.g. in a static method). Closure::call(), bind() or bindTo() can bind it to an object later.
+     * Only call this when about to report $this as undeclared.
+     */
+    public static function isThisPossiblyBoundLater(CodeBase $code_base, Context $context): bool
+    {
+        if (!$context->isInClassScope() || !$context->isInFunctionLikeScope()) {
+            return false;
+        }
+        $fqsen = $context->getFunctionLikeFQSEN();
+        if (!$fqsen instanceof \Phan\Language\FQSEN\FullyQualifiedFunctionName || !$fqsen->isClosure() || !$code_base->hasFunctionWithFQSEN($fqsen)) {
+            return false;
+        }
+        $func = $code_base->getFunctionByFQSEN($fqsen);
+        $closure_scope = $func->getInternalScope();
+        if ($closure_scope instanceof \Phan\Language\Scope\ClosureScope && $closure_scope->getOverrideClassFQSEN()) {
+            // @phan-closure-scope or a known Closure::bind() already decided whether there is a $this.
+            return false;
+        }
+        return !($func->getFlags() & \ast\flags\MODIFIER_STATIC);
+    }
 }
