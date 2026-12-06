@@ -102,3 +102,29 @@ class OwnPrivateObject extends IntBase {
         $this->helper = $o;
     }
 }
+
+// The private property comes from a trait that the class or trait in scope uses
+trait HasPrivateHelper {
+    /** @var ?object */
+    private $helper;
+}
+class UsesTraitInClass extends Base {
+    use HasPrivateHelper;
+
+    public function set(object $o): ?object {
+        assert($this instanceof Base);
+        $this->helper = $o;
+        return $this->helper;
+    }
+}
+trait UsesTraitInTrait {
+    use HasPrivateHelper;
+
+    private function get(): ?object {
+        assert($this instanceof Base);
+        return $this->helper;
+    }
+}
+class UsesOuterTrait extends Base {
+    use UsesTraitInTrait;
+}

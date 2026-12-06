@@ -2143,7 +2143,7 @@ class ContextNode
             return null;
         }
         $property = $class->getPropertyByName($code_base, $property_name);
-        return $property->isPrivate() && !$property->isStatic() && $property->getRealDefiningFQSEN()->getFullyQualifiedClassName() === $class_fqsen ? [$class] : null;
+        return $property->isPrivate() && !$property->isStatic() && $property->getDefiningFQSEN()->getFullyQualifiedClassName() === $class_fqsen ? [$class] : null;
     }
 
     /**
