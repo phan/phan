@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use ast\Node;
 use Phan\AST\ContextNode;
+use Phan\AST\ParentPropertyHookCall;
 use Phan\AST\UnionTypeVisitor;
 use Phan\Exception\CodeBaseException;
 use Phan\Exception\IssueException;
@@ -16,6 +17,7 @@ use Phan\Language\FQSEN\FullyQualifiedFunctionName;
 use Phan\CodeBase;
 use Phan\IssueInstance;
 use Phan\Library\FileCacheEntry;
+use Phan\Plugin\ConfigPluginSet;
 use Phan\Plugin\Internal\IssueFixingPlugin\FileEditSet;
 use Phan\PluginV3;
 use Phan\PluginV3\AnalyzeCallableArgumentCapability;
@@ -696,6 +698,9 @@ class CaseMismatchVisitor extends PluginAwarePostAnalysisVisitor
         if (!is_string($method_name)) {
             return;
         }
+        if ($this->isSpelledAsDeclaredInEveryClass($node, $method_name, $is_static)) {
+            return;
+        }
 
         try {
             $context_node = new ContextNode($this->code_base, $this->context, $node);
@@ -716,6 +721,42 @@ class CaseMismatchVisitor extends PluginAwarePostAnalysisVisitor
                 Issue::SEVERITY_LOW
             );
         }
+    }
+
+    /**
+     * Returns true if every class of the receiver declares the method spelled as written (the common case).
+     * ContextNode::getMethod() would then return a method with that spelling (or throw), without emitting new issues,
+     * so the check of the casing can skip it. (It looks up the same classes in the same order.)
+     * Returns false if the full lookup is needed.
+     */
+    private function isSpelledAsDeclaredInEveryClass(Node $node, string $method_name, bool $is_static): bool
+    {
+        if (strtolower($method_name) === '__construct' || ConfigPluginSet::instance()->hasMagicMethodPlugins()) {
+            return false;
+        }
+        if ($node->kind === ast\AST_STATIC_CALL && ParentPropertyHookCall::isParentHookCall($this->context, $node)) {
+            return false;
+        }
+        try {
+            $class_list = (new ContextNode($this->code_base, $this->context, $node->children['expr'] ?? $node->children['class']))->getClassList(
+                false,
+                $is_static ? ContextNode::CLASS_LIST_ACCEPT_OBJECT_OR_CLASS_NAME : ContextNode::CLASS_LIST_ACCEPT_OBJECT,
+                null,
+                false
+            );
+            if (!$class_list) {
+                return false;
+            }
+            foreach ($class_list as $class) {
+                // Throws CodeBaseException if the class does not have the method (yet)
+                if ($class->getMethodByName($this->code_base, $method_name)->getName() !== $method_name) {
+                    return false;
+                }
+            }
+        } catch (NodeException | CodeBaseException | IssueException) {
+            return false;
+        }
+        return true;
     }
 }
 
