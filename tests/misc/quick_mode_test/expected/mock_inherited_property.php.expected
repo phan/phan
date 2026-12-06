@@ -1,0 +1,17 @@
+src/mock_inherited_property.php:57: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::missing
+src/mock_inherited_property.php:58: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:59: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:87: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:89: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::missing
+src/mock_inherited_property.php:90: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:114: [E10137] PhanTypeMismatchPropertyReal: Assigning $before of type null to property but \QuickMockInherited\LocalTest->before is \QuickMockInherited\Foo
+src/mock_inherited_property.php:114: [W11018] PhanUndeclaredVariable: Variable $before is undeclared (Did you mean $this->before)
+src/mock_inherited_property.php:119: [E10137] PhanTypeMismatchPropertyReal: Assigning $branch of type null to property but \QuickMockInherited\LocalTest->branch is \QuickMockInherited\Foo
+src/mock_inherited_property.php:119: [W11018] PhanUndeclaredVariable: Variable $branch is undeclared (Did you mean $this->branch)
+src/mock_inherited_property.php:136: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::missing
+src/mock_inherited_property.php:137: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:138: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:139: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:140: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:141: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects
+src/mock_inherited_property.php:142: [E11013] PhanUndeclaredMethod: Call to undeclared method \QuickMockInherited\Foo::expects

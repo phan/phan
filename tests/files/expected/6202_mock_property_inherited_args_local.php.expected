@@ -1,0 +1,23 @@
+%s:20 PhanUnusedProtectedMethodParameter Parameter $c is never used
+%s:26 PhanUnusedProtectedMethodParameter Parameter $c is never used
+%s:57 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::missing
+%s:58 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:59 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:87 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:89 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::missing
+%s:90 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:111 PhanUnusedVariable Unused definition of variable $twice
+%s:114 PhanTypeMismatchPropertyReal Assigning $before of type null to property but \NS6202\LocalTest->before is \NS6202\Foo
+%s:114 PhanUndeclaredVariable Variable $before is undeclared (Did you mean $this->before)
+%s:115 PhanUnusedVariable Unused definition of variable $before
+%s:117 PhanUnusedVariable Unused definition of variable $branch
+%s:119 PhanTypeMismatchPropertyReal Assigning $branch of type null to property but \NS6202\LocalTest->branch is \NS6202\Foo
+%s:119 PhanUndeclaredVariable Variable $branch is undeclared (Did you mean $this->branch)
+%s:136 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::missing
+%s:137 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:138 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:139 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:140 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:141 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:142 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:163 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects

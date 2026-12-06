@@ -62,7 +62,7 @@ class FooTest extends TestCase {
         $this->foo->expects(1)->notAMethod();  // InvocationMocker::notAMethod: the return type of expects() is used
         $this->foo->missing();  // neither Foo nor MockObject has it
         $this->bar->expects(1);  // only `new Bar()` is assigned to $this->bar
-        $this->local->expects(1);  // the value assigned through a local variable is not inferred
+        $this->local->expects(1);  // the value of the local variable assigned to it is used
         $this->union->expects(1)->method('bar');  // Baz::expects() resolves the call: its type is only int
         $this->box->expects(1)->method('get');  // MockObject&Box<int>
         $this->untyped->expects(1);  // the return type of buildMock() is inferred from its body: not used
