@@ -61,3 +61,15 @@ $c2 = fn() => $this->name;
 
 var_dump(A6209::closureInStatic(new B6209()));
 var_dump(A6209::arrowInStatic(new B6209()));
+
+class ObjectType6209 {
+    public static function make(): \Closure {
+        // $this is an object of an unknown class there: a scalar return type or parameter is still a mismatch
+        return fn(): int => $this;
+    }
+    public static function make2(): \Closure {
+        return function (): int {
+            return strlen($this);
+        };
+    }
+}

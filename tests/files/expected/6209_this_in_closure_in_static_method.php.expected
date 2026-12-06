@@ -6,3 +6,5 @@
 %s:57 PhanUndeclaredThis Variable $this is undeclared
 %s:59 PhanUndeclaredThis Variable $this is undeclared
 %s:60 PhanUndeclaredThis Variable $this is undeclared
+%s:68 PhanTypeMismatchReturnReal Returning $this of type object but Closure() : int is declared to return int
+%s:72 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $this of type object but \strlen() takes string

@@ -3472,8 +3472,8 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
 
         if ($variable_name === 'this' && Variable::isThisPossiblyBoundLater($this->code_base, $this->context)) {
-            // Don't know what object (if any) the closure will be bound to.
-            return UnionType::empty();
+            // The class of the object that the closure will be bound to is not known, but $this is an object.
+            return ObjectType::instance(false)->asRealUnionType();
         }
         if (!($this->context->isInGlobalScope() && Config::getValue('ignore_undeclared_variables_in_global_scope'))) {
             if (!$this->should_catch_issue_exception) {
