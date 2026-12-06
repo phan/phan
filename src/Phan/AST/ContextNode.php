@@ -2121,20 +2121,29 @@ class ContextNode
     }
 
     /**
-     * Returns true if $e reports a private property of $class that is inaccessible from `$this->prop`
-     * in a class or trait that has its own property of that name (which PHP accesses instead),
-     * e.g. after `assert($this instanceof Base)`. Only called when about to report an issue.
+     * For `$this->prop` where `$this` has been narrowed to several classes (e.g. by `assert($this instanceof Base)`):
+     * if the class or trait in scope declares a private instance property `prop`, PHP accesses that property,
+     * whatever other classes of `$this` have a property of that name. Returns the class in scope then, and null otherwise.
+     * Only called when `$this` has more than one class.
+     *
+     * @param Node|string|int|float|null $expr_node
+     * @return ?list<Clazz>
      */
-    public static function isPrivatePropertyShadowedInScope(CodeBase $code_base, Context $context, Exception $e, Clazz $class, string $property_name): bool
+    public static function classListForPrivatePropertyOfClassInScope(CodeBase $code_base, Context $context, Node|float|int|null|string $expr_node, string $property_name): ?array
     {
-        if (!$e instanceof IssueException || !$context->isInClassScope()
-            || $e->getIssueInstance()->getIssue()->getType() !== Issue::AccessPropertyPrivate) {
-            return false;
+        if (!$expr_node instanceof Node || $expr_node->kind !== ast\AST_VAR || $expr_node->children['name'] !== 'this' || !$context->isInClassScope()) {
+            return null;
         }
-        $class_in_scope_fqsen = $context->getClassFQSEN();
-        return $class_in_scope_fqsen !== $class->getFQSEN()
-            && $code_base->hasClassWithFQSEN($class_in_scope_fqsen)
-            && $code_base->getClassByFQSEN($class_in_scope_fqsen)->hasPropertyWithName($code_base, $property_name);
+        $class_fqsen = $context->getClassFQSEN();
+        if (!$code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        $class = $code_base->getClassByFQSEN($class_fqsen);
+        if (!$class->hasPropertyWithName($code_base, $property_name)) {
+            return null;
+        }
+        $property = $class->getPropertyByName($code_base, $property_name);
+        return $property->isPrivate() && !$property->isStatic() && $property->getRealDefiningFQSEN()->getFullyQualifiedClassName() === $class_fqsen ? [$class] : null;
     }
 
     /**
@@ -2256,7 +2265,9 @@ class ContextNode
         }
         $expr_is_this = !$is_static && $expr_node instanceof Node && $expr_node->kind === ast\AST_VAR && (($expr_node->children['name'] ?? null) === 'this');
         $expr_has_static_type = $expr_union_type ? $expr_union_type->hasStaticType() : false;
-        $deferred_exception = null;
+        if ($expr_is_this && \count($class_list) > 1) {
+            $class_list = self::classListForPrivatePropertyOfClassInScope($this->code_base, $this->context, $expr_node, $property_name) ?? $class_list;
+        }
         foreach ($class_list as $class) {
             $class_fqsen = $class->getFQSEN();
 
@@ -2307,12 +2318,6 @@ class ContextNode
                 );
             } catch (Exception $e) {
                 if ($should_return_first_match) {
-                    if ($e instanceof IssueException && $expr_is_this && self::isPrivatePropertyShadowedInScope($this->code_base, $this->context, $e, $class, $property_name)) {
-                        // e.g. `$this->prop` after `assert($this instanceof Base)` in a trait or class that declares its own `prop`:
-                        // PHP accesses the property of the class in scope, so report Base's private property only if that is not found.
-                        $deferred_exception ??= $e;
-                        continue;
-                    }
                     throw $e;
                 } else {
                     // When returning the full property list, don't let an exception handling
@@ -2356,9 +2361,6 @@ class ContextNode
                     $this->context->getNamespace() ?: '\\'
                 );
             }
-        }
-        if ($deferred_exception && !$properties) {
-            throw $deferred_exception;
         }
         if (!$is_static && Config::get_strict_object_checking() &&
                 !($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) &&

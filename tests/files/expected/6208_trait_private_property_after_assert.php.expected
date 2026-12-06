@@ -3,3 +3,5 @@
 %s:36 PhanAccessPropertyPrivate Cannot access private property \NS6208\Base->helper defined at %s:7
 %s:47 PhanImpossibleCondition Impossible attempt to cast $this of type \NS6208\Unrelated to \NS6208\Base
 %s:48 PhanAccessPropertyPrivate Cannot access private property \NS6208\Base->helper defined at %s:7
+%s:101 PhanImpossibleCondition Impossible attempt to cast $this of type \NS6208\OwnPrivateObject to \NS6208\PublicInt
+%s:101 PhanRedundantCondition Redundant attempt to cast $this of type static to \NS6208\IntBase

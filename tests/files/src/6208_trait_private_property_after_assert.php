@@ -70,3 +70,35 @@ class UsesBase extends Base {
 class UsesOtherBase extends OtherBase {
     use UsedByBoth;
 }
+
+// The private property of the class in scope is the one that is written, whatever the other classes declare
+class ReadonlyBase {
+    public function __construct(private readonly object $helper) {
+    }
+}
+trait UsedWithReadonlyBase {
+    private ?object $helper = null;
+
+    private function set(object $o): void {
+        assert($this instanceof ReadonlyBase);
+        $this->helper = $o;
+    }
+}
+class UsesReadonlyBase extends ReadonlyBase {
+    use UsedWithReadonlyBase;
+}
+
+class IntBase {
+    private int $helper = 0;
+}
+class PublicInt {
+    public int $helper = 0;
+}
+class OwnPrivateObject extends IntBase {
+    private object $helper;
+
+    public function set(object $o): void {
+        assert($this instanceof IntBase || $this instanceof PublicInt);
+        $this->helper = $o;
+    }
+}
