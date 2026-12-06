@@ -1407,10 +1407,10 @@ class AssignmentVisitor extends AnalysisVisitor
                 $class_with_property = $clazz;
                 $candidate_properties[] = $property;
             } catch (IssueException $exception) {
-                if (!$deferred_exception && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR && $expr_node->children['name'] === 'this'
+                if ($expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR && $expr_node->children['name'] === 'this'
                     && ContextNode::isPrivatePropertyShadowedInScope($this->code_base, $this->context, $exception, $clazz, $property_name)) {
                     // Report this only if the property of the class or trait in scope is not found (see ContextNode)
-                    $deferred_exception = $exception;
+                    $deferred_exception ??= $exception;
                     continue;
                 }
                 Issue::maybeEmitInstance(

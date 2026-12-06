@@ -48,3 +48,25 @@ class Unrelated {
         return $this->helper;  // should warn: Base->helper is private
     }
 }
+
+// Narrowed to one of two classes that each have a private property of that name
+class OtherBase {
+    /** @var ?object */
+    private $helper;
+}
+trait UsedByBoth {
+    /** @var ?object */
+    private $helper;
+
+    private function set(object $o): ?object {
+        assert($this instanceof Base || $this instanceof OtherBase);
+        $this->helper = $o;
+        return $this->helper;
+    }
+}
+class UsesBase extends Base {
+    use UsedByBoth;
+}
+class UsesOtherBase extends OtherBase {
+    use UsedByBoth;
+}

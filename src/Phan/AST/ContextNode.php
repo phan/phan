@@ -2307,10 +2307,10 @@ class ContextNode
                 );
             } catch (Exception $e) {
                 if ($should_return_first_match) {
-                    if ($e instanceof IssueException && $expr_is_this && !$deferred_exception && self::isPrivatePropertyShadowedInScope($this->code_base, $this->context, $e, $class, $property_name)) {
+                    if ($e instanceof IssueException && $expr_is_this && self::isPrivatePropertyShadowedInScope($this->code_base, $this->context, $e, $class, $property_name)) {
                         // e.g. `$this->prop` after `assert($this instanceof Base)` in a trait or class that declares its own `prop`:
                         // PHP accesses the property of the class in scope, so report Base's private property only if that is not found.
-                        $deferred_exception = $e;
+                        $deferred_exception ??= $e;
                         continue;
                     }
                     throw $e;
