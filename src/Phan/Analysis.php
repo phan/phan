@@ -66,6 +66,17 @@ class Analysis
     /** @var int number of times the internal stub cache missed a request */
     private static int $internal_stub_cache_misses = 0;
 
+    private const SIMPLIFY_FULL = '0';
+    private const SIMPLIFY_WITHOUT_TRIMMING = '1';
+    private const SIMPLIFY_NOTHING = '2';
+
+    /**
+     * Maps files to the xxh128 hash of the contents they had in parseFile() followed by what ASTSimplifier did there:
+     * SIMPLIFY_NOTHING (returned the same AST), SIMPLIFY_WITHOUT_TRIMMING (trimmed no array) or SIMPLIFY_FULL.
+     * @var array<string,string>
+     */
+    private static $simplify_state_of_file = [];
+
     /**
      * This first pass parses code and looks for the subset
      * of issues that can be found without having to have
@@ -183,7 +194,16 @@ class Analysis
         if (Config::getValue('simplify_ast')) {
             try {
                 // Transform the original AST, and if successful, then analyze the new AST instead of the original
-                $node = ASTSimplifier::applyStatic($node);
+                $trim_count = ASTSimplifier::getTrimCount();
+                $simplified_node = ASTSimplifier::applyStatic($node);
+                if (!$is_php_internal_stub) {
+                    // Remember what simplifying did, so that analyzeFile() can skip the work that changes nothing in the same code
+                    $state = $simplified_node === $node ? self::SIMPLIFY_NOTHING : (ASTSimplifier::getTrimCount() === $trim_count ? self::SIMPLIFY_WITHOUT_TRIMMING : self::SIMPLIFY_FULL);
+                    self::$simplify_state_of_file[$file_path] = \hash('xxh128', $file_contents, true) . $state;
+                }
+                // Does not keep another reference to the original AST: the arrays that were trimmed can be freed.
+                $node = $simplified_node;
+                unset($simplified_node);
             } catch (\Exception $e) {
                 Issue::maybeEmit(
                     $code_base,
@@ -1060,7 +1080,13 @@ class Analysis
         if (Config::getValue('simplify_ast')) {
             try {
                 // Transform the original AST, and if successful, then analyze the new AST instead of the original
-                $node = ASTSimplifier::applyStatic($node);
+                // A request of the language server or daemon may parse this file with another parser (e.g. with placeholders for completion),
+                // so what the parse phase recorded is only used without one.
+                $state = $request === null ? (self::$simplify_state_of_file[$file_path] ?? null) : null;
+                $state = $state !== null && \substr($state, 0, 16) === \hash('xxh128', $file_contents, true) ? $state[16] : self::SIMPLIFY_FULL;
+                if ($state !== self::SIMPLIFY_NOTHING) {
+                    $node = ASTSimplifier::applyStatic($node, $state === self::SIMPLIFY_WITHOUT_TRIMMING);
+                }
             } catch (\Exception $e) {
                 // Not the right kind of Issue to show to the user. I don't think it would throw, anyway.
                 self::emitSyntaxError($code_base, $context, $e);

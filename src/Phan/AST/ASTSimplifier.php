@@ -55,6 +55,21 @@ class ASTSimplifier
      */
     private static $arrays_missing_elements = null;
 
+    /** @var int the number of trimmed copies of arrays that trimArrayNode() created so far */
+    private static $trim_count = 0;
+
+    /** @var bool if true, arrays are not trimmed (for code in which applyStatic() already found nothing to trim) */
+    private static $skip_trimming = false;
+
+    /**
+     * Returns the number of trimmed copies of arrays created so far (unchanged by applyStatic() if it trimmed nothing)
+     * @internal
+     */
+    public static function getTrimCount(): int
+    {
+        return self::$trim_count;
+    }
+
     /**
      * Returns true if $node is a trimmed copy of an array in the code (see the settings ast_trim_max_elements_per_level
      * and ast_trim_max_total_elements) or contains one: it does not have all the elements of the array.
@@ -504,6 +519,9 @@ class ASTSimplifier
      */
     private static function trimArrayNode(Node $array_node, int $budget): array
     {
+        if (self::$skip_trimming) {
+            return [$array_node, 0, false];
+        }
         if ($array_node->kind !== ast\AST_ARRAY) {
             return [$array_node, 0, false];
         }
@@ -518,6 +536,7 @@ class ASTSimplifier
             $clone->children = [];
             self::$trimmed_arrays ??= new WeakMap();
             self::$trimmed_arrays[$clone] = true;
+            self::$trim_count++;
             self::recordArrayMissingElements($array_node, $clone, []);
             return [$clone, 0, true];
         }
@@ -570,6 +589,7 @@ class ASTSimplifier
         $clone->children = array_values($new_children);
         self::$trimmed_arrays ??= new WeakMap();
         self::$trimmed_arrays[$clone] = true;
+        self::$trim_count++;
         if (count($indexes) !== $total) {
             self::recordArrayMissingElements($array_node, $clone, $indexes);
         }
@@ -752,6 +772,9 @@ class ASTSimplifier
      */
     private static function trimDescendantArrays(Node $node): array
     {
+        if (self::$skip_trimming) {
+            return [$node, false];
+        }
         $trimmed = false;
         $new_node = self::trimDescendantArraysInner($node, $trimmed);
         return [$new_node, $trimmed];
@@ -1437,11 +1460,16 @@ class ASTSimplifier
      * Returns a Node that represents $node after all of the AST simplification steps.
      *
      * $node is not modified. This will reuse descendant nodes that didn't change.
+     * @param bool $skip_trimming true if applying this to the same code already trimmed no arrays (getTrimCount() did not change)
      */
-    public static function applyStatic(Node $node): Node
+    public static function applyStatic(Node $node, bool $skip_trimming = false): Node
     {
-        $rewriter = new self();
-        $nodes = $rewriter->apply($node);
+        self::$skip_trimming = $skip_trimming;
+        try {
+            $nodes = self::apply($node);
+        } finally {
+            self::$skip_trimming = false;
+        }
         if (count($nodes) !== 1) {
             throw new AssertionError("Expected applying simplifier to a statement list would return an array with one statement list");
         }
