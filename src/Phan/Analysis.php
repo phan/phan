@@ -194,14 +194,16 @@ class Analysis
         if (Config::getValue('simplify_ast')) {
             try {
                 // Transform the original AST, and if successful, then analyze the new AST instead of the original
-                $original_node = $node;
                 $trim_count = ASTSimplifier::getTrimCount();
-                $node = ASTSimplifier::applyStatic($node);
+                $simplified_node = ASTSimplifier::applyStatic($node);
                 if (!$is_php_internal_stub) {
                     // Remember what simplifying did, so that analyzeFile() can skip the work that changes nothing in the same code
-                    $state = $node === $original_node ? self::SIMPLIFY_NOTHING : (ASTSimplifier::getTrimCount() === $trim_count ? self::SIMPLIFY_WITHOUT_TRIMMING : self::SIMPLIFY_FULL);
+                    $state = $simplified_node === $node ? self::SIMPLIFY_NOTHING : (ASTSimplifier::getTrimCount() === $trim_count ? self::SIMPLIFY_WITHOUT_TRIMMING : self::SIMPLIFY_FULL);
                     self::$simplify_state_of_file[$file_path] = \hash('xxh128', $file_contents, true) . $state;
                 }
+                // Does not keep another reference to the original AST: the arrays that were trimmed can be freed.
+                $node = $simplified_node;
+                unset($simplified_node);
             } catch (\Exception $e) {
                 Issue::maybeEmit(
                     $code_base,
@@ -1078,7 +1080,9 @@ class Analysis
         if (Config::getValue('simplify_ast')) {
             try {
                 // Transform the original AST, and if successful, then analyze the new AST instead of the original
-                $state = self::$simplify_state_of_file[$file_path] ?? null;
+                // A request of the language server or daemon may parse this file with another parser (e.g. with placeholders for completion),
+                // so what the parse phase recorded is only used without one.
+                $state = $request === null ? (self::$simplify_state_of_file[$file_path] ?? null) : null;
                 $state = $state !== null && \substr($state, 0, 16) === \hash('xxh128', $file_contents, true) ? $state[16] : self::SIMPLIFY_FULL;
                 if ($state !== self::SIMPLIFY_NOTHING) {
                     $node = ASTSimplifier::applyStatic($node, $state === self::SIMPLIFY_WITHOUT_TRIMMING);
