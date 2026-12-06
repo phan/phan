@@ -187,7 +187,14 @@ final class AssignedPropertyIntersectionTypes
                         // `$mock = $this->createMock(Foo::class); ... $this->foo = $mock;`: the value of the only assignment to the variable,
                         // a statement before the one with the read in the same list (other uses than as the object of a method call or property access may change it)
                         $uses = [];
-                        self::collectVariableUses($stmts, (string)$value->children['name'], $uses);
+                        $variable_name = (string)$value->children['name'];
+                        foreach ($method_node->children['params']->children ?? [] as $param) {
+                            if ($param instanceof Node && $param->children['name'] === $variable_name) {
+                                // A parameter is not a local variable of the method (e.g. two parameters by reference may be the same variable)
+                                continue 2;
+                            }
+                        }
+                        self::collectVariableUses($stmts, $variable_name, $uses);
                         if (\count($uses) !== 2 || $uses[1] !== $value || !($value = self::findValueBefore($stmts, $uses[0], $value))) {
                             continue;
                         }
@@ -300,6 +307,8 @@ final class AssignedPropertyIntersectionTypes
                     continue 2;
                 case ast\AST_ARROW_FUNC:
                 case ast\AST_CLASS:
+                case ast\AST_FUNC_DECL:
+                    // Their own scope
                     continue 2;
                 case ast\AST_INCLUDE_OR_EVAL:
                     $uses[] = $child;

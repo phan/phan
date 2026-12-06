@@ -142,3 +142,25 @@ class LocalTest extends TestCase {
         $this->passed->expects(1);  // passed by reference
     }
 }
+class ScopeTest extends TestCase {
+    /** @var Foo */
+    private $param;
+    /** @var Foo */
+    private $helper;
+    public function initialize(Foo &$mock, Foo &$other): void {
+        $mock = $this->createMock(Foo::class);
+        $other = new Foo();  // may be the same variable as $mock
+        $this->param = $mock;
+    }
+    public function setUp(): void {
+        if (!\function_exists('NS6202\helper6202')) {
+            function helper6202(): void { $mock = 1; echo $mock; }
+        }
+        $mock = $this->createMock(Foo::class);
+        $this->helper = $mock;
+    }
+    public function testScope(): void {
+        $this->param->expects(1);  // a parameter is not a local variable
+        $this->helper->expects(1);  // the variable of the function declared in setUp() is another variable
+    }
+}

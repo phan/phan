@@ -20,3 +20,4 @@
 %s:140 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
 %s:141 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
 %s:142 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
+%s:163 PhanUndeclaredMethod Call to undeclared method \NS6202\Foo::expects
