@@ -7,6 +7,7 @@ namespace Phan\Analysis;
 use ast;
 use ast\Node;
 use Phan\AST\ContextNode;
+use Phan\AST\Parser;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
 use Phan\Config;
@@ -14,13 +15,16 @@ use Phan\Exception\CodeBaseException;
 use Phan\Exception\IssueException;
 use Phan\Exception\NodeException;
 use Phan\Exception\RecursionDepthException;
+use Phan\Issue;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
 use Phan\Language\Element\Method;
 use Phan\Language\FQSEN\FullyQualifiedClassName;
 use Phan\Language\Type\IntersectionType;
+use Phan\Library\FileCache;
 use Phan\Output\Collector\NullCollector;
 use Phan\Phan;
+use Throwable;
 
 /**
  * Finds a method for `$this->prop->method()` when the declared type of the property lacks the method,
@@ -28,9 +32,11 @@ use Phan\Phan;
  * e.g. `$this->foo = $this->createMock(Foo::class)` (`MockObject&Foo`) in setUp() for a property declared as `Foo`.
  *
  * This is only done when the method is not found (the declared type of the property is not changed by assignments).
- * Only the methods declared in the class are scanned: from the AST of the class while it is analyzed
- * (quick mode does not keep the nodes of methods), or else from the nodes of the methods.
- * Only values without variables other than `$this` whose calls all have declared return types are used,
+ * The methods declared in the class and in its parent classes up to the class declaring the property are scanned:
+ * from the AST of the class while it is analyzed, or else from the nodes of the methods
+ * (quick mode does not keep the nodes of methods: the file of the class is parsed again).
+ * Only values without variables other than `$this` (or a local variable assigned once before from such a value),
+ * whose calls all have declared return types and whose property reads in arguments have declared types, are used,
  * so the result does not depend on the order of analysis.
  */
 final class AssignedPropertyIntersectionTypes
@@ -84,7 +90,17 @@ final class AssignedPropertyIntersectionTypes
         if ($property->isStatic() || $property->getUnionType()->isEmpty()) {
             return null;
         }
-        foreach (self::getAssignedTypes($code_base, $class)[$property_name] ?? [] as $type) {
+        // The methods of the classes from the class in scope to the class declaring the property assign it (not a private property of a parent class)
+        $assigned_types = self::getAssignedTypes($code_base, $class)[$property_name] ?? [];
+        $defining_fqsen = $property->getDefiningClassFQSEN();
+        for ($ancestor = $class, $depth = 0; !$property->isPrivate() && $ancestor->getFQSEN() !== $defining_fqsen && $ancestor->hasParentType() && $depth < 20; $depth++) {
+            if (!$code_base->hasClassWithFQSEN($ancestor->getParentClassFQSEN())) {
+                break;
+            }
+            $ancestor = $code_base->getClassByFQSEN($ancestor->getParentClassFQSEN());
+            \array_push($assigned_types, ...self::getAssignedTypes($code_base, $ancestor)[$property_name] ?? []);
+        }
+        foreach ($assigned_types as $type) {
             $part_fqsens = [];
             foreach ($type->getTypeParts() as $part) {
                 if ($part->isObjectWithKnownFQSEN()) {
@@ -135,11 +151,10 @@ final class AssignedPropertyIntersectionTypes
             return self::$cache[$key];
         }
         // The methods declared in the class: from the node of the class while it is analyzed, or else from the nodes of the methods.
-        // In quick mode, neither may be available (e.g. for a method analyzed from elsewhere): nothing is cached then,
-        // so that a later lookup with the node of the class does not use an incomplete result.
-        $class_node = self::$class_nodes[$key] ?? null;
+        // Quick mode does not keep the nodes of methods: the file of a class that is not being analyzed (e.g. a parent class) is parsed again.
+        $class_node = self::$class_nodes[$key] ?? (Config::get_quick_mode() ? self::parseClassNode($code_base, $class) : null);
         if (!$class_node && Config::get_quick_mode()) {
-            return [];
+            return self::$cache[$key] = [];
         }
         $method_nodes = [];
         foreach ($class_node?->children['stmts']?->children ?? [] as $stmt) {
@@ -168,9 +183,18 @@ final class AssignedPropertyIntersectionTypes
                 }
                 $method_context = null;
                 foreach (self::findAssignedValues($stmts, null, true) as [$property_name, $value]) {
+                    if ($value->kind === ast\AST_VAR) {
+                        // `$mock = $this->createMock(Foo::class); ... $this->foo = $mock;`: the value of the only assignment to the variable,
+                        // a statement before the one with the read in the same list (other uses than as the object of a method call or property access may change it)
+                        $uses = [];
+                        self::collectVariableUses($stmts, (string)$value->children['name'], $uses);
+                        if (\count($uses) !== 2 || $uses[1] !== $value || !($value = self::findValueBefore($stmts, $uses[0], $value))) {
+                            continue;
+                        }
+                    }
                     $method_context ??= self::createContextWithThis($code_base, $class->getMethodByName($code_base, $name));
                     try {
-                        if (!self::callsHaveDeclaredReturnTypes($code_base, $method_context, $value)) {
+                        if (!self::usesDeclaredTypes($code_base, $method_context, $value)) {
                             continue;
                         }
                         $union_type = UnionTypeVisitor::unionTypeFromNode($code_base, $method_context, $value, false);
@@ -192,7 +216,7 @@ final class AssignedPropertyIntersectionTypes
 
     /**
      * @param ?string $only_property_name if set, only the assignments to that property are returned
-     * @param bool $only_calls whether only values that are calls without variables other than `$this` are returned
+     * @param bool $only_calls whether only values that are calls without variables other than `$this` (or local variables) are returned
      * @return list<array{0:string,1:Node}> the property names and values of `$this->prop = <value>` in $node
      */
     private static function findAssignedValues(Node $node, ?string $only_property_name, bool $only_calls): array
@@ -208,7 +232,7 @@ final class AssignedPropertyIntersectionTypes
                 if ($var instanceof Node && $var->kind === ast\AST_PROP && \is_string($var->children['prop']) && self::isThis($var->children['expr'])
                     && ($only_property_name === null || $var->children['prop'] === $only_property_name)
                     && $value instanceof Node
-                    && (!$only_calls || (\in_array($value->kind, [ast\AST_METHOD_CALL, ast\AST_STATIC_CALL, ast\AST_CALL], true) && self::usesOnlyThis($value)))) {
+                    && (!$only_calls || self::isCallUsingOnlyThis($value) || ($value->kind === ast\AST_VAR && \is_string($value->children['name']) && $value->children['name'] !== 'this'))) {
                     $values[] = [$var->children['prop'], $value];
                 }
             }
@@ -217,13 +241,22 @@ final class AssignedPropertyIntersectionTypes
         return $values;
     }
 
-    /** Whether $node reads no variables other than `$this` and no properties, and declares no functions or classes */
-    private static function usesOnlyThis(Node $node): bool
+    private static function isCallUsingOnlyThis(Node|string|int|float|null $node): bool
+    {
+        return $node instanceof Node && \in_array($node->kind, [ast\AST_METHOD_CALL, ast\AST_STATIC_CALL, ast\AST_CALL], true) && self::usesOnlyThis($node, false);
+    }
+
+    /**
+     * Whether $node reads no variables other than `$this` and no properties other than `$this->prop` in arguments, and declares no functions or classes
+     * (the value is inferred outside of its method: a variable would not have its type there. usesDeclaredTypes() checks that the properties have declared types)
+     */
+    private static function usesOnlyThis(Node $node, bool $in_args): bool
     {
         switch ($node->kind) {
             case ast\AST_VAR:
                 return $node->children['name'] === 'this';
             case ast\AST_PROP:
+                return $in_args && self::isThis($node->children['expr']) && \is_string($node->children['prop']);
             case ast\AST_NULLSAFE_PROP:
             case ast\AST_NULLSAFE_METHOD_CALL:
             case ast\AST_STATIC_PROP:
@@ -232,8 +265,9 @@ final class AssignedPropertyIntersectionTypes
             case ast\AST_CLASS:
                 return false;
         }
+        $in_args = $in_args || $node->kind === ast\AST_ARG_LIST;
         foreach ($node->children as $child) {
-            if ($child instanceof Node && !self::usesOnlyThis($child)) {
+            if ($child instanceof Node && !self::usesOnlyThis($child, $in_args)) {
                 return false;
             }
         }
@@ -241,13 +275,132 @@ final class AssignedPropertyIntersectionTypes
     }
 
     /**
+     * @param list<Node> $uses the uses of $name in $node (not in closures, except variables they use by reference), in the order of the code
+     */
+    private static function collectVariableUses(Node $node, string $name, array &$uses): void
+    {
+        foreach ($node->children as $key => $child) {
+            if (!$child instanceof Node) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_VAR:
+                    // (`$$var` may be any variable)
+                    if (!\is_string($child->children['name'])
+                        || ($child->children['name'] === $name && !($key === 'expr' && \in_array($node->kind, [ast\AST_METHOD_CALL, ast\AST_PROP, ast\AST_NULLSAFE_METHOD_CALL, ast\AST_NULLSAFE_PROP], true)))) {
+                        $uses[] = $child;
+                    }
+                    continue 2;
+                case ast\AST_CLOSURE:
+                    foreach ($child->children['uses']->children ?? [] as $use) {
+                        if ($use instanceof Node && ($use->flags & ast\flags\CLOSURE_USE_REF) && $use->children['name'] === $name) {
+                            $uses[] = $use;
+                        }
+                    }
+                    continue 2;
+                case ast\AST_ARROW_FUNC:
+                case ast\AST_CLASS:
+                    continue 2;
+                case ast\AST_INCLUDE_OR_EVAL:
+                    $uses[] = $child;
+                    break;
+                case ast\AST_CALL:
+                    $function_name = $child->children['expr']->children['name'] ?? null;
+                    if (\is_string($function_name) && \strcasecmp(\ltrim($function_name, '\\'), 'extract') === 0) {
+                        $uses[] = $child;
+                    }
+                    break;
+            }
+            self::collectVariableUses($child, $name, $uses);
+        }
+    }
+
+    /**
+     * @return ?Node the value of the statement `$var = <call>` in a statement list in $node, if a later statement in that list contains $read
+     */
+    private static function findValueBefore(Node $node, Node $var, Node $read): ?Node
+    {
+        $assign = null;
+        foreach ($node->children as $child) {
+            if (!$child instanceof Node) {
+                continue;
+            }
+            if ($assign) {
+                if (self::contains($child, $read)) {
+                    return self::isCallUsingOnlyThis($assign->children['expr']) ? $assign->children['expr'] : null;
+                }
+            } elseif ($node->kind === ast\AST_STMT_LIST && $child->kind === ast\AST_ASSIGN && $child->children['var'] === $var) {
+                $assign = $child;
+            } elseif ($value = self::findValueBefore($child, $var, $read)) {
+                return $value;
+            }
+        }
+        return null;
+    }
+
+    private static function contains(Node $node, Node $descendant): bool
+    {
+        if ($node === $descendant) {
+            return true;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && self::contains($child, $descendant)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The node of the declaration of $class in its file, parsed again */
+    private static function parseClassNode(CodeBase $code_base, Clazz $class): ?Node
+    {
+        $class_context = $class->getContext();
+        $file_path = $class_context->getFile();
+        $old_is_discarding_issues = Issue::$is_discarding_issues;
+        // Whatever is wrong with this file is reported when it is analyzed.
+        Issue::$is_discarding_issues = true;
+        try {
+            $contents = FileCache::getOrReadEntry(Config::projectPath($file_path))->getContents();
+            $root = Parser::parseCode($code_base, (new Context())->withFile($file_path), null, $file_path, $contents, true);
+        } catch (Throwable) {
+            return null;
+        } finally {
+            Issue::$is_discarding_issues = $old_is_discarding_issues;
+        }
+        return self::findClassNode($root, $class->getName(), $class_context->getLineNumberStart());
+    }
+
+    private static function findClassNode(Node $node, string $name, int $lineno): ?Node
+    {
+        foreach ($node->children as $child) {
+            if ($child instanceof Node) {
+                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno && \strcasecmp((string)$child->children['name'], $name) === 0) {
+                    return $child;
+                }
+                if ($found = self::findClassNode($child, $name, $lineno)) {
+                    return $found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Whether each call in $node is of functions or methods with declared return types
-     * (a type inferred from the body of a function depends on whether the body was analyzed yet)
+     * (a type inferred from the body of a function depends on whether the body was analyzed yet),
+     * and each `$this->prop` read has a declared type (which assignments do not change)
      * @throws IssueException|CodeBaseException|NodeException if a callee can't be found
      */
-    private static function callsHaveDeclaredReturnTypes(CodeBase $code_base, Context $context, Node $node): bool
+    private static function usesDeclaredTypes(CodeBase $code_base, Context $context, Node $node): bool
     {
-        if ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_STATIC_CALL) {
+        if ($node->kind === ast\AST_PROP) {
+            $class = $context->getClassInScope($code_base);
+            $property_name = $node->children['prop'];
+            if (Config::get_track_all_inferred_types() || !\is_string($property_name) || !$class->hasPropertyWithName($code_base, $property_name)
+                || $class->getPropertyByName($code_base, $property_name)->getPHPDocUnionType()->isEmpty()) {
+                return false;
+            }
+        } elseif ($node->kind === ast\AST_METHOD_CALL || $node->kind === ast\AST_STATIC_CALL) {
             $method_name = $node->children['method'];
             if (!\is_string($method_name)) {
                 return false;
@@ -266,7 +419,7 @@ final class AssignedPropertyIntersectionTypes
             }
         }
         foreach ($node->children as $child) {
-            if ($child instanceof Node && !self::callsHaveDeclaredReturnTypes($code_base, $context, $child)) {
+            if ($child instanceof Node && !self::usesDeclaredTypes($code_base, $context, $child)) {
                 return false;
             }
         }
