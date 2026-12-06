@@ -51,3 +51,20 @@ final class Fin {
         return h(M::MAP[static::class]);
     }
 }
+
+class Callables {
+    public static function value(): array {
+        return [];
+    }
+
+    public static function stored(): int {
+        // A callable array stored in a variable is still resolved to the method
+        $cb = [static::class, 'value'];
+        return $cb(1);
+    }
+
+    public static function recursive(): int {
+        $cb = [static::class, 'recursive'];
+        return $cb();
+    }
+}

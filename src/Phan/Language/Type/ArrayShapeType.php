@@ -1142,7 +1142,6 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
             return null;
         }
         foreach ($this->field_types[0]->getUniqueFlattenedTypeSet() as $type) {
-            $class = null;
             if ($type instanceof LiteralStringType) {
                 try {
                     $fqsen = FullyQualifiedClassName::fromFullyQualifiedString($type->getValue());
@@ -1157,6 +1156,22 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                 if (!$fqsen instanceof FullyQualifiedClassName) {
                     continue;
                 }
+            } elseif ($type instanceof ClassStringType) {
+                // e.g. `[static::class, 'method']`, where the receiver is `class-string<TheClass>`
+                foreach ($type->getClassUnionTypeResolvingBounds()->getTypeSet() as $class_type) {
+                    if (!$class_type->isObjectWithKnownFQSEN()) {
+                        continue;
+                    }
+                    $fqsen = $class_type->asFQSEN();
+                    if (!$fqsen instanceof FullyQualifiedClassName || !$code_base->hasClassWithFQSEN($fqsen)) {
+                        continue;
+                    }
+                    $class = $code_base->getClassByFQSEN($fqsen);
+                    if ($class->hasMethodWithName($code_base, $method_name, true)) {
+                        return $class->getMethodByName($code_base, $method_name);
+                    }
+                }
+                continue;
             } else {
                 continue;
             }

@@ -8,3 +8,6 @@
 %s:49 PhanUnusedVariable Unused definition of variable $x
 %s:51 PhanTypeInvalidDimOffset Invalid offset "NS6206\\Fin" of M::MAP of array type array{NS6206\\Child:array{a:1}}
 %s:51 PhanTypeMismatchArgumentReal Argument 1 ($m) is M::MAP[static::class] of type null but \NS6206\h() takes array defined at %s:11
+%s:63 PhanParamTooMany Call with 1 arg(s) to \NS6206\Callables::value() which only takes 0 arg(s) defined at %s:56
+%s:63 PhanTypeMismatchReturnReal Returning $cb(1) of type array but stored() is declared to return int
+%s:68 PhanInfiniteRecursion recursive() is calling itself in a way that may cause infinite recursion.
