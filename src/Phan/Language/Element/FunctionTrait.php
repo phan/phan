@@ -70,9 +70,21 @@ trait FunctionTrait
     protected $comment;
 
     /**
-     * @var list<TemplateType> the template types of a magic method (`(at)method T pick<T>(T $value)`), which has no comment of its own
+     * State that few functions and methods have, in one array instead of a property each: a Method or Func is then
+     * smaller (a Method fits in a smaller allocation size). Null if none of it is set; an absent key has the default value.
+     * Copied with the object by clone, as the properties were.
+     * - magic_method_template_type_list (default []): the template types of a magic method (`(at)method T pick<T>(T $value)`),
+     *   which has no comment of its own
+     * - phpdoc_output_references (default []): see recordOutputReferenceParamName()
+     * - as_generator_template_type (default null): lazily generated representation of this as a generator type
+     * - Method only: return_type_link_template_parameter_type_map, self_class_fqsen, inherited_throws_union_type,
+     *   is_template_specialized, has_static_keyword_without_return_type, is_static_for_call_static,
+     *   static_property_set_types, static_property_set_unknown_types, param_out_type_map_of_receiver,
+     *   template_specialization_map (documented where Method reads them)
+     *
+     * @var ?array{magic_method_template_type_list?:list<TemplateType>,phpdoc_output_references?:list<string>,as_generator_template_type?:Type,return_type_link_template_parameter_type_map?:array<string,UnionType>,self_class_fqsen?:FullyQualifiedClassName,inherited_throws_union_type?:UnionType,is_template_specialized?:bool,has_static_keyword_without_return_type?:bool,is_static_for_call_static?:bool,static_property_set_types?:array<string,array{class:FullyQualifiedClassName,properties:array<string,array{type:UnionType,is_late_static:bool}>}>,static_property_set_unknown_types?:array<string,array<string,true>>,param_out_type_map_of_receiver?:array<string,UnionType>,template_specialization_map?:array<string,UnionType>}
      */
-    protected $magic_method_template_type_list = [];
+    private $rare_state = null;
 
     /**
      * Did we initialize the inner scope of this method?
@@ -225,12 +237,6 @@ trait FunctionTrait
     private $phpdoc_parameter_type_map = [];
 
     /**
-     * @var list<string>
-     * A list of parameter names that are output-only references
-     */
-    private $phpdoc_output_references = [];
-
-    /**
      * @var ?array<string,UnionType> the types that the arguments of the parameters passed by reference have after a call,
      * by the names of the parameters, when they are not those of the (at)param-out annotations of the comment
      * (inherited from an overridden method, or with the template types of the class substituted). See getParamOutTypeMap().
@@ -296,11 +302,6 @@ trait FunctionTrait
      * @var FunctionLikeDeclarationType|null (Lazily generated representation of this as a closure type)
      */
     private $as_closure_declaration_type;
-
-    /**
-     * @var Type|null (Lazily generated representation of this as a generator type)
-     */
-    private $as_generator_template_type;
 
     /**
      * @var ?UnionType
@@ -1195,7 +1196,7 @@ trait FunctionTrait
     public function recordOutputReferenceParamName(string $parameter_name): void
     {
         $this->bumpStateVersion();
-        $this->phpdoc_output_references[] = $parameter_name;
+        $this->rare_state['phpdoc_output_references'][] = $parameter_name;
     }
 
     /**
@@ -1203,7 +1204,7 @@ trait FunctionTrait
      */
     public function getOutputReferenceParamNames(): array
     {
-        return $this->phpdoc_output_references;
+        return $this->rare_state['phpdoc_output_references'] ?? [];
     }
 
     /**
@@ -2052,13 +2053,13 @@ trait FunctionTrait
      */
     public function getReturnTypeAsGeneratorTemplateType(): Type
     {
-        return $this->as_generator_template_type ?? $this->fillReturnTypeAsGeneratorTemplateType();
+        return $this->rare_state['as_generator_template_type'] ?? $this->fillReturnTypeAsGeneratorTemplateType();
     }
 
     private function fillReturnTypeAsGeneratorTemplateType(): Type
     {
         $this->bumpStateVersion();
-        return $this->as_generator_template_type = $this->getUnionType()->asGeneratorTemplateType();
+        return $this->rare_state['as_generator_template_type'] = $this->getUnionType()->asGeneratorTemplateType();
     }
 
     /**
@@ -2308,7 +2309,7 @@ trait FunctionTrait
      */
     public function getOwnTemplateTypeList(): array
     {
-        return $this->comment?->getTemplateTypeList() ?: $this->magic_method_template_type_list;
+        return $this->comment?->getTemplateTypeList() ?: ($this->rare_state['magic_method_template_type_list'] ?? []);
     }
 
     private function isTemplateTypeUsed(TemplateType $type): bool

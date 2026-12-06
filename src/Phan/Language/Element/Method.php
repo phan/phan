@@ -62,25 +62,10 @@ class Method extends ClassElement implements FunctionInterface
     private $defining_method_for_type_fetching;
 
     /**
-     * @var array<string,UnionType> the types of the template types of the class of $defining_method_for_type_fetching
-     * in the class of this inherited method (`(at)extends Base<string>`). The return type of that method is only known
-     * after its declaration was analyzed (e.g. `{(at)inheritDoc}` from an interface), after this copy was created.
-     */
-    private $return_type_link_template_parameter_type_map = [];
-
-    /** @var ?FullyQualifiedClassName the class that `self` is in the signature of this method, if it is a method of a trait that a class uses */
-    private $self_class_fqsen;
-
-    /**
      * @var Set<FullyQualifiedMethodName> FQSENs of methods potentially overriding this one.
      * (This Set is shared with clones, so adding to it does not change the state version.)
      */
     private $method_overrides;
-
-    /**
-     * @var UnionType|null
-     */
-    private $inherited_throws_union_type;
 
     /**
      * @var ?array<int,Method> cache of overridden methods (abstract before concrete)
@@ -102,12 +87,29 @@ class Method extends ClassElement implements FunctionInterface
      */
     private $eager_ordinal = 0;
 
-    /**
-     * @var bool whether this is a clone whose parameter or return types were specialized by template substitution
-     * (cloneWithTemplateParameterTypeMap()), e.g. the copy of `Base<T>::run(T $x)` in a class extending `Base<callable>`.
-     * Kept by further clones of such a clone.
-     */
-    private $is_template_specialized = false;
+    // The keys of $this->rare_state (see FunctionTrait) that only a Method has:
+    // - return_type_link_template_parameter_type_map (default []): the types of the template types of the class of
+    //   $defining_method_for_type_fetching in the class of this inherited method (`(at)extends Base<string>`). The return type
+    //   of that method is only known after its declaration was analyzed (e.g. `{(at)inheritDoc}` from an interface), after this copy was created.
+    // - self_class_fqsen (default null): the class that `self` is in the signature of this method, if it is a method of a trait that a class uses
+    // - inherited_throws_union_type (default null): see setInheritedThrowsUnionType()
+    // - is_template_specialized (default false): whether this is a clone whose parameter or return types were specialized by template
+    //   substitution (cloneWithTemplateParameterTypeMap()), e.g. the copy of `Base<T>::run(T $x)` in a class extending `Base<callable>`.
+    //   Kept by further clones of such a clone.
+    // - has_static_keyword_without_return_type (default false): whether this is a magic method declared as `(at)method static name(...)`
+    //   without a return type that was added as an instance method returning `static` (the reading of phpDocumentor).
+    //   A class with a static `__callStatic` changes its copy into a static method with an unknown return type
+    //   (see Clazz::resolveMagicMethodsWithStaticKeywordWithoutReturnType()). Kept by clones.
+    // - is_static_for_call_static (default false): whether this is a magic method declared as `(at)method static name(...)` without
+    //   a return type that was changed into a static method because the class has a static `__callStatic`.
+    //   (Either reading of the annotation is possible, so a method overriding it may be static or not). Kept by clones.
+    // - static_property_set_types (default []): by class, the static properties assigned within this method and the union types assigned
+    // - static_property_set_unknown_types (default []): the static properties that this method assigns a value of an unknown type to,
+    //   by class and by property name. No union type is recorded for those assignments.
+    // - param_out_type_map_of_receiver (default null): for a clone made by resolveTemplateType() for the object of a call,
+    //   the (at)param-out types before the template types of the class were substituted
+    // - template_specialization_map (default []): the types of the template types of the class that cloneWithTemplateParameterTypeMap()
+    //   substituted in this clone (for the bounds of the template types of the method that refer to them: `(at)template T of TElement`)
 
     /**
      * @var ?\WeakMap<Method,array<int,true>> for the methods that have them, the offsets of the parameters
@@ -127,39 +129,10 @@ class Method extends ClassElement implements FunctionInterface
     private static $inherited_method_template_names = null;
 
     /**
-     * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
-     * that was added as an instance method returning `static` (the reading of phpDocumentor).
-     * A class with a static `__callStatic` changes its copy into a static method with an unknown return type
-     * (see Clazz::resolveMagicMethodsWithStaticKeywordWithoutReturnType()). Kept by clones.
-     */
-    private $has_static_keyword_without_return_type = false;
-
-    /**
-     * @var bool whether this is a magic method declared as `(at)method static name(...)` without a return type
-     * that was changed into a static method because the class has a static `__callStatic`.
-     * (Either reading of the annotation is possible, so a method overriding it may be static or not). Kept by clones.
-     */
-    private $is_static_for_call_static = false;
-
-    /**
      * The phan flags that the declaration analysis replayed by Analysis\CloneReplay does not read
      * (IS_OVERRIDE and IS_OVERRIDDEN_BY_ANOTHER are set for each clone, HAS_TEMPLATE_TYPE is overwritten)
      */
     private const CLONE_REPLAY_IGNORED_PHAN_FLAGS = Flags::IS_OVERRIDE | Flags::IS_OVERRIDDEN_BY_ANOTHER | Flags::HAS_TEMPLATE_TYPE;
-
-    /**
-     * @var array<string,UnionType> map of static property names to the union types assigned within this method.
-     */
-    /**
-     * @var array<string,array{class:FullyQualifiedClassName,properties:array<string,array{type:UnionType,is_late_static:bool}>}>
-     */
-    private $static_property_set_types = [];
-
-    /**
-     * @var array<string,array<string,true>> the static properties that this method assigns a value of an unknown type to,
-     * by class and by property name. No union type is recorded for those assignments.
-     */
-    private $static_property_set_unknown_types = [];
 
     /**
      * @param Context $context
@@ -239,7 +212,7 @@ class Method extends ClassElement implements FunctionInterface
     public function setMagicMethodTemplateTypeList(array $template_type_list): void
     {
         $this->bumpStateVersion();
-        $this->magic_method_template_type_list = $template_type_list;
+        $this->rare_state['magic_method_template_type_list'] = $template_type_list;
     }
 
     /**
@@ -248,8 +221,9 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function inferMagicMethodTemplateTypesAtCalls(CodeBase $code_base, Context $context): void
     {
-        if ($this->magic_method_template_type_list) {
-            $this->addClosureForDependentTemplateType($code_base, $context, $this->magic_method_template_type_list);
+        $template_type_list = $this->rare_state['magic_method_template_type_list'] ?? [];
+        if ($template_type_list) {
+            $this->addClosureForDependentTemplateType($code_base, $context, $template_type_list);
         }
     }
 
@@ -314,7 +288,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function hasStaticKeywordWithoutReturnType(): bool
     {
-        return $this->has_static_keyword_without_return_type;
+        return $this->rare_state['has_static_keyword_without_return_type'] ?? false;
     }
 
     /**
@@ -325,7 +299,11 @@ class Method extends ClassElement implements FunctionInterface
     public function setHasStaticKeywordWithoutReturnType(bool $value): void
     {
         $this->bumpStateVersion();
-        $this->has_static_keyword_without_return_type = $value;
+        if ($value) {
+            $this->rare_state['has_static_keyword_without_return_type'] = true;
+        } else {
+            unset($this->rare_state['has_static_keyword_without_return_type']);
+        }
     }
 
     /**
@@ -335,7 +313,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function isStaticForCallStatic(): bool
     {
-        return $this->is_static_for_call_static;
+        return $this->rare_state['is_static_for_call_static'] ?? false;
     }
 
     /**
@@ -346,7 +324,7 @@ class Method extends ClassElement implements FunctionInterface
     public function markAsStaticForCallStatic(): void
     {
         $this->bumpStateVersion();
-        $this->is_static_for_call_static = true;
+        $this->rare_state['is_static_for_call_static'] = true;
     }
 
     /**
@@ -627,10 +605,11 @@ class Method extends ClassElement implements FunctionInterface
         );
         $method->setPhanFlags($this->getPhanFlags() & ~(Flags::IS_OVERRIDE | Flags::IS_OVERRIDDEN_BY_ANOTHER));
         // A trait method specialized with `@use T<...>` keeps its parameters of its own when adapted into the using class.
-        $method->is_template_specialized = $this->is_template_specialized;
-        $method->template_specialization_map = $this->template_specialization_map;
-        $method->has_static_keyword_without_return_type = $this->has_static_keyword_without_return_type;
-        $method->is_static_for_call_static = $this->is_static_for_call_static;
+        foreach (['is_template_specialized', 'template_specialization_map', 'has_static_keyword_without_return_type', 'is_static_for_call_static'] as $key) {
+            if (isset($this->rare_state[$key])) {
+                $method->rare_state[$key] = $this->rare_state[$key];
+            }
+        }
         switch ($new_visibility_flags) {
             case ast\flags\MODIFIER_PUBLIC:
             case ast\flags\MODIFIER_PROTECTED:
@@ -654,7 +633,7 @@ class Method extends ClassElement implements FunctionInterface
         if ($method->isPublic()) {
             $method->setDefiningFQSEN($defining_fqsen);
         }
-        $method->self_class_fqsen = $clazz->getFQSEN();
+        $method->rare_state['self_class_fqsen'] = $clazz->getFQSEN();
         // The original declaration, also for a trait used through another trait: for a protected or private method,
         // $defining_fqsen is the trait the method is imported from. Dead code detection merges the references
         // to the copies into the original declaration, and must not depend on the order of the class declarations.
@@ -668,7 +647,9 @@ class Method extends ClassElement implements FunctionInterface
         $method->comment = $this->comment;
         $method->conditional_return_type = $this->conditional_return_type;
         // (The class using the trait infers them at calls, see Clazz::addTemplateTypeClosuresOfMagicMethods())
-        $method->magic_method_template_type_list = $this->magic_method_template_type_list;
+        if (isset($this->rare_state['magic_method_template_type_list'])) {
+            $method->rare_state['magic_method_template_type_list'] = $this->rare_state['magic_method_template_type_list'];
+        }
 
         return $method;
     }
@@ -931,15 +912,16 @@ class Method extends ClassElement implements FunctionInterface
             return;
         }
         $this->bumpStateVersion();
-        if ($this->return_type_link_template_parameter_type_map) {
+        $link_map = $this->rare_state['return_type_link_template_parameter_type_map'] ?? [];
+        if ($link_map) {
             // The link was made in an ancestor: map the types that ancestor gave the template types of the linked method's class
             $map = [];
-            foreach ($this->return_type_link_template_parameter_type_map as $name => $type) {
+            foreach ($link_map as $name => $type) {
                 $map[$name] = $type->withTemplateParameterTypeMap($template_parameter_type_map);
             }
-            $this->return_type_link_template_parameter_type_map = $map;
+            $this->rare_state['return_type_link_template_parameter_type_map'] = $map;
         } else {
-            $this->return_type_link_template_parameter_type_map = $template_parameter_type_map;
+            $this->rare_state['return_type_link_template_parameter_type_map'] = $template_parameter_type_map;
         }
     }
 
@@ -950,8 +932,9 @@ class Method extends ClassElement implements FunctionInterface
     private function getLinkedUnionType(Method $defining_method): UnionType
     {
         $union_type = $defining_method->getUnionTypeWithStatic();
-        if ($this->return_type_link_template_parameter_type_map && $union_type->hasTemplateTypeRecursive()) {
-            return $union_type->withTemplateParameterTypeMap($this->return_type_link_template_parameter_type_map);
+        $link_map = $this->rare_state['return_type_link_template_parameter_type_map'] ?? [];
+        if ($link_map && $union_type->hasTemplateTypeRecursive()) {
+            return $union_type->withTemplateParameterTypeMap($link_map);
         }
         return $union_type;
     }
@@ -1042,7 +1025,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function isTemplateSpecialized(): bool
     {
-        return $this->is_template_specialized;
+        return $this->rare_state['is_template_specialized'] ?? false;
     }
 
     /**
@@ -1149,8 +1132,8 @@ class Method extends ClassElement implements FunctionInterface
                     // This copy already uses the return type of the method that $source uses (ensureClonesReturnType()),
                     // which is the inherited type. The template types of the class of that method that the class of this copy
                     // does not give a type are their bounds (getLinkedUnionType() would make them `mixed`).
-                    if ($link_template_parameter_type_map && $link_template_parameter_type_map !== $this->return_type_link_template_parameter_type_map) {
-                        $this->return_type_link_template_parameter_type_map = $link_template_parameter_type_map;
+                    if ($link_template_parameter_type_map && $link_template_parameter_type_map !== ($this->rare_state['return_type_link_template_parameter_type_map'] ?? [])) {
+                        $this->rare_state['return_type_link_template_parameter_type_map'] = $link_template_parameter_type_map;
                     }
                     // The conditional return type is not read through the link: copy the one that $source inherited
                     // (`(at)return ($flag is true ? Album : Song)` of the interface).
@@ -1215,10 +1198,10 @@ class Method extends ClassElement implements FunctionInterface
                 if ($source_parameter->hasNullFromDefault()) {
                     $parameter->setHasNullFromDefault();
                 }
-                if ($source->is_template_specialized || !$new_type->isEqualTo($source_type)) {
+                if (($source->rare_state['is_template_specialized'] ?? false) || !$new_type->isEqualTo($source_type)) {
                     // The parameters of this copy are no longer those of the method that declares it
                     // (e.g. `callable` for `T`: see CodeBase::isInheritedCopyWithSameSignature())
-                    $this->is_template_specialized = true;
+                    $this->rare_state['is_template_specialized'] = true;
                 }
             }
             $taken[$offset] = true;
@@ -1252,7 +1235,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function getInheritedThrowsUnionType(): ?UnionType
     {
-        return $this->inherited_throws_union_type;
+        return $this->rare_state['inherited_throws_union_type'] ?? null;
     }
 
     /**
@@ -1468,7 +1451,7 @@ class Method extends ClassElement implements FunctionInterface
     public function setSelfClassFQSEN(FullyQualifiedClassName $class_fqsen): void
     {
         $this->bumpStateVersion();
-        $this->self_class_fqsen = $class_fqsen;
+        $this->rare_state['self_class_fqsen'] = $class_fqsen;
     }
 
     /**
@@ -1478,7 +1461,7 @@ class Method extends ClassElement implements FunctionInterface
     public function getSelfContext(): Context
     {
         // (The defining FQSEN of a public method of a trait stays the trait, so the class using the trait is recorded separately)
-        $class_fqsen = $this->self_class_fqsen
+        $class_fqsen = $this->rare_state['self_class_fqsen']
             ?? ($this->hasDefiningFQSEN() ? $this->getDefiningClassFQSEN() : $this->fqsen->getFullyQualifiedClassName());
         $scope = new ClassScope(new GlobalScope(), $class_fqsen, 0);
         return (clone $this->getContext())->withScope($scope);
@@ -1799,19 +1782,13 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
-     * @var ?array<string,UnionType> for a clone made by resolveTemplateType() for the object of a call, the (at)param-out types
-     * before the template types of the class were substituted
-     */
-    private $param_out_type_map_of_receiver = null;
-
-    /**
      * @return array<string,UnionType> the (at)param-out types to resolve for a call on an object: for a clone made by resolveTemplateType(),
      * those of the method it was cloned from (the template types of the class are resolved from each class of the object)
      * @internal
      */
     public function getParamOutTypeMapForReceiver(): array
     {
-        return $this->param_out_type_map_of_receiver ?? $this->getParamOutTypeMap();
+        return $this->rare_state['param_out_type_map_of_receiver'] ?? $this->getParamOutTypeMap();
     }
 
     /**
@@ -1828,7 +1805,7 @@ class Method extends ClassElement implements FunctionInterface
             if ($clone->param_out_type_map !== null) {
                 // The (at)param-out types resolve the template types of the class from each class of the object of a call
                 // (see PostOrderAnalysisVisitor::getClassTemplateTypesOfCall()): `DBox<int>|DBox` is not only `DBox<int>`.
-                $clone->param_out_type_map_of_receiver = $this->getParamOutTypeMap();
+                $clone->rare_state['param_out_type_map_of_receiver'] = $this->getParamOutTypeMap();
             }
             if (!$clone->hasTemplateType()) {
                 // If resolved all of the template types, return the clone with concrete types.
@@ -1847,10 +1824,11 @@ class Method extends ClassElement implements FunctionInterface
                 // Keep the types of the template types of the class for the bounds of the template types of the method
                 // (`(at)template T of TElement`, called on a `Collection<Delivery>`), but nothing else of the clone.
                 $copy = clone($this);
-                foreach ($copy->template_specialization_map as $name => $type) {
-                    $copy->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
+                $specialization_map = $copy->rare_state['template_specialization_map'] ?? [];
+                foreach ($specialization_map as $name => $type) {
+                    $specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
                 }
-                $copy->template_specialization_map += $template_type_map;
+                $copy->rare_state['template_specialization_map'] = $specialization_map + $template_type_map;
                 if (Config::get_track_references()) {
                     $copy->reference_list = &$this->reference_list;
                 }
@@ -1898,12 +1876,6 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
-     * @var array<string,UnionType> the types of the template types of the class that cloneWithTemplateParameterTypeMap() substituted
-     * in this clone (for the bounds of the template types of the method that refer to them: `(at)template T of TElement`)
-     */
-    private $template_specialization_map = [];
-
-    /**
      * Whether a template type of this method has a bound that refers to a template type (`(at)template T of TElement`)
      */
     private function hasTemplateBoundReferringToTemplateType(): bool
@@ -1922,7 +1894,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function getTemplateSpecializationMap(): array
     {
-        return $this->template_specialization_map;
+        return $this->rare_state['template_specialization_map'] ?? [];
     }
 
     /**
@@ -1970,14 +1942,11 @@ class Method extends ClassElement implements FunctionInterface
                 return $type->hasTemplateTypeRecursive() ? $type->withTemplateParameterTypeMap($template_type_map) : $type;
             }, $this->getParamOutTypeMap());
         }
-        if ($method->template_specialization_map) {
-            foreach ($method->template_specialization_map as $name => $type) {
-                $method->template_specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
-            }
-            $method->template_specialization_map += $template_type_map;
-        } else {
-            $method->template_specialization_map = $template_type_map;
+        $specialization_map = $method->rare_state['template_specialization_map'] ?? [];
+        foreach ($specialization_map as $name => $type) {
+            $specialization_map[$name] = $type->withTemplateParameterTypeMap($template_type_map);
         }
+        $method->rare_state['template_specialization_map'] = $specialization_map + $template_type_map;
 
         // Check if this method actually has any template types that need substitution
         $has_template_types = $this->getUnionType()->hasTemplateTypeRecursive();
@@ -2015,7 +1984,7 @@ class Method extends ClassElement implements FunctionInterface
         if (!$has_template_types) {
             return $method;
         }
-        $method->is_template_specialized = true;
+        $method->rare_state['is_template_specialized'] = true;
 
         // Map the method's return type
         if ($method->getUnionType()->hasTemplateTypeRecursive()) {
@@ -2142,8 +2111,9 @@ class Method extends ClassElement implements FunctionInterface
     {
         $type = $this->getOwnThrowsUnionType();
         // `(at)throws void` says that this method throws nothing, also what the method that it overrides throws.
-        if ($this->inherited_throws_union_type && !$type->hasType(\Phan\Language\Type\VoidType::instance(false))) {
-            $type = $type->withUnionType($this->inherited_throws_union_type);
+        $inherited_throws_union_type = $this->rare_state['inherited_throws_union_type'] ?? null;
+        if ($inherited_throws_union_type && !$type->hasType(\Phan\Language\Type\VoidType::instance(false))) {
+            $type = $type->withUnionType($inherited_throws_union_type);
         }
         return $type;
     }
@@ -2154,7 +2124,7 @@ class Method extends ClassElement implements FunctionInterface
     public function setInheritedThrowsUnionType(UnionType $type): void
     {
         $this->bumpStateVersion();
-        $this->inherited_throws_union_type = $type;
+        $this->rare_state['inherited_throws_union_type'] = $type;
     }
 
     /**
@@ -2164,21 +2134,21 @@ class Method extends ClassElement implements FunctionInterface
     {
         if ($union_type->isEmpty()) {
             $class_key = $class_fqsen->__toString();
-            if (!isset($this->static_property_set_unknown_types[$class_key][$property_name])) {
+            if (!isset($this->rare_state['static_property_set_unknown_types'][$class_key][$property_name])) {
                 $this->bumpStateVersion();
-                $this->static_property_set_unknown_types[$class_key][$property_name] = true;
+                $this->rare_state['static_property_set_unknown_types'][$class_key][$property_name] = true;
             }
             return;
         }
         $this->bumpStateVersion();
         $class_key = $class_fqsen->__toString();
-        if (!isset($this->static_property_set_types[$class_key])) {
-            $this->static_property_set_types[$class_key] = [
+        if (!isset($this->rare_state['static_property_set_types'][$class_key])) {
+            $this->rare_state['static_property_set_types'][$class_key] = [
                 'class' => $class_fqsen,
                 'properties' => [],
             ];
         }
-        $property_map = &$this->static_property_set_types[$class_key]['properties'];
+        $property_map = &$this->rare_state['static_property_set_types'][$class_key]['properties'];
         if (isset($property_map[$property_name])) {
             $entry = $property_map[$property_name];
             $entry_type = $entry['type'] ?? null;
@@ -2204,7 +2174,7 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function getStaticPropertyModifications(): array
     {
-        return $this->static_property_set_types;
+        return $this->rare_state['static_property_set_types'] ?? [];
     }
 
     /**
@@ -2213,6 +2183,6 @@ class Method extends ClassElement implements FunctionInterface
      */
     public function hasStaticPropertyModificationOfUnknownType(FullyQualifiedClassName $class_fqsen, string $property_name): bool
     {
-        return isset($this->static_property_set_unknown_types[$class_fqsen->__toString()][$property_name]);
+        return isset($this->rare_state['static_property_set_unknown_types'][$class_fqsen->__toString()][$property_name]);
     }
 }
