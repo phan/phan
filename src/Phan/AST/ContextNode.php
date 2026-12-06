@@ -48,6 +48,7 @@ use Phan\Language\FQSEN\FullyQualifiedMethodName;
 use Phan\Language\FQSEN\FullyQualifiedPropertyName;
 use Phan\Language\Type;
 use Phan\Language\Type\ClassStringType;
+use Phan\Language\Type\IntersectionType;
 use Phan\Language\Type\LiteralStringType;
 use Phan\Language\Type\MixedType;
 use Phan\Language\Type\NullType;
@@ -1398,6 +1399,19 @@ class ContextNode
             throw new TraitHostMemberException($node, "Every class using the trait has the method $method_name", $members);
         }
 
+        // `$x->m()` for `Foo&Missing`: asClassList() skipped the undeclared class, which may be the one declaring the method.
+        $missing_fqsen = $this->getUndeclaredIntersectionPartFQSEN($node->children['expr'] ?? $node->children['class']);
+        if ($missing_fqsen) {
+            throw new IssueException(
+                Issue::fromType(Issue::UndeclaredClassMethod)(
+                    $this->context->getFile(),
+                    $node->lineno,
+                    [$method_name, (string)$missing_fqsen],
+                    IssueFixSuggester::suggestSimilarClassForMethod($this->code_base, $this->context, $missing_fqsen, $method_name, $is_static)
+                )
+            );
+        }
+
         // Figure out an FQSEN for the method we couldn't find
         $method_fqsen = FullyQualifiedMethodName::make(
             $first_class->getFQSEN(),
@@ -1423,6 +1437,37 @@ class ContextNode
                 IssueFixSuggester::suggestSimilarMethod($this->code_base, $this->context, $first_class, $method_name, $is_static)
             )
         );
+    }
+
+    /**
+     * @param Node|string|int|float|null $class_node the receiver of a method call
+     * @return ?FullyQualifiedClassName the first class of an intersection type of the receiver that is not declared
+     */
+    private function getUndeclaredIntersectionPartFQSEN(Node|string|int|float|null $class_node): ?FullyQualifiedClassName
+    {
+        if (!$class_node instanceof Node) {
+            return null;
+        }
+        try {
+            $union_type = UnionTypeVisitor::unionTypeFromClassNode($this->code_base, $this->context, $class_node);
+        } catch (Exception) {
+            return null;
+        }
+        foreach ($union_type->getTypeSet() as $type) {
+            if (!$type instanceof IntersectionType) {
+                continue;
+            }
+            foreach ($type->getTypeParts() as $part) {
+                if ($part->isNativeType() || $part->isStaticType() || $part->isSelfType() || $part instanceof TemplateType || !$part->isObjectWithKnownFQSEN()) {
+                    continue;
+                }
+                $fqsen = FullyQualifiedClassName::fromType($part);
+                if (!$this->code_base->hasClassWithFQSEN($fqsen)) {
+                    return $fqsen;
+                }
+            }
+        }
+        return null;
     }
 
     /**
