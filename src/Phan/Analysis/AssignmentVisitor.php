@@ -3039,6 +3039,9 @@ class AssignmentVisitor extends AnalysisVisitor
         Property $property,
         UnionType $new_types
     ): void {
+        if ($property->isDynamicProperty() && self::isDynamicPropertyOfClassWithMagicGet($code_base, $property)) {
+            return;
+        }
         $original_property_types = $property->getUnionType();
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
             $property->setUnionType(
@@ -3119,10 +3122,38 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
+     * True for a property that the class does not declare (and that no `@property` declares) when the class has `__get()`.
+     * A read of it on another object goes through `__get()` (or reads what that object was given), so an assignment does not add
+     * its type to the property (whose type is the return type of `__get()`): the type of one write elsewhere proves nothing about a read.
+     * The caller checks isDynamicProperty() first, so this is only reached for writes to undeclared properties.
+     */
+    private static function isDynamicPropertyOfClassWithMagicGet(CodeBase $code_base, Property $property): bool
+    {
+        $class_fqsen = $property->getClassFQSEN();
+        return $code_base->hasClassWithFQSEN($class_fqsen)
+            && $code_base->getClassByFQSEN($class_fqsen)->hasMethodWithName($code_base, '__get', true);
+    }
+
+    /**
      * @param Property $property - The property which should have types added to it
      */
     private function addTypesToProperty(Property $property, Node $node): void
     {
+        if ($property->isDynamicProperty() && self::isDynamicPropertyOfClassWithMagicGet($this->code_base, $property)) {
+            // Only the rest of this scope knows what this object's property holds: see isDynamicPropertyOfClassWithMagicGet()
+            // (Not when the class also has __set(): what a later read through __get() returns for the value given to __set() is not known)
+            $expr_node = $node->children['expr'] ?? null;
+            if (!$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === ast\AST_VAR) {
+                $variable_name = $expr_node->children['name'];
+                if (\is_string($variable_name) && $variable_name !== 'this') {
+                    $this->context = $this->dim_depth === 0 && !$this->right_type->isEmpty()
+                        && !$this->code_base->getClassByFQSEN($property->getClassFQSEN())->hasMethodWithName($this->code_base, '__set', true)
+                        ? $this->context->withVariablePropertySetToTypeByName($variable_name, $property->getName(), $this->right_type)
+                        : $this->context->withoutVariablePropertyOverrides($variable_name, [$property->getName()]);
+                }
+            }
+            return;
+        }
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
             if ($this->dim_depth > 0 && $this->isDimAssignmentToNonNullObject($node)) {
                 // `$this->container['key'] = $value` where `$this->container` is an ArrayAccess object calls offsetSet():

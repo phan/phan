@@ -2531,6 +2531,7 @@ class ContextNode
         bool $is_static
     ): Property {
 
+        $magic_get_class = null;
         try {
             return $this->getProperty($is_static);
         } catch (IssueException $exception) {
@@ -2542,13 +2543,15 @@ class ContextNode
 
             // For instance properties, ignore it,
             // because we'll create our own property
-            // @phan-suppress-next-line PhanPluginDuplicateCatchStatementBody
         } catch (UnanalyzableException $exception) {
             if ($is_static) {
                 throw $exception;
             }
             // For instance properties, ignore it,
             // because we'll create our own property
+            if ($exception instanceof UnanalyzableMagicPropertyException) {
+                $magic_get_class = $exception->getClass();
+            }
         }
         // Post-condition: $is_static is false, because otherwise an exception would have been thrown
 
@@ -2596,14 +2599,19 @@ class ContextNode
         );
 
         // Otherwise, we'll create it
+        // (An undeclared property of a class with __get() is created as Clazz::getPropertyByNameInContext() creates it for a read through __get():
+        // a dynamic property with the type of __get(), to which assignments do not add types. See AssignmentVisitor::addTypesToProperty())
         $property = new Property(
             $this->context,
             $property_name,
-            UnionType::empty(),
+            $magic_get_class === $class ? $class->getMethodByName($this->code_base, '__get')->getUnionType() : UnionType::empty(),
             $flags,
             $property_fqsen,
             UnionType::empty()
         );
+        if ($magic_get_class === $class) {
+            $property->setIsDynamicProperty(true);
+        }
 
         $class->addProperty($this->code_base, $property, None::instance());
 
