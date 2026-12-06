@@ -114,3 +114,18 @@ function appendInScope(Strings $s): int {
     $s->items[] = 1;
     return count($s->items);  // no PhanTypeMismatchArgumentInternalReal
 }
+
+// A getter that returns static: the type is that of the class of the property, not of the class in which the write is analyzed
+#[\AllowDynamicProperties]
+class Receiver {
+    public function __get(string $k): static { return $this; }
+}
+class Writer {
+    public function write(Receiver $r): void {
+        $r->alias = $r;
+    }
+}
+function readAlias(Receiver $r): void {
+    $alias = $r->alias;
+    '@phan-debug-var $alias';  // \NS6207\Receiver, without \NS6207\Writer
+}

@@ -2,3 +2,5 @@
 %s:88 PhanTypeMismatchForeach ?string passed to foreach instead of array
 %s:91 PhanTypeMismatchForeach int passed to foreach instead of array
 %s:108 PhanTypeMismatchForeach string passed to foreach instead of array
+%s:129 PhanDebugAnnotation @phan-debug-var requested for variable $alias - it has union type \NS6207\Receiver
+%s:129 PhanUnusedVariable Unused definition of variable $alias

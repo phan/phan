@@ -2605,7 +2605,7 @@ class ContextNode
         $property = new Property(
             $this->context,
             $property_name,
-            $magic_get_class === $class ? $class->getMethodByName($this->code_base, '__get')->getUnionType() : UnionType::empty(),
+            $magic_get_class === $class ? $class->getMethodByName($this->code_base, '__get')->getUnionType()->withStaticResolvedInContext($class->getInternalContext()) : UnionType::empty(),
             $flags,
             $property_fqsen,
             UnionType::empty()
