@@ -3770,7 +3770,13 @@ class UnionTypeVisitor extends AnalysisVisitor
             );
         }
         if (\is_string($name) && \strcasecmp($name, 'static') === 0 && (!isset($class) || !$class->isFinal())) {
-            return UnionType::of($types, [ClassStringType::instance(false)]);
+            // static::class is the name of the called class, which may be any subclass.
+            // It is not the literal name of the class in scope (e.g. as an array key): use class-string<ClassInScope>.
+            $class_string_types = [];
+            foreach ($class_list as $class) {
+                $class_string_types[] = Type::fromType(ClassStringType::instance(false), [$class->getFQSEN()->asType()->asPHPDocUnionType()]);
+            }
+            return UnionType::of($class_string_types, [ClassStringType::instance(false)]);
         }
         return UnionType::of($types, $types);
     }
