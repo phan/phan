@@ -208,6 +208,28 @@ Take a look at [Creating a Config File](https://github.com/phan/phan/wiki/Gettin
 [Incrementally Strengthening Analysis](https://github.com/phan/phan/wiki/Incrementally-Strengthening-Analysis) for
 more details.
 
+### Running the analysis
+
+From the project root, run Phan using the configuration in `.phan/config.php`:
+
+```sh
+./vendor/bin/phan
+```
+
+To analyze only selected files while still loading the project configuration, use `-I`/`--include-analysis-file-list`:
+
+```sh
+./vendor/bin/phan -I src/Example.php
+```
+
+For a quick check that skips `.phan/config.php` and analyzes only the files named on the command line, use `-n`:
+
+```sh
+./vendor/bin/phan -n path/to/file.php
+```
+
+Optional checks such as `--dead-code-detection`, `--unused-variable-detection`, and `--redundant-condition-detection` can be added to a full analysis. See the [tutorial for analyzing a large, sloppy code base](https://github.com/phan/phan/wiki/Tutorial-for-Analyzing-a-Large-Sloppy-Code-Base) for advice about enabling checks incrementally.
+
 Running `phan --help` will show [usage information and command-line options](./internal/CLI-HELP.md).
 
 ## Annotating Your Source Code
