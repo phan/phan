@@ -2121,6 +2121,32 @@ class ContextNode
     }
 
     /**
+     * For `$this->prop` where `$this` has been narrowed to several classes (e.g. by `assert($this instanceof Base)`):
+     * if the class or trait in scope declares a private instance property `prop`, PHP accesses that property,
+     * whatever other classes of `$this` have a property of that name. Returns the class in scope then, and null otherwise.
+     * Only called when `$this` has more than one class.
+     *
+     * @param Node|string|int|float|null $expr_node
+     * @return ?list<Clazz>
+     */
+    public static function classListForPrivatePropertyOfClassInScope(CodeBase $code_base, Context $context, Node|float|int|null|string $expr_node, string $property_name): ?array
+    {
+        if (!$expr_node instanceof Node || $expr_node->kind !== ast\AST_VAR || $expr_node->children['name'] !== 'this' || !$context->isInClassScope()) {
+            return null;
+        }
+        $class_fqsen = $context->getClassFQSEN();
+        if (!$code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        $class = $code_base->getClassByFQSEN($class_fqsen);
+        if (!$class->hasPropertyWithName($code_base, $property_name)) {
+            return null;
+        }
+        $property = $class->getPropertyByName($code_base, $property_name);
+        return $property->isPrivate() && !$property->isStatic() && $property->getDefiningFQSEN()->getFullyQualifiedClassName() === $class_fqsen ? [$class] : null;
+    }
+
+    /**
      * @param bool $is_static
      * True if we're looking for a static property,
      * false if we're looking for an instance property.
@@ -2239,6 +2265,9 @@ class ContextNode
         }
         $expr_is_this = !$is_static && $expr_node instanceof Node && $expr_node->kind === ast\AST_VAR && (($expr_node->children['name'] ?? null) === 'this');
         $expr_has_static_type = $expr_union_type ? $expr_union_type->hasStaticType() : false;
+        if ($expr_is_this && \count($class_list) > 1) {
+            $class_list = self::classListForPrivatePropertyOfClassInScope($this->code_base, $this->context, $expr_node, $property_name) ?? $class_list;
+        }
         foreach ($class_list as $class) {
             $class_fqsen = $class->getFQSEN();
 
