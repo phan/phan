@@ -1,0 +1,50 @@
+<?php
+
+namespace NS6208;
+
+class Base {
+    /** @var ?object */
+    private $helper;
+}
+
+trait DeclaresHelper {
+    /** @var ?object */
+    private $helper;
+
+    private function read(): ?object {
+        assert($this instanceof Base);
+        // The trait's own private property is accessed here, not Base's
+        return $this->helper;
+    }
+
+    private function write(object $o): bool {
+        assert($this instanceof Base);
+        $this->helper = $o;
+        $this->helper ??= $o;
+        return isset($this->helper);
+    }
+}
+
+trait DoesNotDeclareHelper {
+    private function read2(): ?object {
+        assert($this instanceof Base);
+        return $this->helper;  // should warn: Base->helper is private
+    }
+
+    private function write2(object $o): void {
+        assert($this instanceof Base);
+        $this->helper = $o;  // should warn: Base->helper is private
+    }
+}
+
+class Child extends Base {
+    use DeclaresHelper;
+    use DoesNotDeclareHelper;
+}
+
+class Unrelated {
+    private function read3(): ?object {
+        assert($this instanceof Base);
+        return $this->helper;  // should warn: Base->helper is private
+    }
+}

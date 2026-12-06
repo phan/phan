@@ -1377,6 +1377,7 @@ class AssignmentVisitor extends AnalysisVisitor
             $expr_has_static_type = $expr_union_type->hasStaticType();
         }
         $candidate_properties = [];
+        $deferred_exception = null;
         foreach ($class_list as $clazz) {
             if ($clazz->isPropertyImmutableFromContext($this->code_base, $this->context, $property_name) &&
                     !($this->is_clone_with_properties && $this->canCloneWithSetReadonlyProperty($clazz, $property_name))) {
@@ -1406,6 +1407,12 @@ class AssignmentVisitor extends AnalysisVisitor
                 $class_with_property = $clazz;
                 $candidate_properties[] = $property;
             } catch (IssueException $exception) {
+                if (!$deferred_exception && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR && $expr_node->children['name'] === 'this'
+                    && ContextNode::isPrivatePropertyShadowedInScope($this->code_base, $this->context, $exception, $clazz, $property_name)) {
+                    // Report this only if the property of the class or trait in scope is not found (see ContextNode)
+                    $deferred_exception = $exception;
+                    continue;
+                }
                 Issue::maybeEmitInstance(
                     $this->code_base,
                     $this->context,
@@ -1413,6 +1420,10 @@ class AssignmentVisitor extends AnalysisVisitor
                 );
                 return $this->context;
             }
+        }
+        if ($deferred_exception && !$class_with_property) {
+            Issue::maybeEmitInstance($this->code_base, $this->context, $deferred_exception->getIssueInstance());
+            return $this->context;
         }
 
         if ($property && $class_with_property) {

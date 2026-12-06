@@ -2121,6 +2121,23 @@ class ContextNode
     }
 
     /**
+     * Returns true if $e reports a private property of $class that is inaccessible from `$this->prop`
+     * in a class or trait that has its own property of that name (which PHP accesses instead),
+     * e.g. after `assert($this instanceof Base)`. Only called when about to report an issue.
+     */
+    public static function isPrivatePropertyShadowedInScope(CodeBase $code_base, Context $context, Exception $e, Clazz $class, string $property_name): bool
+    {
+        if (!$e instanceof IssueException || !$context->isInClassScope()
+            || $e->getIssueInstance()->getIssue()->getType() !== Issue::AccessPropertyPrivate) {
+            return false;
+        }
+        $class_in_scope_fqsen = $context->getClassFQSEN();
+        return $class_in_scope_fqsen !== $class->getFQSEN()
+            && $code_base->hasClassWithFQSEN($class_in_scope_fqsen)
+            && $code_base->getClassByFQSEN($class_in_scope_fqsen)->hasPropertyWithName($code_base, $property_name);
+    }
+
+    /**
      * @param bool $is_static
      * True if we're looking for a static property,
      * false if we're looking for an instance property.
@@ -2239,6 +2256,7 @@ class ContextNode
         }
         $expr_is_this = !$is_static && $expr_node instanceof Node && $expr_node->kind === ast\AST_VAR && (($expr_node->children['name'] ?? null) === 'this');
         $expr_has_static_type = $expr_union_type ? $expr_union_type->hasStaticType() : false;
+        $deferred_exception = null;
         foreach ($class_list as $class) {
             $class_fqsen = $class->getFQSEN();
 
@@ -2289,6 +2307,12 @@ class ContextNode
                 );
             } catch (Exception $e) {
                 if ($should_return_first_match) {
+                    if ($e instanceof IssueException && $expr_is_this && !$deferred_exception && self::isPrivatePropertyShadowedInScope($this->code_base, $this->context, $e, $class, $property_name)) {
+                        // e.g. `$this->prop` after `assert($this instanceof Base)` in a trait or class that declares its own `prop`:
+                        // PHP accesses the property of the class in scope, so report Base's private property only if that is not found.
+                        $deferred_exception = $e;
+                        continue;
+                    }
                     throw $e;
                 } else {
                     // When returning the full property list, don't let an exception handling
@@ -2332,6 +2356,9 @@ class ContextNode
                     $this->context->getNamespace() ?: '\\'
                 );
             }
+        }
+        if ($deferred_exception && !$properties) {
+            throw $deferred_exception;
         }
         if (!$is_static && Config::get_strict_object_checking() &&
                 !($node->flags & PhanAnnotationAdder::FLAG_IGNORE_UNDEF) &&
