@@ -1,0 +1,113 @@
+<?php
+
+// The condition is true for the initial value: the body runs at least once, so $code is defined after the loop.
+function for_once_smaller(): array {
+    for ($i = 0; $i < 4; $i++) {
+        $code[] = 0;
+    }
+    return $code;
+}
+
+function for_once_smaller_or_equal(): array {
+    for ($i = 1; $i <= 4; $i++) {
+        $code[] = $i;
+    }
+    return $code;
+}
+
+function for_once_decreasing(): int {
+    for ($i = 3; $i >= 0; $i--) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_once_reversed_operands(): int {
+    for ($i = 0; 4 > $i; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_once_not_identical(): int {
+    for ($i = 0; $i !== 10; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+// Still possibly undeclared below.
+function for_unknown_bound(int $n): int {
+    for ($i = 0; $i < $n; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_never_runs_zero(): int {
+    for ($i = 0; $i < 0; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_never_runs_five(): int {
+    for ($i = 5; $i < 4; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function g(): int {
+    return 0;
+}
+
+function for_init_not_literal(): int {
+    for ($i = g(); $i < 4; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_multiple_conditions(int $n): int {
+    for ($i = 0, $j = 0; $i < 4, $j < $n; $i++, $j++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_no_init(int $i): int {
+    for (; $i < 4; $i++) {
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_break_before_assignment(bool $b): int {
+    for ($i = 0; $i < 4; $i++) {
+        if ($b) {
+            break;
+        }
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_continue_before_assignment(bool $b): int {
+    for ($i = 0; $i < 4; $i++) {
+        if ($b) {
+            continue;
+        }
+        $last = $i;
+    }
+    return $last;
+}
+
+function for_assignment_in_if(bool $b): int {
+    for ($i = 0; $i < 4; $i++) {
+        if ($b) {
+            $last = $i;
+        }
+    }
+    return $last;
+}

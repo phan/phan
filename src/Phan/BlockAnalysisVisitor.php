@@ -1227,6 +1227,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         } else {
             $always_iterates_at_least_once = true;
         }
+        if (!$always_iterates_at_least_once) {
+            $always_iterates_at_least_once = self::isForConditionInitiallyTrue($init_node, $condition_node);
+        }
         $this->removeLiteralTypesOfLoopCounters($context, $node);
         $original_context = $context;
 
@@ -1468,6 +1471,55 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         // context to be the incoming context. Otherwise,
         // we pass our new context up to our parent
         return $this->postOrderAnalyze($context, $node);
+    }
+
+    /**
+     * Returns true for `for ($i = 0; $i < 4; ...)`: the only init expression assigns a number literal to a variable,
+     * and the only condition compares that variable with a number literal, which is true for the initial value.
+     * The body of such a loop runs at least once.
+     *
+     * @param Node|string|int|float|null $init_node
+     * @param Node|string|int|float|null $condition_node
+     */
+    private static function isForConditionInitiallyTrue(Node|float|int|null|string $init_node, Node|float|int|null|string $condition_node): bool
+    {
+        if (!$init_node instanceof Node || !$condition_node instanceof Node ||
+            \count($init_node->children) !== 1 || \count($condition_node->children) !== 1) {
+            return false;
+        }
+        $assign = $init_node->children[0];
+        $cond = $condition_node->children[0];
+        if (!$assign instanceof Node || $assign->kind !== ast\AST_ASSIGN || !$cond instanceof Node || $cond->kind !== ast\AST_BINARY_OP) {
+            return false;
+        }
+        $var = $assign->children['var'];
+        $value = $assign->children['expr'];
+        if (!$var instanceof Node || $var->kind !== ast\AST_VAR || !\is_string($var_name = $var->children['name']) || !(\is_int($value) || \is_float($value))) {
+            return false;
+        }
+        $left = $cond->children['left'];
+        $right = $cond->children['right'];
+        if ($left instanceof Node && $left->kind === ast\AST_VAR && $left->children['name'] === $var_name) {
+            $left = $value;
+        } elseif ($right instanceof Node && $right->kind === ast\AST_VAR && $right->children['name'] === $var_name) {
+            $right = $value;
+        } else {
+            return false;
+        }
+        if (!(\is_int($left) || \is_float($left)) || !(\is_int($right) || \is_float($right))) {
+            return false;
+        }
+        return match ($cond->flags) {
+            ast\flags\BINARY_IS_SMALLER => $left < $right,
+            ast\flags\BINARY_IS_SMALLER_OR_EQUAL => $left <= $right,
+            ast\flags\BINARY_IS_GREATER => $left > $right,
+            ast\flags\BINARY_IS_GREATER_OR_EQUAL => $left >= $right,
+            ast\flags\BINARY_IS_EQUAL => $left == $right,
+            ast\flags\BINARY_IS_NOT_EQUAL => $left != $right,
+            ast\flags\BINARY_IS_IDENTICAL => $left === $right,
+            ast\flags\BINARY_IS_NOT_IDENTICAL => $left !== $right,
+            default => false,
+        };
     }
 
     /**
