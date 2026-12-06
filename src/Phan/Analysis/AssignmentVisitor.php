@@ -1377,6 +1377,10 @@ class AssignmentVisitor extends AnalysisVisitor
             $expr_has_static_type = $expr_union_type->hasStaticType();
         }
         $candidate_properties = [];
+        if (\count($class_list) > 1) {
+            // `$this->prop` after `$this` was narrowed: a private property of the class or trait in scope is the one that is written
+            $class_list = ContextNode::classListForPrivatePropertyOfClassInScope($this->code_base, $this->context, $expr_node, $property_name) ?? $class_list;
+        }
         foreach ($class_list as $clazz) {
             if ($clazz->isPropertyImmutableFromContext($this->code_base, $this->context, $property_name) &&
                     !($this->is_clone_with_properties && $this->canCloneWithSetReadonlyProperty($clazz, $property_name))) {
