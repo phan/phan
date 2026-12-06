@@ -2013,6 +2013,10 @@ trait ConditionVisitorUtil
                 $context->addScopeVariable($variable);
                 return $variable;
             }
+            if ($variable_name === 'this' && Variable::isThisPossiblyBoundLater($this->code_base, $context)) {
+                // e.g. `if ($this instanceof X)` in a closure that Closure::call() may bind later: not reported, and no variable is created
+                return null;
+            }
             // Skip undeclared variable errors when recursively analyzing stored conditional expressions.
             // This prevents false positives when re-analyzing expressions from a different scope.
             // See issue #5269 for a similar fix in ConditionVisitor::checkVariablesDefined().

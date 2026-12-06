@@ -9,3 +9,4 @@
 %s:68 PhanTypeMismatchReturnReal Returning $this of type object but Closure() : int is declared to return int
 %s:72 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $this of type object but \strlen() takes string
 %s:89 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for direct() at line 88))
+%s:104 PhanUndeclaredThis Variable $this is undeclared (Did you mean (function instead of static function for direct() at line 103))

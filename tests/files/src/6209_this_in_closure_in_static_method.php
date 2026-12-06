@@ -89,3 +89,18 @@ class Writes6209 {
         return isset($this->name);  // still reported: not in a closure
     }
 }
+
+class Conditions6209 {
+    public static function make(): \Closure {
+        // $this in a condition is not reported either (and is not narrowed)
+        return function (): int {
+            if ($this instanceof Writes6209) {
+                return 1;
+            }
+            return $this instanceof Conditions6209 && $this->name === 'x' ? 2 : 3;
+        };
+    }
+    public static function direct(): bool {
+        return $this instanceof Conditions6209;  // still reported: not in a closure
+    }
+}
