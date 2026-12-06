@@ -5697,6 +5697,17 @@ class UnionTypeVisitor extends AnalysisVisitor
             return [];
         }
         $object_types = $union_type->objectTypes();
+        if ($object_types->isEmpty() && $union_type->typeCount() === 1) {
+            // e.g. `$c = static::class; call_user_func([$c, 'method'])`, where $c is `class-string<TheClass>`.
+            // Only for a single class: the signatures of several possible classes are not combined.
+            $only_type = $union_type->getTypeSet()[0];
+            if ($only_type instanceof ClassStringType) {
+                $class_union_type = $only_type->getClassUnionTypeResolvingBounds();
+                if ($class_union_type->typeCount() === 1 && $class_union_type->getTypeSet()[0]->isObjectWithKnownFQSEN()) {
+                    $object_types = $class_union_type;
+                }
+            }
+        }
         if ($object_types->isEmpty()) {
             if (!$union_type->canCastToUnionType(StringType::instance(false)->asPHPDocUnionType(), $code_base)) {
                 if ($log_error) {

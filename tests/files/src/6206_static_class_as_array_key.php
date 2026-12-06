@@ -68,3 +68,37 @@ class Callables {
         return $cb();
     }
 }
+
+class InlineCallables {
+    public static function value(): array {
+        return [];
+    }
+
+    public static function storedClassName(): int {
+        // The class name is stored first and the callable array is passed inline
+        $c = static::class;
+        return call_user_func([$c, 'value'], 1);
+    }
+}
+
+class ReturnsArray {
+    public static function value(): array {
+        return [];
+    }
+}
+class ReturnsInt {
+    public static function value(): int {
+        return 1;
+    }
+}
+/** @param class-string<ReturnsArray|ReturnsInt> $c */
+function severalClasses(string $c): int {
+    // Not resolved to the method of one of the classes: nothing is reported
+    $cb = [$c, 'value'];
+    return $cb();
+}
+/** @param class-string<ReturnsArray>|class-string<ReturnsInt> $c */
+function severalClassStrings(string $c): int {
+    $cb = [$c, 'value'];
+    return $cb() + call_user_func([$c, 'value']);
+}

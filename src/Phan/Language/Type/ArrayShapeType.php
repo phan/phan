@@ -1157,8 +1157,13 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
                     continue;
                 }
             } elseif ($type instanceof ClassStringType) {
-                // e.g. `[static::class, 'method']`, where the receiver is `class-string<TheClass>`
-                foreach ($type->getClassUnionTypeResolvingBounds()->getTypeSet() as $class_type) {
+                // e.g. `[static::class, 'method']`, where the receiver is `class-string<TheClass>`.
+                // Only for a single class: the signatures of several possible classes are not combined.
+                $class_union_type = $type->getClassUnionTypeResolvingBounds();
+                if ($class_union_type->typeCount() !== 1 || $this->field_types[0]->typeCount() !== 1) {
+                    continue;
+                }
+                foreach ($class_union_type->getTypeSet() as $class_type) {
                     if (!$class_type->isObjectWithKnownFQSEN()) {
                         continue;
                     }

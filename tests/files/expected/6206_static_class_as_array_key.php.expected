@@ -11,3 +11,5 @@
 %s:63 PhanParamTooMany Call with 1 arg(s) to \NS6206\Callables::value() which only takes 0 arg(s) defined at %s:56
 %s:63 PhanTypeMismatchReturnReal Returning $cb(1) of type array but stored() is declared to return int
 %s:68 PhanInfiniteRecursion recursive() is calling itself in a way that may cause infinite recursion.
+%s:80 PhanParamTooManyCallable Call with 1 arg(s) to \NS6206\InlineCallables::value() (As a provided callable) which only takes 0 arg(s) defined at %s:73
+%s:80 PhanTypeMismatchReturn Returning call_user_func([$c,'value'], 1) of type array but storedClassName() is declared to return int
