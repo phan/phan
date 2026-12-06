@@ -77,7 +77,7 @@ class PropertyHookAnalyzer
         }
         $must_implement_hooks = !$class->isAbstract() && !$class->isInterface();
 
-        foreach ($class->getPropertyMap($code_base) as $name => $_) {
+        foreach ($class->getPropertyMap($code_base) as $name => $map_property) {
             $name = (string)$name;
             $property = self::getDeclaration($code_base, $class, $name);
             // If a class has both an (at)property and a declaration of the property, only the former is known: the hooks cannot be resolved.
@@ -111,7 +111,9 @@ class PropertyHookAnalyzer
             }
             if ($must_implement_hooks && !$is_obscured) {
                 $declaration_list = $property ? [$property, ...$parent_property_list] : $parent_property_list;
-                self::checkAbstractHooks($code_base, $class, $declaration_list, $interface_property_list);
+                // The built-in readonly $name and $value of an enum can be read, so they implement an abstract get hook (but not a set hook).
+                $is_enum_property = (bool)($map_property->getPhanFlags() & Flags::IS_ENUM_PROPERTY);
+                self::checkAbstractHooks($code_base, $class, $declaration_list, $interface_property_list, $is_enum_property);
             }
         }
     }
@@ -350,10 +352,14 @@ class PropertyHookAnalyzer
      *
      * @param list<Property> $declaration_list the declarations of $class and its parent classes, starting with $class
      * @param list<Property> $interface_property_list
+     * @param bool $is_enum_property whether the property is the built-in $name or $value of the enum $class
      */
-    private static function checkAbstractHooks(CodeBase $code_base, Clazz $class, array $declaration_list, array $interface_property_list): void
+    private static function checkAbstractHooks(CodeBase $code_base, Clazz $class, array $declaration_list, array $interface_property_list, bool $is_enum_property): void
     {
         foreach (['get', 'set'] as $hook_name) {
+            if ($is_enum_property && $hook_name === 'get') {
+                continue;
+            }
             // Find the closest declaration that decides whether the hook is implemented.
             $abstract_property = null;
             $is_implemented = false;

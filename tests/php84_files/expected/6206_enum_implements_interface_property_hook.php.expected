@@ -1,0 +1,19 @@
+%s:6 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasIntValue->value
+%s:10 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasStringValueAndName->value
+%s:11 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasStringValueAndName->name
+%s:15 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasName->name
+%s:19 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasWideValue->value
+%s:23 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasValueSet->value
+%s:27 PhanUnreferencedPublicProperty Possibly zero references to public property \NS6206\HasValueGetSet->value
+%s:49 PhanClassContainsAbstractMethod non-abstract class \NS6206\PureEnumWithValue contains abstract method \NS6206\HasIntValue::$value::get declared at %s:6
+%s:49 PhanEnumCannotHaveProperties Enum \NS6206\PureEnumWithValue is not allowed to declare instance or static properties but it contains property $value declared at %s:6
+%s:49 PhanUnreferencedClass Possibly zero references to enum \NS6206\PureEnumWithValue
+%s:50 PhanUnreferencedPublicClassConstant Possibly zero references to public class constant \NS6206\PureEnumWithValue::A
+%s:54 PhanClassContainsAbstractMethod non-abstract class \NS6206\SetEnum contains abstract method \NS6206\HasValueSet::$value::set declared at %s:23
+%s:54 PhanUnreferencedClass Possibly zero references to enum \NS6206\SetEnum
+%s:55 PhanUnreferencedPublicClassConstant Possibly zero references to public class constant \NS6206\SetEnum::A
+%s:58 PhanClassContainsAbstractMethod non-abstract class \NS6206\GetSetEnum contains abstract method \NS6206\HasValueGetSet::$value::set declared at %s:27
+%s:58 PhanUnreferencedClass Possibly zero references to enum \NS6206\GetSetEnum
+%s:59 PhanUnreferencedPublicClassConstant Possibly zero references to public class constant \NS6206\GetSetEnum::A
+%s:63 PhanUnreferencedClass Possibly zero references to enum \NS6206\MismatchedEnum
+%s:64 PhanUnreferencedPublicClassConstant Possibly zero references to public class constant \NS6206\MismatchedEnum::A
