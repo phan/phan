@@ -73,3 +73,19 @@ class ObjectType6209 {
         };
     }
 }
+
+class Writes6209 {
+    public static function make(): \Closure {
+        // Writes and isset()/empty()/?? of a property of $this are not reported either
+        return function (): bool {
+            $this->name = 'y';
+            $this->list[] = 1;
+            $this->name .= 'z';
+            unset($this->name);
+            return isset($this->name) || empty($this->list) || ($this->name ?? null);
+        };
+    }
+    public static function direct(): bool {
+        return isset($this->name);  // still reported: not in a closure
+    }
+}
