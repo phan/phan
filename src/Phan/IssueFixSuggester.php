@@ -409,8 +409,12 @@ class IssueFixSuggester
         $candidates = [];
         foreach ($property_map as $property_name => $property) {
             if ($is_static !== $property->isStatic()) {
-                // Don't suggest instance properties to replace static properties
-                continue;
+                // Don't suggest instance properties to replace static properties,
+                // but do suggest the other one of a real static property and a magic property of the same name.
+                $property = $is_static ? $property->getRealPropertyForAccessibleScope() : $property->getMagicPropertyForInaccessibleScope();
+                if (!$property || $is_static !== $property->isStatic()) {
+                    continue;
+                }
             }
             if (!$property->isAccessibleFromClass($code_base, $class_fqsen_in_current_scope)) {
                 // Don't suggest inaccessible private or protected properties,

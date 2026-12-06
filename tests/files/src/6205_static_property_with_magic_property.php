@@ -112,3 +112,59 @@ function static_magic_control(StaticMagicControl $obj): void {
     echo $obj->type;
     echo StaticMagicControl::$type;
 }
+
+/**
+ * @property string $count
+ */
+class StaticMagicNarrowed
+{
+    public static ?int $count = null;
+
+    public function __get(string $name)
+    {
+        return '';
+    }
+
+    public static function assignStatic(): void
+    {
+        // An assignment to the static property stores the value
+        self::$count = 42;
+        static_magic_expects_int(self::$count);
+    }
+
+    public function assignInstance(): void
+    {
+        // An assignment to the magic property goes through __set()
+        $this->count = 'x';
+        static_magic_expects_int($this->count);
+    }
+}
+
+class StaticMagicNullableParent
+{
+    public static ?int $level = null;
+
+    public function __get(string $name)
+    {
+        return '';
+    }
+}
+
+/**
+ * @property string $level
+ */
+class StaticMagicNullableChild extends StaticMagicNullableParent
+{
+    public static function narrowed(): void
+    {
+        // A check of the inherited static property through the child narrows it, as does an assignment
+        if (StaticMagicNullableChild::$level !== null) {
+            static_magic_expects_int(StaticMagicNullableChild::$level);
+        }
+        if (static::$level !== null) {
+            static_magic_expects_int(static::$level);
+        }
+        StaticMagicNullableChild::$level = 5;
+        static_magic_expects_int(StaticMagicNullableChild::$level);
+    }
+}

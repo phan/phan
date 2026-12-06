@@ -455,6 +455,11 @@ final class PropertyWrites
         } catch (Exception) {
             return null;
         }
-        return $property->isStatic() ? $property : null;
+        if (!$property->isStatic()) {
+            // A magic property that the class declares for an inherited real static property: `Cls::$prop` is that static property
+            // (see Clazz::getPropertyByNameInContext())
+            $property = $property->getRealPropertyForAccessibleScope();
+        }
+        return $property && $property->isStatic() ? $property : null;
     }
 }
