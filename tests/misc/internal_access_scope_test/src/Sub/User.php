@@ -20,7 +20,7 @@ function otherPackages(): int {
 
 // A file of a directory that is not analyzed: reported.
 function bundled(): int {
-    return \App\Bundled\Bundled::inner();
+    return \Bundled\Bundled::inner();
 }
 
 // An internal method of another package that a class of the project inherits: reported.
@@ -35,5 +35,5 @@ function internalClass(\App\InternalChild $child): int {
 
 // A package that is installed outside of the vendor directory: reported.
 function module(): int {
-    return \App\Module\Module::inner();
+    return \Custom\Module\Module::inner();
 }
