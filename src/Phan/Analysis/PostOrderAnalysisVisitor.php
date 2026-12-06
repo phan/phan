@@ -1032,6 +1032,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 }
                 return;
             }
+            if ($variable_name === 'this' && Variable::isThisPossiblyBoundLater($this->code_base, $this->context)) {
+                return;
+            }
             $this->emitIssueWithSuggestion(
                 Variable::chooseIssueForUndeclaredVariable($this->context, $variable_name),
                 $node->lineno,
