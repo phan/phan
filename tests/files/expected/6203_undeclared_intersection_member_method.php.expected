@@ -1,0 +1,9 @@
+%s:16 PhanUndeclaredClassMethod Call to method isEligible from undeclared class \NS6203\Missing
+%s:17 PhanUndeclaredClassMethod Call to method nope from undeclared class \NS6203\Missing
+%s:24 PhanUndeclaredClassMethod Call to method nope from undeclared class \NS6203\Missing
+%s:25 PhanUndeclaredClassMethod Call to method nope from undeclared class \NS6203\Missing
+%s:27 PhanUndeclaredClassMethod Call to method nope from undeclared class \NS6203\Missing
+%s:34 PhanUndeclaredClassMethod Call to method nope from undeclared class \NS6203\Missing
+%s:40 PhanUndeclaredClassMethod Call to method isEligible from undeclared class \NS6203\Missing
+%s:41 PhanUndeclaredClassMethod Call to method nope from undeclared class \NS6203\Missing
+%s:49 PhanUndeclaredMethod Call to undeclared method \NS6203\Checker::nope
