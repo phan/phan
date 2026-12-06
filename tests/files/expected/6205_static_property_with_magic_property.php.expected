@@ -1,0 +1,21 @@
+%s:21 PhanTypeMismatchArgument Argument 1 ($x) is self::$type of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:22 PhanTypeMismatchArgument Argument 1 ($x) is $this->type of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:25 PhanTypeMismatchArgument Argument 1 ($x) is $x of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:33 PhanTypeMismatchArgument Argument 1 ($x) is StaticMagicSame::$type of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:34 PhanTypeMismatchArgument Argument 1 ($x) is $obj::$type of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:35 PhanTypeMismatchArgument Argument 1 ($x) is $obj->type of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:53 PhanTypeMismatchArgument Argument 1 ($x) is static::$kind of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:54 PhanTypeMismatchArgument Argument 1 ($x) is $this->kind of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:59 PhanTypeMismatchArgument Argument 1 ($x) is StaticMagicChild::$kind of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:60 PhanTypeMismatchArgument Argument 1 ($x) is $obj->kind of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:76 PhanTypeMismatchArgument Argument 1 ($x) is self::$label of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:77 PhanTypeMismatchArgument Argument 1 ($x) is $this->label of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:82 PhanTypeMismatchArgument Argument 1 ($x) is StaticMagicDeclaringChild::$label of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:83 PhanTypeMismatchArgument Argument 1 ($x) is $obj->label of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:95 PhanTypeMismatchArgument Argument 1 ($x) is static::$secret of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:96 PhanTypeMismatchArgument Argument 1 ($x) is $this->secret of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:101 PhanTypeMismatchArgument Argument 1 ($x) is $obj->secret of type ?array but \static_magic_expects_int() takes int defined at %s:5
+%s:102 PhanAccessPropertyProtected Cannot access protected property \StaticMagicProtected::$secret defined at %s:91
+%s:112 PhanAccessPropertyStaticAsNonStatic Accessing static property \StaticMagicControl::$type as non static
+%s:139 PhanTypeMismatchArgument Argument 1 ($x) is $this->count of type string but \static_magic_expects_int() takes int defined at %s:5
+%s:222 PhanTypeMismatchArgument Argument 1 ($x) is $this->label of type null|string but \static_magic_expects_int() takes int defined at %s:5

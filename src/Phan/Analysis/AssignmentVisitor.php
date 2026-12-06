@@ -2039,7 +2039,7 @@ class AssignmentVisitor extends AnalysisVisitor
             $result = [];
             foreach ($class_list as $clazz) {
                 if ($clazz->hasPropertyWithName($code_base, $property->getName())) {
-                    $result[] = $clazz->getPropertyByName($code_base, $property->getName());
+                    $result[] = $clazz->getInstancePropertyByName($code_base, $property->getName());
                 }
             }
         } catch (\Exception) {
@@ -2121,7 +2121,7 @@ class AssignmentVisitor extends AnalysisVisitor
         if (!$clazz->hasPropertyWithName($this->code_base, $prop_name)) {
             return $type;
         }
-        return $this->narrowTypeToDeclaredTypeOfProperty($type, $clazz->getPropertyByName($this->code_base, $prop_name));
+        return $this->narrowTypeToDeclaredTypeOfProperty($type, $clazz->getInstancePropertyByName($this->code_base, $prop_name));
     }
 
     /**
@@ -2169,8 +2169,9 @@ class AssignmentVisitor extends AnalysisVisitor
         if (!$clazz->hasPropertyWithName($this->code_base, $prop_name)) {
             return false;
         }
-        return self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $clazz->getPropertyByName($this->code_base, $prop_name), true);
+        return self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $clazz->getInstancePropertyByName($this->code_base, $prop_name), true);
     }
+
 
     /**
      * Returns true if an assignment to the property may store something other than the assigned value, or if reads of the property
@@ -2183,7 +2184,11 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($property->isFromPHPDoc()) {
             return true;
         }
-        if ($property->getMagicPropertyForInaccessibleScope() && !$property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), false)) {
+        if ($property->getMagicPropertyForInaccessibleScope()
+            && !$property->isStatic()
+            && !$property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), false)) {
+            // (Not for a real static property: an assignment to it (`self::$prop = ...`) stores the value. An instance access
+            // goes to its magic property, which the caller passes: see Clazz::getInstancePropertyByName())
             return true;
         }
         if ($property->hasHooks() || $property->isVirtual()) {

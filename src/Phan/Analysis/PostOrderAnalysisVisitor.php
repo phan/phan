@@ -807,8 +807,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     continue;
                 }
                 if ($prop->getMagicPropertyForInaccessibleScope()
-                    && !$prop->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull())) {
+                    && ($prop->isStatic() || !$prop->isAccessibleFromClass($this->code_base, $this->context->getClassFQSENOrNull()))) {
                     // Outside of the scopes where the real property is accessible, the magic property that the doc comment declares is unset.
+                    // (Always, for a real static property)
                     continue;
                 }
                 if ($prop->isDynamicProperty()) {
@@ -4821,7 +4822,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $this->context = $this->context->withoutThisPropertyOverrides([$name]);
             try {
                 $declared_type = $class->hasPropertyWithName($this->code_base, $name)
-                    ? self::getDeclaredTypeOfProperty($class->getPropertyByName($this->code_base, $name))
+                    ? self::getDeclaredTypeOfProperty($class->getInstancePropertyByName($this->code_base, $name))
                     : null;
             } catch (Exception) {
                 $declared_type = null;
@@ -4868,7 +4869,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if (!$may_assign_null && $old_override !== null && !$old_override->containsNullable()) {
                     try {
                         $declared_type = $class->hasPropertyWithName($this->code_base, $name)
-                            ? self::getDeclaredTypeOfProperty($class->getPropertyByName($this->code_base, $name))
+                            ? self::getDeclaredTypeOfProperty($class->getInstancePropertyByName($this->code_base, $name))
                             : null;
                     } catch (Exception) {
                         $declared_type = null;

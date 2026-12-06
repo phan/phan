@@ -390,7 +390,7 @@ class Property extends ClassElement
     }
 
     /**
-     * Records that this magic property replaces a real (public or static) declaration of the same class.
+     * Records that this magic property replaces a real (public instance) declaration of the same class.
      */
     public function setHidesRealDeclaration(): void
     {
@@ -398,7 +398,7 @@ class Property extends ClassElement
     }
 
     /**
-     * Returns true if this magic property replaces a real (public or static) declaration of the same class.
+     * Returns true if this magic property replaces a real (public instance) declaration of the same class.
      * (What that declaration is, e.g. whether it has a set hook, is not known)
      */
     public function hidesRealDeclaration(): bool
@@ -438,7 +438,8 @@ class Property extends ClassElement
     public function getRealPropertyAccessibleFrom(CodeBase $code_base, Context $context, bool $is_read): ?Property
     {
         $real_property = $this->real_property_for_accessible_scope;
-        if ($real_property !== null && $real_property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), $is_read)) {
+        // (A real static property has its own storage, and is not accessed in place of the magic property: see Clazz::getPropertyByNameInContext())
+        if ($real_property !== null && !$real_property->isStatic() && $real_property->isAccessibleFromClass($code_base, $context->getClassFQSENOrNull(), $is_read)) {
             return $real_property;
         }
         return null;
@@ -455,11 +456,13 @@ class Property extends ClassElement
 
     /**
      * Returns true if this is a real, non-public instance property, which a magic property declared with
-     * (at)property, (at)property-read or (at)property-write can stand for outside of the scopes where it is accessible.
+     * (at)property, (at)property-read or (at)property-write can stand for outside of the scopes where it is accessible,
+     * or a real static property (of any visibility), which can be paired with a magic property of the same name
+     * that is used for instance accesses (`$obj->prop` goes to __get()/__set(), `Cls::$prop` to the static property).
      */
     public function canHaveMagicPropertyForInaccessibleScope(): bool
     {
-        return !$this->isFromPHPDoc() && !$this->isDynamicProperty() && !$this->isStatic() && !$this->isPublic();
+        return !$this->isFromPHPDoc() && !$this->isDynamicProperty() && ($this->isStatic() || !$this->isPublic());
     }
 
     /**

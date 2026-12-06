@@ -1408,6 +1408,22 @@ class Clazz extends AddressableElement
     }
 
     /**
+     * Returns the property of this class with this name that an instance access (`$obj->prop`) is for:
+     * the same as getPropertyByName(), except that for a real static property and a magic property of this name
+     * (declared with (at)property), it is the magic property (see getPropertyByNameInContext()).
+     *
+     * Precondition: hasPropertyWithName()
+     */
+    public function getInstancePropertyByName(CodeBase $code_base, string $name): Property
+    {
+        $property = $this->getPropertyByName($code_base, $name);
+        if ($property->isStatic()) {
+            return $property->getMagicPropertyForInaccessibleScope() ?? $property;
+        }
+        return $property;
+    }
+
+    /**
      * Returns the property $name of this class.
      * @see self::hasPropertyWithName()
      */
@@ -1471,6 +1487,21 @@ class Clazz extends AddressableElement
             $property = $code_base->getPropertyByFQSEN(
                 $property_fqsen
             );
+            if ($is_static !== $property->isStatic()) {
+                // A real static property and a magic property of the same name (declared with (at)property(-read|-write)
+                // and accessed through __get()/__set()) have separate storage: use the one that this access is for.
+                if ($is_static) {
+                    $real_property = $property->getRealPropertyForAccessibleScope();
+                    if ($real_property && $real_property->isStatic()) {
+                        $property = $real_property;
+                    }
+                } elseif ($property->isStatic()) {
+                    $magic_property = $property->getMagicPropertyForInaccessibleScope();
+                    if ($magic_property) {
+                        return $magic_property;
+                    }
+                }
+            }
             if ($is_static !== $property->isStatic()) {
                 if ($is_static) {
                     throw new IssueException(
