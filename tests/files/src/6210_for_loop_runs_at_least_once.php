@@ -111,3 +111,19 @@ function for_assignment_in_if(bool $b): int {
     }
     return $last;
 }
+
+// `===` is not used to decide: if $i is a reference to a typed property, `$i = 0` may store 0.0, and `0.0 === 0` is false
+function identical6210(): int {
+    for ($i = 0; $i === 0; $i++) {
+        $last = 1;
+    }
+    return $last;  // still reported
+}
+// `!==` is only used when the values differ
+function notIdenticalSameValue6210(): int {
+    for ($i = 0; $i !== 0.0; $i++) {
+        $last = 1;
+        break;
+    }
+    return $last;  // still reported
+}

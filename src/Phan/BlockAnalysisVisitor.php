@@ -1516,8 +1516,9 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             ast\flags\BINARY_IS_GREATER_OR_EQUAL => $left >= $right,
             ast\flags\BINARY_IS_EQUAL => $left == $right,
             ast\flags\BINARY_IS_NOT_EQUAL => $left != $right,
-            ast\flags\BINARY_IS_IDENTICAL => $left === $right,
-            ast\flags\BINARY_IS_NOT_IDENTICAL => $left !== $right,
+            // (Not `===`, and `!==` only when the values differ: if the variable is a reference to a typed property,
+            // the assignment may convert the value, e.g. 0 to 0.0, which changes the result of an identity comparison.)
+            ast\flags\BINARY_IS_NOT_IDENTICAL => $left != $right,
             default => false,
         };
     }

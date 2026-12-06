@@ -12,3 +12,5 @@
 %s:93 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
 %s:103 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
 %s:112 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:120 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:128 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
