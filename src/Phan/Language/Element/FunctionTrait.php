@@ -269,6 +269,14 @@ trait FunctionTrait
     private $template_type_map_callback = null;
 
     /**
+     * @var ?\WeakMap<FunctionInterface,Closure(CodeBase, Context, FunctionInterface, list<Node|mixed>):UnionType>
+     * The closure that resolves the template types of the return type from the arguments of a call, for the functions
+     * where the closure of a plugin is used for the return type instead (see getDependentReturnTypeWithoutPlugin()).
+     * (Static and only for those few functions, so that no function or method object gets larger for it)
+     */
+    private static $template_return_type_callback_of_plugin_overridden = null;
+
+    /**
      * @var ?ConditionalReturnType
      * The conditional return type from phpdoc (e.g. `(at)return ($x is null ? A : B)`), if any.
      * Resolved per call site in getDependentReturnType() unless a plugin/template closure takes priority.
@@ -1402,9 +1410,33 @@ trait FunctionTrait
         return $result;
     }
 
+    /**
+     * Returns the type of a call of this function as it is without the return type closure of a plugin:
+     * the declared return type with its conditional return type and template types resolved from the arguments.
+     *
+     * A plugin's closure for a function name can use this for a function of that name which it does not model
+     * (e.g. a polyfill declared by the analyzed code in place of the internal function).
+     *
+     * @param list<Node|int|string|float> $args
+     */
+    public function getDependentReturnTypeWithoutPlugin(CodeBase $code_base, Context $context, array $args): UnionType
+    {
+        $callback = self::$template_return_type_callback_of_plugin_overridden[$this] ?? null;
+        if ($callback) {
+            // @phan-suppress-next-line PhanTypeMismatchArgument
+            return $callback($code_base, $context, $this, $args);
+        }
+        return $this->resolveConditionalReturnType($code_base, $context, $args) ?? $this->getUnionType();
+    }
+
     public function setDependentReturnTypeClosure(Closure $closure): void
     {
         $this->bumpStateVersion();
+        if ($this->template_type_map_callback !== null && $this->return_type_callback !== null) {
+            // The closure being replaced is the one for the template types: keep it for getDependentReturnTypeWithoutPlugin().
+            self::$template_return_type_callback_of_plugin_overridden ??= new \WeakMap();
+            self::$template_return_type_callback_of_plugin_overridden[$this] = $this->return_type_callback;
+        }
         $this->return_type_callback = $closure;
         // (A closure of a plugin replaces the one for the template types)
         $this->template_type_map_callback = null;
@@ -2353,10 +2385,15 @@ trait FunctionTrait
      */
     private function addClosureForDependentTemplateType(CodeBase $code_base, Context $context, array $template_type_list): void
     {
+        $conflicts_with_plugin = false;
         if ($this->return_type_callback !== null) {
-            // We already added this or this conflicts with a plugin.
+            if ($this->template_type_map_callback !== null || isset(self::$template_return_type_callback_of_plugin_overridden[$this])) {
+                // We already added this.
+                return;
+            }
+            // This conflicts with a plugin, whose closure is used. The closure made below is only kept for getDependentReturnTypeWithoutPlugin().
             // (A conditional return type alone doesn't block this: it's composed into the closure below)
-            return;
+            $conflicts_with_plugin = true;
         }
         if (!$template_type_list) {
             // Shouldn't happen
@@ -2580,6 +2617,11 @@ trait FunctionTrait
             $base_type = $function->resolveConditionalReturnType($code_base, $context, $args, $template_type_map) ?? $function->getUnionType();
             return $base_type->withTemplateParameterTypeMapKeepingUnknownMembers($template_type_map);
         };
+        if ($conflicts_with_plugin) {
+            self::$template_return_type_callback_of_plugin_overridden ??= new \WeakMap();
+            self::$template_return_type_callback_of_plugin_overridden[$this] = $analyzer;
+            return;
+        }
         $this->setDependentReturnTypeClosure($analyzer);
         $this->template_type_map_callback = $compute_template_type_map;
     }
