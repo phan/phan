@@ -1610,7 +1610,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         // The closures of ConditionalCallCapability plugins run after Phan's own narrowing.
         $context = ConditionalCallAnalyzer::analyze($this->code_base, $this->analyzeCall($node), $node, false, $this->is_operand_of_strict_inequality);
         $name_node = $node->children['expr'];
-        if ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'method_exists') === 0) {
+        $is_property_exists = $name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'property_exists') === 0;
+        if ($is_property_exists || ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'method_exists') === 0)) {
             $args = $node->children['args']->children ?? [];
             $method_name = $args[1] ?? null;
             if ($method_name instanceof Node && \count($args) === 2) {
@@ -1625,7 +1626,9 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`: the method does not have to be declared
                 $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $args[0]);
                 if ($receiver !== null) {
-                    $context = $context->withVariableMethodKnownToExist($receiver, $method_name);
+                    // `if (property_exists($this, 'name')) { return $this->name; }`: recorded with the methods, as `$name`
+                    // (a method name cannot contain `$`)
+                    $context = $context->withVariableMethodKnownToExist($receiver, $is_property_exists ? '$' . $method_name : $method_name);
                 }
             }
         } elseif ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'is_callable') === 0) {

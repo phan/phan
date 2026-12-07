@@ -2465,6 +2465,13 @@ class ContextNode
                         )
                     );
                 } else {
+                    if (self::isMethodOfReceiverKnownToExist($this->code_base, $this->context, $expr_node, '$' . $property_name)) {
+                        // `if (property_exists($this, 'name')) { return $this->name; }`: a property of a subclass or a dynamic property
+                        throw new NodeException(
+                            $node,
+                            "The property $property_name is not declared, and property_exists() showed that the object has it"
+                        );
+                    }
                     throw new IssueException(
                         Issue::fromType(Issue::UndeclaredProperty)(
                             $this->context->getFile(),

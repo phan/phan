@@ -1,0 +1,5 @@
+%s:13 PhanUndeclaredProperty Reference to undeclared property \NS6218\HasTimeout->requestTimeout
+%s:33 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->b
+%s:39 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->noGuard
+%s:46 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->extra
+%s:51 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->neg
