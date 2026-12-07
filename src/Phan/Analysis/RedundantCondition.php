@@ -8,11 +8,13 @@ use ast;
 use ast\Node;
 use Closure;
 use Exception;
+use Phan\AST\ContextNode;
 use Phan\AST\PhanAnnotationAdder;
 use Phan\AST\UnionTypeVisitor;
 use Phan\CodeBase;
 use Phan\Issue;
 use Phan\Language\Context;
+use Phan\Language\Element\Flags;
 use Phan\Language\Type\StringType;
 use Phan\Language\UnionType;
 use Phan\Parse\ParseVisitor;
@@ -188,12 +190,15 @@ class RedundantCondition
     /**
      * Returns true for if $node is an expression that wouldn't be null, but for which isset($var_node) can return false.
      *
-     * e.g. `isset($str[5])`
+     * e.g. `isset($str[5])`, or `isset($this->prop)` for a typed property without a default (it is uninitialized until assigned)
      */
     public static function shouldNotWarnAboutIssetCheckForNonNullExpression(CodeBase $code_base, Context $context, Node|float|int|string $node): bool
     {
         if (!$node instanceof Node) {
             return false;
+        }
+        if ($node->kind === ast\AST_PROP || $node->kind === ast\AST_NULLSAFE_PROP || $node->kind === ast\AST_STATIC_PROP) {
+            return self::isPossiblyUninitializedTypedProperty($code_base, $context, $node);
         }
         if ($node->kind === ast\AST_DIM) {
             $expr_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $node->children['expr'], false);
@@ -208,5 +213,48 @@ class RedundantCondition
             }
         }
         return false;
+    }
+
+    /**
+     * Is $node (`$obj->prop`, `$obj?->prop` or `X::$prop`) a typed property declared without a default (not promoted, no get hook)
+     * which is not known to be assigned in this context? isset() on it is false until it is assigned.
+     */
+    private static function isPossiblyUninitializedTypedProperty(CodeBase $code_base, Context $context, Node $node): bool
+    {
+        $name = $node->children['prop'];
+        if (!\is_string($name)) {
+            return false;
+        }
+        // An override means that the property is known to have been assigned or checked in this scope,
+        // e.g. `$this->prop = new X(); if (isset($this->prop))`
+        if ($node->kind === ast\AST_STATIC_PROP) {
+            $resolved = PropertyWrites::resolveStaticProperty($code_base, $context, $node);
+            if (!$resolved) {
+                return false;
+            }
+            [$key, $property] = $resolved;
+            $is_possibly_undefined = false;
+            if ($context->getStaticPropertyIfOverridden($key, $is_possibly_undefined) && !$is_possibly_undefined) {
+                return false;
+            }
+        } else {
+            $expr = $node->children['expr'];
+            if ($expr instanceof Node && $expr->kind === ast\AST_VAR && \is_string($var_name = $expr->children['name'])
+                && ($var_name === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($var_name, $name))) {
+                return false;
+            }
+            try {
+                $property = (new ContextNode($code_base, $context, $node))->getProperty(false);
+            } catch (Exception) {
+                return false;
+            }
+        }
+        return !$property->getRealUnionType()->isEmpty()
+            && !$property->hasDefaultValue()
+            // The `name` and `value` of an enum case and the properties of internal classes are always initialized
+            && !($property->getPhanFlags() & (Flags::IS_PROMOTED_PROPERTY | Flags::IS_ENUM_PROPERTY))
+            && !$property->isPHPInternal()
+            && !$property->getGetHook()
+            && !$property->isVirtual();
     }
 }

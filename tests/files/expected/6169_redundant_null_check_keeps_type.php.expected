@@ -42,5 +42,4 @@
 %s:66 PhanDebugAnnotation @phan-debug-var requested for variable $d - it has union type null
 %s:66 PhanUnusedVariable Unused definition of variable $d
 %s:68 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type \NS6169\Foo(real=\NS6169\Foo)
-%s:68 PhanRedundantCondition Redundant attempt to cast self::$s of type \NS6169\Foo to isset
 %s:68 PhanUnusedVariable Unused definition of variable $e
