@@ -1,0 +1,5 @@
+%s:24 PhanCompatibleImplodeOrder Passing glue string after the array is deprecated for \implode(). Should this swap the parameters of type array<string,?bool>|array<string,?float>|array<string,?int> and string?
+%s:32 PhanParamSpecial2 Argument 1 ($pieces) is array{0:'a',1:null,2:array} but \implode() takes string[] when passed only one argument
+%s:32 PhanTypeMismatchArgumentInternal Argument 2 ($pieces) is ['a',$inner] of type array{0:'a',1:array} but \implode() takes string[]
+%s:32 PhanTypeMismatchArgumentInternal Argument 2 ($pieces) is ['a',$o] of type array{0:'a',1:\stdClass} but \implode() takes string[]
+%s:37 PhanTypeMismatchArgumentInternal Argument 2 ($pieces) is $l of type list<?\stdClass> but \join() takes string[]
