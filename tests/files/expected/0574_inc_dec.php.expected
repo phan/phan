@@ -6,7 +6,6 @@
 %s:12 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $it of type iterable but \strlen() takes string
 %s:13 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is resource (expected int or string or float)
 %s:14 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $r of type resource but \strlen() takes string
-%s:16 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is null (expected int or string or float)
 %s:17 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $null of type int but \strlen() takes string
 %s:19 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of ++(expr) is false (expected int or string or float)
 %s:20 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $false of type false but \strlen() takes string
@@ -25,9 +24,7 @@
 %s:39 PhanTypeMismatchArgumentInternal Argument 1 ($string) is ++$it of type iterable but \strlen() takes string
 %s:40 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of ++(expr) is resource (expected int or string or float)
 %s:40 PhanTypeMismatchArgumentInternal Argument 1 ($string) is ++$r of type resource but \strlen() takes string
-%s:42 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is null (expected int or string or float)
 %s:42 PhanTypeMismatchArgumentInternalReal Argument 1 ($string) is $null++ of type null but \strlen() takes string
-%s:44 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of ++(expr) is null (expected int or string or float)
 %s:44 PhanTypeMismatchArgumentInternal Argument 1 ($string) is ++$null of type int but \strlen() takes string
 %s:46 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of ++(expr) is false (expected int or string or float)
 %s:46 PhanTypeMismatchArgumentInternal Argument 1 ($string) is ++$false of type false but \strlen() takes string
