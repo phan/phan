@@ -3629,6 +3629,18 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     $node
                 );
                 $this->applyParamOutWrites($node);
+            } else {
+                // The arguments are not checked, but a closure passed to the unknown constructor is still used.
+                foreach ($node->children['args']->children ?? [] as $argument) {
+                    if (!$argument instanceof Node) {
+                        continue;
+                    }
+                    if ($argument->kind === ast\AST_CLOSURE || $argument->kind === ast\AST_ARROW_FUNC) {
+                        $this->trackReferenceToClosure($argument);
+                    } elseif ($argument->kind === ast\AST_ARRAY) {
+                        $this->trackReferencesToClosuresInArray($argument);
+                    }
+                }
             }
 
             foreach ($class_list as $class) {
