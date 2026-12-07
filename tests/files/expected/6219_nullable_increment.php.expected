@@ -1,6 +1,6 @@
 %s:22 PhanTypeInvalidLeftOperandOfNumericOp Invalid operator: left operand of -= is ?array (expected number)
 %s:22 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is ?array (expected int or string or float)
-%s:22 PhanTypeMismatchPropertyReal Assigning ($this->list)++ of type float|int (no real type) to property but \NS6219\Uploader->list is ?array
+%s:22 PhanTypeMismatchProperty Assigning ($this->list)++ of type float|int to property but \NS6219\Uploader->list is ?array
 %s:26 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)-- is ?int (expected int or string or float)
 %s:31 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type int
 %s:31 PhanUnusedVariable Unused definition of variable $i
