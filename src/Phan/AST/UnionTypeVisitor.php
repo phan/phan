@@ -38,6 +38,7 @@ use Phan\IssueFixSuggester;
 use Phan\Language\Context;
 use Phan\Language\Element\Clazz;
 use Phan\Language\Element\ClassConstant;
+use Phan\Language\Element\Flags;
 use Phan\Language\Element\Func;
 use Phan\Language\Element\FunctionInterface;
 use Phan\Language\Element\Method;
@@ -4283,7 +4284,13 @@ class UnionTypeVisitor extends AnalysisVisitor
         } elseif ($function->hasDependentReturnType()) {
             return $function->getDependentReturnType($this->code_base, $this->context, ArgumentType::normalizeNamedArgs($node->children['args']->children ?? [], $function));
         }
-        return $function->getUnionType();
+        $union_type = $function->getUnionType();
+        if ($union_type->isNull() && ($function->getPhanFlags() & Flags::HAS_RETURN_OF_UNKNOWN_TYPE)) {
+            // `return null;` and `return $x->unknown();`: the inferred return type is only null because the type of the other return is unknown.
+            // That does not prove that the function returns null.
+            return $union_type->withType(MixedType::instance(false));
+        }
+        return $union_type;
     }
 
     /**
