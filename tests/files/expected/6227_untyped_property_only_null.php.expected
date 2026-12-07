@@ -1,0 +1,5 @@
+%s:45 PhanNonClassMethodCall Call to method fetch on non-class type null
+%s:50 PhanNonClassMethodCall Call to method fetch on non-class type null
+%s:62 PhanNonClassMethodCall Call to method fetch on non-class type null
+%s:76 PhanNonClassMethodCall Call to method fetch on non-class type null
+%s:90 PhanNonClassMethodCall Call to method fetch on non-class type null

@@ -3841,6 +3841,23 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * Is $union_type, the inferred type of $property, only null because the property has no declared or documented type
+     * and the only assignment to it that was analyzed so far is of null?
+     *
+     * The assignments of other values may not have been analyzed yet, or may have had unknown types.
+     * Like a default value of null (ParseVisitor::addProperty()), this does not prove that the property is null.
+     */
+    private static function isUnprovenNullOfProperty(Property $property, UnionType $union_type): bool
+    {
+        return $union_type->isNull()
+            && $property->getRealUnionType()->isEmpty()
+            && $property->getPHPDocUnionType()->isEmpty()
+            // (Not the property that stands for the result of __get())
+            && !$property->isDynamicProperty()
+            && !$property->isFromPHPDoc();
+    }
+
+    /**
      * Did the analysis of the body of $function see a `return` of an expression of an unknown type?
      * (For an inherited method, the body is analyzed as the method of the class that declares it, which the return type comes from)
      */
@@ -3944,6 +3961,11 @@ class UnionTypeVisitor extends AnalysisVisitor
             }
 
             $union_type = $property->getUnionType()->withStaticResolvedInContext($property->getContext());
+            // `$this->prop` that was not assigned in this scope (see getThisPropertyIfOverridden() above)
+            $is_unproven_null_ignored = !$is_static && $expr_node instanceof Node && $expr_node->kind === ast\AST_VAR && $expr_node->children['name'] === 'this';
+            if ($is_unproven_null_ignored && self::isUnprovenNullOfProperty($property, $union_type)) {
+                $union_type = UnionType::empty();
+            }
 
             // Map template types to concrete types
             if ($union_type->hasTemplateTypeRecursive()) {
@@ -3975,6 +3997,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                             $declaring_property = $declaring_property->getMagicPropertyForInaccessibleScope() ?? $declaring_property;
                         }
                         $declaring_union_type = $declaring_property->getUnionType();
+                        if ($is_unproven_null_ignored && self::isUnprovenNullOfProperty($declaring_property, $declaring_union_type)) {
+                            $declaring_union_type = $union_type;
+                        }
                         if ($declaring_union_type !== $union_type && !$declaring_union_type->hasTemplateTypeRecursive()) {
                             $union_type = $union_type->withUnionType($declaring_union_type);
                         }
@@ -3986,7 +4011,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                 if ($declaring_property &&
                     $declaring_property->getPHPDocUnionType()->isEmpty() &&
                     $declaring_property->getRealUnionType()->isEmpty()) {
-                    $overridden_union_type = $this->getOverriddenPropertyUnionType($declaring_property)
+                    $overridden_union_type = $this->getOverriddenPropertyUnionType($declaring_property, $is_unproven_null_ignored)
                         ->withStaticResolvedInContext($property->getContext());
                     if (!$overridden_union_type->isEmpty() && $overridden_union_type !== $union_type
                         && !$overridden_union_type->hasTemplateTypeRecursive()) {
@@ -4118,8 +4143,10 @@ class UnionTypeVisitor extends AnalysisVisitor
      * (overrides), following the override chain. The defining property's union type is used so
      * that types declared or inferred on the original definition (e.g. from assignments) are
      * included. Returns the empty union type if $property does not redeclare an ancestor property.
+     *
+     * @param bool $is_unproven_null_ignored whether to leave out an inferred type for which isUnprovenNullOfProperty() holds
      */
-    private function getOverriddenPropertyUnionType(Property $property): UnionType
+    private function getOverriddenPropertyUnionType(Property $property, bool $is_unproven_null_ignored): UnionType
     {
         $overridden_fqsen = $property->getOverriddenFQSEN();
         if (!$overridden_fqsen || !$this->code_base->hasPropertyWithFQSEN($overridden_fqsen)) {
@@ -4130,13 +4157,17 @@ class UnionTypeVisitor extends AnalysisVisitor
         // (e.g. from assignments within the ancestor class) are included.
         $defining_fqsen = $overridden_property->getDefiningFQSEN();
         if ($defining_fqsen !== $overridden_property->getFQSEN() && $this->code_base->hasPropertyWithFQSEN($defining_fqsen)) {
-            $union_type = $this->code_base->getPropertyByFQSEN($defining_fqsen)->getUnionType();
+            $typed_property = $this->code_base->getPropertyByFQSEN($defining_fqsen);
         } else {
-            $union_type = $overridden_property->getUnionType();
+            $typed_property = $overridden_property;
+        }
+        $union_type = $typed_property->getUnionType();
+        if ($is_unproven_null_ignored && self::isUnprovenNullOfProperty($typed_property, $union_type)) {
+            $union_type = UnionType::empty();
         }
         // If the overridden property is itself an untyped redeclaration, keep walking the chain.
         if ($overridden_property->getPHPDocUnionType()->isEmpty() && $overridden_property->getRealUnionType()->isEmpty()) {
-            $union_type = $union_type->withUnionType($this->getOverriddenPropertyUnionType($overridden_property));
+            $union_type = $union_type->withUnionType($this->getOverriddenPropertyUnionType($overridden_property, $is_unproven_null_ignored));
         }
         return $union_type;
     }
