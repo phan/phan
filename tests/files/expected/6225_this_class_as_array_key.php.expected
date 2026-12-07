@@ -1,0 +1,18 @@
+%s:8 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type class-string<\NS6225\Base>(real=class-string)
+%s:8 PhanUnusedVariable Unused definition of variable $x
+%s:24 PhanUnusedVariable Unused definition of variable $x
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type class-string<\NS6225\Base>(real=class-string)
+%s:25 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type class-string<\NS6225\A>(real=class-string)
+%s:25 PhanUnusedVariable Unused definition of variable $y
+%s:32 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type class-string<\NS6225\T>(real=class-string)
+%s:32 PhanUnusedVariable Unused definition of variable $x
+%s:43 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 'NS6225\\F'(real='NS6225\\F')
+%s:43 PhanUnusedVariable Unused definition of variable $x
+%s:45 PhanTypeInvalidDimOffset Invalid offset "NS6225\\F" of self::MAP of array type array{NS6225\\A:'a'}
+%s:45 PhanTypeMismatchReturnReal Returning self::MAP[$this::class] of type null but name() is declared to return string
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type 'NS6225\\E'(real='NS6225\\E')
+%s:53 PhanUnusedVariable Unused definition of variable $x
+%s:55 PhanTypeInvalidDimOffset Invalid offset "NS6225\\E" of self::MAP of array type array{NS6225\\A:'a'}
+%s:55 PhanTypeMismatchReturnReal Returning self::MAP[$this::class] of type null but name() is declared to return string
+%s:60 PhanTypeInvalidDimOffset Invalid offset "NS6225\\F" of Base::MAP of array type array{NS6225\\A:'a',NS6225\\B:'b'}
+%s:60 PhanTypeMismatchReturnReal Returning Base::MAP[$f::class] of type null but lookupFinal() is declared to return string
