@@ -3764,25 +3764,24 @@ class UnionTypeVisitor extends AnalysisVisitor
         if (!$class_list) {
             return ClassStringType::instance(false)->asRealUnionType();
         }
-        // Return the first class FQSEN
-        $types = [];
         $name = $class_node->children['name'] ?? null;
+        // static::class and $expr::class (e.g. $this::class) are the name of the runtime class, which may be any subclass
+        // of a class that is not final. It is not the literal name of that class (e.g. as an array key): use class-string<TheClass>.
+        $may_be_subclass = $class_node->kind !== \ast\AST_NAME || (\is_string($name) && \strcasecmp($name, 'static') === 0);
+        $types = [];
+        $is_exact = true;
         foreach ($class_list as $class) {
+            if ($may_be_subclass && !$class->isFinal()) {
+                $types[] = Type::fromType(ClassStringType::instance(false), [$class->getFQSEN()->asType()->asPHPDocUnionType()]);
+                $is_exact = false;
+                continue;
+            }
             $types[] = LiteralStringType::instanceForValue(
                 \ltrim($class->getFQSEN()->__toString(), '\\'),
                 false
             );
         }
-        if (\is_string($name) && \strcasecmp($name, 'static') === 0 && (!isset($class) || !$class->isFinal())) {
-            // static::class is the name of the called class, which may be any subclass.
-            // It is not the literal name of the class in scope (e.g. as an array key): use class-string<ClassInScope>.
-            $class_string_types = [];
-            foreach ($class_list as $class) {
-                $class_string_types[] = Type::fromType(ClassStringType::instance(false), [$class->getFQSEN()->asType()->asPHPDocUnionType()]);
-            }
-            return UnionType::of($class_string_types, [ClassStringType::instance(false)]);
-        }
-        return UnionType::of($types, $types);
+        return UnionType::of($types, $is_exact ? $types : [ClassStringType::instance(false)]);
     }
 
     /**
