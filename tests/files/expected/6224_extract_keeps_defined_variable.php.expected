@@ -1,0 +1,9 @@
+%s:8 PhanDebugAnnotation @phan-debug-var requested for variable $separator - it has union type 'default'|string
+%s:16 PhanDebugAnnotation @phan-debug-var requested for variable $separator - it has union type 'default'|string
+%s:24 PhanPossiblyUndeclaredVariable Variable $separator is possibly undeclared
+%s:33 PhanPossiblyUndeclaredVariable Variable $separator is possibly undeclared
+%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $separator - it has union type 1|string
+%s:41 PhanTypeMismatchReturn Returning $separator of type int (value: 1)|string but unionType() is declared to return array
+%s:47 PhanDebugAnnotation @phan-debug-var requested for variable $separator - it has union type string
+%s:49 PhanTypeMismatchReturn Returning $separator of type string but requiredKey() is declared to return int
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $separator - it has union type 1(real=1)

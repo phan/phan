@@ -1079,10 +1079,19 @@ final class MiscParamPlugin extends PluginV3 implements
                     }
                     // (What was inferred about the methods and properties of the value it had no longer applies)
                     $context->forgetVariableMethodsKnownToExist($name);
+                    $type = $field_type;
+                    if ($field_type->isPossiblyUndefined()) {
+                        // extract() never undefines a variable: without the optional key, it keeps its value
+                        $old_variable = $scope->getVariableByNameOrNull($name);
+                        if ($old_variable !== null) {
+                            $old_type = $old_variable->getUnionType();
+                            $type = $old_type->withUnionType($field_type)->withIsPossiblyUndefined($old_type->isPossiblyUndefined());
+                        }
+                    }
                     $scope->addVariable(new Variable(
                         $context,
                         $name,
-                        $field_type,
+                        $type,
                         0
                     ));
                 };
