@@ -104,6 +104,11 @@ class UseReturnValueVisitor extends PluginAwarePostAnalysisVisitor
                 return [$parent, false];
             case ast\AST_EXPR_LIST:
                 return [$parent, $this->isUsedExpressionInExprList($node, $parent)];
+            case ast\AST_RETURN:
+                // `fn () => fail()`: the body of an arrow function is an implicit return,
+                // and there is no other way to write an arrow function that never returns.
+                $grandparent = \prev($this->parent_node_list);
+                return [$parent, !($grandparent instanceof Node && $grandparent->kind === ast\AST_ARROW_FUNC && $grandparent->children['stmts'] === $parent)];
         }
         return [$parent, true];
     }
