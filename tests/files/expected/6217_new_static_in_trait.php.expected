@@ -1,0 +1,5 @@
+%s:31 PhanTypeMismatchArgumentReal Argument 1 ($a) is 'x' of type string but \NS6217\WithCtor6217::__construct() takes int defined at %s:28
+%s:35 PhanParamTooFew Call with 0 arg(s) to \NS6217\WithCtor6217::__construct(int $a) which requires 1 arg(s) defined at %s:28
+%s:40 PhanUndeclaredMethod Call to undeclared method \NS6217\MakeableUnused6217::__construct
+%s:41 PhanUndeclaredClassMethod Call to method __construct from undeclared class \NS6217\Missing6217
+%s:42 PhanParamTooFew Call with 0 arg(s) to \NS6217\WithCtor6217::__construct(int $a) which requires 1 arg(s) defined at %s:28
