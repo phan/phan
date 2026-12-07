@@ -3658,13 +3658,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * declare a constructor, or cannot be extended (a final class), the arguments are still
      * checked against it.
      *
+     * The same applies when T is an abstract class or an interface: it cannot be instantiated, so
+     * the string names a subclass, and PHP lets a subclass declare a constructor with any signature
+     * unless T's constructor is abstract, final or declared in an interface.
+     *
      * @param Node $node a node of type AST_NEW
      */
     private function isConstructorOfClassStringUnknown(Method $constructor, Node $node): bool
     {
-        if (!$constructor->isFakeConstructor()) {
-            return false;
-        }
         $class_node = $node->children['class'];
         if (!$class_node instanceof Node || $class_node->kind === ast\AST_NAME) {
             return false;
@@ -3674,9 +3675,19 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return false;
         }
         $class = $this->code_base->getClassByFQSEN($class_fqsen);
-        if ($class->isFinal()) {
-            // The string can only name this class, whose placeholder constructor takes no arguments.
+        if ($constructor->isFakeConstructor()) {
+            if ($class->isFinal()) {
+                // The string can only name this class, whose placeholder constructor takes no arguments.
+                return false;
+            }
+        } elseif (!($class->isAbstract() || $class->isInterface()) || $constructor->isAbstract() || $constructor->isFinal()) {
             return false;
+        } else {
+            $defining_fqsen = $constructor->getDefiningClassFQSEN();
+            if (!$this->code_base->hasClassWithFQSEN($defining_fqsen) || $this->code_base->getClassByFQSEN($defining_fqsen)->isInterface()) {
+                // Every class implementing the interface must declare a compatible constructor.
+                return false;
+            }
         }
         return (new ContextNode(
             $this->code_base,
