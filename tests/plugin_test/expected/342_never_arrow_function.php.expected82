@@ -3,7 +3,6 @@ src/342_never_arrow_function.php:10 PhanThrowTypeAbsent \NS342\NeverArrow::fail(
 src/342_never_arrow_function.php:18 PhanUnreferencedPublicMethod Possibly zero references to public method \NS342\NeverArrow::closures()
 src/342_never_arrow_function.php:20 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
 src/342_never_arrow_function.php:20 PhanUnreferencedClosure Possibly zero references to Closure() : never
-src/342_never_arrow_function.php:20 PhanUseReturnValueOfNever Saw use of value of expression $this->fail('method') which likely uses the function \NS342\NeverArrow::fail(string $m) with a return type of 'never' - this will not return normally
 src/342_never_arrow_function.php:21 PhanPluginPossiblyStaticClosure Closure() : never can be static
 src/342_never_arrow_function.php:21 PhanSyntaxReturnStatementInNever Syntax error: function Closure() : never has return type never, meaning it must not contain return statements (it should exit, throw, or run forever)
 src/342_never_arrow_function.php:21 PhanThrowTypeAbsent Closure() : never can throw new RuntimeException('throw') of type \RuntimeException here, but has no '@throws' declarations for that class

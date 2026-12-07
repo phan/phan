@@ -1779,8 +1779,9 @@ class AssignmentVisitor extends AnalysisVisitor
                 return $this->context;
             }
 
-            if (Config::get_strict_property_checking() && $this->right_type->typeCount() > 1) {
-                $this->analyzePropertyAssignmentStrict($property, $this->right_type, $node);
+            // Check the type with `static` resolved: `static` in a class C is always a C.
+            if (Config::get_strict_property_checking() && $resolved_right_type->typeCount() > 1) {
+                $this->analyzePropertyAssignmentStrict($property, $resolved_right_type, $node);
             }
         }
 

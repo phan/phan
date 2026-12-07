@@ -1,0 +1,19 @@
+src/345_arrow_function_never_call.php:9 PhanThrowTypeAbsent \NS345\fail() can throw new RuntimeException($m) of type \RuntimeException here, but has no '@throws' declarations for that class
+src/345_arrow_function_never_call.php:16 PhanUnreferencedClass Possibly zero references to class \NS345\Failer
+src/345_arrow_function_never_call.php:18 PhanThrowTypeAbsent \NS345\Failer::failMethod() can throw new RuntimeException($m) of type \RuntimeException here, but has no '@throws' declarations for that class
+src/345_arrow_function_never_call.php:22 PhanThrowTypeAbsent \NS345\Failer::failStatic() can throw new RuntimeException($m) of type \RuntimeException here, but has no '@throws' declarations for that class
+src/345_arrow_function_never_call.php:26 PhanUnreferencedPublicMethod Possibly zero references to public method \NS345\Failer::closures()
+src/345_arrow_function_never_call.php:29 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:30 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:31 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:32 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:34 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:34 PhanUseReturnValueOfNever Saw use of value of expression fail('argument') which likely uses the function \NS345\fail(string $m) with a return type of 'never' - this will not return normally
+src/345_arrow_function_never_call.php:35 PhanTypeInvalidLeftOperandOfAdd Invalid operator: left operand of + is never (expected array or number)
+src/345_arrow_function_never_call.php:35 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:35 PhanUseReturnValueOfNever Saw use of value of expression fail('operand') which likely uses the function \NS345\fail(string $m) with a return type of 'never' - this will not return normally
+src/345_arrow_function_never_call.php:36 PhanUnreferencedClosure Possibly zero references to Closure()
+src/345_arrow_function_never_call.php:37 PhanUseReturnValueOfNever Saw use of value of expression fail('explicit return') which likely uses the function \NS345\fail(string $m) with a return type of 'never' - this will not return normally
+src/345_arrow_function_never_call.php:43 PhanUnreferencedFunction Possibly zero references to function \NS345\test()
+src/345_arrow_function_never_call.php:44 PhanUseReturnValueOfNever Saw use of value of expression fail('assign') which likely uses the function \NS345\fail(string $m) with a return type of 'never' - this will not return normally
+src/345_arrow_function_never_call.php:45 PhanTypeSuspiciousEcho Suspicious argument $x of type never for an echo/print statement
