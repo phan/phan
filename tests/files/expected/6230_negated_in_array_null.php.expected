@@ -1,0 +1,11 @@
+%s:10 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type string(real=string)
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type 'other'|null(real=?string)
+%s:16 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type string(real=string)
+%s:24 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type string
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type ?string|?true
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type ?string(real=?string)
+%s:37 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
+%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $n - it has union type ?string(real=?string)
+%s:42 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
+%s:46 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
+%s:50 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
