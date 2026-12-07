@@ -656,7 +656,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
             $this->warnAboutInvalidUnionType(
                 $node,
                 static function (Type $type): bool {
-                    return ($type instanceof IntType || $type instanceof StringType || $type instanceof MixedType) && !$type->isNullableLabeled();
+                    return $type instanceof MixedType || (($type instanceof IntType || $type instanceof StringType) && !$type->isNullableLabeled());
                 },
                 $left_type,
                 $right_type,
@@ -809,7 +809,7 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
         $this->warnAboutInvalidUnionType(
             $node,
             static function (Type $type): bool {
-                return ($type instanceof IntType || $type instanceof MixedType) && !$type->isNullableLabeled();
+                return $type instanceof MixedType || ($type instanceof IntType && !$type->isNullableLabeled());
             },
             $left,
             $right,

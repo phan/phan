@@ -1,0 +1,11 @@
+%s:38 PhanTypeInvalidBitwiseBinaryOperator Invalid non-int/non-string operand provided to operator '&' between types array and 2
+%s:38 PhanTypeInvalidLeftOperandOfBitwiseOp Invalid operator: left operand of & is array (expected int|string)
+%s:39 PhanTypeInvalidBitwiseBinaryOperator Invalid non-int/non-string operand provided to operator '|' between types 2 and \stdClass
+%s:39 PhanTypeInvalidRightOperandOfBitwiseOp Invalid operator: right operand of | is \stdClass (expected int|string)
+%s:40 PhanTypeInvalidBitwiseBinaryOperator Invalid non-int/non-string operand provided to operator '^' between types ?array and 2
+%s:40 PhanTypeInvalidLeftOperandOfBitwiseOp Invalid operator: left operand of ^ is ?array (expected int|string)
+%s:41 PhanTypeInvalidLeftOperandOfIntegerOp Invalid operator: left operand of << is array (expected int)
+%s:43 PhanTypeInvalidLeftOperandOfBitwiseOp Invalid operator: left operand of &= is \stdClass (expected int|string)
+%s:45 PhanTypeInvalidRightOperandOfIntegerOp Invalid operator: right operand of <<= is array (expected int)
+%s:46 PhanTypeInvalidBitwiseBinaryOperator Invalid non-int/non-string operand provided to operator '&' between types null and 2
+%s:46 PhanTypeInvalidLeftOperandOfBitwiseOp Invalid operator: left operand of & is null (expected int|string)

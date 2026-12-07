@@ -1575,10 +1575,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $this->warnAboutInvalidUnionType(
             $node,
             static function (Type $type): bool {
+                if ($type instanceof MixedType) {
+                    // mixed and ?mixed are the same set of values
+                    return true;
+                }
                 if ($type->isNullableLabeled()) {
                     return false;
                 }
-                if ($type instanceof IntType || $type instanceof MixedType) {
+                if ($type instanceof IntType) {
                     return true;
                 }
                 if ($type instanceof LiteralFloatType) {
@@ -1609,10 +1613,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $this->warnAboutInvalidUnionType(
             $node,
             static function (Type $type): bool {
+                if ($type instanceof MixedType) {
+                    // mixed and ?mixed are the same set of values
+                    return true;
+                }
                 if ($type->isNullableLabeled()) {
                     return false;
                 }
-                if ($type instanceof IntType || $type instanceof StringType || $type instanceof MixedType) {
+                if ($type instanceof IntType || $type instanceof StringType) {
                     return true;
                 }
                 if ($type instanceof LiteralFloatType) {
