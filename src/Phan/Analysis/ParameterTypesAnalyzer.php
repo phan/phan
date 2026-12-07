@@ -867,6 +867,26 @@ class ParameterTypesAnalyzer
     }
 
     /**
+     * True if $overridden_method is a method of the trait $o_class that $method replaces instead of overriding it:
+     * PHP does not check the signature of a trait method against a method declared in the class using the trait,
+     * or against a method declared in a trait using the trait, unless the trait method is abstract.
+     */
+    private static function isReplacedTraitMethod(CodeBase $code_base, Method $method, Clazz $class, Method $overridden_method, Clazz $o_class): bool
+    {
+        if (!$o_class->isTrait()) {
+            return false;
+        }
+        $defining_class_fqsen = $method->getDefiningFQSEN()->getFullyQualifiedClassName();
+        if ($defining_class_fqsen === $class->getFQSEN()) {
+            // Give up on analyzing if the class **directly** overrides any (abstract OR non-abstract) method defined by the trait
+            // TODO: Fix edge cases caused by hack changing FQSEN of private methods
+            return true;
+        }
+        return !$overridden_method->isAbstract() && $code_base->hasClassWithFQSEN($defining_class_fqsen)
+            && $code_base->getClassByFQSEN($defining_class_fqsen)->isTrait();
+    }
+
+    /**
      * Emit issues if the phpdoc and real signature of $method is incompatible with the signature of $overridden_method
      * (parameters, return type, static, visibility)
      *
@@ -886,9 +906,7 @@ class ParameterTypesAnalyzer
     ): void {
         // Phan needs to complain in some cases, such as a trait existing for an abstract method defined in the class.
         // PHP also checks if a trait redefines a method in the class.
-        if ($o_class->isTrait() && $method->getDefiningFQSEN()->getFullyQualifiedClassName() === $class->getFQSEN()) {
-            // Give up on analyzing if the class **directly** overrides any (abstract OR non-abstract) method defined by the trait
-            // TODO: Fix edge cases caused by hack changing FQSEN of private methods
+        if (self::isReplacedTraitMethod($code_base, $method, $class, $overridden_method, $o_class)) {
             return;
         }
         $mismatch_details = '';
@@ -1178,9 +1196,7 @@ class ParameterTypesAnalyzer
         Method $overridden_method,
         Clazz $o_class
     ): void {
-        if ($o_class->isTrait() && $method->getDefiningFQSEN()->getFullyQualifiedClassName() === $class->getFQSEN()) {
-            // Give up on analyzing if the class **directly** overrides any (abstract OR non-abstract) method defined by the trait
-            // TODO: Fix edge cases caused by hack changing FQSEN of private methods
+        if (self::isReplacedTraitMethod($code_base, $method, $class, $overridden_method, $o_class)) {
             return;
         }
 
