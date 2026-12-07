@@ -3697,11 +3697,29 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 return false;
             }
         }
-        return (new ContextNode(
+        if (!(new ContextNode(
             $this->code_base,
             $this->context,
             $class_node
-        ))->isClassOnlyNamedByClassString($class);
+        ))->isClassOnlyNamedByClassString($class)) {
+            return false;
+        }
+        if (!$constructor->isFakeConstructor()) {
+            foreach ($constructor->getParameterList() as $parameter) {
+                if ($parameter->isPassByReference()) {
+                    // Keep analyzing the call, so that a variable passed by reference is created.
+                    return false;
+                }
+            }
+            // A constructor implementing an abstract constructor or the constructor of an interface is still bound by it.
+            foreach ($constructor->getOverriddenMethods($this->code_base) as $overridden) {
+                $overridden_fqsen = $overridden->getDefiningClassFQSEN();
+                if ($overridden->isAbstract() || !$this->code_base->hasClassWithFQSEN($overridden_fqsen) || $this->code_base->getClassByFQSEN($overridden_fqsen)->isInterface()) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**

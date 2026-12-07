@@ -64,3 +64,36 @@ function still_reported(string $abstract_ctor, string $final_ctor, string $inter
     new AbstractDispatcher(new \stdClass());
     new ConcreteBase();
 }
+
+abstract class ConcretelyImplementsHasCtor implements HasCtor {
+    public function __construct(object $provider) {
+        echo \get_class($provider);
+    }
+}
+
+abstract class ImplementsAbstractCtor extends AbstractCtor {
+    public function __construct(object $provider) {
+        echo \get_class($provider);
+    }
+}
+
+abstract class RefCtor {
+    public function __construct(?int &$out) {
+        $out = 1;
+    }
+    abstract public function run(): void;
+}
+
+/**
+ * @param class-string<ConcretelyImplementsHasCtor> $implements_interface_ctor
+ * @param class-string<ImplementsAbstractCtor> $implements_abstract_ctor
+ * @param class-string<RefCtor> $ref_ctor
+ */
+function review(string $implements_interface_ctor, string $implements_abstract_ctor, string $ref_ctor): int {
+    // Still reported: the interface's or the abstract constructor's signature binds every subclass.
+    (new $implements_interface_ctor())->run();
+    (new $implements_abstract_ctor())->run();
+    // Not reported: $out is created by the reference parameter.
+    (new $ref_ctor($out))->run();
+    return $out;
+}

@@ -8,3 +8,5 @@
 %s:64 PhanTypeInstantiateAbstract Instantiation of abstract class \NS6222\AbstractDispatcher
 %s:65 PhanNoopNewNoSideEffects Unused result of new object creation expression in new ConcreteBase() (this is likely free of side effects - there is no known non-empty constructor or destructor)
 %s:65 PhanParamTooFew Call with 0 arg(s) to \NS6222\ConcreteBase::__construct(object $provider) which requires 1 arg(s) defined at %s:14
+%s:94 PhanParamTooFew Call with 0 arg(s) to \NS6222\ConcretelyImplementsHasCtor::__construct(object $provider) which requires 1 arg(s) defined at %s:69
+%s:95 PhanParamTooFew Call with 0 arg(s) to \NS6222\ImplementsAbstractCtor::__construct(object $provider) which requires 1 arg(s) defined at %s:75
