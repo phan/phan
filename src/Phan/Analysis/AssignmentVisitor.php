@@ -4312,10 +4312,13 @@ class AssignmentVisitor extends AnalysisVisitor
         // Sanity check: Don't add list<T> to a property that isn't list<T>
         // unless it has 1 or more array types and all are list<T>
         $right_type = self::normalizeListTypesInDimAssignment($assign_type, $right_type);
+        // A condition that narrows the type of $x[$k] (e.g. `empty($x[$k])`) is a read, not a write:
+        // the read of the dimension already reported any problem with the index or the container.
+        $should_warn = !$this->is_conditional_check;
 
         if ($assign_type->isEmpty() || ($assign_type->hasGenericArray() && !$assign_type->hasArrayAccess($this->code_base))) {
             // For empty union types or 'array', expect the provided dimension to be able to cast to int|string
-            if ($dim_type && !$dim_type->isEmpty() && !$dim_type->canCastToUnionType($int_or_string_type, $this->code_base)) {
+            if ($should_warn && $dim_type && !$dim_type->isEmpty() && !$dim_type->canCastToUnionType($int_or_string_type, $this->code_base)) {
                 $this->emitIssue(
                     Issue::TypeMismatchDimAssignment,
                     $node->lineno,
@@ -4352,13 +4355,15 @@ class AssignmentVisitor extends AnalysisVisitor
                         'int'
                     );
                 } elseif (!$dim_type->isEmpty() && !$dim_type->hasNonNullIntType()) {
-                    $this->emitIssue(
-                        Issue::TypeMismatchDimAssignment,
-                        $node->lineno,
-                        (string)$assign_type,
-                        (string)$dim_type,
-                        'int'
-                    );
+                    if ($should_warn) {
+                        $this->emitIssue(
+                            Issue::TypeMismatchDimAssignment,
+                            $node->lineno,
+                            (string)$assign_type,
+                            (string)$dim_type,
+                            'int'
+                        );
+                    }
                 } else {
                     if ($right_type->canCastToUnionType($string_array_type, $this->code_base)) {
                         // e.g. $a = 'aaa'; $a[0] = 'x';
@@ -4366,7 +4371,7 @@ class AssignmentVisitor extends AnalysisVisitor
                         return StringType::instance(false)->asPHPDocUnionType();
                     }
                 }
-            } else {
+            } elseif ($should_warn) {
                 // Imitate the check in UnionTypeVisitor, don't warn for mixed (but warn for `?mixed`), etc.
                 $this->emitIssue(
                     Issue::TypeArraySuspicious,

@@ -1,0 +1,2 @@
+%s:34 PhanTypeMismatchDimAssignment When appending to a value of type int[], found an array access index of type ?array, but expected the index to be of type int|string
+%s:36 PhanTypeMismatchDimAssignment When appending to a value of type 'abc', found an array access index of type 'x', but expected the index to be of type int

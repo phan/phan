@@ -935,13 +935,20 @@ trait ConditionVisitorUtil
             // TODO: Allow acting on properties
             return $context;
         }
-        if ($check_empty && $var_node->kind !== ast\AST_VAR) {
-            $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $var_node);
-            if (!($var_type->hasArrayShapeTypeInstances())) {
-                return $context;
-            }
+        // For `empty($x[$k])` and `isset($x[$k])` ($suppress_issues), reading the container and the field to narrow it must not report issues:
+        // the expression itself is analyzed (without those issues) separately.
+        // (Discarded, not hidden: a hidden issue would still mark a suppression of it as used.)
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        if ($suppress_issues) {
+            Issue::$is_discarding_issues = true;
         }
         try {
+            if ($check_empty && $var_node->kind !== ast\AST_VAR) {
+                $var_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $context, $var_node);
+                if (!($var_type->hasArrayShapeTypeInstances())) {
+                    return $context;
+                }
+            }
             // Get the type of the field we're operating on, accounting for whether the field is possibly undefined
             $old_field_type = (new UnionTypeVisitor($this->code_base, $context))->visitDim($node, true);
             if (!$should_filter_cb($old_field_type)) {
@@ -974,6 +981,8 @@ trait ConditionVisitorUtil
             }
         } catch (\Exception) {
             // Swallow it
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
         }
         return $context;
     }
