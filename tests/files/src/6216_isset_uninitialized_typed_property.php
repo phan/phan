@@ -57,3 +57,27 @@ class Req {
         if (isset(self::$shared)) { echo 6; }
     }
 }
+
+enum Verb: string {
+    case Get = 'GET';
+}
+
+class Holder {
+    public int $value;
+}
+
+// Not reported: the nullsafe form of the same check.
+function nullsafe6216(Holder $o): int {
+    if (isset($o?->value)) {
+        return 1;
+    }
+    return $o?->value ?? 42;
+}
+
+// Reported: the properties of an enum case and of an internal class are always initialized.
+function alwaysInitialized6216(Verb $m, \ReflectionClass $r): string {
+    if (isset($m->name)) {
+        return $m->value ?? 'fallback';
+    }
+    return $r->name ?? 'x';
+}

@@ -5,3 +5,6 @@
 %s:54 PhanRedundantCondition Redundant attempt to cast $this->dep of type \NS6216\Dep to isset
 %s:55 PhanCoalescingNeverNull Using non-null $this->withDefault of type int as the left hand side of a null coalescing (??) operation. The right hand side may be unnecessary.
 %s:57 PhanRedundantCondition Redundant attempt to cast self::$shared of type \NS6216\Dep to isset
+%s:79 PhanRedundantCondition Redundant attempt to cast $m->name of type string to isset
+%s:80 PhanCoalescingNeverNull Using non-null $m->value of type string as the left hand side of a null coalescing (??) operation. The right hand side may be unnecessary.
+%s:82 PhanCoalescingNeverNull Using non-null $r->name of type string as the left hand side of a null coalescing (??) operation. The right hand side may be unnecessary.

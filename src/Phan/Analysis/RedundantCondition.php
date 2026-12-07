@@ -197,7 +197,7 @@ class RedundantCondition
         if (!$node instanceof Node) {
             return false;
         }
-        if ($node->kind === ast\AST_PROP || $node->kind === ast\AST_STATIC_PROP) {
+        if ($node->kind === ast\AST_PROP || $node->kind === ast\AST_NULLSAFE_PROP || $node->kind === ast\AST_STATIC_PROP) {
             return self::isPossiblyUninitializedTypedProperty($code_base, $context, $node);
         }
         if ($node->kind === ast\AST_DIM) {
@@ -216,7 +216,7 @@ class RedundantCondition
     }
 
     /**
-     * Is $node (`$obj->prop` or `X::$prop`) a typed property declared without a default (not promoted, no get hook)
+     * Is $node (`$obj->prop`, `$obj?->prop` or `X::$prop`) a typed property declared without a default (not promoted, no get hook)
      * which is not known to be assigned in this context? isset() on it is false until it is assigned.
      */
     private static function isPossiblyUninitializedTypedProperty(CodeBase $code_base, Context $context, Node $node): bool
@@ -251,7 +251,9 @@ class RedundantCondition
         }
         return !$property->getRealUnionType()->isEmpty()
             && !$property->hasDefaultValue()
-            && !$property->getPhanFlagsHasState(Flags::IS_PROMOTED_PROPERTY)
+            // The `name` and `value` of an enum case and the properties of internal classes are always initialized
+            && !($property->getPhanFlags() & (Flags::IS_PROMOTED_PROPERTY | Flags::IS_ENUM_PROPERTY))
+            && !$property->isPHPInternal()
             && !$property->getGetHook()
             && !$property->isVirtual();
     }
