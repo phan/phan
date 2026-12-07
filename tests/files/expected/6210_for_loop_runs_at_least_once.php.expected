@@ -1,0 +1,18 @@
+%s:6 PhanUndeclaredVariableDim Variable $code was undeclared, but array fields are being added to it.
+%s:13 PhanUndeclaredVariableDim Variable $code was undeclared, but array fields are being added to it.
+%s:44 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:48 PhanImpossibleValueComparison Impossible comparison of $i of type int (value: 0) to 0 of type int (value: 0) with operator '<' (the comparison is always false)
+%s:51 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:55 PhanImpossibleValueComparison Impossible comparison of $i of type int (value: 5) to 4 of type int (value: 4) with operator '<' (the comparison is always false)
+%s:58 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:69 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:73 PhanNoopBinaryOperator Unused result of a binary '<' operator
+%s:76 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:83 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:93 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:103 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:112 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:120 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:128 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:135 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
+%s:142 PhanPossiblyUndeclaredVariable Variable $last is possibly undeclared
