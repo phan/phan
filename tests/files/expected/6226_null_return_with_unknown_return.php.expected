@@ -1,0 +1,4 @@
+%s:59 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed|null
+%s:59 PhanUnusedVariable Unused definition of variable $x
+%s:62 PhanNonClassMethodCall Call to method tag on non-class type null
+%s:63 PhanNonClassMethodCall Call to method tag on non-class type null
