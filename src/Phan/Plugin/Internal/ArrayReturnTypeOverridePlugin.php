@@ -1094,6 +1094,12 @@ final class ArrayReturnTypeOverridePlugin extends PluginV3 implements
                 return UnionType::fromFullyQualifiedRealString('?array');
             }
             $padded_array_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $args[0]);
+            // If the input's element types are unknown (e.g. `array` or untyped), then so are the result's element types.
+            if ($padded_array_type->isEmpty() || $padded_array_type->hasTypeMatchingCallback(static function (Type $type): bool {
+                return !$type instanceof GenericArrayInterface && !$type instanceof NullType;
+            })) {
+                return UnionType::of([$array_type], $nullable_array_type_set);
+            }
             $result_types = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $args[2])->asGenericArrayTypes(GenericArrayType::KEY_INT);
             $result_types = $result_types->withUnionType($padded_array_type->genericArrayTypes());
             if ($result_types->isEmpty()) {

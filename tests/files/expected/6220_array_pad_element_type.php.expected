@@ -1,0 +1,2 @@
+%s:26 PhanTypeMismatchArgument Argument 1 ($s) is array_pad($list_of_int, 3, null)[0] of type ?int but \NS6220\takes_string() takes string defined at %s:17
+%s:32 PhanTypeInvalidRightOperandOfNumericOp Invalid operator: right operand of * is null (expected number)
