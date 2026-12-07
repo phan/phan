@@ -5426,7 +5426,7 @@ class UnionType implements Serializable, Stringable
     }
 
     /**
-     * If the type set contains `non-empty-mixed` and every falsey value (`null`, `false`, `0`, `0.0`, `''`, `'0'`, `array{}` or a shape with only optional fields),
+     * If the type set contains `non-empty-mixed` (or `mixed`) and every falsey value (`null`, `false`, `0`, `0.0`, `''`, `'0'`, `array{}` or a shape with only optional fields),
      * as it does after the branches of a falsey check on `mixed` are merged (see toNonTruthyTypeSet()),
      * returns the type set with those types replaced by `mixed`. Otherwise returns null.
      *
@@ -5443,7 +5443,8 @@ class UnionType implements Serializable, Stringable
             }
             if ($type instanceof NullType || $type instanceof VoidType) {
                 continue;
-            } elseif ($type instanceof NonEmptyMixedType) {
+            } elseif ($type instanceof MixedType) {
+                // non-empty-mixed from the truthy branch, or mixed from a branch that did not narrow the value (e.g. `$m ?: $default`)
                 $seen |= 2;
             } elseif ($type instanceof FalseType) {
                 $seen |= 4;

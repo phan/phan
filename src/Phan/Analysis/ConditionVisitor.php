@@ -1983,7 +1983,16 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         // Should always be a node for valid ASTs, tolerant-php-parser may produce invalid nodes
         if (\in_array($var_node->kind, [ast\AST_VAR, ast\AST_PROP, ast\AST_STATIC_PROP, ast\AST_DIM], true)) {
             // Don't emit notices for if (empty($x)) {}, etc. We already do that in RedundantConditionPlugin.
-            return $this->removeTruthyFromVariable($var_node, $this->withUnknownGlobalForEmptyDim($var_node), true, true);
+            $context = $this->withUnknownGlobalForEmptyDim($var_node);
+            if ($var_node->kind === ast\AST_DIM) {
+                $container_node = $var_node->children['expr'];
+                if ($container_node instanceof Node && !$this->areDimContainerTypesKnown($container_node, $context)) {
+                    // e.g. `empty($row['k'])` where $row is mixed (it may be null, a string or an ArrayAccess object):
+                    // don't replace the type of the container with an array shape, the same as for `if (!$row['k'])`.
+                    return $context;
+                }
+            }
+            return $this->removeTruthyFromVariable($var_node, $context, true, true);
         }
         $this->checkVariablesDefinedInIsset($var_node);
         return $this->context;
