@@ -68,3 +68,29 @@ class Later {
         return new Item();
     }
 }
+
+class Kid extends Parent6226 {
+}
+
+function test_inherited(Kid $k): void {
+    // The inherited method is analyzed as the method of the class that declares it, later in this file.
+    echo $k->findThing(1, 2)->tag();
+}
+
+class Parent6226 {
+    /**
+     * @param string $name
+     * @param array $params
+     * @return mixed
+     */
+    public function __call($name, $params) {
+        return new Item();
+    }
+
+    public function findThing($a, $b) {
+        if (empty($a)) {
+            return null;
+        }
+        return $this->findByOther($a, $b);
+    }
+}

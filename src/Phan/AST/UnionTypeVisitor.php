@@ -3841,6 +3841,24 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * Did the analysis of the body of $function see a `return` of an expression of an unknown type?
+     * (For an inherited method, the body is analyzed as the method of the class that declares it, which the return type comes from)
+     */
+    private static function hasReturnOfUnknownType(CodeBase $code_base, FunctionInterface $function): bool
+    {
+        if ($function->getPhanFlags() & Flags::HAS_RETURN_OF_UNKNOWN_TYPE) {
+            return true;
+        }
+        if (!($function instanceof Method)) {
+            return false;
+        }
+        $defining_fqsen = $function->getDefiningFQSEN();
+        return $defining_fqsen !== $function->getFQSEN()
+            && $code_base->hasMethodWithFQSEN($defining_fqsen)
+            && ($code_base->getMethodByFQSEN($defining_fqsen)->getPhanFlags() & Flags::HAS_RETURN_OF_UNKNOWN_TYPE) !== 0;
+    }
+
+    /**
      * Analyzes a node with kind `\ast\AST_PROP` or `\ast\AST_STATIC_PROP`
      *
      * @param Node $node
@@ -4285,7 +4303,7 @@ class UnionTypeVisitor extends AnalysisVisitor
             return $function->getDependentReturnType($this->code_base, $this->context, ArgumentType::normalizeNamedArgs($node->children['args']->children ?? [], $function));
         }
         $union_type = $function->getUnionType();
-        if ($union_type->isNull() && ($function->getPhanFlags() & Flags::HAS_RETURN_OF_UNKNOWN_TYPE)) {
+        if ($union_type->isNull() && self::hasReturnOfUnknownType($this->code_base, $function)) {
             // `return null;` and `return $x->unknown();`: the inferred return type is only null because the type of the other return is unknown.
             // That does not prove that the function returns null.
             return $union_type->withType(MixedType::instance(false));
