@@ -41,3 +41,12 @@ function bad_assign6214(array $a, ?array $k): array {
 function empty_int_array6214(array $a, ?string $k): int {
     return empty($a[$k]) ? 0 : 1;
 }
+
+// The read of the container `$a[$k]` of a nested field is not reported either.
+/** @param array<string,array{x:?string}> $a */
+function nested6214(array $a, ?string $k): bool {
+    if (empty($a[$k]['x'])) {
+        return false;
+    }
+    return true;
+}
