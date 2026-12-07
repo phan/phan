@@ -1,0 +1,2 @@
+%s:34 PhanTypeInvalidModuloOperand Operand $this->n of type float|int to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
+%s:43 PhanTypeInvalidModuloOperand Operand $this->n of type float to modulo (%) operator is implicitly converted to int (deprecated in PHP 8.1)
