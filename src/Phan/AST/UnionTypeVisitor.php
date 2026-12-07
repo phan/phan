@@ -3993,6 +3993,14 @@ class UnionTypeVisitor extends AnalysisVisitor
                 }
                 $union_type = $union_type->withUnionType($stdclass_shape_union);
             }
+            if ($union_type->isNull()
+                && $property->getRealUnionType()->isEmpty()
+                && $property->getPHPDocUnionType()->isEmpty()) {
+                // A property without a declared type whose inferred type is only null: the assignments of other values
+                // may not have been analyzed yet, or may have had unknown types.
+                // Like a default value of null (ParseVisitor::addProperty()), this does not prove that it is null.
+                return UnionType::empty();
+            }
             return $union_type;
         } catch (IssueException $exception) {
             Issue::maybeEmitInstance(
