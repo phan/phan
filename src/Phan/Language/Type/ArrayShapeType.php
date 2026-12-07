@@ -1000,7 +1000,12 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
         if (\array_keys($this->field_types) !== [0, 1]) {
             return true;
         }
-        if (!$this->field_types[0]->canCastToUnionType(UnionType::fromFullyQualifiedPHPDocString('string|object'), $code_base)) {
+        $object_type = $this->field_types[0];
+        if (!$object_type->isNull()) {
+            // e.g. array{0:?MyClass,1:'method'} is callable unless the first field is null at runtime.
+            $object_type = $object_type->nonNullableClone();
+        }
+        if (!$object_type->canCastToUnionType(UnionType::fromFullyQualifiedPHPDocString('string|object'), $code_base)) {
             // First field of callable array should be a string or object. (the expression or class)
             return true;
         }

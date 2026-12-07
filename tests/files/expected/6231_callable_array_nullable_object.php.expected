@@ -1,0 +1,4 @@
+%s:12 PhanTypeInvalidCallableObjectOfMethod In a place where phan was expecting a callable, saw a two-element array with a class or expression with an unexpected type null (expected a class type or string). Method name was listAll
+%s:12 PhanTypeMismatchArgumentInternalReal Argument 1 ($callback) is [null,'listAll'] of type array{0:null,1:'listAll'} but \call_user_func_array() takes callable
+%s:13 PhanTypeInvalidCallableObjectOfMethod In a place where phan was expecting a callable, saw a two-element array with a class or expression with an unexpected type 1 (expected a class type or string). Method name was listAll
+%s:13 PhanTypeMismatchArgumentInternalReal Argument 1 ($callback) is [1,'listAll'] of type array{0:1,1:'listAll'} but \call_user_func_array() takes callable
