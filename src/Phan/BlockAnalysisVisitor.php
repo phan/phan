@@ -1497,6 +1497,12 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if (!$var instanceof Node || $var->kind !== ast\AST_VAR || !\is_string($var_name = $var->children['name']) || !(\is_int($value) || \is_float($value))) {
             return false;
         }
+        // If the variable is a reference to a typed property, the assignment converts the value to the type of the property.
+        // Only a whole number that a float represents exactly has the same value as an int, a float and a string:
+        // 1.5 would be stored as 1 in an int property, and 2**53 + 1 as 2**53 in a float property.
+        if ($value < -9007199254740992 || $value > 9007199254740992 || (\is_float($value) && $value != (int)$value)) {
+            return false;
+        }
         $left = $cond->children['left'];
         $right = $cond->children['right'];
         if ($left instanceof Node && $left->kind === ast\AST_VAR && $left->children['name'] === $var_name) {
