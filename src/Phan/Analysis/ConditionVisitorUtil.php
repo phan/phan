@@ -941,6 +941,12 @@ trait ConditionVisitorUtil
                 return $context;
             }
         }
+        // For `empty($x[$k])` and `isset($x[$k])` ($suppress_issues), reading the field to narrow it must not report issues:
+        // the expression itself is analyzed (without those issues) separately.
+        $was_hiding_issues = Issue::$is_hiding_issues;
+        if ($suppress_issues) {
+            Issue::$is_hiding_issues = true;
+        }
         try {
             // Get the type of the field we're operating on, accounting for whether the field is possibly undefined
             $old_field_type = (new UnionTypeVisitor($this->code_base, $context))->visitDim($node, true);
@@ -974,6 +980,8 @@ trait ConditionVisitorUtil
             }
         } catch (\Exception) {
             // Swallow it
+        } finally {
+            Issue::$is_hiding_issues = $was_hiding_issues;
         }
         return $context;
     }
