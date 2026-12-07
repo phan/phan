@@ -1419,6 +1419,22 @@ final class MiscParamPlugin extends PluginV3 implements
         )) {
             return true;
         }
-        return $union_type->genericArrayElementTypes(false, $code_base)->hasClassWithToStringMethod($code_base, $context);
+        $element_types = $union_type->genericArrayElementTypes(false, $code_base);
+        if ($element_types->hasClassWithToStringMethod($code_base, $context)) {
+            return true;
+        }
+        // implode() converts each piece to a string itself, independent of strict_types:
+        // null becomes '', and bool, int and float are converted without error.
+        // Only accept this when every element type is a scalar, null or mixed (which cannot be shown to be wrong),
+        // so arrays and objects without __toString() are still reported.
+        if ($element_types->isEmpty() || !$union_type->isExclusivelyArray()) {
+            return false;
+        }
+        foreach ($element_types->getTypeSet() as $type) {
+            if (!$type instanceof ScalarType && !$type instanceof MixedType) {
+                return false;
+            }
+        }
+        return true;
     }
 }
