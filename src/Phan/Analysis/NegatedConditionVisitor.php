@@ -21,6 +21,7 @@ use Phan\Language\Context;
 use Phan\Language\Element\Variable;
 use Phan\Language\Type;
 use Phan\Language\Type\ArrayType;
+use Phan\Language\Type\FalseType;
 use Phan\Language\Type\FloatType;
 use Phan\Language\Type\IntersectionType;
 use Phan\Language\Type\IntType;
@@ -31,6 +32,7 @@ use Phan\Language\Type\NullType;
 use Phan\Language\Type\ResourceType;
 use Phan\Language\Type\ScalarType;
 use Phan\Language\Type\StringType;
+use Phan\Language\Type\TrueType;
 use Phan\Language\UnionType;
 use Phan\Language\UnionTypeBuilder;
 
@@ -549,6 +551,17 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
                 return true;
             },
             static function (UnionType $type) use ($literal_types): UnionType {
+                // Remove null, false and true first, so that e.g. ?'a' becomes 'a' before 'a' is subtracted
+                if ($literal_types->hasType(NullType::instance(false))) {
+                    // Also removes null from nullable types such as ?string
+                    $type = $type->nonNullableClone();
+                }
+                if ($literal_types->hasType(FalseType::instance(false))) {
+                    $type = $type->nonFalseClone();
+                }
+                if ($literal_types->hasType(TrueType::instance(false))) {
+                    $type = $type->nonTrueClone();
+                }
                 // Subtract each literal type from the variable's type
                 foreach ($literal_types->getTypeSet() as $literal_type) {
                     $type = $type->withoutType($literal_type);
@@ -559,6 +572,13 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
             false
         );
     }
+
+    /** The types of the built-in constants that are literals in an AST_ARRAY_ELEM */
+    private const BUILTIN_CONSTANT_TYPES = [
+        'null' => NullType::class,
+        'false' => FalseType::class,
+        'true' => TrueType::class,
+    ];
 
     /**
      * Extract literal scalar types from a literal array node.
@@ -580,11 +600,26 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
                 continue;
             }
 
+            if ($elem->children['key'] !== null) {
+                // An entry with a key may overwrite an earlier entry (`[null, 0 => 'x']` does not contain null),
+                // or be overwritten by a later entry or unpacked array.
+                return null;
+            }
+
             $value = $elem->children['value'];
 
             // Only extract literal scalar values
             if ($value instanceof Node) {
-                // Skip computed values, only process literals
+                // null, false and true are AST_CONST nodes (`namespace\null` is a constant of the namespace)
+                $name_node = $value->kind === ast\AST_CONST ? $value->children['name'] : null;
+                $name = $name_node instanceof Node && $name_node->flags !== flags\NAME_RELATIVE ? $name_node->children['name'] : null;
+                if (\is_string($name)) {
+                    $type = self::BUILTIN_CONSTANT_TYPES[\strtolower($name)] ?? null;
+                    if ($type) {
+                        $type_builder->addType($type::instance(false));
+                    }
+                }
+                // Skip other computed values, only process literals
                 continue;
             }
 
