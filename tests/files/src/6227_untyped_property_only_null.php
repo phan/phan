@@ -97,3 +97,24 @@ class LimiterChild extends Limiter {
         return $this->conn->fetch('a');
     }
 }
+
+class UntypedParent {
+    protected $p;
+
+    public function __construct() {
+        $this->p = null;
+    }
+
+    public function set($v): void {
+        $this->p = $v;
+    }
+}
+
+class UntypedChild extends UntypedParent {
+    public $p;
+
+    public function m(): void {
+        // Not proven to be null: the property that this one overrides is assigned a value of an unknown type.
+        $this->p->fetch();
+    }
+}
