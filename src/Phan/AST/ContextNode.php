@@ -1398,6 +1398,14 @@ class ContextNode
         if (\count($class_list) === 1 && TraitUsingClasses::everyUsingClassHasMember($this->code_base, $this->context, $first_class, $node->children['expr'] ?? $node->children['class'] ?? null, $kind, $method_name, $members)) {
             throw new TraitHostMemberException($node, "Every class using the trait has the method $method_name", $members);
         }
+        if ($is_new_expression && $first_class->isTrait()) {
+            // `new static()`/`new self()` in a trait creates the class using the trait, which has a constructor (declared or implicit).
+            $class_name_node = $node->children['class'] ?? null;
+            if ($class_name_node instanceof Node && $class_name_node->kind === ast\AST_NAME
+                && \in_array(\strtolower((string)$class_name_node->children['name']), ['self', 'static'], true)) {
+                throw new NodeException($node, "The constructor of the class using the trait is unknown");
+            }
+        }
 
         // `$x->m()` for `Foo&Missing`: asClassList() skipped the undeclared class, which may be the one declaring the method.
         $missing_fqsen = $this->getUndeclaredIntersectionPartFQSEN($node->children['expr'] ?? $node->children['class']);
