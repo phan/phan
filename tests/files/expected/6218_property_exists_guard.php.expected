@@ -3,3 +3,6 @@
 %s:39 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->noGuard
 %s:46 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->extra
 %s:51 PhanUndeclaredProperty Reference to undeclared property \NS6218\C->neg
+%s:67 PhanUndeclaredProperty Reference to undeclared property \NS6218\Review6218->FOO
+%s:70 PhanUndeclaredProperty Reference to undeclared property \NS6218\Review6218->x
+%s:74 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $this->matches of type array<int,string> but \strlen() takes string

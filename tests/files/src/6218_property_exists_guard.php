@@ -60,3 +60,19 @@ class C {
         return null;
     }
 }
+
+class Review6218 {
+    public function f(): int {
+        if (property_exists($this, 'foo')) {
+            echo $this->FOO;  // still reported: property names are case-sensitive
+        }
+        if (property_exists($this, 'x')) {
+            [$this->x] = [1];  // still reported: an assignment
+        }
+        if (property_exists($this, 'matches')) {
+            preg_match('/x/', 'x', $this->matches);  // not reported, and the type written by reference is kept
+            return strlen($this->matches);
+        }
+        return 0;
+    }
+}

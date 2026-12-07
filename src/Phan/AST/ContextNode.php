@@ -2465,9 +2465,10 @@ class ContextNode
                         )
                     );
                 } else {
-                    if (self::isMethodOfReceiverKnownToExist($this->code_base, $this->context, $expr_node, '$' . $property_name)) {
+                    // The name is hex-encoded because property names are case-sensitive and the record of known methods is not.
+                    if (!$is_known_assignment && self::isMethodOfReceiverKnownToExist($this->code_base, $this->context, $expr_node, '$' . \bin2hex($property_name))) {
                         // `if (property_exists($this, 'name')) { return $this->name; }`: a property of a subclass or a dynamic property
-                        throw new NodeException(
+                        throw new UnanalyzableException(
                             $node,
                             "The property $property_name is not declared, and property_exists() showed that the object has it"
                         );

@@ -1626,9 +1626,9 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 // `if (method_exists($e, 'getResponse')) { $e->getResponse(); }`: the method does not have to be declared
                 $receiver = ContextNode::receiverOfMethodExists($this->code_base, $context, $args[0]);
                 if ($receiver !== null) {
-                    // `if (property_exists($this, 'name')) { return $this->name; }`: recorded with the methods, as `$name`
-                    // (a method name cannot contain `$`)
-                    $context = $context->withVariableMethodKnownToExist($receiver, $is_property_exists ? '$' . $method_name : $method_name);
+                    // `if (property_exists($this, 'name')) { return $this->name; }`: recorded with the methods, as `$` and the hex-encoded name
+                    // (a method name cannot contain `$`, and unlike a method name a property name is case-sensitive)
+                    $context = $context->withVariableMethodKnownToExist($receiver, $is_property_exists ? '$' . \bin2hex($method_name) : $method_name);
                 }
             }
         } elseif ($name_node instanceof Node && $name_node->kind === ast\AST_NAME && \strcasecmp((string)$name_node->children['name'], 'is_callable') === 0) {
