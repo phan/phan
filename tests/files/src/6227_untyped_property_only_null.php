@@ -50,3 +50,50 @@ class Limiter {
         return $this->typed->fetch('a');
     }
 }
+
+class Box {
+    public $value;
+}
+
+function test_local(): void {
+    $box = new Box();
+    $box->value = null;
+    // Proven to be null in this scope.
+    $box->value->fetch();
+}
+
+class Getter {
+    private $foo;
+
+    /** @return null */
+    public function __get(string $name) {
+        return null;
+    }
+}
+
+function test_getter(Getter $g): void {
+    // The documented type of the result of __get()
+    $g->foo->fetch();
+}
+
+class DocumentedParent {
+    /** @var null */
+    protected $p;
+}
+
+class DocumentedChild extends DocumentedParent {
+    /** @inheritDoc */
+    public $p;
+
+    public function m(): void {
+        // The documented type of the property that this one overrides
+        $this->p->fetch();
+    }
+}
+
+class LimiterChild extends Limiter {
+    public function readInherited(): ?string {
+        // Not proven to be null: see Limiter::read()
+        return $this->conn->fetch('a');
+    }
+}

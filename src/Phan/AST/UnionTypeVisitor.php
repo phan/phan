@@ -3840,6 +3840,23 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * Is $union_type, the inferred type of $property, only null because the property has no declared or documented type
+     * and the only assignment to it that was analyzed so far is of null?
+     *
+     * The assignments of other values may not have been analyzed yet, or may have had unknown types.
+     * Like a default value of null (ParseVisitor::addProperty()), this does not prove that the property is null.
+     */
+    private static function isUnprovenNullOfProperty(Property $property, UnionType $union_type): bool
+    {
+        return $union_type->isNull()
+            && $property->getRealUnionType()->isEmpty()
+            && $property->getPHPDocUnionType()->isEmpty()
+            // (Not the property that stands for the result of __get())
+            && !$property->isDynamicProperty()
+            && !$property->isFromPHPDoc();
+    }
+
+    /**
      * Analyzes a node with kind `\ast\AST_PROP` or `\ast\AST_STATIC_PROP`
      *
      * @param Node $node
@@ -3925,6 +3942,11 @@ class UnionTypeVisitor extends AnalysisVisitor
             }
 
             $union_type = $property->getUnionType()->withStaticResolvedInContext($property->getContext());
+            // `$this->prop` that was not assigned in this scope (see getThisPropertyIfOverridden() above)
+            $is_unproven_null_ignored = !$is_static && $expr_node instanceof Node && $expr_node->kind === ast\AST_VAR && $expr_node->children['name'] === 'this';
+            if ($is_unproven_null_ignored && self::isUnprovenNullOfProperty($property, $union_type)) {
+                $union_type = UnionType::empty();
+            }
 
             // Map template types to concrete types
             if ($union_type->hasTemplateTypeRecursive()) {
@@ -3956,6 +3978,9 @@ class UnionTypeVisitor extends AnalysisVisitor
                             $declaring_property = $declaring_property->getMagicPropertyForInaccessibleScope() ?? $declaring_property;
                         }
                         $declaring_union_type = $declaring_property->getUnionType();
+                        if ($is_unproven_null_ignored && self::isUnprovenNullOfProperty($declaring_property, $declaring_union_type)) {
+                            $declaring_union_type = $union_type;
+                        }
                         if ($declaring_union_type !== $union_type && !$declaring_union_type->hasTemplateTypeRecursive()) {
                             $union_type = $union_type->withUnionType($declaring_union_type);
                         }
@@ -3992,14 +4017,6 @@ class UnionTypeVisitor extends AnalysisVisitor
                     return $stdclass_shape_union;
                 }
                 $union_type = $union_type->withUnionType($stdclass_shape_union);
-            }
-            if ($union_type->isNull()
-                && $property->getRealUnionType()->isEmpty()
-                && $property->getPHPDocUnionType()->isEmpty()) {
-                // A property without a declared type whose inferred type is only null: the assignments of other values
-                // may not have been analyzed yet, or may have had unknown types.
-                // Like a default value of null (ParseVisitor::addProperty()), this does not prove that it is null.
-                return UnionType::empty();
             }
             return $union_type;
         } catch (IssueException $exception) {
