@@ -600,6 +600,12 @@ class NegatedConditionVisitor extends KindVisitorImplementation implements Condi
                 continue;
             }
 
+            if ($elem->children['key'] !== null) {
+                // An entry with a key may overwrite an earlier entry (`[null, 0 => 'x']` does not contain null),
+                // or be overwritten by a later entry or unpacked array.
+                return null;
+            }
+
             $value = $elem->children['value'];
 
             // Only extract literal scalar values

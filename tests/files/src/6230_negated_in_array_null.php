@@ -50,3 +50,15 @@ function negated_in_array_null_not_narrowed(string $t, array $unknown): void {
         negated_in_array_takes_string($n);
     }
 }
+
+function negated_in_array_keys(string $t): void {
+    $n = negated_in_array_probe($t);
+    // Not narrowed: an entry with a key may overwrite another entry, so this array does not contain null
+    if (!in_array($n, [null, 0 => 'x'], true)) {
+        negated_in_array_takes_string($n);
+    }
+    $overrides = ['k' => 'x'];
+    if (!in_array($n, ['k' => null, ...$overrides], true)) {
+        negated_in_array_takes_string($n);
+    }
+}

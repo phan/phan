@@ -9,3 +9,5 @@
 %s:42 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
 %s:46 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
 %s:50 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
+%s:58 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
+%s:62 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $n of type ?string but \negated_in_array_takes_string() takes string defined at %s:5 (expected type to be non-nullable)
