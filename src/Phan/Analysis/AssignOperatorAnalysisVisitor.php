@@ -570,6 +570,19 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
                 return $int_or_float_union_type;
             }
 
+            // @phan-suppress-next-line PhanUndeclaredProperty set by PostOrderAnalysisVisitor::analyzeIncOrDec()
+            $inc_or_dec_node = $node->inc_or_dec_node ?? null;
+            if ($inc_or_dec_node instanceof Node && ($left->isEmpty() || $left->isIntTypeOrNull())) {
+                // `++` and `--` on an int (or `++` on null) give an int (float only on overflow, as for the int fast-track above).
+                // The type of an untyped property may not be known yet where it is incremented.
+                $int_union_type = IntType::instance(false)->asPHPDocUnionType();
+                if ($left->containsNullable() && \in_array($inc_or_dec_node->kind, [ast\AST_PRE_DEC, ast\AST_POST_DEC], true)) {
+                    // null-- is null
+                    return $int_union_type->nullableClone();
+                }
+                return $int_union_type;
+            }
+
             // TODO: warn about subtracting to/from non-number
 
             return $int_or_float_union_type;
