@@ -1,0 +1,10 @@
+src/344_strict_property_assignment_static.php:6 PhanWriteOnlyProtectedProperty Possibly zero read references to protected property \MockClient344->client
+src/344_strict_property_assignment_static.php:7 PhanWriteOnlyProtectedProperty Possibly zero read references to protected property \MockClient344->client2
+src/344_strict_property_assignment_static.php:34 PhanPartialTypeMismatchProperty Assigning (static::$globalMockClient ?? new stdClass()) of type \MockClient344|\stdClass to property but \MockClient344::$globalMockClient is ?\MockClient344 (\stdClass is incompatible)
+src/344_strict_property_assignment_static.php:38 PhanPartialTypeMismatchProperty Assigning ($this->client ?? new stdClass()) of type \MockClient344|\stdClass to property but \MockClient344->client is ?\MockClient344 (\stdClass is incompatible)
+src/344_strict_property_assignment_static.php:46 PhanWriteOnlyPublicProperty Possibly zero read references to public property \Other344->u
+src/344_strict_property_assignment_static.php:47 PhanWriteOnlyPublicProperty Possibly zero read references to public property \Other344::$su
+src/344_strict_property_assignment_static.php:51 PhanPartialTypeMismatchProperty Assigning ($c ? new static() : null) of type null|static to property but \Other344->u is ?\Unrelated344 (\Other344 is incompatible)
+src/344_strict_property_assignment_static.php:52 PhanPartialTypeMismatchProperty Assigning ($c ? new static() : new Unrelated344()) of type \Unrelated344|static to property but \Other344::$su is ?\Unrelated344 (\Other344 is incompatible)
+src/344_strict_property_assignment_static.php:70 PhanPossiblyNullTypeMismatchProperty Assigning $v of type null|static to property but \NonNullable344::$instance is \NonNullable344 (null is incompatible)
+src/344_strict_property_assignment_static.php:71 PhanPossiblyNullTypeReturn Returning self::$instance of type \NonNullable344|null but set() is declared to return \NonNullable344 (null is incompatible)
