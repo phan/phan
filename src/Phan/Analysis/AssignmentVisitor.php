@@ -1822,7 +1822,7 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($this->context->hasSuppressIssue($this->code_base, Issue::TypeMismatchPropertyReal)) {
             return;
         }
-        if (self::isRealMismatch($this->code_base, $property->getRealUnionType(), $resolved_right_type)) {
+        if ($this->isRealMismatch($property->getRealUnionType(), $resolved_right_type)) {
             if ($this->suppress_dim_property_mismatch && $this->dim_depth > 0) {
                 return;
             }
@@ -1892,14 +1892,18 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
-     * Returns true if Phan should emit a more severe issue type for real type mismatch
+     * Returns true if Phan should emit a more severe issue type for real type mismatch.
+     *
+     * Like argument and return type checks, this requires the assigned expression to have a real type
+     * that cannot be cast to the property's real type: a type known only from phpdoc (e.g. a supertype of the property's type)
+     * does not prove that the assignment throws a TypeError.
      */
-    private static function isRealMismatch(CodeBase $code_base, UnionType $real_property_type, UnionType $real_actual_type): bool
+    private function isRealMismatch(UnionType $real_property_type, UnionType $actual_type): bool
     {
-        if ($real_property_type->isEmpty()) {
+        if ($real_property_type->isEmpty() || !$actual_type->hasRealTypeSet()) {
             return false;
         }
-        return !$real_actual_type->isStrictSubtypeOf($code_base, $real_property_type);
+        return !$actual_type->getRealUnionType()->canCastToDeclaredType($this->code_base, $this->context, $real_property_type);
     }
 
     /**

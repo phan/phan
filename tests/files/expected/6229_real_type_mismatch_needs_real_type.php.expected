@@ -1,0 +1,6 @@
+%s:21 PhanTypeMismatchProperty Assigning $w->inner of type \NS6229\Shape to property but \NS6229\Holder->c is \NS6229\Circle
+%s:23 PhanTypeMismatchProperty Assigning phpdocInt() of type int to property but \NS6229\Holder->s is string
+%s:25 PhanTypeMismatchProperty Assigning $shape of type \NS6229\Shape to property but \NS6229\Holder->c is \NS6229\Circle
+%s:27 PhanTypeMismatchPropertyReal Assigning $i of type int to property but \NS6229\Holder->s is string
+%s:29 PhanTypeMismatchPropertyReal Assigning $o of type \stdClass to property but \NS6229\Holder->c is \NS6229\Circle
+%s:31 PhanTypeMismatchPropertyReal Assigning null of type null to property but \NS6229\Holder->c is \NS6229\Circle

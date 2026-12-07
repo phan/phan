@@ -8,7 +8,7 @@
 %s:31 PhanUnreferencedClass Possibly zero references to class \Holder6168
 %s:32 PhanWriteOnlyPublicProperty Possibly zero read references to public property \Holder6168->owner
 %s:33 PhanUnreferencedPublicMethod Possibly zero references to public method \Holder6168::set()
-%s:36 PhanTypeMismatchPropertyReal Assigning $only_model of type \OnlyModel6168 to property but \Holder6168->owner is ?\Model6168&?\Ownable6168
+%s:36 PhanTypeMismatchProperty Assigning $only_model of type \OnlyModel6168 to property but \Holder6168->owner is ?\Model6168&?\Ownable6168
 %s:40 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?\Model6168&?\Ownable6168(real=?\Model6168&?\Ownable6168)
 %s:40 PhanUnreferencedFunction Possibly zero references to function \narrowing_6168()
 %s:42 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Model6168&\Ownable6168(real=\Model6168&\Ownable6168)
