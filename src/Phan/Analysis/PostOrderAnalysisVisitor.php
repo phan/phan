@@ -1967,7 +1967,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return $this->context;
         }
         $old_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var);
-        if (!$old_type->canCastToUnionType(UnionType::fromFullyQualifiedPHPDocString('int|string|float'), $this->code_base)) {
+        $checked_type = $old_type;
+        if ($checked_type->containsNullable() && ($node->kind === ast\AST_POST_INC || $node->kind === ast\AST_PRE_INC)) {
+            // null++ is 1 without any notice. (null-- is still checked: it has no effect, and warns since PHP 8.3)
+            $checked_type = $checked_type->nonNullableClone();
+        }
+        if (!$checked_type->canCastToUnionType(UnionType::fromFullyQualifiedPHPDocString('int|string|float'), $this->code_base)) {
             $this->emitIssue(
                 Issue::TypeInvalidUnaryOperandIncOrDec,
                 $node->lineno,

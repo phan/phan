@@ -1,0 +1,25 @@
+%s:22 PhanTypeInvalidLeftOperandOfNumericOp Invalid operator: left operand of -= is ?array (expected number)
+%s:22 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is ?array (expected int or string or float)
+%s:22 PhanTypeMismatchPropertyReal Assigning ($this->list)++ of type float|int (no real type) to property but \NS6219\Uploader->list is ?array
+%s:26 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)-- is ?int (expected int or string or float)
+%s:31 PhanDebugAnnotation @phan-debug-var requested for variable $i - it has union type int
+%s:31 PhanUnusedVariable Unused definition of variable $i
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type float
+%s:33 PhanUnusedVariable Unused definition of variable $f
+%s:35 PhanUnusedVariable Unused definition of variable $s
+%s:37 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is ?bool (expected int or string or float)
+%s:37 PhanUnusedVariable Unused definition of variable $b
+%s:38 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is ?array (expected int or string or float)
+%s:38 PhanUnusedVariable Unused definition of variable $a
+%s:39 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is ?\stdClass (expected int or string or float)
+%s:39 PhanUnusedVariable Unused definition of variable $o
+%s:44 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)-- is ?int (expected int or string or float)
+%s:44 PhanUnusedVariable Unused definition of variable $i
+%s:45 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of --(expr) is ?float (expected int or string or float)
+%s:45 PhanUnusedVariable Unused definition of variable $f
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type int
+%s:50 PhanUnusedVariable Unused definition of variable $x
+%s:53 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type int
+%s:53 PhanUnusedVariable Unused definition of variable $y
+%s:56 PhanTypeInvalidUnaryOperandIncOrDec Invalid operator: unary operand of (expr)++ is array{}|null (expected int or string or float)
+%s:56 PhanUnusedVariable Unused definition of variable $z
