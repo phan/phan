@@ -113,6 +113,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static $this_property_writes_of_class = null;
 
     /**
+     * @var ?WeakMap<Node,array<string,Node>> in quick mode, for the node of a class that is being analyzed:
+     * the nodes of the methods that it declares, by lowercase name (see getThisPropertyWritesOfBodyInQuickMode())
+     */
+    private static $method_nodes_of_class_node = null;
+
+    /**
      * @param CodeBase $code_base
      * A code base needs to be passed in because we require
      * it to be initialized before any classes or files are
@@ -5049,7 +5055,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     /**
      * Quick mode does not keep the nodes of methods (see Analyzable::setNode()). The body that getNodeOfMethodBody() returns
      * is the method with that name in the node of the class that declares it (e.g. a trait or a parent class).
-     * While that class is analyzed, its node is known and only that method is looked at.
+     * While that class is analyzed, its node is known and only that method is looked at (the node is not kept after that: see $method_nodes_of_class_node).
      * Otherwise its declaration is parsed again (see AssignedPropertyIntersectionTypes::parseClassNode()) and all of its methods are looked at,
      * so that it is parsed again once, also for the names that it does not declare. What computeThisPropertyWritesOfNode() finds is kept, and the nodes are not.
      *
@@ -5076,14 +5082,22 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // it is not parsed again for each of those names, or when the file can't be parsed)
         if (!$is_parsed_again && !\array_key_exists($name, $writes_of_methods)) {
             $class_node = AssignedPropertyIntersectionTypes::getClassNodeBeingAnalyzed($class);
-            $is_parsed_again = $class_node === null;
-            $class_node ??= AssignedPropertyIntersectionTypes::parseClassNode($this->code_base, $class);
-            foreach ($class_node?->children['stmts']?->children ?? [] as $stmt) {
-                if ($stmt instanceof Node && $stmt->kind === ast\AST_METHOD) {
-                    $method_name = \strtolower((string)$stmt->children['name']);
-                    if ($is_parsed_again || $method_name === $name) {
-                        $writes_of_methods[$method_name] ??= self::computeThisPropertyWritesOfNode($stmt);
-                    }
+            if ($class_node !== null) {
+                // The names of its methods are collected once for the node (not for each method that is looked up: a class can declare thousands)
+                self::$method_nodes_of_class_node ??= new WeakMap();
+                $method_nodes = self::$method_nodes_of_class_node[$class_node] ?? null;
+                if ($method_nodes === null) {
+                    $method_nodes = self::getMethodNodesOfClassNode($class_node);
+                    self::$method_nodes_of_class_node[$class_node] = $method_nodes;
+                }
+                if (isset($method_nodes[$name])) {
+                    $writes_of_methods[$name] = self::computeThisPropertyWritesOfNode($method_nodes[$name]);
+                }
+            } else {
+                $is_parsed_again = true;
+                $class_node = AssignedPropertyIntersectionTypes::parseClassNode($this->code_base, $class);
+                foreach ($class_node ? self::getMethodNodesOfClassNode($class_node) : [] as $method_name => $method_node) {
+                    $writes_of_methods[$method_name] ??= self::computeThisPropertyWritesOfNode($method_node);
                 }
             }
             // (Null for a method that is not declared in the class, e.g. with (at)method, and for a file that can't be parsed again)
@@ -5092,6 +5106,20 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         $body_key = (string)$real_fqsen;
         return $writes_of_methods[$name] ?? null;
+    }
+
+    /**
+     * @return array<string,Node> the nodes of the methods that are declared in the node of a class, by lowercase name
+     */
+    private static function getMethodNodesOfClassNode(Node $class_node): array
+    {
+        $method_nodes = [];
+        foreach ($class_node->children['stmts']?->children ?? [] as $stmt) {
+            if ($stmt instanceof Node && $stmt->kind === ast\AST_METHOD) {
+                $method_nodes[\strtolower((string)$stmt->children['name'])] ??= $stmt;
+            }
+        }
+        return $method_nodes;
     }
 
     /**
