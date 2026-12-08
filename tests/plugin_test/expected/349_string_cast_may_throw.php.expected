@@ -1,4 +1,2 @@
-src/349_string_cast_may_throw.php:4 PhanUnreferencedClass Possibly zero references to interface \NS349\StreamIface
-src/349_string_cast_may_throw.php:14 PhanUnreferencedFunction Possibly zero references to function \NS349\castUntyped()
-src/349_string_cast_may_throw.php:23 PhanPluginEmptyStatementPossiblyNonThrowingTryBody Found a try block that looks like it might not throw. Note that this check is a heuristic prone to false positives, especially because error handlers, signal handlers, destructors, and other things may all lead to throwing.
-src/349_string_cast_may_throw.php:30 PhanUnreferencedFunction Possibly zero references to function \NS349\use349()
+src/349_string_cast_may_throw.php:41 PhanPluginEmptyStatementPossiblyNonThrowingTryBody Found a try block that looks like it might not throw. Note that this check is a heuristic prone to false positives, especially because error handlers, signal handlers, destructors, and other things may all lead to throwing.
+src/349_string_cast_may_throw.php:78 PhanUnreferencedFunction Possibly zero references to function \NS349\use349()
