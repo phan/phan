@@ -1,0 +1,4 @@
+src/this_property_after_call_child.php:18: [C10105] PhanTypeMismatchArgumentNullable: Argument 1 ($x) is $this->x of type ?\QuickThisProperty\X but \QuickThisProperty\takesX() takes \QuickThisProperty\X defined at src/this_property_after_call.php:11 (expected type to be non-nullable)
+src/this_property_after_call_child.php:24: [E10138] PhanTypeMismatchReturnReal: Returning $this->x of type null but nullKeptAfterParentMethod() is declared to return \QuickThisProperty\X
+src/this_property_after_call_child.php:37: [C10105] PhanTypeMismatchArgumentNullable: Argument 1 ($x) is $this->x of type ?\QuickThisProperty\X but \QuickThisProperty\takesX() takes \QuickThisProperty\X defined at src/this_property_after_call.php:11 (expected type to be non-nullable)
+src/this_property_after_call_child.php:47: [W10107] PhanTypeMismatchReturnNullable: Returning $m->codes of type ?array but magicMethodForgets() is declared to return string[] (expected returned value to be non-nullable)

@@ -418,6 +418,7 @@ Bug fixes:
 - With `redundant_condition_detection`, do not report `PhanTypeMismatchDimFetch` for `isset($s['x'])` or `empty($s['x'])` on a string.
 - With `redundant_condition_detection`, do not report `PhanTypeArraySuspicious` for `isset()` or `empty()` of an offset of a value that is not certainly a non-`ArrayAccess` object.
 - Do not report `PhanPluginEmptyStatementPossiblyNonThrowingTryBody` (`EmptyStatementListPlugin`) for a `try` body with a `(string)` cast of a value that may be an object.
+- In quick mode (`--quick`), what a call of a method on `$this` or on a variable does to the inferred types of properties now depends on the body of the method, as without quick mode: a property inferred to be `null`, `false` or empty is no longer forgotten after a call of a method that does not assign it, fixing false positives such as `PhanTypeMismatchReturnNullable`.
 
 Maintenance:
 - Add `internal/check_signature_map_against_reflection.php`, `internal/update_signature_map_from_reflection.php` and `internal/lib/SignatureReflectionCheckPlugin.php` to compare the signature map with Reflection and the bundled stubs and update it.

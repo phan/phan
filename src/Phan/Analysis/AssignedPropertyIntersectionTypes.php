@@ -68,6 +68,14 @@ final class AssignedPropertyIntersectionTypes
     }
 
     /**
+     * @return ?Node the AST_CLASS node of $class while its declaration is analyzed (see setClassNodeBeingAnalyzed())
+     */
+    public static function getClassNodeBeingAnalyzed(Clazz $class): ?Node
+    {
+        return self::$class_nodes[$class->getFQSEN()->__toString()] ?? null;
+    }
+
+    /**
      * @param Node $node a call of an instance method
      * @param FullyQualifiedClassName $class_fqsen the class of the receiver that lacks the method
      * @return ?Method the method of a type intersected with $class_fqsen in a value that the class assigns to the property of the receiver `$this->prop`
@@ -360,8 +368,11 @@ final class AssignedPropertyIntersectionTypes
         return false;
     }
 
-    /** The node of the declaration of $class in its file, parsed again */
-    private static function parseClassNode(CodeBase $code_base, Clazz $class): ?Node
+    /**
+     * The node of the declaration of $class in its file, parsed again (for quick mode, which does not keep the nodes of methods:
+     * also see PostOrderAnalysisVisitor::getThisPropertyWritesOfBodyInQuickMode()). Null if the file can't be read or parsed.
+     */
+    public static function parseClassNode(CodeBase $code_base, Clazz $class): ?Node
     {
         $class_context = $class->getContext();
         $file_path = $class_context->getFile();
@@ -376,17 +387,21 @@ final class AssignedPropertyIntersectionTypes
         } finally {
             Issue::$is_discarding_issues = $old_is_discarding_issues;
         }
-        return self::findClassNode($root, $class->getName(), $class_context->getLineNumberStart());
+        return self::findClassNode($root, $class->getDeclId(), $class_context->getLineNumberStart());
     }
 
-    private static function findClassNode(Node $node, string $name, int $lineno): ?Node
+    /**
+     * @return ?Node the node of the class declared at that line with that declaration id, as PreOrderAnalysisVisitor::visitClass() finds the class of a node.
+     * (Not by name: an anonymous class has none, and classes with the same name can be declared on one line in different namespaces)
+     */
+    private static function findClassNode(Node $node, int $decl_id, int $lineno): ?Node
     {
         foreach ($node->children as $child) {
             if ($child instanceof Node) {
-                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno && \strcasecmp((string)$child->children['name'], $name) === 0) {
+                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno && (int)$child->children['__declId'] === $decl_id) {
                     return $child;
                 }
-                if ($found = self::findClassNode($child, $name, $lineno)) {
+                if ($found = self::findClassNode($child, $decl_id, $lineno)) {
                     return $found;
                 }
             }
