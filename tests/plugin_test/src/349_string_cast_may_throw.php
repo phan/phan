@@ -79,3 +79,17 @@ function use349(StreamIface $body): string {
     castIssetGuarded(true, 'x');
     return castInterface($body) . castUntyped(1) . castInt(1) . castConstant() . castCallReturningObject() . castThenFinallyNull($body);
 }
+
+class Holder349 {
+    public static ?StreamIface $body = null;
+
+    public static function castStaticPropThenFinallyNull(): string {
+        try {
+            return (string) self::$body;
+        } finally {
+            self::$body = null;
+        }
+    }
+}
+Holder349::$body = new Stream349();
+echo Holder349::castStaticPropThenFinallyNull();

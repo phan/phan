@@ -102,7 +102,7 @@ class InferPureAndNoThrowVisitor extends InferPureSnippetVisitor
     {
         $expr = $node->children['expr'];
         if ($node->flags === ast\flags\TYPE_STRING && $expr instanceof Node) {
-            // The context may be from after the try statement, so it cannot tell the type a variable had at the cast.
+            // The context may be from after the try statement, so it cannot tell the type a variable or static property had at the cast.
             if (self::containsVariable($expr)) {
                 throw new NodeException($node);
             }
@@ -124,7 +124,7 @@ class InferPureAndNoThrowVisitor extends InferPureSnippetVisitor
 
     private static function containsVariable(Node $node): bool
     {
-        if ($node->kind === ast\AST_VAR) {
+        if ($node->kind === ast\AST_VAR || $node->kind === ast\AST_STATIC_PROP) {
             return true;
         }
         foreach ($node->children as $child) {
