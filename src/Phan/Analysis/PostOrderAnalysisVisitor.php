@@ -106,8 +106,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static $this_property_writes = null;
 
     /**
-     * @var ?WeakMap<Clazz,array<string,?array{0:array<string,bool>,1:array<string,true>}>> in quick mode, which does not keep the nodes of methods:
-     * see computeThisPropertyWritesOfNode(), for the methods declared in a class, by lowercase name (see getThisPropertyWritesOfBodyInQuickMode())
+     * @var ?WeakMap<Clazz,array{0:array<string,?array{0:array<string,bool>,1:array<string,true>}>,1:bool}> in quick mode, which does not keep the nodes of methods:
+     * see computeThisPropertyWritesOfNode(), for the methods declared in a class, by lowercase name (null for a name that was not found in its declaration),
+     * and whether its declaration was parsed again: all of its methods were then looked at (see getThisPropertyWritesOfBodyInQuickMode())
      */
     private static $this_property_writes_of_class = null;
 
@@ -5050,7 +5051,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * is the method with that name in the node of the class that declares it (e.g. a trait or a parent class).
      * While that class is analyzed, its node is known and only that method is looked at.
      * Otherwise its declaration is parsed again (see AssignedPropertyIntersectionTypes::parseClassNode()) and all of its methods are looked at,
-     * so that its file is parsed once. What computeThisPropertyWritesOfNode() finds is kept, and the nodes are not.
+     * so that it is parsed again once, also for the names that it does not declare. What computeThisPropertyWritesOfNode() finds is kept, and the nodes are not.
      *
      * @param string $body_key @phan-output-reference
      * @return ?array{0:array<string,bool>,1:array<string,true>}
@@ -5070,8 +5071,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         $class = $this->code_base->getClassByFQSEN($class_fqsen);
         $name = \strtolower($real_fqsen->getName());
         self::$this_property_writes_of_class ??= new WeakMap();
-        $writes_of_methods = self::$this_property_writes_of_class[$class] ?? [];
-        if (!\array_key_exists($name, $writes_of_methods)) {
+        [$writes_of_methods, $is_parsed_again] = self::$this_property_writes_of_class[$class] ?? [[], false];
+        // (After the declaration was parsed again, a name that is not there is not declared in the class, e.g. a method from (at)method:
+        // it is not parsed again for each of those names, or when the file can't be parsed)
+        if (!$is_parsed_again && !\array_key_exists($name, $writes_of_methods)) {
             $class_node = AssignedPropertyIntersectionTypes::getClassNodeBeingAnalyzed($class);
             $is_parsed_again = $class_node === null;
             $class_node ??= AssignedPropertyIntersectionTypes::parseClassNode($this->code_base, $class);
@@ -5085,10 +5088,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             }
             // (Null for a method that is not declared in the class, e.g. with (at)method, and for a file that can't be parsed again)
             $writes_of_methods[$name] ??= null;
-            self::$this_property_writes_of_class[$class] = $writes_of_methods;
+            self::$this_property_writes_of_class[$class] = [$writes_of_methods, $is_parsed_again];
         }
         $body_key = (string)$real_fqsen;
-        return $writes_of_methods[$name];
+        return $writes_of_methods[$name] ?? null;
     }
 
     /**

@@ -37,3 +37,35 @@ final class Child extends Base {
         takesX($this->x);  // reported: resetXFromTrait() assigns null
     }
 }
+
+// Methods from (at)method and (at)mixin of classes declared in this_property_after_call_parent.php
+
+/** @return string[] */
+function magicMethodForgets(Magic $m): array {
+    $m->codes = [];
+    $m->magicA();
+    return $m->codes;  // reported: a method from (at)method has no body to look at
+}
+
+/** @return string[] */
+function realMethodAfterMagicMethodsKept(Magic $m): array {
+    $m->magicA();
+    $m->magicB();
+    $m->codes = [];
+    $m->touch();
+    return $m->codes;  // not reported: touch() does not assign $codes
+}
+
+/**
+ * @mixin MixedIn
+ */
+final class WithMixin {
+    private ?array $codes = null;
+
+    /** @return string[] Not reported: the body of the method of the mixin is looked at */
+    public function mixinMethodKept(): array {
+        $this->codes = [];
+        $this->touchFromMixin();
+        return $this->codes;
+    }
+}

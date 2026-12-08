@@ -25,3 +25,25 @@ trait ResetsX {
         echo \get_class($this);
     }
 }
+
+/**
+ * @method void magicA()
+ * @method void magicB()
+ */
+final class Magic {
+    public ?array $codes = null;
+
+    public function __call(string $name, array $args): mixed {
+        return null;
+    }
+
+    public function touch(): void {
+        echo \get_class($this);
+    }
+}
+
+class MixedIn {
+    public function touchFromMixin(): void {
+        echo \get_class($this);
+    }
+}
