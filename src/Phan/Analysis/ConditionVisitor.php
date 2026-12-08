@@ -1986,7 +1986,15 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             $context = $this->withUnknownGlobalForEmptyDim($var_node);
             if ($var_node->kind === ast\AST_DIM) {
                 $container_node = $var_node->children['expr'];
-                if ($container_node instanceof Node && !$this->areDimContainerTypesKnown($container_node, $context)) {
+                // Reading the containers must not report issues: `empty($s['x']['k'])` is safe for any $s.
+                $was_discarding_issues = Issue::$is_discarding_issues;
+                Issue::$is_discarding_issues = true;
+                try {
+                    $are_container_types_known = !($container_node instanceof Node) || $this->areDimContainerTypesKnown($container_node, $context);
+                } finally {
+                    Issue::$is_discarding_issues = $was_discarding_issues;
+                }
+                if (!$are_container_types_known) {
                     // e.g. `empty($row['k'])` where $row is mixed (it may be null, a string or an ArrayAccess object):
                     // don't replace the type of the container with an array shape, the same as for `if (!$row['k'])`.
                     return $context;
