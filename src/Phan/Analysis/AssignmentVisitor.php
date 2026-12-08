@@ -1780,7 +1780,10 @@ class AssignmentVisitor extends AnalysisVisitor
             }
 
             // Check the type with `static` resolved: `static` in a class C is always a C.
-            if (Config::get_strict_property_checking() && $resolved_right_type->typeCount() > 1) {
+            // A property without a declared type (no native type, (at)var, (at)property or typed set hook), including a dynamic property,
+            // can hold any value: as for the check above, there is nothing to check against.
+            // (Its union type is only what Phan inferred from its default and from the assignments analyzed so far.)
+            if (Config::get_strict_property_checking() && $resolved_right_type->typeCount() > 1 && !$property_union_type->isEmpty()) {
                 $this->analyzePropertyAssignmentStrict($property, $resolved_right_type, $node);
             }
         }

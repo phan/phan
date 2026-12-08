@@ -1,0 +1,2 @@
+src/347_strict_property_assignment_untyped.php:45 PhanPartialTypeMismatchProperty Assigning (rand(0, 1) ? new B347() : null) of type \B347|null to property but \Holder347->documented is ?\A347 (\B347 is incompatible)
+src/347_strict_property_assignment_untyped.php:46 PhanPartialTypeMismatchProperty Assigning (rand(0, 1) ? new B347() : null) of type \B347|null to property but \Holder347->typed is ?\A347 (\B347 is incompatible)
