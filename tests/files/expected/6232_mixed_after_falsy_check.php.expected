@@ -7,3 +7,5 @@
 %s:50 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type ?string(real=?string)
 %s:52 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type ?string(real=?string)
 %s:59 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type ''|'0'|0|0.0|array{}|false|null(real=?''|?'0'|?0|?0.0|?array{}|?false)
+%s:67 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type ?''|?'0'|?0|?0.0|?array{}|?false|?mixed
+%s:69 PhanTypeArraySuspiciousNullable Suspicious array access to $m of nullable type ?''|?'0'|?0|?0.0|?array{}|?false|?mixed

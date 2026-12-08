@@ -61,3 +61,11 @@ function falsy_branch($m): void {
         '@phan-debug-var $m';
     }
 }
+
+/** @param ?mixed $m */
+function test6232NullableMixedStaysNullable($m, array $default): array {
+    $x = $m ?: $default;
+    '@phan-debug-var $m';
+    echo $m['k']; // still PhanTypeArraySuspiciousNullable: the phpdoc says $m may be null
+    return $x;
+}

@@ -5443,8 +5443,9 @@ class UnionType implements Serializable, Stringable
             }
             if ($type instanceof NullType || $type instanceof VoidType) {
                 continue;
-            } elseif ($type instanceof MixedType) {
-                // non-empty-mixed from the truthy branch, or mixed from a branch that did not narrow the value (e.g. `$m ?: $default`)
+            } elseif ($type instanceof NonEmptyMixedType || ($type instanceof MixedType && !$type->isNullableLabeled())) {
+                // non-empty-mixed from the truthy branch, or mixed from a branch that did not narrow the value (e.g. `$m ?: $default`).
+                // Not `?mixed`: the phpdoc says the value may be null, and that must stay visible (e.g. for PhanTypeArraySuspiciousNullable).
                 $seen |= 2;
             } elseif ($type instanceof FalseType) {
                 $seen |= 4;
