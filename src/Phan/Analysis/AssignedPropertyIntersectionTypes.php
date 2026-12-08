@@ -376,35 +376,32 @@ final class AssignedPropertyIntersectionTypes
     {
         $class_context = $class->getContext();
         $file_path = $class_context->getFile();
-        $file_context = (new Context())->withFile($file_path);
         $old_is_discarding_issues = Issue::$is_discarding_issues;
         // Whatever is wrong with this file is reported when it is analyzed.
         Issue::$is_discarding_issues = true;
         try {
             $contents = FileCache::getOrReadEntry(Config::projectPath($file_path))->getContents();
-            $root = Parser::parseCode($code_base, $file_context, null, $file_path, $contents, true);
+            $root = Parser::parseCode($code_base, (new Context())->withFile($file_path), null, $file_path, $contents, true);
         } catch (Throwable) {
             return null;
         } finally {
             Issue::$is_discarding_issues = $old_is_discarding_issues;
         }
-        return self::findClassNode($code_base, $file_context, $root, $class->getName(), $class_context->getLineNumberStart());
+        return self::findClassNode($root, $class->getDeclId(), $class_context->getLineNumberStart());
     }
 
-    private static function findClassNode(CodeBase $code_base, Context $file_context, Node $node, string $name, int $lineno): ?Node
+    /**
+     * @return ?Node the node of the class declared at that line with that declaration id, as PreOrderAnalysisVisitor::visitClass() finds the class of a node.
+     * (Not by name: an anonymous class has none, and classes with the same name can be declared on one line in different namespaces)
+     */
+    private static function findClassNode(Node $node, int $decl_id, int $lineno): ?Node
     {
         foreach ($node->children as $child) {
             if ($child instanceof Node) {
-                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno) {
-                    // (The name that Phan gives an anonymous class, from its file, line and declaration id)
-                    $child_name = $child->flags & ast\flags\CLASS_ANONYMOUS
-                        ? (new ContextNode($code_base, $file_context, $child))->getUnqualifiedNameForAnonymousClass()
-                        : (string)$child->children['name'];
-                    if (\strcasecmp($child_name, $name) === 0) {
-                        return $child;
-                    }
+                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno && (int)$child->children['__declId'] === $decl_id) {
+                    return $child;
                 }
-                if ($found = self::findClassNode($code_base, $file_context, $child, $name, $lineno)) {
+                if ($found = self::findClassNode($child, $decl_id, $lineno)) {
                     return $found;
                 }
             }

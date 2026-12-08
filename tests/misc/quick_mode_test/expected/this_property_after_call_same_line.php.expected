@@ -1,0 +1,1 @@
+src/this_property_after_call_same_line.php:14: [C10105] PhanTypeMismatchArgumentNullable: Argument 1 ($s) is $c->p of type ?string but \QuickSameLine\takesString() takes string defined at src/this_property_after_call_same_line.php:6 (expected type to be non-nullable)
