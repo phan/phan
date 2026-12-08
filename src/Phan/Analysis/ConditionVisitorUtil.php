@@ -630,6 +630,7 @@ trait ConditionVisitorUtil
      */
     public static function asTypeSupportingAccess(UnionType $type, int $access_type): UnionType
     {
+        $original_type = $type;
         $type = $type->asMappedListUnionType(/** @return list<Type> */ static function (Type $type) use ($access_type): array {
             if ($access_type === ConditionVisitor::ACCESS_IS_OBJECT) {
                 if (!$type->isPossiblyObject()) {
@@ -664,6 +665,14 @@ trait ConditionVisitorUtil
             return [$type->asNonFalseyType()];
         });
         if (!$type->hasRealTypeSet()) {
+            if ($original_type->hasRealTypeSet() && $original_type->getRealUnionType()->containsTruthy()) {
+                // None of the real types support this access, e.g. `isset($s['x'])` for a `string $s` or `isset($i[0])` for an `int $i`:
+                // the check is always false. Keep the type, instead of inventing `non-empty-array|object` for a branch that is never taken
+                // (which would be merged into the type of the variable after the branch).
+                // (Not for a value that is only falsey, such as `$block = null;` before a loop that assigns an array to it later:
+                // on the first pass over the loop body its type is still `null`.)
+                return $original_type;
+            }
             return $type->withRealTypeSet(UnionType::typeSetFromString(ConditionVisitor::DEFAULTS_FOR_ACCESS_TYPE[$access_type]));
         }
         return $type;
