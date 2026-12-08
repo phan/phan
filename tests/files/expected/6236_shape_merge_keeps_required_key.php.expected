@@ -1,0 +1,9 @@
+%s:13 PhanDebugAnnotation @phan-debug-var requested for variable $names - it has union type array{0:?string|null}|non-empty-list<?string>|non-empty-list<null>(real=array{0:?string|mixed}|non-empty-array<mixed,mixed>|non-empty-list<null>)
+%s:34 PhanDebugAnnotation @phan-debug-var requested for variable $names - it has union type array{0:?string|null}|non-empty-list<?string>(real=array|array{0?:mixed})
+%s:50 PhanDebugAnnotation @phan-debug-var requested for variable $names - it has union type array{0?:?string|null}|list<?string>(real=array|array{0?:mixed})
+%s:57 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $names - it has union type array{0?:?string}(real=array{0?:?string})
+%s:72 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared
+%s:83 PhanDebugAnnotation @phan-debug-var requested for variable $names - it has union type array{0:?string|null|string}|non-empty-array<int,null>|non-empty-array<int,string>(real=array{0:?string|mixed}|non-empty-array<int,null>|non-empty-array<mixed,mixed>)
+%s:103 PhanDebugAnnotation @phan-debug-var requested for variable $names - it has union type array<int,string>|array{0?:?string|string}(real=array|array{0?:mixed})
+%s:110 PhanPossiblyUndeclaredVariable Variable $name is possibly undeclared

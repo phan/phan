@@ -5654,8 +5654,14 @@ class UnionType implements Serializable, Stringable
             $int_element_types = self::$empty_instance;
             $string_element_types = self::$empty_instance;
             $has_list = false;
+            // Whether every array of this union type that is not an array shape is non-empty.
+            // (The array shapes of this union type were already combined with the others)
+            $has_only_non_empty_arrays = true;
             $shape_field_types = [];
             foreach ($type_set as $type) {
+                if ($type instanceof ArrayType && !$type instanceof ArrayShapeType && !$type instanceof NonEmptyArrayInterface) {
+                    $has_only_non_empty_arrays = false;
+                }
                 if ($type instanceof ArrayShapeType) {
                     $shape_field_types += $type->getFieldTypes();
                 } elseif ($type instanceof GenericArrayInterface) {
@@ -5693,14 +5699,20 @@ class UnionType implements Serializable, Stringable
                         continue;
                     }
                     if ($element_types === $mixed) {
-                        $new_field_types[$key] = $mixed;
+                        $new_field_type = $mixed;
                     } elseif ($has_list && $key < 0 && !$ignore_key_type) {
                         // Not worth computing the types without the lists
-                        $new_field_types[$key] = $mixed;
+                        $new_field_type = $mixed;
                     } else {
                         // No array of this union type has the key if $element_types is empty: the field is possibly undefined
-                        $new_field_types[$key] = $field_type->withUnionType($element_types)->withIsPossiblyUndefined(true);
+                        $new_field_type = $field_type->withUnionType($element_types)->withIsPossiblyUndefined(true);
                     }
+                    if ($has_only_non_empty_arrays) {
+                        // The arrays of this union type without the key are non-empty: the union type that has them stays non-empty.
+                        // Making the field possibly undefined would make the array shape, and the merged union type, possibly empty.
+                        $new_field_type = $new_field_type->withIsPossiblyUndefined($field_type->isPossiblyUndefined());
+                    }
+                    $new_field_types[$key] = $new_field_type;
                 }
             }
         }
