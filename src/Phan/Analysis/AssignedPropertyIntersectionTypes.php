@@ -68,6 +68,14 @@ final class AssignedPropertyIntersectionTypes
     }
 
     /**
+     * @return ?Node the AST_CLASS node of $class while its declaration is analyzed (see setClassNodeBeingAnalyzed())
+     */
+    public static function getClassNodeBeingAnalyzed(Clazz $class): ?Node
+    {
+        return self::$class_nodes[$class->getFQSEN()->__toString()] ?? null;
+    }
+
+    /**
      * @param Node $node a call of an instance method
      * @param FullyQualifiedClassName $class_fqsen the class of the receiver that lacks the method
      * @return ?Method the method of a type intersected with $class_fqsen in a value that the class assigns to the property of the receiver `$this->prop`
@@ -360,33 +368,43 @@ final class AssignedPropertyIntersectionTypes
         return false;
     }
 
-    /** The node of the declaration of $class in its file, parsed again */
-    private static function parseClassNode(CodeBase $code_base, Clazz $class): ?Node
+    /**
+     * The node of the declaration of $class in its file, parsed again (for quick mode, which does not keep the nodes of methods:
+     * also see PostOrderAnalysisVisitor::getThisPropertyWritesOfBodyInQuickMode()). Null if the file can't be read or parsed.
+     */
+    public static function parseClassNode(CodeBase $code_base, Clazz $class): ?Node
     {
         $class_context = $class->getContext();
         $file_path = $class_context->getFile();
+        $file_context = (new Context())->withFile($file_path);
         $old_is_discarding_issues = Issue::$is_discarding_issues;
         // Whatever is wrong with this file is reported when it is analyzed.
         Issue::$is_discarding_issues = true;
         try {
             $contents = FileCache::getOrReadEntry(Config::projectPath($file_path))->getContents();
-            $root = Parser::parseCode($code_base, (new Context())->withFile($file_path), null, $file_path, $contents, true);
+            $root = Parser::parseCode($code_base, $file_context, null, $file_path, $contents, true);
         } catch (Throwable) {
             return null;
         } finally {
             Issue::$is_discarding_issues = $old_is_discarding_issues;
         }
-        return self::findClassNode($root, $class->getName(), $class_context->getLineNumberStart());
+        return self::findClassNode($code_base, $file_context, $root, $class->getName(), $class_context->getLineNumberStart());
     }
 
-    private static function findClassNode(Node $node, string $name, int $lineno): ?Node
+    private static function findClassNode(CodeBase $code_base, Context $file_context, Node $node, string $name, int $lineno): ?Node
     {
         foreach ($node->children as $child) {
             if ($child instanceof Node) {
-                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno && \strcasecmp((string)$child->children['name'], $name) === 0) {
-                    return $child;
+                if ($child->kind === ast\AST_CLASS && $child->lineno === $lineno) {
+                    // (The name that Phan gives an anonymous class, from its file, line and declaration id)
+                    $child_name = $child->flags & ast\flags\CLASS_ANONYMOUS
+                        ? (new ContextNode($code_base, $file_context, $child))->getUnqualifiedNameForAnonymousClass()
+                        : (string)$child->children['name'];
+                    if (\strcasecmp($child_name, $name) === 0) {
+                        return $child;
+                    }
                 }
-                if ($found = self::findClassNode($child, $name, $lineno)) {
+                if ($found = self::findClassNode($code_base, $file_context, $child, $name, $lineno)) {
                     return $found;
                 }
             }

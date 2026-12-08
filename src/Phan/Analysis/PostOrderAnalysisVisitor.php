@@ -106,6 +106,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static $this_property_writes = null;
 
     /**
+     * @var ?WeakMap<Clazz,array<string,?array{0:array<string,bool>,1:array<string,true>}>> in quick mode, which does not keep the nodes of methods:
+     * see computeThisPropertyWritesOfNode(), for the methods declared in a class, by lowercase name (see getThisPropertyWritesOfBodyInQuickMode())
+     */
+    private static $this_property_writes_of_class = null;
+
+    /**
      * @param CodeBase $code_base
      * A code base needs to be passed in because we require
      * it to be initialized before any classes or files are
@@ -4964,7 +4970,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private function getThisPropertyWritesOfMethod(Method $method, Clazz $class, bool $is_late_bound, bool &$has_unknown_body): array
     {
-        self::$this_property_writes ??= new WeakMap();
         $writes = [];
         $seen = [];
         // The methods to look at, each with whether a method that overrides it may be the one that is called
@@ -4981,21 +4986,19 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             if ($method->hasYield()) {
                 continue;
             }
-            $method_node = $this->getNodeOfMethodBody($method);
-            if ($method_node === null) {
+            $body_key = '';
+            $body_writes = $this->getThisPropertyWritesOfBody($method, $body_key);
+            if ($body_writes === null) {
                 $has_unknown_body = true;
                 continue;
             }
             // (The same body of a trait is another method in each class that uses the trait: `self`, `parent` and the private members differ)
-            $key = \spl_object_id($method_node) . ':' . $method->getSelfContext()->getClassFQSEN();
+            $key = $body_key . ':' . $method->getSelfContext()->getClassFQSEN();
             if (isset($seen[$key])) {
                 continue;
             }
             $seen[$key] = true;
-            if (!self::$this_property_writes->offsetExists($method_node)) {
-                self::$this_property_writes[$method_node] = self::computeThisPropertyWritesOfNode($method_node);
-            }
-            [$direct_writes, $calls] = self::$this_property_writes[$method_node];
+            [$direct_writes, $calls] = $body_writes;
             foreach ($direct_writes as $name => $may_assign_null) {
                 $name = (string)$name;
                 if ($this->isPropertyOfOtherClass($method, $class, $name)) {
@@ -5019,6 +5022,73 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $has_unknown_body = true;
         }
         return $writes;
+    }
+
+    /**
+     * @param string $body_key set to a key of the body, the same for the methods that have the same body (e.g. of a trait) @phan-output-reference
+     * @return ?array{0:array<string,bool>,1:array<string,true>} see computeThisPropertyWritesOfNode(). Null for a method without a body.
+     */
+    private function getThisPropertyWritesOfBody(Method $method, string &$body_key): ?array
+    {
+        if (Config::get_quick_mode()) {
+            return $this->getThisPropertyWritesOfBodyInQuickMode($method, $body_key);
+        }
+        $method_node = $this->getNodeOfMethodBody($method);
+        if ($method_node === null) {
+            return null;
+        }
+        $body_key = (string)\spl_object_id($method_node);
+        self::$this_property_writes ??= new WeakMap();
+        if (!self::$this_property_writes->offsetExists($method_node)) {
+            self::$this_property_writes[$method_node] = self::computeThisPropertyWritesOfNode($method_node);
+        }
+        return self::$this_property_writes[$method_node];
+    }
+
+    /**
+     * Quick mode does not keep the nodes of methods (see Analyzable::setNode()). The body that getNodeOfMethodBody() returns
+     * is the method with that name in the node of the class that declares it (e.g. a trait or a parent class).
+     * While that class is analyzed, its node is known and only that method is looked at.
+     * Otherwise its declaration is parsed again (see AssignedPropertyIntersectionTypes::parseClassNode()) and all of its methods are looked at,
+     * so that its file is parsed once. What computeThisPropertyWritesOfNode() finds is kept, and the nodes are not.
+     *
+     * @param string $body_key @phan-output-reference
+     * @return ?array{0:array<string,bool>,1:array<string,true>}
+     */
+    private function getThisPropertyWritesOfBodyInQuickMode(Method $method, string &$body_key): ?array
+    {
+        if (!$method->getRealParameterList() && \strcasecmp($method->getName(), '__call') === 0) {
+            // A call of a method that is not declared calls a copy of `__call()` without a node and without parameters of its own
+            // (Clazz::getCallMethod()): its body is not looked at without quick mode either.
+            return null;
+        }
+        $real_fqsen = $method->getRealDefiningFQSEN();
+        $class_fqsen = $real_fqsen->getFullyQualifiedClassName();
+        if (!$this->code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        $class = $this->code_base->getClassByFQSEN($class_fqsen);
+        $name = \strtolower($real_fqsen->getName());
+        self::$this_property_writes_of_class ??= new WeakMap();
+        $writes_of_methods = self::$this_property_writes_of_class[$class] ?? [];
+        if (!\array_key_exists($name, $writes_of_methods)) {
+            $class_node = AssignedPropertyIntersectionTypes::getClassNodeBeingAnalyzed($class);
+            $is_parsed_again = $class_node === null;
+            $class_node ??= AssignedPropertyIntersectionTypes::parseClassNode($this->code_base, $class);
+            foreach ($class_node?->children['stmts']?->children ?? [] as $stmt) {
+                if ($stmt instanceof Node && $stmt->kind === ast\AST_METHOD) {
+                    $method_name = \strtolower((string)$stmt->children['name']);
+                    if ($is_parsed_again || $method_name === $name) {
+                        $writes_of_methods[$method_name] ??= self::computeThisPropertyWritesOfNode($stmt);
+                    }
+                }
+            }
+            // (Null for a method that is not declared in the class, e.g. with (at)method, and for a file that can't be parsed again)
+            $writes_of_methods[$name] ??= null;
+            self::$this_property_writes_of_class[$class] = $writes_of_methods;
+        }
+        $body_key = (string)$real_fqsen;
+        return $writes_of_methods[$name];
     }
 
     /**
