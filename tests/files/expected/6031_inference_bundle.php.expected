@@ -4,7 +4,6 @@
 %s:40 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $data[1] of type non-falsy-string but \intdiv() takes int
 %s:72 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $l[0] of type non-zero-int but \strlen() takes string
 %s:74 PhanDebugAnnotation @phan-debug-var requested for variable $m - it has union type mixed(real=mixed)
-%s:77 PhanTypeMismatchDimFetch When fetching an array index from a value of type string, found an array index of type 'x', but expected the index to be of type int
 %s:100 PhanTypeInvalidDimOffset Invalid offset "missing" of $a of array type array{class:'Foo',n:1,x:int}
 %s:100 PhanTypeSuspiciousEcho Suspicious argument $a['missing'] of type null for an echo/print statement
 %s:102 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $b['n'] of type string but \intdiv() takes int

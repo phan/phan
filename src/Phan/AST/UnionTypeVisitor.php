@@ -141,6 +141,13 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
+     * @var bool true while the operand of `isset()` or `empty()` is being read to check the condition for redundancy.
+     * A string offset that is not an integer is not an error there: `isset($s['x'])` is false and `empty($s['x'])` is true.
+     * (Indexing an object that is not an ArrayAccess throws there as well, so other issues are still reported)
+     */
+    public static $is_reading_isset_or_empty_operand = false;
+
+    /**
      * @param CodeBase $code_base
      * The code base within which we're operating
      *
@@ -2520,7 +2527,8 @@ class UnionTypeVisitor extends AnalysisVisitor
             $this->checkIsValidStringOffset($union_type, $node, $dim_type);
 
             if (!$dim_type->isEmpty() && !$dim_type->canCastToUnionType($int_union_type, $code_base)) {
-                if (!$union_type->isEmpty() && !$union_type->hasArrayLike($code_base)) {
+                // `isset($s['x'])` and `empty($s['x'])` are safe for a string $s.
+                if (!$union_type->isEmpty() && !$union_type->hasArrayLike($code_base) && !self::$is_reading_isset_or_empty_operand) {
                     $this->emitIssue(
                         Issue::TypeMismatchDimFetch,
                         $node->lineno,

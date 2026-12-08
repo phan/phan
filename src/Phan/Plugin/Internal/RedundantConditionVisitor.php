@@ -49,10 +49,14 @@ class RedundantConditionVisitor extends PluginAwarePostAnalysisVisitor
                 }
             }
         }
+        $was_reading_isset_or_empty_operand = UnionTypeVisitor::$is_reading_isset_or_empty_operand;
+        UnionTypeVisitor::$is_reading_isset_or_empty_operand = true;
         try {
             $type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node, false);
         } catch (Exception) {
             return;
+        } finally {
+            UnionTypeVisitor::$is_reading_isset_or_empty_operand = $was_reading_isset_or_empty_operand;
         }
         if (!$type->hasRealTypeSet()) {
             return;
@@ -547,10 +551,14 @@ class RedundantConditionVisitor extends PluginAwarePostAnalysisVisitor
     public function visitIsset(Node $node): void
     {
         $var_node = $node->children['var'];
+        $was_reading_isset_or_empty_operand = UnionTypeVisitor::$is_reading_isset_or_empty_operand;
+        UnionTypeVisitor::$is_reading_isset_or_empty_operand = true;
         try {
             $type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $var_node, false);
         } catch (Exception) {
             return;
+        } finally {
+            UnionTypeVisitor::$is_reading_isset_or_empty_operand = $was_reading_isset_or_empty_operand;
         }
         if (!$type->hasRealTypeSet()) {
             return;
