@@ -6,7 +6,7 @@ Phan 6.1.0-dev
 Backwards incompatible changes:
 - **`@internal` now means internal to the package, not to the namespace.** The new config setting `internal_access_scope` (default `'package'`) selects the meaning.
   - A use of a project's own `@internal` element in another namespace of the project is no longer reported (`PhanAccessMethodInternal` and related issues), so some suppressions may become unused.
-  - A use of a dependency's `@internal` element is still reported, now also for members inherited from it (`$this->addToAssertionCount()` in a test). Add a copied library to `exclude_analysis_directory_list` to treat it as a dependency.
+  - A use of a dependency's `@internal` element is still reported, now also for members inherited from it (`$this->addToAssertionCount()` in a test). Add a copied library to `exclude_analysis_directory_list` to treat it as a dependency. Code in the same root namespace (`Acme\Tools` and `Acme\Lib`) may always use the element, also from another package.
   - To keep the old meaning, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 - **`included_extension_subset` now also applies to Phan's bundled stubs** (`internal/stubs`), so uses of an unlisted extension that is not loaded are now reported. Stubs in `autoload_internal_extension_signatures` are still loaded.
 - **A direct call of an unavailable internal function is reported again as `PhanUndeclaredFunction`** when `ignore_undeclared_functions_with_known_signatures` is `false` (implied by `included_extension_subset`). Calls guarded by `function_exists()` are not reported.
@@ -62,7 +62,7 @@ New features:
 - Analyze the second argument of `clone($obj, ['prop' => $value])` (PHP 8.5): each string-keyed entry is checked as an assignment to the property of the new object, with `PhanUndeclaredProperty`, `PhanTypeMismatchProperty` and the access checks.
 - Report `PhanTypeMismatchArgumentInternal` for a `clone()` properties argument that is not an array, and count those properties as written for dead code detection.
 - Support partial function application (PHP 8.6) such as `f(1, ?)`: the result is a closure of the remaining parameters and bound arguments are checked. Add `PhanCompatiblePartialApplication` (critical) for `minimum_target_php_version` older than 8.6.
-- Add `PhanInvalidMagicMethodSignature` (critical) for magic method signatures that are fatal errors in PHP, `PhanMagicMethodNonPublic` for a non-public magic method, and `PhanDeprecatedNullableDebugInfoReturnType` for `__debugInfo(): ?array` (PHP 8.6).
+- Add `PhanInvalidMagicMethodSignature` (critical) for magic method signatures that are fatal errors in PHP, `PhanMagicMethodNonPublic` for a non-public magic method (not for `__construct()`, `__destruct()` and `__clone()`), and `PhanDeprecatedNullableDebugInfoReturnType` for `__debugInfo(): ?array` (PHP 8.6).
 - Add `PhanAccessOverridesFinalProperty` (critical) for a redeclaration of a `final` property of an ancestor, including an implicitly final `private(set)` property.
 - Emit `PhanPropertyHookFinalOverride` for a hook that is `final` in an ancestor, `PhanClassContainsAbstractMethod` for an unimplemented abstract hook, and `PhanCommentOverrideOnNonOverrideMethod` for a hook with `#[\Override]` that overrides nothing.
 - `PhanPropertyHookIncompatibleParamType` is now also emitted when a `set` hook parameter type does not accept every type of the property or only one of them is typed. The message names the property.
@@ -115,7 +115,7 @@ New features:
 - Support `@param-out T $x` (also `@phpstan-`, `@psalm-` and `@phan-param-out`): after a call, the by-reference argument has type T. Template types, `static`, inherited methods and properties passed by reference are supported.
 - Add `PhanCommentParamOutWithoutRealParam` and `PhanCommentParamOutOnNonReferenceParam` for an `@param-out` of a parameter that does not exist or is not passed by reference.
 - Plugin API: add `analyzeWithPluginRecursionLimit()` to `Method` and `Func`, which analyzes a body on demand with the plugin's own recursion limit instead of `maximum_recursion_depth`. ([#5706](https://github.com/phan/phan/issues/5706))
-- `ArrayObject`, `ArrayIterator` and `SeekableIterator` are generic (`ArrayObject<TKey, TValue>`), so offsets, iteration and `getArrayCopy()` give the element types. The template types default to `mixed`. ([#5730](https://github.com/phan/phan/issues/5730))
+- `ArrayObject`, `ArrayIterator` and `SeekableIterator` are generic (`ArrayObject<TKey, TValue>`), so offsets, `getIterator()` and `getArrayCopy()` give the element types. The template types default to `mixed`, and a `foreach` directly over an `ArrayObject<K, V>` does not use them yet. ([#5730](https://github.com/phan/phan/issues/5730))
 
 Performance improvements:
 - Configure the internal functions and classes that plugins know about when the code first uses them. Add `CodeBase::whenFunctionIsLoaded()`, `CodeBase::whenInternalClassIsLoaded()` and `HandleLazyLoadInternalMethodCapability`. ([#5626](https://github.com/phan/phan/issues/5626))
@@ -394,7 +394,7 @@ Bug fixes:
 - Fix false positive `PhanAccessPropertyPrivate` for `$this->prop` in a trait or class that declares its own private `prop` after `$this` is narrowed to another class.
 - Fix false positive `PhanUndeclaredThis` for `$this` in a non-static closure or arrow function declared in a static method, which can be bound later. `$this` is an `object` there.
 - Fix false positive `PhanPossiblyUndeclaredVariable` after a `for` loop whose literal condition is true for the literal initial value, e.g. `for ($i = 0; $i < 4; $i++)`.
-- Infer `int` instead of `float|int` for `$this->prop++` and other increments or decrements of a property whose type is unknown, `int` or `null`.
+- Infer `int` instead of `float|int` for `$this->prop++` and other increments or decrements of a property whose type is unknown, `int` or `null`. `null--` stays `null`.
 - Do not report issues for the narrowing read of `$a[$k]` in `empty()` or `isset()` that the read itself does not report, such as `PhanTypeMismatchDimFetchNullable`, `PhanTypeMismatchDimAssignment` or `PhanTypeArraySuspicious`.
 - Fix false positives `PhanTypeMismatchArgumentInternal` and `PhanParamSpecial2` for `implode()` and `join()` of an array of scalars, `null` or `mixed`.
 - `UseReturnValuePlugin`: fix false positive `PhanUseReturnValueOfNever` for a call of a `never` function or `exit()` that is the body of an arrow function.
