@@ -93,6 +93,22 @@ class InferPureAndNoThrowVisitor extends InferPureSnippetVisitor
         throw new NodeException($node);
     }
 
+    /**
+     * (string) of an object can throw: __toString() may throw, and objects without __toString() throw Error.
+     * @override
+     */
+    public function visitCast(Node $node): void
+    {
+        $expr = $node->children['expr'];
+        if ($node->flags === ast\flags\TYPE_STRING && $expr instanceof Node) {
+            $type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $expr);
+            if ($type->isEmpty() || $type->hasPossiblyObjectTypes()) {
+                throw new NodeException($node);
+            }
+        }
+        parent::visitCast($node);
+    }
+
     public function visitNew(Node $node): void
     {
         $name_node = $node->children['class'];
