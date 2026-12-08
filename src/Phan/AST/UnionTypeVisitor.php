@@ -2372,12 +2372,15 @@ class UnionTypeVisitor extends AnalysisVisitor
     {
         $code_base = $this->code_base;
         $context = $this->context;
+        $is_isset_or_empty_operand = self::$is_reading_isset_or_empty_operand;
         $union_type = self::unionTypeFromNode(
             $code_base,
             $context,
             $node->children['expr'],
             $this->should_catch_issue_exception
         )->withStaticResolvedInContext($context);
+        // The offset (e.g. `$i['x']` in `isset($a[$i['x']])`) is an ordinary read, not part of the isset()/empty() operand.
+        self::$is_reading_isset_or_empty_operand = false;
 
         if ($union_type->isEmpty()) {
             return UnionType::empty();
@@ -2528,7 +2531,7 @@ class UnionTypeVisitor extends AnalysisVisitor
 
             if (!$dim_type->isEmpty() && !$dim_type->canCastToUnionType($int_union_type, $code_base)) {
                 // `isset($s['x'])` and `empty($s['x'])` are safe for a string $s.
-                if (!$union_type->isEmpty() && !$union_type->hasArrayLike($code_base) && !self::$is_reading_isset_or_empty_operand) {
+                if (!$union_type->isEmpty() && !$union_type->hasArrayLike($code_base) && !$is_isset_or_empty_operand) {
                     $this->emitIssue(
                         Issue::TypeMismatchDimFetch,
                         $node->lineno,
@@ -2676,12 +2679,16 @@ class UnionTypeVisitor extends AnalysisVisitor
             }
 
             if (!$union_type->hasArrayLike($code_base) && !$union_type->hasMixedOrNonEmptyMixedType()) {
-                $this->emitIssue(
-                    Issue::TypeArraySuspicious,
-                    $node->lineno,
-                    ASTReverter::toShortString($node->children['expr']),
-                    (string)$union_type
-                );
+                // isset()/empty() of an offset of null, a scalar or an undefined variable is safe: only an object that is not ArrayAccess throws.
+                if (!$is_isset_or_empty_operand || (!$union_type->isPossiblyUndefined()
+                    && $union_type->allTypesMatchCallback(static fn(Type $type): bool => $type->isObjectWithKnownFQSEN() && !$type->isNullable()))) {
+                    $this->emitIssue(
+                        Issue::TypeArraySuspicious,
+                        $node->lineno,
+                        ASTReverter::toShortString($node->children['expr']),
+                        (string)$union_type
+                    );
+                }
                 return $element_types;
             }
             if (!($node->flags & self::FLAG_IGNORE_NULLABLE) && $union_type->containsNullable()) {

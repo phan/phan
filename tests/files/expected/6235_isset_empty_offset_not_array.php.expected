@@ -1,0 +1,6 @@
+%s:51 PhanTypeArraySuspicious Suspicious array access to $o of type \NotArrayAccess6235
+%s:54 PhanTypeArraySuspicious Suspicious array access to $o2 of type \NotArrayAccess6235
+%s:60 PhanTypeArraySuspicious Suspicious array access to $a['x'] of type \NotArrayAccess6235
+%s:67 PhanTypeArraySuspicious Suspicious array access to $i of type int
+%s:72 PhanTypeArraySuspicious Suspicious array access to $i of type int
+%s:73 PhanTypeArraySuspicious Suspicious array access to $o of type \NotArrayAccess6235
