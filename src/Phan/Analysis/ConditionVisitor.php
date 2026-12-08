@@ -543,6 +543,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if ($var_node === $node) {
             $context = $this->removeNullFromVariable($var_node, $context, true);
         } else {
+            $keep_unsupported_real_type = true;
             if ($parent_node->kind === ast\AST_PROP) {
                 // `isset($x->prop)` implies $x is an object
                 $access_kind = self::ACCESS_IS_OBJECT;
@@ -551,6 +552,8 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 $dim = $node->children['dim'] ?? null;
                 if (\is_string($dim) && \filter_var($dim, \FILTER_VALIDATE_INT) === false) {
                     $access_kind = self::ACCESS_STRING_DIM_SET;
+                    // `isset($s['01'])` can be true for a string, although '01' is not treated as an integer offset here.
+                    $keep_unsupported_real_type = \preg_match('/^\s*[+-]?\d+\s*$/D', $dim) !== 1;
                 } else {
                     $access_kind = self::ACCESS_DIM_SET;
                 }
@@ -559,8 +562,7 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
                 $var_node,
                 $context,
                 $access_kind,
-                // `isset($s['01'])` and `isset($s[' 1'])` can be true for a string, although these are not treated as integer offsets above.
-                !\is_string($dim ?? null) || \preg_match('/^\s*[+-]?\d+\s*$/', $dim) !== 1
+                $keep_unsupported_real_type
             );
         }
 
