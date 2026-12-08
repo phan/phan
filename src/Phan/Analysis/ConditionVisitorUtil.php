@@ -627,8 +627,9 @@ trait ConditionVisitorUtil
     /**
      * Returns the type after removing all types that are empty or don't support property or array access
      * @param 1|2|3|4 $access_type ConditionVisitor::ACCESS_IS_*
+     * @param bool $keep_unsupported_real_type if true, a value with real types of which none support the access is returned unchanged (the check is always false)
      */
-    public static function asTypeSupportingAccess(UnionType $type, int $access_type): UnionType
+    public static function asTypeSupportingAccess(UnionType $type, int $access_type, bool $keep_unsupported_real_type = false): UnionType
     {
         $original_type = $type;
         $type = $type->asMappedListUnionType(/** @return list<Type> */ static function (Type $type) use ($access_type): array {
@@ -665,12 +666,12 @@ trait ConditionVisitorUtil
             return [$type->asNonFalseyType()];
         });
         if (!$type->hasRealTypeSet()) {
-            if ($original_type->hasRealTypeSet() && $original_type->getRealUnionType()->containsTruthy()) {
+            if ($keep_unsupported_real_type && $original_type->hasRealTypeSet() && $original_type->getRealUnionType()->containsTruthy()) {
                 // None of the real types support this access, e.g. `isset($s['x'])` for a `string $s` or `isset($i[0])` for an `int $i`:
                 // the check is always false. Keep the type, instead of inventing `non-empty-array|object` for a branch that is never taken
                 // (which would be merged into the type of the variable after the branch).
-                // (Not for a value that is only falsey, such as `$block = null;` before a loop that assigns an array to it later:
-                // on the first pass over the loop body its type is still `null`.)
+                // (Not in a loop, where the variable may be assigned an array later in the loop body: the body is analyzed with the type from before the loop.
+                // And not for a value that is only falsey, such as a `$block = null;` placeholder.)
                 return $original_type;
             }
             return $type->withRealTypeSet(UnionType::typeSetFromString(ConditionVisitor::DEFAULTS_FOR_ACCESS_TYPE[$access_type]));
@@ -683,6 +684,7 @@ trait ConditionVisitorUtil
      */
     final protected function removeTypesNotSupportingAccessFromVariable(Node $var_node, Context $context, int $access_type): Context
     {
+        $keep_unsupported_real_type = !$context->isInLoop();
         return $this->updateVariableWithConditionalFilter(
             $var_node,
             $context,
@@ -706,8 +708,8 @@ trait ConditionVisitorUtil
                     return false;
                 });
             },
-            static function (UnionType $type) use ($access_type): UnionType {
-                return self::asTypeSupportingAccess($type, $access_type);
+            static function (UnionType $type) use ($access_type, $keep_unsupported_real_type): UnionType {
+                return self::asTypeSupportingAccess($type, $access_type, $keep_unsupported_real_type);
             },
             true,
             false

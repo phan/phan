@@ -8,3 +8,4 @@
 %s:39 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type non-empty-array<mixed,mixed>|object(real=non-empty-array<mixed,mixed>|object)
 %s:46 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type array|non-empty-array<mixed,mixed>|string(real=array|non-empty-array<mixed,mixed>|string)
 %s:46 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type non-empty-array<mixed,mixed>(real=non-empty-array<mixed,mixed>)
+%s:79 PhanTypeArraySuspicious Suspicious array access to $block of type 1

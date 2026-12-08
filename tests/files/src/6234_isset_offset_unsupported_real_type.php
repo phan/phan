@@ -60,3 +60,25 @@ function test6234LoopCarried(array $lines): void {
         $block = ['type' => $line];
     }
 }
+
+// Unchanged in a loop, also for a value that can be truthy: the loop body is analyzed with the type from before the loop.
+/** @param list<string> $lines */
+function test6234LoopCarriedString(array $lines, string $block): void {
+    foreach ($lines as $line) {
+        if (isset($block['type'])) {
+            echo 'type ' . $block['type'], "\n";
+        }
+        $block = ['type' => $line];
+    }
+}
+
+/** @param list<string> $lines */
+function test6234LoopCarriedInt(array $lines): void {
+    $block = 1;
+    foreach ($lines as $line) {
+        if (isset($block['type'])) {
+            echo 'type ' . $block['type'], "\n";
+        }
+        $block = ['type' => $line];
+    }
+}
