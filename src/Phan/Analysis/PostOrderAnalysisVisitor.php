@@ -5081,6 +5081,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         // (After the declaration was parsed again, a name that is not there is not declared in the class, e.g. a method from (at)method:
         // it is not parsed again for each of those names, or when the file can't be parsed)
         if (!$is_parsed_again && !\array_key_exists($name, $writes_of_methods)) {
+            // (So that this is the only reference to the array: it is then modified in place, and not copied for each method that is added to it)
+            unset(self::$this_property_writes_of_class[$class]);
             $class_node = AssignedPropertyIntersectionTypes::getClassNodeBeingAnalyzed($class);
             if ($class_node !== null) {
                 // The names of its methods are collected once for the node (not for each method that is looked up: a class can declare thousands)
