@@ -82,3 +82,13 @@ function test6234LoopCarriedInt(array $lines): void {
         $block = ['type' => $line];
     }
 }
+
+// Unchanged: PHP accepts these as string offsets (isset() can be true), although they are not canonical integers.
+function test6234IntegerLikeOffsets(string $s, string $t): void {
+    if (isset($s['01'])) {
+        echo $s['01'], "\n";
+    }
+    if (isset($t['00'])) {
+        echo $t['00'], "\n";
+    }
+}

@@ -682,9 +682,9 @@ trait ConditionVisitorUtil
     /**
      * Remove empty types not supporting 0 or more levels of array/property access from the variable.
      */
-    final protected function removeTypesNotSupportingAccessFromVariable(Node $var_node, Context $context, int $access_type): Context
+    final protected function removeTypesNotSupportingAccessFromVariable(Node $var_node, Context $context, int $access_type, bool $keep_unsupported_real_type = true): Context
     {
-        $keep_unsupported_real_type = !$context->isInLoop();
+        $keep_unsupported_real_type = $keep_unsupported_real_type && !$context->isInLoop();
         return $this->updateVariableWithConditionalFilter(
             $var_node,
             $context,

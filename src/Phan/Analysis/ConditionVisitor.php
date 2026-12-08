@@ -558,7 +558,9 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
             $context = $this->removeTypesNotSupportingAccessFromVariable(
                 $var_node,
                 $context,
-                $access_kind
+                $access_kind,
+                // `isset($s['01'])` and `isset($s[' 1'])` can be true for a string, although these are not treated as integer offsets above.
+                !\is_string($dim ?? null) || \preg_match('/^\s*[+-]?\d+\s*$/', $dim) !== 1
             );
         }
 
