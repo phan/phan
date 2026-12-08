@@ -9,6 +9,7 @@ use ast\Node;
 use Exception;
 use Phan\CodeBase;
 use Phan\Exception\NodeException;
+use Phan\Issue;
 use Phan\Language\Context;
 use Phan\Language\Element\FunctionInterface;
 
@@ -91,6 +92,47 @@ class InferPureAndNoThrowVisitor extends InferPureSnippetVisitor
         }
         // match expressions without a default branch can throw UnhandledMatchError
         throw new NodeException($node);
+    }
+
+    /**
+     * (string) of an object can throw: __toString() may throw, and objects without __toString() throw Error.
+     * @override
+     */
+    public function visitCast(Node $node): void
+    {
+        $expr = $node->children['expr'];
+        if ($node->flags === ast\flags\TYPE_STRING && $expr instanceof Node) {
+            // The context may be from after the try statement, so it cannot tell the type a variable or static property had at the cast.
+            if (self::containsVariable($expr)) {
+                throw new NodeException($node);
+            }
+            $old_is_discarding_issues = Issue::$is_discarding_issues;
+            Issue::$is_discarding_issues = true;
+            try {
+                $type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $expr);
+            } catch (Exception) {
+                throw new NodeException($node);
+            } finally {
+                Issue::$is_discarding_issues = $old_is_discarding_issues;
+            }
+            if ($type->isEmpty() || $type->hasPossiblyObjectTypes()) {
+                throw new NodeException($node);
+            }
+        }
+        parent::visitCast($node);
+    }
+
+    private static function containsVariable(Node $node): bool
+    {
+        if ($node->kind === ast\AST_VAR || $node->kind === ast\AST_STATIC_PROP) {
+            return true;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && self::containsVariable($child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function visitNew(Node $node): void
