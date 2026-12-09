@@ -165,7 +165,8 @@ final class PropertyWrites
     /**
      * After a write to `->$name` of the receiver expression $expr that is not tracked (`$list[0]->prop`, `$x->getA()->prop`: getReceiverKey()
      * returns null): it may be the object of a tracked receiver, so what was inferred for its property also gets $written_type,
-     * or, for null, is forgotten (see Context::widenPropertyOverridesOfReceiversOfTypeInPlace()). Modifies $context.
+     * or, for null, is forgotten (see Context::widenPropertyOverridesOfReceiversOfTypeInPlace()). With an empty $written_type,
+     * nothing more is written: the inferred type is normalized. Modifies $context.
      * The caller checks Context::hasPropertyOverrideOfAnyReceiver() first.
      */
     public static function widenReceiversAfterWriteThroughUntrackedReceiver(CodeBase $code_base, Context $context, Node|string|int|float|null $expr, string $name, ?UnionType $written_type): void
@@ -180,6 +181,17 @@ final class PropertyWrites
             Issue::$is_discarding_issues = $was_discarding_issues;
         }
         $context->widenPropertyOverridesOfReceiversOfTypeInPlace($code_base, $receiver_type, $name, $written_type);
+    }
+
+    /**
+     * The type of the property that $property_node accesses through a receiver that is not tracked (`$list[0]->prop`) after a write inside it
+     * (`$list[0]->prop[] = $v`): PHP creates the array (or throws), so it is the declared type without null, as for the other writes inside
+     * a property (see getTypeAfterUntrackedWriteOfInstanceProperty()). Null if it is not known.
+     * @param Node $property_node the access `$expr->prop` (of kind ast\AST_PROP)
+     */
+    public static function getTypeAfterWriteInsidePropertyOfUntrackedReceiver(CodeBase $code_base, Context $context, Property $property, Node $property_node): ?UnionType
+    {
+        return self::getTypeAfterUntrackedWriteOfInstanceProperty($code_base, $context, null, $property->getName(), $property, $property_node);
     }
 
     /**

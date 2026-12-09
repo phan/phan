@@ -1866,7 +1866,8 @@ class Context extends FileRef
      * A write to `$receiver->$property_name` may write the same object that another variable (or `$this`) refers to
      * (`$b = $a; $b->data = [...];` changes `$a->data`). Modifies this context:
      * the type inferred for `->$property_name` of the other receivers also gets $written_type (the type the property may have after the write),
-     * or, for null (anything may have been written), is forgotten.
+     * or, for null (anything may have been written), is forgotten. With an empty $written_type, nothing more is written:
+     * the inferred type is normalized (`?string|string` is `?string`).
      * A receiver whose classes cannot be those of the written object (unrelated classes, a final class) is left as it is.
      */
     public function widenPropertyOverridesOfOtherReceiversInPlace(CodeBase $code_base, string $receiver, string $property_name, ?UnionType $written_type): void

@@ -1449,7 +1449,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     $this->code_base,
                     $expr_union_type,
                     $property_name,
-                    $this->getTypeStoredInPropertyOfUntrackedReceiver($candidate_properties)
+                    $this->getTypeStoredInPropertyOfUntrackedReceiver($candidate_properties, $node)
                 );
             }
             try {
@@ -2030,19 +2030,30 @@ class AssignmentVisitor extends AnalysisVisitor
 
     /**
      * The type that this assignment stores in the property of a receiver that is not tracked, as for a variable receiver
-     * (recordAssignmentToDeclaredPropertyOfVariable()), or null if it is not known: a write to an offset (the type before is not known),
-     * an untyped property (its type is not inferred for a variable receiver either), a value that is not known or not compatible.
+     * (recordAssignmentToDeclaredPropertyOfVariable()), or null if it is not known: an untyped property (its type is not inferred
+     * for a variable receiver either), a value that is not known or not compatible.
+     * For a write to an offset (`$list[0]->prop[] = $v`), the type before is not known, but the property is not null after it:
+     * the declared type without null (see PropertyWrites), or null if the assignment is intercepted (a magic property or hooks).
      * @param list<Property> $properties the property of each class that the receiver may be an instance of
+     * @param Node $node the access `$expr->prop`
      */
-    private function getTypeStoredInPropertyOfUntrackedReceiver(array $properties): ?UnionType
+    private function getTypeStoredInPropertyOfUntrackedReceiver(array $properties, Node $node): ?UnionType
     {
-        if ($this->dim_depth > 0 || !$properties) {
+        if (!$properties) {
             return null;
         }
         foreach ($properties as $property) {
             if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
                 return null;
             }
+        }
+        if ($this->dim_depth > 0) {
+            foreach ($properties as $property) {
+                if (self::isAssignmentToPropertyIntercepted($this->code_base, $this->context, $property, false)) {
+                    return null;
+                }
+            }
+            return PropertyWrites::getTypeAfterWriteInsidePropertyOfUntrackedReceiver($this->code_base, $this->context, $properties[0], $node);
         }
         return self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $this->right_type, false);
     }

@@ -122,5 +122,73 @@ function foreachTarget(Engine $e, array $list, array $values, string $s): void
     $e->label = $s;
     foreach ($values as $list[0]->label) {
     }
-    takesString($e->label);  // reported: the loop may not run, and what was inferred is forgotten
+    takesString($e->label);  // the loop may not run: $s or one of the strings
+}
+
+/**
+ * @param list<Engine> $list
+ * @param list<?string> $values
+ */
+function foreachNullableTarget(Engine $e, array $list, array $values, string $s): void
+{
+    $e->label = $s;
+    foreach ($values as $list[0]->label) {
+    }
+    takesString($e->label);  // reported
+}
+
+/** @param list<?string> $values */
+function foreachNullableTargetOfOtherVariable(Engine $e, Engine $f, array $values, string $s): void
+{
+    $e->label = $s;
+    foreach ($values as $f->label) {
+    }
+    takesString($e->label);  // reported
+}
+
+class Box
+{
+    /** @var ?array<int,int> */
+    public ?array $items = null;
+}
+
+/**
+ * @property ?array<int,int> $items
+ */
+class MagicBox
+{
+    /** @var array<string,mixed> */
+    private array $data = [];
+
+    public function __get(string $name): mixed
+    {
+        return $this->data[$name] ?? null;
+    }
+
+    public function __set(string $name, mixed $value): void
+    {
+        $this->data[$name] = $value;
+    }
+}
+
+function takesArray(array $a): void {}
+
+/** @param list<Box> $list */
+function offsetWrite(Box $b, array $list): void
+{
+    $b->items = [];
+    $list[0]->items[] = 1;  // the property is not null after it
+    takesArray($b->items);
+    $b->items = [5 => 1];
+    $list[0]->items[7] = 2;
+    takesArray($b->items);
+}
+
+/** @param list<MagicBox> $list */
+function offsetWriteOfMagicProperty(MagicBox $b, array $list): void
+{
+    if ($b->items !== null) {
+        $list[0]->items[] = 1;  // through __get() and __set(): what was inferred is forgotten
+        takesArray($b->items);  // reported
+    }
 }

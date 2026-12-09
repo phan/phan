@@ -9,4 +9,6 @@
 %s:104 PhanTypeObjectUnsetDeclaredProperty Suspicious attempt to unset class \NS6238\Engine's property $label declared at %s:9 (This can be done, but is more commonly done for dynamic properties and Phan does not expect this)
 %s:105 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
 %s:113 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
-%s:125 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
+%s:137 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
+%s:146 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
+%s:192 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $b->items of type ?array<int,int> but \NS6238\takesArray() takes array defined at %s:174 (expected type to be non-nullable)
