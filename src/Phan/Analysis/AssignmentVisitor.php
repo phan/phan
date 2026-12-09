@@ -1393,6 +1393,8 @@ class AssignmentVisitor extends AnalysisVisitor
             $expr_has_static_type = $expr_union_type->hasStaticType();
         }
         $candidate_properties = [];
+        // The class of each of the candidate properties
+        $candidate_classes = [];
         if (\count($class_list) > 1) {
             // `$this->prop` after `$this` was narrowed: a private property of the class or trait in scope is the one that is written
             $class_list = ContextNode::classListForPrivatePropertyOfClassInScope($this->code_base, $this->context, $expr_node, $property_name) ?? $class_list;
@@ -1425,6 +1427,7 @@ class AssignmentVisitor extends AnalysisVisitor
                 );
                 $class_with_property = $clazz;
                 $candidate_properties[] = $property;
+                $candidate_classes[] = $clazz;
             } catch (IssueException $exception) {
                 Issue::maybeEmitInstance(
                     $this->code_base,
@@ -1463,12 +1466,26 @@ class AssignmentVisitor extends AnalysisVisitor
                 // (In a scope of its own: the context may be shared with code that this write does not precede,
                 // such as the other branch of `$c ? ($list[0]->prop = null) : f($x->prop)`)
                 $this->context = $this->context->withClonedScope();
-                $this->context->widenPropertyOverridesOfReceiversOfTypeInPlace(
-                    $this->code_base,
-                    $expr_union_type,
-                    $property_name,
-                    $this->getTypeStoredInPropertyOfUntrackedReceiver($candidate_properties, $node)
-                );
+                if (\count($candidate_properties) > 1) {
+                    // Each tracked receiver gets the types of the properties of the classes that it may be
+                    $this->context->widenPropertyOverridesOfReceiversOfTypePerClassInPlace(
+                        $this->code_base,
+                        $expr_union_type,
+                        $property_name,
+                        $this->getTypesStoredInCandidatePropertiesOfUntrackedReceiver(
+                            \array_map(static fn(Clazz $clazz): UnionType => $clazz->getFQSEN()->asType()->asPHPDocUnionType(), $candidate_classes),
+                            $candidate_properties,
+                            $this->right_type
+                        )
+                    );
+                } else {
+                    $this->context->widenPropertyOverridesOfReceiversOfTypeInPlace(
+                        $this->code_base,
+                        $expr_union_type,
+                        $property_name,
+                        $this->getTypeStoredInPropertyOfUntrackedReceiver($candidate_properties, $node)
+                    );
+                }
             }
             try {
                 return $this->analyzePropAssignment($class_with_property, $property, $node);
@@ -2054,7 +2071,8 @@ class AssignmentVisitor extends AnalysisVisitor
      * for a variable receiver either), a value that is not known or not compatible.
      * For a write to an offset (`$list[0]->prop[] = $v`), the type before is not known, but the property is not null after it:
      * the declared type without null (see PropertyWrites), or null if the assignment is intercepted (a magic property or hooks).
-     * @param list<Property> $properties the property of each class that the receiver may be an instance of
+     * @param list<Property> $properties the property of the class that the receiver may be an instance of, if there is one
+     * (for several, see getTypesStoredInCandidatePropertiesOfUntrackedReceiver())
      * @param Node $node the access `$expr->prop`
      */
     private function getTypeStoredInPropertyOfUntrackedReceiver(array $properties, Node $node): ?UnionType
@@ -2073,9 +2091,34 @@ class AssignmentVisitor extends AnalysisVisitor
                     return null;
                 }
             }
-            return PropertyWrites::getTypeAfterWriteInsidePropertyOfUntrackedReceiver($this->code_base, $this->context, $properties, $node);
+            return PropertyWrites::getTypeAfterWriteInsidePropertyOfUntrackedReceiver($this->code_base, $this->context, $properties[0], $node);
         }
         return self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $this->right_type, false);
+    }
+
+    /**
+     * For a write through a receiver that is not tracked that may be an instance of several classes with the property: each class
+     * (as a type) with the type that this assignment of $value_type stores in its property, or null if that is not known
+     * (see getTypeStoredInPropertyOfUntrackedReceiver()). A tracked receiver gets the types of the classes that it may be
+     * (Context::widenPropertyOverridesOfReceiversOfTypePerClassInPlace()).
+     * @param non-empty-list<UnionType> $class_types the classes (for an inherited property, the class of the type of the receiver)
+     * @param non-empty-list<Property> $properties the property of each of these classes
+     * @return non-empty-list<array{0:UnionType,1:?UnionType}>
+     */
+    private function getTypesStoredInCandidatePropertiesOfUntrackedReceiver(array $class_types, array $properties, UnionType $value_type): array
+    {
+        $result = [];
+        foreach ($properties as $i => $property) {
+            if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+                $stored_type = null;
+            } elseif ($this->dim_depth > 0) {
+                $stored_type = PropertyWrites::getTypeAfterUntrackedWriteOfCandidate($this->code_base, $this->context, $property);
+            } else {
+                $stored_type = self::getTypeStoredInCandidateProperties($this->code_base, $this->context, [$property], $value_type, false);
+            }
+            $result[] = [$class_types[$i], $stored_type];
+        }
+        return $result;
     }
 
     /**
@@ -2138,16 +2181,28 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($variable_name === null) {
             // A receiver that is not tracked (`[$list[0]->prop] = $values;`) may be the object of a tracked receiver
             if ($this->context->hasPropertyOverrideOfAnyReceiver($property->getName())) {
-                $properties = self::getCandidateProperties($this->code_base, $this->context, $expr_node, $property);
+                $candidates = PropertyWrites::getCandidates($this->code_base, $this->context, $expr_node, $property->getName());
                 // (In a scope of its own: see visitProp())
                 $this->context = $this->context->withClonedScope();
-                PropertyWrites::widenReceiversAfterWriteThroughUntrackedReceiver(
-                    $this->code_base,
-                    $this->context,
-                    $expr_node,
-                    $property->getName(),
-                    self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $element_type, false)
-                );
+                if (\count($candidates) > 1) {
+                    // Each tracked receiver gets the types of the properties of the classes that it may be
+                    PropertyWrites::widenReceiversAfterWriteThroughUntrackedReceiver(
+                        $this->code_base,
+                        $this->context,
+                        $expr_node,
+                        $property->getName(),
+                        null,
+                        $this->getTypesStoredInCandidatePropertiesOfUntrackedReceiver(\array_column($candidates, 0), \array_column($candidates, 1), $element_type)
+                    );
+                } else {
+                    PropertyWrites::widenReceiversAfterWriteThroughUntrackedReceiver(
+                        $this->code_base,
+                        $this->context,
+                        $expr_node,
+                        $property->getName(),
+                        self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $candidates ? \array_column($candidates, 1) : [$property], $element_type, false)
+                    );
+                }
             }
             return;
         }

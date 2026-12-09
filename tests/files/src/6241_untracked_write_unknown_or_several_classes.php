@@ -22,6 +22,27 @@ class Quote
     public ?array $groups = null;
 }
 
+class PriorityQuote extends Quote
+{
+}
+
+/** @template T */
+class TemplateQuote extends Quote
+{
+    /** @var ?array<int,T> */
+    public ?array $quantities = null;
+}
+
+class Ticket
+{
+    public ?int $note = null;
+}
+
+class Ledger
+{
+    public ?\ArrayObject $quantities = null;
+}
+
 class Draft
 {
     /** @var ?list<int> */
@@ -70,6 +91,7 @@ interface Archivable
 
 function takesString(string $s): void {}
 function takesArray(array $a): void {}
+function takesArrayObject(\ArrayObject $o): void {}
 
 // The property of the target is not found: it may be $order->note
 function destructureIntoUnknownVariable(Order $order, $anything, array $values, string $s): void
@@ -134,7 +156,7 @@ function destructureIntoUndeclaredProperty(Order $order, Archivable $archivable,
 }
 
 // A receiver that may be an instance of several classes with the property: $order->quantities is an array after the write,
-// of the type of any of them
+// of the type of the property of the classes that $order may be
 /** @param list<Order|Quote> $rows */
 function appendThroughElement(Order $order, array $rows): void
 {
@@ -165,13 +187,30 @@ function appendWithNonNullableType(Order $order, array $rows): void
     takesArray($order->quantities);  // not reported
 }
 
-// What is stored in the property of one of the classes is not known: what was inferred is forgotten
+// (The property of a subclass that is inherited from the class of $quote)
+/** @param list<Order|PriorityQuote> $rows */
+function appendWithInheritedProperty(Quote $quote, array $rows): void
+{
+    $quote->quantities = [];
+    $rows[0]->quantities[] = 1;
+    takesArray($quote->quantities);  // not reported
+}
+
+// A class that $order cannot be (Order and Ledger are unrelated classes) does not give its type to $order->quantities
+/** @param list<Order|Ledger> $rows */
+function appendWithUnrelatedClass(Order $order, array $rows): void
+{
+    $order->quantities = [];
+    $rows[0]->quantities[] = 1;
+    takesArrayObject($order->quantities);  // reported
+}
+
 /** @param list<Order|LegacyOrder> $rows */
 function appendWithUntypedProperty(Order $order, array $rows): void
 {
     $order->quantities = [];
     $rows[0]->quantities[] = 1;
-    takesArray($order->quantities);  // reported
+    takesArray($order->quantities);  // not reported
 }
 
 /** @param list<Order|LazyOrder> $rows */
@@ -179,15 +218,26 @@ function appendWithMagicProperty(Order $order, array $rows): void
 {
     $order->quantities = [];
     $rows[0]->quantities[] = 1;
-    takesArray($order->quantities);  // reported
+    takesArray($order->quantities);  // not reported
 }
 
+// What is stored in the property of a class that the receiver may be is not known: what was inferred is forgotten
 /** @param list<Order|Batch<int>> $rows */
-function appendWithTemplateType(Order $order, array $rows): void
+function appendWithTemplateType(Order $order, Batch $batch, array $rows): void
 {
     $order->quantities = [];
+    $batch->quantities = [];
     $rows[0]->quantities[] = 1;
-    takesArray($order->quantities);  // reported
+    takesArray($order->quantities);  // not reported
+    takesArray($batch->quantities);  // reported
+}
+
+/** @param list<Order|TemplateQuote<int>> $rows */
+function appendWithTemplateTypeOfSubclass(Quote $quote, array $rows): void
+{
+    $quote->quantities = [];
+    $rows[0]->quantities[] = 1;
+    takesArray($quote->quantities);  // reported
 }
 
 /** @param list<Order|Customer> $rows */
@@ -196,6 +246,18 @@ function appendWithOneClassWithProperty(Order $order, array $rows): void
     $order->quantities = [];
     $rows[0]->quantities[] = 1;
     takesArray($order->quantities);  // not reported
+}
+
+// An assignment of a value that only some of the classes accept
+/** @param list<Order|Ticket> $rows */
+function assignValueOfOneClass(Order $order, array $rows, string $s): void
+{
+    $order->note = $s;
+    $rows[0]->note = 'x';
+    takesString($order->note);  // not reported
+    $order->note = $s;
+    [$rows[0]->note] = ['x'];
+    takesString($order->note);  // not reported
 }
 
 /** @param list<Order|Quote> $rows */
@@ -214,6 +276,15 @@ function sortThroughOtherVariable(Order $order, $other): void
     // @phan-suppress-next-line PhanTypeMismatchArgumentNullableInternal
     sort($other->quantities);
     takesArray($order->quantities);  // not reported
+}
+
+/** @param Order|Ledger $other */
+function sortThroughOtherVariableOfUnrelatedClasses(Order $order, $other): void
+{
+    $order->quantities = [2, 1];
+    // @phan-suppress-next-line PhanTypeMismatchArgumentNullableInternal, PhanPartialTypeMismatchArgumentInternal
+    sort($other->quantities);
+    takesArrayObject($order->quantities);  // reported
 }
 
 // Nothing is inferred for $other->quantities itself after the call: a read gives the type of the property of one of the classes
