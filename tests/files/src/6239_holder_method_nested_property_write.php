@@ -360,3 +360,31 @@ final class PrivateLabelCar
         return $this->label;
     }
 }
+
+// A private static property of the class of the method is not used for `$this->engine->label`: the property of the object is written
+class StaticLabelHolder
+{
+    private static ?string $label = null;
+    /** @var ?StaticLabelHolder */
+    public $engine;
+
+    public function clearEngineLabel(): void
+    {
+        if ($this->engine !== null) {
+            $this->engine->label = null;
+        }
+    }
+}
+
+class InstanceLabelHolder extends StaticLabelHolder
+{
+    public ?string $label = null;
+
+    public function subclass(string $s): void
+    {
+        $this->engine = new self();
+        $this->engine->label = $s;
+        $this->clearEngineLabel();
+        takesString($this->engine->label);  // reported
+    }
+}

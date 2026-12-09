@@ -22,3 +22,5 @@
 %s:329 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->engine->label of type ?string but \NS6239\takesString() takes string defined at %s:28 (expected type to be non-nullable)
 %s:338 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $holder->engine->label of type ?string but \NS6239\takesString() takes string defined at %s:28 (expected type to be non-nullable)
 %s:359 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->engine->label of type ?string but \NS6239\takesString() takes string defined at %s:28 (expected type to be non-nullable)
+%s:374 PhanAccessPropertyStaticAsNonStatic Accessing static property \NS6239\StaticLabelHolder::$label as non static
+%s:388 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->engine->label of type ?string but \NS6239\takesString() takes string defined at %s:28 (expected type to be non-nullable)

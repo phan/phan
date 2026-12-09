@@ -5110,8 +5110,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * The property that `$object->$name` is in the scope of the class $scope_class_fqsen (null outside of a class) for an object
-     * of the class $class: the private property of the class in scope if that class declares one and $class is that class or extends it,
-     * and the property of $class otherwise. (In a method of a class with `private $label`, `$this->engine->label` is that property
+     * of the class $class: the private property of the class in scope if that class declares one and $class is that class or extends it
+     * (not a static one, which PHP does not use for `$object->$name`), and the property of $class otherwise.
+     * (In a method of a class with `private $label`, `$this->engine->label` is that property
      * also for an instance of a subclass that declares its own `$label`.)
      * @return ?string the defining FQSEN of the property ('' for a property that $class does not declare), or null if it is not known
      */
@@ -5123,7 +5124,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if ($scope_class->hasPropertyWithName($this->code_base, $name)) {
                     $property = $scope_class->getPropertyByName($this->code_base, $name);
                     // (A private property that a trait declares is declared by the class that uses the trait)
-                    if ($property->isPrivate() && $property->getDefiningFQSEN()->getFullyQualifiedClassName() === $scope_class_fqsen
+                    if ($property->isPrivate() && !$property->isStatic() && $property->getDefiningFQSEN()->getFullyQualifiedClassName() === $scope_class_fqsen
                         && ($class === $scope_class || $class->getFQSEN()->asType()->asExpandedTypes($this->code_base)->hasType($scope_class_fqsen->asType()))) {
                         return (string)$property->getDefiningFQSEN();
                     }
@@ -5367,6 +5368,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 return $property->getDefiningFQSEN()->getFullyQualifiedClassName() !== $method_class_fqsen;
             }
             // A private property of the class that declares the method, when $class declares a property with that name that is not private.
+            // (Not a static one: PHP does not use it for `$this->name`)
             if ($method_class_fqsen === $class->getFQSEN() || !$this->code_base->hasClassWithFQSEN($method_class_fqsen)) {
                 return false;
             }
@@ -5375,7 +5377,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 return false;
             }
             $property_of_method_class = $method_class->getPropertyByName($this->code_base, $name);
-            return $property_of_method_class->isPrivate() && $property_of_method_class->getDefiningFQSEN() !== $property->getDefiningFQSEN();
+            return $property_of_method_class->isPrivate() && !$property_of_method_class->isStatic()
+                && $property_of_method_class->getDefiningFQSEN() !== $property->getDefiningFQSEN();
         } catch (Exception) {
             return false;
         }
