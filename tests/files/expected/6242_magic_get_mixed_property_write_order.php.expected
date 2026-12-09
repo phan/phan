@@ -1,0 +1,24 @@
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $list - it has union type mixed
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $none - it has union type mixed
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $nullable - it has union type mixed
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $scalar - it has union type mixed
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $none - it has union type mixed
+%s:33 PhanDebugAnnotation @phan-debug-var requested for variable $nullable - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $appended - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $by_ref - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $coalesce - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $concat - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $destructured - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $foreach_value - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $increment - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $matches - it has union type mixed
+%s:63 PhanDebugAnnotation @phan-debug-var requested for variable $offset - it has union type mixed
+%s:74 PhanDebugAnnotation @phan-debug-var requested for variable $own - it has union type mixed
+%s:101 PhanDebugAnnotation @phan-debug-var requested for variable $native - it has union type mixed(real=mixed)
+%s:101 PhanDebugAnnotation @phan-debug-var requested for variable $nullable - it has union type ?mixed
+%s:101 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)
+%s:132 PhanTypeMismatchForeach ?int passed to foreach instead of array
+%s:135 PhanTypeMismatchForeach int passed to foreach instead of array
+%s:139 PhanDebugAnnotation @phan-debug-var requested for variable $length - it has union type int|string
+%s:139 PhanDebugAnnotation @phan-debug-var requested for variable $non_null - it has union type non-null-mixed|null
+%s:154 PhanUndeclaredMethod Call to undeclared method \NS6242\Thing::missing
