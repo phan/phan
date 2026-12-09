@@ -1274,6 +1274,11 @@ final class EmptyUnionType extends UnionType
         return $this;
     }
 
+    public function withoutNonNullableDuplicates(): UnionType
+    {
+        return $this;
+    }
+
     public function asSignatureUnionType(): UnionType {
         return $this;
     }

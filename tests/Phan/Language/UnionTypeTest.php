@@ -14,6 +14,7 @@ use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableType;
+use Phan\Language\Type\ClosureDeclarationType;
 use Phan\Language\Type\ClosureType;
 use Phan\Language\Type\FalseType;
 use Phan\Language\Type\FloatType;
@@ -391,6 +392,77 @@ final class UnionTypeTest extends TestBase
         $this->assertSame('?object', (string)$new_union_type);
         $type_set = $new_union_type->getTypeSet();
         $this->assertSame(ObjectType::instance(true), \reset($type_set));
+    }
+
+    public function testNormalizeWithMixed(): void
+    {
+        // The types next to mixed are not made nullable, but `T` next to `?T` is dropped
+        $this->assertSame('?string|mixed', (string)self::makePHPDocUnionType('?string|mixed|string')->asNormalizedTypes());
+        $this->assertSame("'a'|?string|mixed", (string)self::makePHPDocUnionType("'a'|?string|mixed")->asNormalizedTypes());
+    }
+
+    /** @return list<array{0:string,1:string}> */
+    public static function withoutNonNullableDuplicatesProvider(): array
+    {
+        return [
+            ['?string|string', '?string'],
+            ['?\ArrayObject|\ArrayObject', '?\ArrayObject'],
+            ["?'a'|'a'", "?'a'"],
+            ['?list<int>|list<int>', '?list<int>'],
+            // Types that are not the same object as an equal type after withIsNullable()
+            ['?\Closure(int):void|\Closure(int):void', '?Closure(int):void'],
+            ['?callable(int):void|callable(int):void', '?callable(int):void'],
+            ['?class-string<\stdClass>|class-string<\stdClass>', '?class-string<\stdClass>'],
+            ['?\Closure(int):void|\Closure(string):void', '?Closure(int):void|Closure(string):void'],
+            ['?\Closure(int):void|callable(int):void', '?Closure(int):void|callable(int):void'],
+            ['?array<string,int>|array<string,int>', '?array<string,int>'],
+            ['?int|int|string', '?int|string'],
+            ['?int|int|mixed', '?int|mixed'],
+            ['?int|?string|int|string', '?int|?string'],
+            ['?int', '?int'],
+            ['int|null', 'int|null'],
+            ['?\Exception|\RuntimeException', '?\Exception|\RuntimeException'],
+            ['?list<int>|list<?int>', '?list<int>|list<?int>'],
+        ];
+    }
+
+    /**
+     * @dataProvider withoutNonNullableDuplicatesProvider
+     */
+    public function testWithoutNonNullableDuplicates(string $type_string, string $expected): void
+    {
+        $this->assertSame($expected, (string)self::makePHPDocUnionType($type_string)->withoutNonNullableDuplicates());
+    }
+
+    public function testWithoutNonNullableDuplicatesInRealTypeSet(): void
+    {
+        $union_type = UnionType::fromFullyQualifiedRealString('?int|int|string')->withoutNonNullableDuplicates();
+        $this->assertSame('?int|string', (string)$union_type);
+        $this->assertSame('?int|string', (string)$union_type->getRealUnionType());
+        $union_type = UnionType::fromFullyQualifiedPHPDocAndRealString('?int|int', 'int|null')->withoutNonNullableDuplicates();
+        $this->assertSame('?int', (string)$union_type);
+        $this->assertSame('int|null', (string)$union_type->getRealUnionType());
+    }
+
+    public function testWithoutNonNullableDuplicatesOfTypesThatAreNotTheSameObject(): void
+    {
+        $void = VoidType::instance(false)->asPHPDocUnionType();
+        $nullable = new ClosureDeclarationType(new Context(), [], $void, false, true);
+        $copy = new ClosureDeclarationType(new Context(), [], $void, false, false);
+        $other_copy = new ClosureDeclarationType(new Context(), [], $void, false, false);
+        $by_reference = new ClosureDeclarationType(new Context(), [], $void, true, false);
+        // Every copy of the non-nullable signature is dropped
+        $this->assertSame([$nullable], UnionType::of([$nullable, $copy, $other_copy])->withoutNonNullableDuplicates()->getTypeSet());
+        // A signature that returns a reference is written the same way, but it is another type
+        $this->assertSame([$nullable, $by_reference], UnionType::of([$nullable, $by_reference])->withoutNonNullableDuplicates()->getTypeSet());
+
+        // Array shapes are compared by identity: the second one differs in the real type of its field
+        $int = IntType::instance(false);
+        $nullable_shape = ArrayShapeType::fromFieldTypes(['a' => $int->asPHPDocUnionType()], true);
+        $shape = ArrayShapeType::fromFieldTypes(['a' => $int->asPHPDocUnionType()], false);
+        $shape_with_real_field = ArrayShapeType::fromFieldTypes(['a' => $int->asRealUnionType()], false);
+        $this->assertSame([$nullable_shape], UnionType::of([$nullable_shape, $shape])->withoutNonNullableDuplicates()->getTypeSet());
+        $this->assertSame([$nullable_shape, $shape_with_real_field], UnionType::of([$nullable_shape, $shape_with_real_field])->withoutNonNullableDuplicates()->getTypeSet());
     }
 
     /**

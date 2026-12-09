@@ -5404,7 +5404,12 @@ class UnionType implements Serializable, Stringable
                     $new_types[] = $type->withIsNullable(true);
                 }
             }
-            $builder = new UnionTypeBuilder(self::getUniqueTypes($new_types));
+            $new_types = self::getUniqueTypes($new_types);
+            if ($has_mixed) {
+                // The types next to mixed are not made nullable, so drop `T` next to `?T` here (`?T|T|mixed` is `?T|mixed`)
+                $new_types = self::typeSetWithoutNonNullableDuplicates($new_types);
+            }
+            $builder = new UnionTypeBuilder($new_types);
         } else {
             $builder = new UnionTypeBuilder($type_set);
         }
@@ -5468,6 +5473,83 @@ class UnionType implements Serializable, Stringable
             return null;
         }
         return self::getUniqueTypes(\array_merge([MixedType::instance(false)], $other_types));
+    }
+
+    /**
+     * Returns this union type without each type whose nullable form is also in it, in the phpdoc and the real type set:
+     * `?T|T` becomes `?T`. The strict type checks report the `T` next to `?T` as a partial mismatch,
+     * where `?T` alone is reported as a nullable mismatch.
+     *
+     * Unlike asNormalizedTypes(), this leaves `T|null` as it is (the strict type checks report that as possibly null),
+     * and a type next to the nullable form of another type, such as `?Base|Child`.
+     */
+    public function withoutNonNullableDuplicates(): UnionType
+    {
+        $type_set = self::typeSetWithoutNonNullableDuplicates($this->type_set);
+        $real_type_set = self::typeSetWithoutNonNullableDuplicates($this->real_type_set);
+        if ($type_set === $this->type_set && $real_type_set === $this->real_type_set) {
+            return $this;
+        }
+        return UnionType::ofUnique($type_set, $real_type_set);
+    }
+
+    /**
+     * @param list<Type> $type_set
+     * @return list<Type> $type_set without each type whose nullable form is also in $type_set
+     */
+    private static function typeSetWithoutNonNullableDuplicates(array $type_set): array
+    {
+        if (\count($type_set) < 2) {
+            return $type_set;
+        }
+        $result = $type_set;
+        foreach ($type_set as $type) {
+            if (!$type->isNullableLabeled()) {
+                continue;
+            }
+            $non_nullable_type = $type->withIsNullable(false);
+            // (null and void are their own non-nullable form)
+            if ($non_nullable_type !== $type) {
+                $i = \array_search($non_nullable_type, $result, true);
+                if ($i !== false) {
+                    unset($result[$i]);
+                }
+                foreach (self::getKeysOfEqualTypes($result, $non_nullable_type) as $i) {
+                    unset($result[$i]);
+                }
+            }
+        }
+        return \count($result) === \count($type_set) ? $type_set : \array_values($result);
+    }
+
+    /**
+     * Not every type is the same object as an equal type: withIsNullable() returns a new object
+     * for `Closure(int):void`, `callable(int):void` and `class-string<T>`, and a type set can hold several of them.
+     * (Other types are compared by identity only: array shapes that are written the same way can differ in the real types of their fields.)
+     *
+     * @param array<int,Type> $type_set
+     * @return list<int> the keys of the non-nullable types that are equal to $type, which is one of the types above
+     */
+    private static function getKeysOfEqualTypes(array $type_set, Type $type): array
+    {
+        $is_function_like = $type instanceof FunctionLikeDeclarationType;
+        if (!$is_function_like && !($type instanceof ClassStringType)) {
+            return [];
+        }
+        $class = \get_class($type);
+        $string = $type->__toString();
+        $keys = [];
+        foreach ($type_set as $i => $other_type) {
+            if (\get_class($other_type) !== $class || $other_type->isNullableLabeled() || $other_type->__toString() !== $string) {
+                continue;
+            }
+            // (The string of a signature does not say whether it returns a reference)
+            if ($is_function_like && $other_type instanceof FunctionLikeDeclarationType && $other_type->returnsRef() !== $type->returnsRef()) {
+                continue;
+            }
+            $keys[] = $i;
+        }
+        return $keys;
     }
 
     /**
@@ -5699,7 +5781,7 @@ class UnionType implements Serializable, Stringable
                         $new_field_types[$key] = $mixed;
                     } else {
                         // No array of this union type has the key if $element_types is empty: the field is possibly undefined
-                        $new_field_types[$key] = $field_type->withUnionType($element_types)->withIsPossiblyUndefined(true);
+                        $new_field_types[$key] = $field_type->withUnionType($element_types)->withoutNonNullableDuplicates()->withIsPossiblyUndefined(true);
                     }
                 }
             }
