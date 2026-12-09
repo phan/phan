@@ -22,3 +22,8 @@
 %s:139 PhanDebugAnnotation @phan-debug-var requested for variable $length - it has union type int|string
 %s:139 PhanDebugAnnotation @phan-debug-var requested for variable $non_null - it has union type non-null-mixed|null
 %s:154 PhanUndeclaredMethod Call to undeclared method \NS6242\Thing::missing
+%s:177 PhanDebugAnnotation @phan-debug-var requested for variable $keyed - it has union type mixed
+%s:177 PhanDebugAnnotation @phan-debug-var requested for variable $list_call - it has union type mixed
+%s:177 PhanDebugAnnotation @phan-debug-var requested for variable $listed - it has union type mixed
+%s:177 PhanDebugAnnotation @phan-debug-var requested for variable $looped - it has union type mixed
+%s:177 PhanDebugAnnotation @phan-debug-var requested for variable $unknown - it has union type (empty union type)

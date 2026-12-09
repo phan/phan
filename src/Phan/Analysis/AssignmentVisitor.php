@@ -753,6 +753,10 @@ class AssignmentVisitor extends AnalysisVisitor
         UnionType $element_type,
         Node|float|int|null|string $node
     ): void {
+        if ($element instanceof Property && self::isUndeclaredPropertyWithMixedOrUnknownMagicGetType($this->code_base, $element)) {
+            // A destructuring assignment does not replace the type of __get() either (see addTypesToProperty())
+            return;
+        }
         // Let the caller warn about possibly undefined offsets, e.g. ['field' => $value] = ...
         // TODO: Convert real types to nullable?
         $element_type = $element_type->withIsPossiblyUndefined(false);

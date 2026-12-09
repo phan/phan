@@ -154,3 +154,26 @@ class ThingHolder extends Input {
         $this->thing->missing();  // reported: the type assigned to a property of $this is tracked in the scope
     }
 }
+
+// A destructuring assignment to a property that a write before it created does not replace the type either
+function writeThenDestructure(Input $in, UnknownType $u): void {
+    $in->listed = 1;
+    [$in->listed] = [null];
+    $in->keyed = 1;
+    ['k' => $in->keyed] = ['k' => 'x'];
+    $in->listCall = 1;
+    list($in->listCall) = [null];
+    $in->looped = 1;
+    foreach ([[null]] as [$in->looped]) {
+    }
+    $u->listed = 1;
+    [$u->listed] = [null];
+}
+function readAfterDestructure(Input $in, UnknownType $u): void {
+    $listed = $in->listed;
+    $keyed = $in->keyed;
+    $list_call = $in->listCall;
+    $looped = $in->looped;
+    $unknown = $u->listed;
+    '@phan-debug-var $listed, $keyed, $list_call, $looped, $unknown';  // mixed, and unknown (not null, 'x', null, null, null)
+}
