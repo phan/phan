@@ -1800,7 +1800,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     /**
      * After a loop that may not run, with `$x->prop`, `$this->prop` or a static property as its key or value: the type of the property merged from the branches
      * (`'x'|?string`) is normalized (`?'x'|?string`), so that a non-null member does not hide that the property may be null.
-     * (Also for the elements of `[$x->a, $x->b]`.) For other targets that are properties (`$x->prop['k']`, `$x->$name` with a name that is not known), what was inferred is forgotten.
+     * (Also for the elements of `[$x->a, $x->b]` and for `$x->prop[]`.) A target through a receiver that is not tracked (`$list[0]->prop`,
+     * `${$name}->prop`) is left to the assignment in the loop, which widened the receivers that may be the same object.
+     * For other targets that are properties (`$x->$name` with a name that is not known, a static property that is not known),
+     * what was inferred for them is forgotten.
      */
     private static function withNormalizedTypeOfLoopTargetProperty(CodeBase $code_base, Context $context, Node|string|int|float|null $node): Context
     {
@@ -1840,9 +1843,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 $type = $context->getVariablePropertyIfOverridden($variable_name, $property_name);
                 return $type !== null ? $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $type->asNormalizedTypes()) : $context;
             }
-            if ($expr->kind === ast\AST_VAR) {
-                return $context;
-            }
+            // A receiver that is not tracked: nothing is inferred for the target itself, and the assignment in the loop already widened
+            // the receivers that may be the same object. A read normalizes their merged types (Context::getVariablePropertyIfOverridden(),
+            // getThisPropertyIfOverridden())
+            return $context;
         }
         if ($node->kind === ast\AST_STATIC_PROP) {
             $key = PropertyWrites::getStaticPropertyKey($code_base, $context, $node);

@@ -1871,7 +1871,76 @@ class Context extends FileRef
      */
     public function widenPropertyOverridesOfOtherReceiversInPlace(CodeBase $code_base, string $receiver, string $property_name, ?UnionType $written_type): void
     {
-        $receiver_type = $this->getTypeOfReceiver($receiver);
+        $this->widenPropertyOverridesOfReceiversInPlace($code_base, $this->getTypeOfReceiver($receiver), $receiver, $property_name, $written_type);
+    }
+
+    /**
+     * A write to `->$property_name` of a receiver that is not tracked (`$list[0]->prop`, `$x->getA()->prop`: see PropertyWrites::getReceiverKey())
+     * may write the object that a tracked receiver refers to. Modifies this context as widenPropertyOverridesOfOtherReceiversInPlace() does,
+     * for each tracked receiver that may be an object of the type $receiver_type (any object if it is null: see mayBeSameObject()).
+     * The caller checks hasPropertyOverrideOfAnyReceiver() first, before it computes the type of the receiver.
+     */
+    public function widenPropertyOverridesOfReceiversOfTypeInPlace(CodeBase $code_base, ?UnionType $receiver_type, string $property_name, ?UnionType $written_type): void
+    {
+        $this->widenPropertyOverridesOfReceiversInPlace($code_base, $receiver_type, null, $property_name, $written_type);
+    }
+
+    /**
+     * As widenPropertyOverridesOfOtherReceiversInPlace(), for a receiver $receiver that may be an instance of several classes with the property:
+     * each other receiver gets the types of the properties of the classes that it may be (see getTypeWrittenByCandidates()).
+     * @param non-empty-list<array{0:UnionType,1:?UnionType}> $written_types_of_candidates each class with the property that $receiver
+     *        may be an instance of (as a type), with the type of its property after the write (null if not known)
+     */
+    public function widenPropertyOverridesOfOtherReceiversPerClassInPlace(CodeBase $code_base, string $receiver, string $property_name, array $written_types_of_candidates): void
+    {
+        $this->widenPropertyOverridesOfReceiversInPlace($code_base, $this->getTypeOfReceiver($receiver), $receiver, $property_name, null, $written_types_of_candidates);
+    }
+
+    /**
+     * As widenPropertyOverridesOfReceiversOfTypeInPlace(), for a receiver that is not tracked that may be an instance of several classes
+     * with the property: each tracked receiver gets the types of the properties of the classes that it may be (see getTypeWrittenByCandidates()).
+     * @param non-empty-list<array{0:UnionType,1:?UnionType}> $written_types_of_candidates each class with the property that the receiver
+     *        may be an instance of (as a type), with the type of its property after the write (null if not known)
+     */
+    public function widenPropertyOverridesOfReceiversOfTypePerClassInPlace(CodeBase $code_base, ?UnionType $receiver_type, string $property_name, array $written_types_of_candidates): void
+    {
+        $this->widenPropertyOverridesOfReceiversInPlace($code_base, $receiver_type, null, $property_name, null, $written_types_of_candidates);
+    }
+
+    /**
+     * Returns true if a type is inferred in this scope for the property $property_name of a receiver (`$this`, a variable,
+     * or a property that is a receiver: see PropertyWrites::getReceiverKey()): see widenPropertyOverridesOfReceiversOfTypeInPlace()
+     */
+    public function hasPropertyOverrideOfAnyReceiver(string $property_name): bool
+    {
+        // (Without building the combined map of a branch. A variable of a parent scope that the branch replaced is checked too:
+        // then the caller finds nothing to widen)
+        foreach ($this->scope->getVariableMapsInnermostFirst() as $variable_map) {
+            foreach ($variable_map as $variable_name => $variable) {
+                $variable_name = (string)$variable_name;
+                if ($variable_name !== self::VAR_NAME_THIS_PROPERTIES
+                    && !(\str_starts_with($variable_name, "phan\0\$") && \str_ends_with($variable_name, '->properties'))) {
+                    continue;
+                }
+                foreach ($variable->getUnionType()->getTypeSet() as $type) {
+                    if ($type instanceof ArrayShapeType && \array_key_exists($property_name, $type->getFieldTypes())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param ?UnionType $receiver_type the type of the written receiver (null if not known)
+     * @param ?string $except_receiver the written receiver if it is tracked: what is inferred for it is set by the caller
+     * @param ?non-empty-list<array{0:UnionType,1:?UnionType}> $written_types_of_candidates for a written receiver that may be an instance
+     *        of several classes with the property: used instead of $written_type (see getTypeWrittenByCandidates())
+     * @see widenPropertyOverridesOfOtherReceiversInPlace()
+     */
+    private function widenPropertyOverridesOfReceiversInPlace(CodeBase $code_base, ?UnionType $receiver_type, ?string $except_receiver, string $property_name, ?UnionType $written_type, ?array $written_types_of_candidates = null): void
+    {
         foreach ($this->scope->getVariableMap() as $variable_name => $_) {
             $variable_name = (string)$variable_name;
             if ($variable_name === self::VAR_NAME_THIS_PROPERTIES) {
@@ -1881,10 +1950,11 @@ class Context extends FileRef
             } else {
                 continue;
             }
-            if ($other === $receiver) {
+            if ($other === $except_receiver) {
                 continue;
             }
-            if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $this->getTypeOfReceiver($other))) {
+            $type_of_other = $this->getTypeOfReceiver($other);
+            if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $type_of_other)) {
                 continue;
             }
             // (What is inferred for the properties of `$other->a` may have been forgotten in this loop, after `$other` was widened)
@@ -1895,10 +1965,13 @@ class Context extends FileRef
                 // Nothing is inferred about this property of $other
                 continue;
             }
-            if ($written_type !== null) {
+            $written_type_of_other = $written_types_of_candidates !== null
+                ? self::getTypeWrittenByCandidates($code_base, $written_types_of_candidates, $type_of_other)
+                : $written_type;
+            if ($written_type_of_other !== null) {
                 $old_type = $other === 'this' ? $this->getThisPropertyIfOverridden($property_name) : $this->getVariablePropertyIfOverridden($other, $property_name);
                 if ($old_type !== null) {
-                    $this->setPropertyTypeInPlace($other, $property_name, $old_type->withUnionType($written_type)->asNormalizedTypes());
+                    $this->setPropertyTypeInPlace($other, $property_name, $old_type->withUnionType($written_type_of_other)->asNormalizedTypes());
                     continue;
                 }
             }
@@ -1929,6 +2002,30 @@ class Context extends FileRef
         $name = \substr($receiver, $pos + 2);
         $parent = \substr($receiver, 0, $pos);
         return $parent === 'this' ? $this->getThisPropertyIfOverridden($name) : $this->getVariablePropertyIfOverridden($parent, $name);
+    }
+
+    /**
+     * The type that a write through a receiver that may be an instance of several classes with the property gives to that property
+     * of another receiver whose type is $type_of_other (that may be the written object): the union of the types after the write
+     * of the classes that it may be (the other classes do not contribute). Null (what was inferred is forgotten) if that is not known
+     * for one of them, or if it may be none of them (the written object may still be its object as an instance of another type
+     * of the written receiver, such as an interface without the property).
+     * @param non-empty-list<array{0:UnionType,1:?UnionType}> $written_types_of_candidates
+     */
+    private static function getTypeWrittenByCandidates(CodeBase $code_base, array $written_types_of_candidates, ?UnionType $type_of_other): ?UnionType
+    {
+        /** @var ?UnionType $result */
+        $result = null;
+        foreach ($written_types_of_candidates as [$class_type, $written_type]) {
+            if (!self::mayBeSameObject($code_base, $class_type, $type_of_other)) {
+                continue;
+            }
+            if ($written_type === null) {
+                return null;
+            }
+            $result = $result !== null ? $result->withUnionType($written_type) : $written_type;
+        }
+        return $result;
     }
 
     /**
@@ -2048,7 +2145,9 @@ class Context extends FileRef
                 $result = $extra;
             }
         }
-        return $result;
+        // (`?Conn` on one branch and `Conn` on another is `?Conn`, as in getThisPropertyIfOverridden().
+        // The merge of the branches may have combined the fields of the two shapes into one)
+        return $result?->withoutNonNullableDuplicates();
     }
 
     /**

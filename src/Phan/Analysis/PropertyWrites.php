@@ -40,6 +40,9 @@ use Phan\Language\UnionType;
  *     (`sort($x->prop)`): PHP throws for null, so the property is not null after the call: the declared type without null.
  *   Without null, the real type is still the declared real type (null included), so nothing is reported as "Real".
  *   If the declared type is only null, unknown or mixed, what was inferred is forgotten.
+ *   Through a receiver that may be an instance of several classes with the property (`A|B $x`, `list<A|B> $list`), each other receiver
+ *   gets the types of the properties of the classes that it may be (Context::widenPropertyOverridesOfReceiversOfTypePerClassInPlace()),
+ *   and nothing is inferred for the receiver itself.
  * - WRITE_FORGET: what was inferred is forgotten (the declared type is used), e.g. `unset($x->prop)`.
  *
  * A property whose name or class is not known (`$x->$name`, `$class::$prop`) is treated as any of the properties
@@ -86,7 +89,8 @@ final class PropertyWrites
     }
 
     /**
-     * @param array{0:string,1:?string,2:?Property,3:bool,4?:?Node} $target [receiver ('this', the name of a variable, or '' for static properties),
+     * @param array{0:?string,1:?string,2:?Property,3:bool,4?:?Node} $target [receiver ('this', the name of a variable, or '' for static properties,
+     *        or null for a receiver that is not tracked: see getTargets()),
      *        the name of the property (or the key of a static property), or null for all of them, the property if known,
      *        whether something inside the property is written (an offset of it), the node of the access `$x->prop` for an instance property]
      */
@@ -103,6 +107,10 @@ final class PropertyWrites
                 }
                 return $context->withoutStaticPropertyOverrides();
             }
+            if ($receiver === null) {
+                // (Not for a receiver that is not tracked: see getTargets())
+                return $context;
+            }
             $names = $receiver === 'this' ? $context->getThisPropertyOverrideNames() : $context->getVariablePropertyOverrideNames($receiver);
             foreach ($names as $overridden_name) {
                 $context = self::setType($context, $receiver, $overridden_name, null, $in_place);
@@ -110,10 +118,21 @@ final class PropertyWrites
             return $context;
         }
         $type_after_untracked_write = null;
+        // For a receiver that may be an instance of several classes with the property (`A|B $x`), the type after the write
+        // of the property of each of them. (Nothing is inferred for the receiver itself: a read gives the type of the property of one
+        // of the classes, and what is inferred is not changed by `instanceof B`)
+        $types_after_untracked_write_of_candidates = null;
         if ($property && $kind !== self::WRITE_FORGET) {
-            $type_after_untracked_write = $receiver === ''
-                ? self::getTypeAfterUntrackedWrite($property)
-                : self::getTypeAfterUntrackedWriteOfInstanceProperty($code_base, $context, $receiver, $name, $property, $property_node);
+            if ($receiver === '') {
+                $type_after_untracked_write = self::getTypeAfterUntrackedWrite($property);
+            } else {
+                if ($receiver !== 'this' && $property_node !== null) {
+                    $types_after_untracked_write_of_candidates = self::getTypesAfterUntrackedWriteOfCandidates($code_base, $context, $property_node, $name);
+                }
+                if ($types_after_untracked_write_of_candidates === null) {
+                    $type_after_untracked_write = self::getTypeAfterUntrackedWriteOfInstanceProperty($code_base, $context, $receiver, $name, $property, $property_node);
+                }
+            }
         }
         if ($receiver !== '') {
             if (!$in_place) {
@@ -121,12 +140,19 @@ final class PropertyWrites
             }
             // Another variable (or `$this`) may refer to the same object: it may have any value after a reference to the whole property,
             // and it is not null if it was not null after the other writes.
-            $context->widenPropertyOverridesOfOtherReceiversInPlace(
-                $code_base,
-                $receiver,
-                $name,
-                $is_inside || $kind !== self::WRITE_REFERENCE ? $type_after_untracked_write : null
-            );
+            $is_reference_to_whole = !$is_inside && $kind === self::WRITE_REFERENCE;
+            $written_type = $is_reference_to_whole ? null : $type_after_untracked_write;
+            $written_types_of_candidates = $is_reference_to_whole ? null : $types_after_untracked_write_of_candidates;
+            if ($receiver === null) {
+                // A receiver that is not tracked: nothing is inferred for it, but it may be the object of a tracked receiver of its type
+                self::widenReceiversAfterWriteThroughUntrackedReceiver($code_base, $context, $property_node?->children['expr'], $name, $written_type, $written_types_of_candidates);
+                return $context;
+            }
+            if ($written_types_of_candidates !== null) {
+                $context->widenPropertyOverridesOfOtherReceiversPerClassInPlace($code_base, $receiver, $name, $written_types_of_candidates);
+            } else {
+                $context->widenPropertyOverridesOfOtherReceiversInPlace($code_base, $receiver, $name, $written_type);
+            }
         }
         $type = null;
         if ($type_after_untracked_write !== null) {
@@ -154,6 +180,45 @@ final class PropertyWrites
             $name,
             $receiver === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($receiver, $name)
         );
+    }
+
+    /**
+     * After a write to `->$name` of the receiver expression $expr that is not tracked (`$list[0]->prop`, `$x->getA()->prop`: getReceiverKey()
+     * returns null): it may be the object of a tracked receiver, so what was inferred for its property also gets $written_type,
+     * or, for null, is forgotten (see Context::widenPropertyOverridesOfReceiversOfTypeInPlace()). Modifies $context.
+     * The caller checks Context::hasPropertyOverrideOfAnyReceiver() first.
+     * @param ?non-empty-list<array{0:UnionType,1:?UnionType}> $written_types_of_candidates for a receiver that may be an instance of several classes
+     *        with the property, each class with the type of its property after the write (see getTypesAfterUntrackedWriteOfCandidates()),
+     *        used instead of $written_type: see Context::widenPropertyOverridesOfReceiversOfTypePerClassInPlace()
+     */
+    public static function widenReceiversAfterWriteThroughUntrackedReceiver(CodeBase $code_base, Context $context, Node|string|int|float|null $expr, string $name, ?UnionType $written_type, ?array $written_types_of_candidates = null): void
+    {
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $receiver_type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false);
+        } catch (Exception) {
+            $receiver_type = null;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        if ($written_types_of_candidates !== null) {
+            $context->widenPropertyOverridesOfReceiversOfTypePerClassInPlace($code_base, $receiver_type, $name, $written_types_of_candidates);
+        } else {
+            $context->widenPropertyOverridesOfReceiversOfTypeInPlace($code_base, $receiver_type, $name, $written_type);
+        }
+    }
+
+    /**
+     * The type of the property that $property_node accesses through a receiver that is not tracked (`$list[0]->prop`) after a write inside it
+     * (`$list[0]->prop[] = $v`): PHP creates the array (or throws), so it is the declared type without null, as for the other writes inside
+     * a property (see getTypeAfterUntrackedWriteOfInstanceProperty()). Null if it is not known.
+     * (For a receiver that may be an instance of several classes with the property, see getTypeAfterUntrackedWriteOfCandidate())
+     * @param Node $property_node the access `$expr->prop` (of kind ast\AST_PROP)
+     */
+    public static function getTypeAfterWriteInsidePropertyOfUntrackedReceiver(CodeBase $code_base, Context $context, Property $property, Node $property_node): ?UnionType
+    {
+        return self::getTypeAfterUntrackedWriteOfInstanceProperty($code_base, $context, null, $property->getName(), $property, $property_node);
     }
 
     /**
@@ -214,15 +279,21 @@ final class PropertyWrites
 
     /**
      * The type of `$receiver->$name` that is not null after a write that is not tracked: the type of a read of it without what was inferred
-     * in the scope (the declared type, with the template types of the receiver, of each class that the receiver may be an instance of),
-     * without null. Null if it is not known (the declared type applies when the property is read).
+     * in the scope (the declared type, with the template types of the receiver), without null.
+     * Null if it is not known (the declared type applies when the property is read).
+     * (For a receiver that may be an instance of several classes with the property, see getTypesAfterUntrackedWriteOfCandidates())
+     * @param ?string $receiver null for a receiver that is not tracked (nothing is inferred for it)
      */
-    private static function getTypeAfterUntrackedWriteOfInstanceProperty(CodeBase $code_base, Context $context, string $receiver, string $name, Property $property, ?Node $property_node): ?UnionType
+    private static function getTypeAfterUntrackedWriteOfInstanceProperty(CodeBase $code_base, Context $context, ?string $receiver, string $name, Property $property, ?Node $property_node): ?UnionType
     {
         if ($property_node === null || self::getTypeAfterUntrackedWrite($property) === null) {
             return null;
         }
-        $context_without = $receiver === 'this' ? $context->withoutThisPropertyOverrides([$name]) : $context->withoutVariablePropertyOverrides($receiver, [$name]);
+        if ($receiver === null) {
+            $context_without = $context;
+        } else {
+            $context_without = $receiver === 'this' ? $context->withoutThisPropertyOverrides([$name]) : $context->withoutVariablePropertyOverrides($receiver, [$name]);
+        }
         $was_discarding_issues = Issue::$is_discarding_issues;
         Issue::$is_discarding_issues = true;
         try {
@@ -235,32 +306,65 @@ final class PropertyWrites
         if ($read_type->isEmpty() || $read_type->isNull() || $read_type->hasMixedOrNonEmptyMixedType()) {
             return null;
         }
-        if ($receiver !== 'this' && self::countClassesWithProperty($code_base, $context, $property_node, $name) > 1) {
-            // `A|B $x`: a read gives the type of the property of one of the classes, and what is inferred is not changed by `instanceof B`
-            return null;
-        }
         $non_null = $read_type->nonNullableClone();
         return $non_null->isEmpty() ? null : $non_null;
     }
 
     /**
-     * The number of the classes that the receiver of $property_node may be an instance of that have a property $name
+     * For a write that is not tracked through a receiver that may be an instance of several classes with the property $name
+     * (`A|B $x`, `list<A|B> $list`): each of these classes with the type of its property after the write
+     * (getTypeAfterUntrackedWriteOfCandidate()). Null for one class or none (the type of a read of the property is used then).
+     * @param Node $property_node the access `$expr->prop` (of kind ast\AST_PROP)
+     * @return ?non-empty-list<array{0:UnionType,1:?UnionType}>
      */
-    private static function countClassesWithProperty(CodeBase $code_base, Context $context, Node $property_node, string $name): int
+    private static function getTypesAfterUntrackedWriteOfCandidates(CodeBase $code_base, Context $context, Node $property_node, string $name): ?array
     {
-        $expr = $property_node->children['expr'];
+        $candidates = self::getCandidates($code_base, $context, $property_node->children['expr'], $name);
+        if (\count($candidates) < 2) {
+            return null;
+        }
+        $result = [];
+        foreach ($candidates as [$class_type, $property]) {
+            $result[] = [$class_type, self::getTypeAfterUntrackedWriteOfCandidate($code_base, $context, $property)];
+        }
+        return $result;
+    }
+
+    /**
+     * The type of the property of one of the classes that a receiver may be an instance of after a write that is not tracked:
+     * its declared type without null (getTypeAfterUntrackedWrite()). Null if that is not known: an untyped property, a type that is only
+     * null or mixed, an assignment that is intercepted (a magic property, hooks), or a template type (only a read through the receiver
+     * gives the type arguments of the class).
+     */
+    public static function getTypeAfterUntrackedWriteOfCandidate(CodeBase $code_base, Context $context, Property $property): ?UnionType
+    {
+        $type = self::getTypeAfterUntrackedWrite($property);
+        if ($type === null || $type->hasTemplateTypeRecursive()
+            || AssignmentVisitor::isAssignmentToPropertyIntercepted($code_base, $context, $property, false)) {
+            return null;
+        }
+        return $type;
+    }
+
+    /**
+     * The classes that the receiver $expr may be an instance of that have a property $name, each (as a type) with that property.
+     * For an inherited property, the class is the one of the type of the receiver, not the class that declares the property.
+     * @return list<array{0:UnionType,1:Property}>
+     */
+    public static function getCandidates(CodeBase $code_base, Context $context, Node|string|int|float|null $expr, string $name): array
+    {
         $was_discarding_issues = Issue::$is_discarding_issues;
         Issue::$is_discarding_issues = true;
         try {
-            $count = 0;
+            $result = [];
             foreach (UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr, false)->asClassList($code_base, $context) as $clazz) {
                 if ($clazz->hasPropertyWithName($code_base, $name)) {
-                    $count++;
+                    $result[] = [$clazz->getFQSEN()->asType()->asPHPDocUnionType(), $clazz->getInstancePropertyByName($code_base, $name)];
                 }
             }
-            return $count;
+            return $result;
         } catch (Exception) {
-            return 0;
+            return [];
         } finally {
             Issue::$is_discarding_issues = $was_discarding_issues;
         }
@@ -287,7 +391,7 @@ final class PropertyWrites
     }
 
     /**
-     * @return list<array{0:string,1:?string,2:?Property,3:bool,4?:?Node}> the properties that a write to $node writes (see applyToTarget())
+     * @return list<array{0:?string,1:?string,2:?Property,3:bool,4?:?Node}> the properties that a write to $node writes (see applyToTarget())
      */
     private static function getTargets(CodeBase $code_base, Context $context, Node|string|int|float|null $node, bool $is_inside = false): array
     {
@@ -323,20 +427,23 @@ final class PropertyWrites
         }
         $expr = $node->children['expr'];
         $receiver = self::getReceiverKey($code_base, $context, $expr);
-        if ($receiver === null) {
-            return [];
-        }
         $property_name = $node->children['prop'];
         if ($property_name instanceof Node) {
             // `$x->$name`: the name, if it is a known string
             $property_name = self::getKnownPropertyName($code_base, $context, $property_name);
             if ($property_name === null) {
-                return [[$receiver, null, null, $is_inside]];
+                // (For a receiver that is not tracked, what was inferred for the tracked receivers is left as it is)
+                return $receiver !== null ? [[$receiver, null, null, $is_inside]] : [];
             }
             // Look up the property as for `$x->name`
             $node = new Node(ast\AST_PROP, $node->flags, ['expr' => $expr, 'prop' => $property_name], $node->lineno);
         }
         if (!\is_string($property_name)) {
+            return [];
+        }
+        if ($receiver === null && !$context->hasPropertyOverrideOfAnyReceiver($property_name)) {
+            // A receiver that is not tracked (`$list[0]->prop`, `$x->getA()->prop`) may be the object of a tracked receiver (see applyToTarget()),
+            // which matters only if a type is inferred for a property with this name
             return [];
         }
         return [[$receiver, $property_name, self::getInstanceProperty($code_base, $context, $node), $is_inside, $node]];
