@@ -1750,6 +1750,24 @@ class Context extends FileRef
     }
 
     /**
+     * @return Context this context without what was inferred for the properties of the receiver $receiver and of the receivers below it,
+     * as in forgetPropertyOverridesOfReceiverInPlace(): a call may have changed the object (`$this->engine` in `$this->clearEngineLabel()`).
+     * The type inferred for the receiver itself is kept.
+     */
+    public function withoutPropertyOverridesOfReceiver(string $receiver): Context
+    {
+        $variable = $this->variableWithoutPropertyOverrides($receiver);
+        if (!$variable) {
+            return $this;
+        }
+        $context = $this->withScopeVariable($variable);
+        foreach ($this->getVariablePropertyOverrideNames($receiver) as $name) {
+            $context->forgetPropertyOverridesOfReceiverInPlace($receiver . '->' . $name);
+        }
+        return $context;
+    }
+
+    /**
      * Forget what is known about the methods of the variable and the types inferred for its properties, in the scope of this context:
      * the variable is assigned another value by something that adds the variable to the scope
      * (an element of `[$a, $b] = ...`, an argument that is passed by reference, the variable of a `catch`).

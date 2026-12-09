@@ -101,12 +101,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static $assigned_static_property_nodes = null;
 
     /**
-     * @var ?WeakMap<Node,array{0:array<string,bool>,1:array<string,true>}> see computeThisPropertyWritesOfNode(), by the node of the method
+     * @var ?WeakMap<Node,array{0:array<string,bool>,1:array<string,true>,2:array<string,true>}> see computeThisPropertyWritesOfNode(), by the node of the method
      */
     private static $this_property_writes = null;
 
     /**
-     * @var ?WeakMap<Clazz,array{0:array<string,?array{0:array<string,bool>,1:array<string,true>}>,1:bool}> in quick mode, which does not keep the nodes of methods:
+     * @var ?WeakMap<Clazz,array{0:array<string,?array{0:array<string,bool>,1:array<string,true>,2:array<string,true>}>,1:bool}> in quick mode, which does not keep the nodes of methods:
      * see computeThisPropertyWritesOfNode(), for the methods declared in a class, by lowercase name (null for a name that was not found in its declaration),
      * and whether its declaration was parsed again: all of its methods were then looked at (see getThisPropertyWritesOfBodyInQuickMode())
      */
@@ -4766,8 +4766,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 return;
             case ast\AST_PROP:
             case ast\AST_NULLSAFE_PROP:
-                // `$this->prop = $v`. (`$this->a->b = $v` does not assign `$this->a`)
-                if ($prop_kind === ast\AST_PROP && self::isThisNode($node->children['expr'])) {
+                // `$this->prop = $v`. (`$this->a->b = $v` does not assign `$this->a`, but changes the object in it:
+                // also collected, see computeThisPropertyWritesOfNode())
+                if ($prop_kind === ast\AST_PROP
+                    && (self::isThisNode($node->children['expr']) || self::getNameOfThisPropertyRoot($node->children['expr']) !== null)) {
                     $nodes[] = [$node, $may_assign_null];
                 }
                 return;
@@ -4801,6 +4803,31 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static function isThisNode(Node|float|int|string|null $node): bool
     {
         return $node instanceof Node && $node->kind === ast\AST_VAR && $node->children['name'] === 'this';
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     * @return ?string the name of the property `p` of `$this` (`''` for a dynamic name) if $node is `$this->p`
+     * or is reached from it through properties and offsets (`$this->p->q`, `$this->p?->q['k']`), and null otherwise
+     */
+    private static function getNameOfThisPropertyRoot(Node|float|int|string|null $node): ?string
+    {
+        while ($node instanceof Node) {
+            if ($node->kind === ast\AST_DIM) {
+                $node = $node->children['expr'];
+                continue;
+            }
+            if ($node->kind !== ast\AST_PROP && $node->kind !== ast\AST_NULLSAFE_PROP) {
+                return null;
+            }
+            $expr = $node->children['expr'];
+            if (self::isThisNode($expr)) {
+                $name = $node->children['prop'];
+                return \is_string($name) ? $name : '';
+            }
+            $node = $expr;
+        }
+        return null;
     }
 
     /** The number of methods that are looked at for the properties that a called method assigns, with the methods that it calls */
@@ -4862,7 +4889,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return;
         }
         $has_unknown_body = false;
-        $writes = $this->getThisPropertyWritesOfMethod($method, $class, $is_late_bound, $has_unknown_body);
+        $nested_writes = [];
+        $writes = $this->getThisPropertyWritesOfMethod($method, $class, $is_late_bound, $has_unknown_body, $nested_writes);
         if ($has_unknown_body) {
             // A body that runs is not known: the method, or a method that it calls on `$this`, has none,
             // or a class that extends this one can override it.
@@ -4875,6 +4903,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     $this->context = $this->context->withoutThisPropertyOverrides([$name]);
                 }
             }
+        }
+        if ($nested_writes) {
+            $this->forgetPropertyOverridesOfNestedReceivers('this', $names, $nested_writes);
         }
         if (!$writes) {
             return;
@@ -4927,7 +4958,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             return;
         }
         $has_unknown_body = false;
-        $writes = $this->getThisPropertyWritesOfMethod($method, $this->code_base->getClassByFQSEN($class_fqsen), true, $has_unknown_body);
+        $nested_writes = [];
+        $writes = $this->getThisPropertyWritesOfMethod($method, $this->code_base->getClassByFQSEN($class_fqsen), true, $has_unknown_body, $nested_writes);
         $class = $this->code_base->getClassByFQSEN($class_fqsen);
         $forgotten = [];
         // The properties that are assigned and that are not null after it: the type that was inferred, with the declared type without null
@@ -4965,6 +4997,29 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         foreach ($widened as $name => $type) {
             $this->context = $this->context->withVariablePropertySetToTypeByName($variable_name, (string)$name, $type);
         }
+        if ($nested_writes) {
+            $this->forgetPropertyOverridesOfNestedReceivers($variable_name, $names, $nested_writes);
+        }
+    }
+
+    /**
+     * After a call of a method on $holder (`this`, a variable, or a receiver such as `this->car`: see PropertyWrites::getReceiverKey()),
+     * forgets what was inferred for the properties of the objects in the properties of $holder that the method may change
+     * (`$this->engine->label = null`, `$this->engine->clearLabel()`): of the receiver `this->engine`, and of the receivers below it.
+     * The types inferred for the properties of $holder are kept: the method does not assign them.
+     *
+     * @param list<string> $names the names of the properties of $holder that have an inferred type
+     * @param non-empty-array<string,true> $nested_writes see getThisPropertyWritesOfMethod()
+     */
+    private function forgetPropertyOverridesOfNestedReceivers(string $holder, array $names, array $nested_writes): void
+    {
+        // (`$this->$name->label = $v` may change the object in any of them)
+        $any = isset($nested_writes['']);
+        foreach ($names as $name) {
+            if ($any || isset($nested_writes[$name])) {
+                $this->context = $this->context->withoutPropertyOverridesOfReceiver($holder . '->' . $name);
+            }
+        }
     }
 
     /**
@@ -4972,13 +5027,16 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * @param bool $is_late_bound whether a method that overrides $method may be the one that is called
      * @param bool $has_unknown_body set to true if $method or a method that it calls on `$this` has no body,
      * or can be overridden by a class that extends $class @phan-output-reference
+     * @param array<string,true> $nested_writes set to the names of the properties of `$this` whose objects the bodies may change,
+     * as for the return value (`$this->engine->label = $v`, `$this->engine->clearLabel()`). The key `''` is for `$this->$name->label = $v`. @phan-output-reference
      * @return array<string,bool> the names of the properties of `$this` that the body of $method assigns,
      * or that the methods that it calls on `$this` assign (also `parent::method()`, `self::method()` and `static::method()`),
      * each with whether an assignment may make the property null. The key `''` is for `$this->$name = $v`.
      */
-    private function getThisPropertyWritesOfMethod(Method $method, Clazz $class, bool $is_late_bound, bool &$has_unknown_body): array
+    private function getThisPropertyWritesOfMethod(Method $method, Clazz $class, bool $is_late_bound, bool &$has_unknown_body, array &$nested_writes = []): array
     {
         $writes = [];
+        $nested_writes = [];
         $seen = [];
         // The methods to look at, each with whether a method that overrides it may be the one that is called
         $methods = [[$method, $is_late_bound]];
@@ -5006,13 +5064,19 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 continue;
             }
             $seen[$key] = true;
-            [$direct_writes, $calls] = $body_writes;
+            [$direct_writes, $calls, $body_nested_writes] = $body_writes;
             foreach ($direct_writes as $name => $may_assign_null) {
                 $name = (string)$name;
                 if ($this->isPropertyOfOtherClass($method, $class, $name)) {
                     continue;
                 }
                 $writes[$name] = ($writes[$name] ?? false) || $may_assign_null;
+            }
+            foreach ($body_nested_writes as $name => $_) {
+                $name = (string)$name;
+                if (!$this->isPropertyOfOtherClass($method, $class, $name)) {
+                    $nested_writes[$name] = true;
+                }
             }
             foreach ($calls as $call => $_) {
                 [$kind, $method_name] = \explode(':', (string)$call, 2);
@@ -5034,7 +5098,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * @param string $body_key set to a key of the body, the same for the methods that have the same body (e.g. of a trait) @phan-output-reference
-     * @return ?array{0:array<string,bool>,1:array<string,true>} see computeThisPropertyWritesOfNode(). Null for a method without a body.
+     * @return ?array{0:array<string,bool>,1:array<string,true>,2:array<string,true>} see computeThisPropertyWritesOfNode(). Null for a method without a body.
      */
     private function getThisPropertyWritesOfBody(Method $method, string &$body_key): ?array
     {
@@ -5061,7 +5125,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * so that it is parsed again once, also for the names that it does not declare. What computeThisPropertyWritesOfNode() finds is kept, and the nodes are not.
      *
      * @param string $body_key @phan-output-reference
-     * @return ?array{0:array<string,bool>,1:array<string,true>}
+     * @return ?array{0:array<string,bool>,1:array<string,true>,2:array<string,true>}
      */
     private function getThisPropertyWritesOfBodyInQuickMode(Method $method, string &$body_key): ?array
     {
@@ -5249,38 +5313,49 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * @param Node $method_node the node of a method
-     * @return array{0:array<string,bool>,1:array<string,true>} the names of the properties of `$this` that the body assigns
+     * @return array{0:array<string,bool>,1:array<string,true>,2:array<string,true>} the names of the properties of `$this` that the body assigns
      * (`''` for a property with a dynamic name), each with whether an assignment may make the property null,
-     * and the calls of methods on `$this`: `this:name` for `$this->name()` (`this:` for `$this->$name()`), `static:name`, `self:name` and `parent:name`.
+     * the calls of methods on `$this`: `this:name` for `$this->name()` (`this:` for `$this->$name()`), `static:name`, `self:name` and `parent:name`,
+     * and the names of the properties of `$this` whose objects the body may change (`''` for a dynamic name):
+     * `$this->engine` for a write of something reached from it (`$this->engine->label = $v`, `unset($this->engine->matches[0])`)
+     * and for a call of a method on it (`$this->engine->clearLabel()`, `$this->engine->next->clearLabel()`).
      */
     private static function computeThisPropertyWritesOfNode(Node $method_node): array
     {
         $stmts_node = $method_node->children['stmts'] ?? null;
         if (!($stmts_node instanceof Node)) {
-            return [[], []];
+            return [[], [], []];
         }
         $nodes = [];
         self::collectAssignedStaticPropertyNodes($stmts_node, self::getNamesOfNonNullParameters($method_node), $nodes, ast\AST_PROP);
         $writes = [];
+        $nested_writes = [];
         foreach ($nodes as [$node, $may_assign_null]) {
+            $expr = $node->children['expr'];
+            if (!self::isThisNode($expr)) {
+                // `$this->engine->label = $v`
+                $nested_writes[(string)self::getNameOfThisPropertyRoot($expr)] = true;
+                continue;
+            }
             $name = $node->children['prop'];
             $name = \is_string($name) ? $name : '';
             $writes[$name] = ($writes[$name] ?? false) || $may_assign_null;
         }
         $calls = [];
-        self::collectCallsOnThisAndUnsetProperties($stmts_node, $writes, $calls);
-        return [$writes, $calls];
+        self::collectCallsOnThisAndUnsetProperties($stmts_node, $writes, $calls, $nested_writes);
+        return [$writes, $calls, $nested_writes];
     }
 
     /**
      * Collects the calls of methods on `$this` in $node (`$this->name()`, `self::name()`, `static::name()`, `parent::name()`)
-     * and the properties of `$this` that it unsets.
+     * and the properties of `$this` that it unsets, and the properties of `$this` whose objects it may change through a call or `unset()`.
      * (Like collectAssignedStaticPropertyNodes, not in the closures, functions and classes that are declared in $node)
      *
      * @param array<string,bool> $writes the properties found so far @phan-output-reference
      * @param array<string,true> $calls the calls found so far (see computeThisPropertyWritesOfNode)
+     * @param array<string,true> $nested_writes the properties whose objects may be changed found so far (see computeThisPropertyWritesOfNode)
      */
-    private static function collectCallsOnThisAndUnsetProperties(Node $node, array &$writes, array &$calls): void
+    private static function collectCallsOnThisAndUnsetProperties(Node $node, array &$writes, array &$calls, array &$nested_writes): void
     {
         switch ($node->kind) {
             case ast\AST_CLOSURE:
@@ -5294,6 +5369,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if (self::isThisNode($node->children['expr']) && !self::isCallableConvert($node)) {
                     // (`this:` for `$this->$name()`)
                     $calls['this:' . (\is_string($name) ? $name : '')] = true;
+                } elseif (!self::isCallableConvert($node)) {
+                    // `$this->engine->clearLabel()` may assign the properties of the object in `$this->engine` (that method is not looked at)
+                    $holder = self::getNameOfThisPropertyRoot($node->children['expr']);
+                    if ($holder !== null) {
+                        $nested_writes[$holder] = true;
+                    }
                 }
                 break;
             case ast\AST_STATIC_CALL:
@@ -5312,12 +5393,23 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if ($var instanceof Node && $var->kind === ast\AST_PROP && self::isThisNode($var->children['expr'])) {
                     $name = $var->children['prop'];
                     $writes[\is_string($name) ? $name : ''] = true;
+                    break;
+                }
+                // `unset($this->engine->label)` and `unset($this->engine->matches[0])` change the object in `$this->engine`
+                while ($var instanceof Node && $var->kind === ast\AST_DIM) {
+                    $var = $var->children['expr'];
+                }
+                if ($var instanceof Node && $var->kind === ast\AST_PROP && !self::isThisNode($var->children['expr'])) {
+                    $holder = self::getNameOfThisPropertyRoot($var->children['expr']);
+                    if ($holder !== null) {
+                        $nested_writes[$holder] = true;
+                    }
                 }
                 break;
         }
         foreach ($node->children as $child) {
             if ($child instanceof Node) {
-                self::collectCallsOnThisAndUnsetProperties($child, $writes, $calls);
+                self::collectCallsOnThisAndUnsetProperties($child, $writes, $calls, $nested_writes);
             }
         }
     }
