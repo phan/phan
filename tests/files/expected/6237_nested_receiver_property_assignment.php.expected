@@ -26,3 +26,4 @@
 %s:287 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->untyped->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
 %s:303 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $car->engine->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
 %s:308 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $car->engine->next->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:325 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $lazy->engine->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)

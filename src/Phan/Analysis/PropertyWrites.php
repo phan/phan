@@ -371,7 +371,16 @@ final class PropertyWrites
             }
             // (Each check starts with a lookup of the variable that holds the types for the receiver: cheap when nothing is inferred)
             $type = $receiver === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($receiver, $name);
-            return $type !== null ? $receiver . '->' . $name : null;
+            if ($type === null) {
+                return null;
+            }
+            // A read of a magic property or of a property with hooks may return another object each time
+            // (a condition gives such a property a type in the scope: `if ($x->a !== null)`)
+            $property = self::getInstanceProperty($code_base, $context, $expr_node);
+            if ($property !== null && AssignmentVisitor::isAssignmentToPropertyIntercepted($code_base, $context, $property, $receiver === 'this')) {
+                return null;
+            }
+            return $receiver . '->' . $name;
         }
         if ($expr_node->kind === ast\AST_STATIC_PROP && $context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES)) {
             $key = self::getStaticPropertyKey($code_base, $context, $expr_node);

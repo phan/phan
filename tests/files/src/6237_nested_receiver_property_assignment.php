@@ -307,3 +307,21 @@ function nullsafeHop(?Car $car, string $s): void
     $car?->engine->next->clearLabel();
     takesString($car->engine->next->label);  // reported
 }
+
+/** @property-read ?Engine $engine */
+final class Lazy
+{
+    public function __get(string $name): mixed
+    {
+        return $name === 'engine' ? new Engine() : null;
+    }
+}
+
+// A read of a magic property may return another object each time: it is not a receiver
+function magicReceiver(Lazy $lazy, string $s): void
+{
+    if ($lazy->engine !== null) {
+        $lazy->engine->label = $s;
+        takesString($lazy->engine->label);  // reported
+    }
+}
