@@ -3953,6 +3953,16 @@ class UnionTypeVisitor extends AnalysisVisitor
                         return $override_union_type;
                     }
                 }
+            } elseif ($expr_node instanceof Node && ($expr_node->kind === ast\AST_PROP || $expr_node->kind === ast\AST_STATIC_PROP)) {
+                // `$this->a->prop`, `$x->a->prop`, `self::$a->prop` after `$this->a = new A(); $this->a->prop = 2;` (see PropertyWrites::getReceiverKey())
+                $receiver_key = PropertyWrites::getReceiverKey($this->code_base, $this->context, $expr_node);
+                if ($receiver_key !== null) {
+                    $override_union_type = $this->context->getVariablePropertyIfOverridden($receiver_key, $property->getName());
+                    if ($override_union_type) {
+                        $this->warnIfPossiblyUndefinedProperty($node, $property->getName(), $override_union_type);
+                        return $override_union_type;
+                    }
+                }
             }
 
             // Check for narrowed static property types (e.g., after `if (self::$prop !== null)`)

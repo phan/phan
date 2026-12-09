@@ -376,6 +376,7 @@ Bug fixes:
 - `isset($x['a'][$i])` now shows that `$x` is defined in the guarded code also when the type of `$x` is unknown, fixing false positive `PhanPossiblyUndeclaredVariable`.
 - An assignment no longer changes the type of a property with a declared type (native, `@var` or `@property`) outside the assigning function unless `track_all_inferred_types` is enabled, so results no longer depend on file order or `-j`.
 - `isset($obj->prop)` and `if ($obj->prop)` now narrow `$obj->prop` for any variable `$obj`, and `$obj->prop` has the assigned type after an assignment in the same function, as for `$this->prop`.
+- A property of a property (`$this->client->member`, `$x->client->member`, `self::$instance->id`) now has the assigned type after an assignment in the same function, until the receiver changes. The receiver (`$this->client`) must itself have been assigned or checked in the function.
 - After a call of a method that may assign null to a nullable property, infer `?T` for the property, so passing it to a non-nullable parameter is reported.
 - A write to a typed property that is not tracked precisely (by reference or through an offset) no longer keeps the previously inferred type: it gets the declared type, without null when the write guarantees it. Calls widen the static properties that their bodies assign.
 - `ClassName::$prop` now has the type inferred from assignments and conditions in the scope, as `self::$prop` does, fixing false positives such as `PhanTypeMismatchReturnNullable`.

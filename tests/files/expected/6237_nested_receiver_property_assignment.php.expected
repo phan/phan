@@ -1,0 +1,22 @@
+%s:74 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->next->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:77 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->next->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:85 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:93 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:103 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:112 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:123 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->box->item->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:130 PhanTypeObjectUnsetDeclaredProperty Suspicious attempt to unset class \NS6237\Engine's property $label declared at %s:13 (This can be done, but is more commonly done for dynamic properties and Phan does not expect this)
+%s:131 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:134 PhanTypeInvalidDimOffset Invalid offset 0 of $this->spare->matches of array type array{1:'b'}
+%s:134 PhanTypeSuspiciousEcho Suspicious argument $this->spare->matches[0] of type null for an echo/print statement
+%s:142 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:146 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:155 PhanTypeMismatchArgumentReal Argument 1 ($s) is $this->spare->label of type null but \NS6237\takesString() takes string defined at %s:25
+%s:167 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:175 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:182 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:197 PhanTypeMismatchArgument Argument 1 ($i) is $this->spare->label of type null|string but \NS6237\takesInt() takes int defined at %s:26
+%s:203 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->spare->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:216 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$shared->name of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:230 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $car->engine->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:236 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $car->engine->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)

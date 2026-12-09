@@ -47,6 +47,9 @@ use Phan\Language\UnionType;
  *
  * Static properties are identified by the property that the access resolves to (its declaring FQSEN),
  * the same for `self::`, `static::`, `parent::`, a class name and a `use` alias.
+ *
+ * A property whose type is inferred in the scope (`$this->a`, `$x->a`, `self::$a`) is itself a receiver (`$this->a->b`):
+ * see getReceiverKey().
  */
 final class PropertyWrites
 {
@@ -319,11 +322,8 @@ final class PropertyWrites
             return [];
         }
         $expr = $node->children['expr'];
-        if (!$expr instanceof Node || $expr->kind !== ast\AST_VAR) {
-            return [];
-        }
-        $receiver = $expr->children['name'];
-        if (!\is_string($receiver)) {
+        $receiver = self::getReceiverKey($code_base, $context, $expr);
+        if ($receiver === null) {
             return [];
         }
         $property_name = $node->children['prop'];
@@ -348,6 +348,46 @@ final class PropertyWrites
             return [];
         }
         return [[$receiver, $property_name, self::getInstanceProperty($code_base, $context, $node), $is_inside, $node]];
+    }
+
+    /**
+     * The receiver (see applyToTarget()) for the receiver expression $expr_node of an instance property access, or null if it is not tracked:
+     * the name of a variable (`this` included), or the key of a property whose type is inferred in the scope:
+     * `this->a` for `$this->a`, `x->a` for `$x->a`, `this->a->b` for `$this->a->b`, the key of a static property for `self::$a`.
+     * What is inferred for the properties of such a receiver applies while the type inferred for it is unchanged:
+     * Context forgets it when that type is set or forgotten.
+     */
+    public static function getReceiverKey(CodeBase $code_base, Context $context, Node|string|int|float|null $expr_node): ?string
+    {
+        if (!$expr_node instanceof Node) {
+            return null;
+        }
+        if ($expr_node->kind === ast\AST_VAR) {
+            $name = $expr_node->children['name'];
+            return \is_string($name) ? $name : null;
+        }
+        if ($expr_node->kind === ast\AST_PROP) {
+            $name = $expr_node->children['prop'];
+            if (!\is_string($name)) {
+                return null;
+            }
+            $receiver = self::getReceiverKey($code_base, $context, $expr_node->children['expr']);
+            if ($receiver === null) {
+                return null;
+            }
+            // (Each check starts with a lookup of the variable that holds the types for the receiver: cheap when nothing is inferred)
+            $type = $receiver === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($receiver, $name);
+            return $type !== null ? $receiver . '->' . $name : null;
+        }
+        if ($expr_node->kind === ast\AST_STATIC_PROP && $context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES)) {
+            $key = self::getStaticPropertyKey($code_base, $context, $expr_node);
+            if ($key === null) {
+                return null;
+            }
+            $is_possibly_undefined = false;
+            return $context->getStaticPropertyIfOverridden($key, $is_possibly_undefined) !== null && !$is_possibly_undefined ? $key : null;
+        }
+        return null;
     }
 
     /**

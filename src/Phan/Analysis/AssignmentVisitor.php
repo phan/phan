@@ -1331,6 +1331,9 @@ class AssignmentVisitor extends AnalysisVisitor
             return $this->context;
         }
         $expr_node = $node->children['expr'];
+        // The variable (or `this`, or a property that is a receiver: see PropertyWrites::getReceiverKey()) whose property is written,
+        // for an assignment. (Before the assignment changes the context)
+        $receiver_variable_name = $this->is_conditional_check ? null : PropertyWrites::getReceiverKey($this->code_base, $this->context, $expr_node);
         if ($expr_node instanceof Node &&
                 $expr_node->kind === \ast\AST_VAR &&
                 $expr_node->children['name'] === 'this') {
@@ -1343,26 +1346,20 @@ class AssignmentVisitor extends AnalysisVisitor
                 $this->context = $this->context->withoutVariableMethodsKnownToExist('this->' . $property_name);
             }
             $this->handleThisPropertyAssignmentInLocalScopeByName($node, $property_name);
-        } elseif (!$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR) {
-            $receiver_name = $expr_node->children['name'];
-            if ($this->dim_depth > 0 && \is_string($receiver_name)
-                && $this->context->getVariablePropertyIfOverridden($receiver_name, $property_name) !== null) {
+        } elseif ($receiver_variable_name !== null) {
+            if ($this->dim_depth > 0
+                && $this->context->getVariablePropertyIfOverridden($receiver_variable_name, $property_name) !== null) {
                 // `$x->prop['k'] = v` after `$x->prop = [...]`: the new type of the container is computed from the type inferred before
                 // (recordAssignmentToDeclaredPropertyOfVariable())
                 $this->type_of_variable_property_before_dim_write = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $node, false);
             }
-            $this->updateNarrowedTypeOfVariableProperty($expr_node->children['name'], $property_name);
+            $this->updateNarrowedTypeOfVariableProperty($receiver_variable_name, $property_name);
         }
 
         if (Config::get_strict_object_checking()) {
             ContextNode::checkPossiblyUndeclaredInstanceProperty($this->code_base, $this->context, $node, $property_name);
         }
 
-        // The variable (or `this`) whose property is written, for an assignment
-        $receiver_variable_name = !$this->is_conditional_check && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR ? $expr_node->children['name'] : null;
-        if (!\is_string($receiver_variable_name)) {
-            $receiver_variable_name = null;
-        }
         $property = null;
         $class_with_property = null;
         $class_without_property = null;
@@ -1435,7 +1432,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     );
                 }
             }
-            $this->recordAssignmentToDeclaredPropertyOfVariable($expr_node, $candidate_properties, $node);
+            $this->recordAssignmentToDeclaredPropertyOfVariable($receiver_variable_name, $candidate_properties, $node);
             if ($receiver_variable_name !== null) {
                 // Another variable (or `$this`) may refer to the same object
                 PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->code_base, $this->context, $receiver_variable_name, $property_name);
@@ -1965,16 +1962,13 @@ class AssignmentVisitor extends AnalysisVisitor
      * what was inferred about `$x->prop` is forgotten, and the declared type is used.
      * (What is inferred is forgotten again when $x is assigned, or when a method that may assign the property is called on $x)
      *
+     * @param ?string $variable_name the variable, or the property that is a receiver (see PropertyWrites::getReceiverKey())
      * @param list<Property> $properties the property of each class that $x may be an instance of (`IntBox|FloatBox $x`):
      * the type is what any of them stores
      */
-    private function recordAssignmentToDeclaredPropertyOfVariable(Node|string|int|float|null $expr_node, array $properties, Node $node): void
+    private function recordAssignmentToDeclaredPropertyOfVariable(?string $variable_name, array $properties, Node $node): void
     {
-        if ($this->is_conditional_check || !($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR || !$properties) {
-            return;
-        }
-        $variable_name = $expr_node->children['name'];
-        if (!\is_string($variable_name) || $variable_name === 'this') {
+        if ($this->is_conditional_check || $variable_name === null || $variable_name === 'this' || !$properties) {
             return;
         }
         foreach ($properties as $property) {
@@ -2070,11 +2064,8 @@ class AssignmentVisitor extends AnalysisVisitor
             return;
         }
         $expr_node = $value_node->children['expr'] ?? null;
-        if (!($expr_node instanceof Node) || $expr_node->kind !== \ast\AST_VAR) {
-            return;
-        }
-        $variable_name = $expr_node->children['name'];
-        if (!\is_string($variable_name)) {
+        $variable_name = PropertyWrites::getReceiverKey($this->code_base, $this->context, $expr_node);
+        if (!($expr_node instanceof Node) || $variable_name === null) {
             return;
         }
         if ($variable_name === 'this') {
@@ -2094,11 +2085,8 @@ class AssignmentVisitor extends AnalysisVisitor
      * After `$x->prop = expr;`, a type of $x->prop that a condition narrowed earlier in this scope
      * (e.g. `if (isset($x->prop['key']))`) no longer applies: use the type of expr instead.
      */
-    private function updateNarrowedTypeOfVariableProperty(mixed $variable_name, string $property_name): void
+    private function updateNarrowedTypeOfVariableProperty(string $variable_name, string $property_name): void
     {
-        if (!\is_string($variable_name)) {
-            return;
-        }
         if (!\in_array($property_name, $this->context->getVariablePropertyOverrideNames($variable_name), true)) {
             return;
         }
@@ -3023,11 +3011,8 @@ class AssignmentVisitor extends AnalysisVisitor
             return;
         }
         $expr = $node->children['expr'];
-        if (!$expr instanceof Node || $expr->kind !== ast\AST_VAR) {
-            return;
-        }
-        $variable_name = $expr->children['name'];
-        if (!\is_string($variable_name)) {
+        $variable_name = PropertyWrites::getReceiverKey($code_base, $context, $expr);
+        if (!$expr instanceof Node || $variable_name === null) {
             return;
         }
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
