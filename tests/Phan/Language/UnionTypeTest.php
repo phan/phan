@@ -14,6 +14,7 @@ use Phan\Language\Type\ArrayShapeType;
 use Phan\Language\Type\ArrayType;
 use Phan\Language\Type\BoolType;
 use Phan\Language\Type\CallableType;
+use Phan\Language\Type\ClosureDeclarationType;
 use Phan\Language\Type\ClosureType;
 use Phan\Language\Type\FalseType;
 use Phan\Language\Type\FloatType;
@@ -441,6 +442,27 @@ final class UnionTypeTest extends TestBase
         $union_type = UnionType::fromFullyQualifiedPHPDocAndRealString('?int|int', 'int|null')->withoutNonNullableDuplicates();
         $this->assertSame('?int', (string)$union_type);
         $this->assertSame('int|null', (string)$union_type->getRealUnionType());
+    }
+
+    public function testWithoutNonNullableDuplicatesOfTypesThatAreNotTheSameObject(): void
+    {
+        $void = VoidType::instance(false)->asPHPDocUnionType();
+        $nullable = new ClosureDeclarationType(new Context(), [], $void, false, true);
+        $copy = new ClosureDeclarationType(new Context(), [], $void, false, false);
+        $other_copy = new ClosureDeclarationType(new Context(), [], $void, false, false);
+        $by_reference = new ClosureDeclarationType(new Context(), [], $void, true, false);
+        // Every copy of the non-nullable signature is dropped
+        $this->assertSame([$nullable], UnionType::of([$nullable, $copy, $other_copy])->withoutNonNullableDuplicates()->getTypeSet());
+        // A signature that returns a reference is written the same way, but it is another type
+        $this->assertSame([$nullable, $by_reference], UnionType::of([$nullable, $by_reference])->withoutNonNullableDuplicates()->getTypeSet());
+
+        // Array shapes are compared by identity: the second one differs in the real type of its field
+        $int = IntType::instance(false);
+        $nullable_shape = ArrayShapeType::fromFieldTypes(['a' => $int->asPHPDocUnionType()], true);
+        $shape = ArrayShapeType::fromFieldTypes(['a' => $int->asPHPDocUnionType()], false);
+        $shape_with_real_field = ArrayShapeType::fromFieldTypes(['a' => $int->asRealUnionType()], false);
+        $this->assertSame([$nullable_shape], UnionType::of([$nullable_shape, $shape])->withoutNonNullableDuplicates()->getTypeSet());
+        $this->assertSame([$nullable_shape, $shape_with_real_field], UnionType::of([$nullable_shape, $shape_with_real_field])->withoutNonNullableDuplicates()->getTypeSet());
     }
 
     /**

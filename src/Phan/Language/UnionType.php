@@ -5511,10 +5511,10 @@ class UnionType implements Serializable, Stringable
             // (null and void are their own non-nullable form)
             if ($non_nullable_type !== $type) {
                 $i = \array_search($non_nullable_type, $result, true);
-                if ($i === false) {
-                    $i = self::searchTypeWithSameString($result, $non_nullable_type);
-                }
                 if ($i !== false) {
+                    unset($result[$i]);
+                }
+                foreach (self::getKeysOfEqualTypes($result, $non_nullable_type) as $i) {
                     unset($result[$i]);
                 }
             }
@@ -5524,24 +5524,32 @@ class UnionType implements Serializable, Stringable
 
     /**
      * Not every type is the same object as an equal type: withIsNullable() returns a new object
-     * for `Closure(int):void`, `callable(int):void` and `class-string<T>`.
+     * for `Closure(int):void`, `callable(int):void` and `class-string<T>`, and a type set can hold several of them.
+     * (Other types are compared by identity only: array shapes that are written the same way can differ in the real types of their fields.)
      *
      * @param array<int,Type> $type_set
-     * @return int|false the key of the non-nullable type of the class of $type that is written the same way as $type, if there is one
+     * @return list<int> the keys of the non-nullable types that are equal to $type, which is one of the types above
      */
-    private static function searchTypeWithSameString(array $type_set, Type $type): int|false
+    private static function getKeysOfEqualTypes(array $type_set, Type $type): array
     {
-        $class = \get_class($type);
-        $string = null;
-        foreach ($type_set as $i => $other_type) {
-            if (\get_class($other_type) === $class && !$other_type->isNullableLabeled()) {
-                $string ??= $type->__toString();
-                if ($other_type->__toString() === $string) {
-                    return $i;
-                }
-            }
+        $is_function_like = $type instanceof FunctionLikeDeclarationType;
+        if (!$is_function_like && !($type instanceof ClassStringType)) {
+            return [];
         }
-        return false;
+        $class = \get_class($type);
+        $string = $type->__toString();
+        $keys = [];
+        foreach ($type_set as $i => $other_type) {
+            if (\get_class($other_type) !== $class || $other_type->isNullableLabeled() || $other_type->__toString() !== $string) {
+                continue;
+            }
+            // (The string of a signature does not say whether it returns a reference)
+            if ($is_function_like && $other_type instanceof FunctionLikeDeclarationType && $other_type->returnsRef() !== $type->returnsRef()) {
+                continue;
+            }
+            $keys[] = $i;
+        }
+        return $keys;
     }
 
     /**
