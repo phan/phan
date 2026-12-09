@@ -699,6 +699,8 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Replacing it made `[$this->prop] = [null];` change the type of the property to `null` for the code analyzed after it)
                 if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
                     $this->analyzeSetUnionType($property, $element_type, $value_node);
+                    // What was inferred in the scope was about the value before (`$this->prop = new A(); [$this->prop] = [new B()];`)
+                    $this->context = PropertyWrites::withWrite($this->code_base, $this->context, $value_node, PropertyWrites::WRITE_FORGET);
                 } else {
                     // As for `$this->prop = $value;`, the value has its type in the rest of the scope
                     $this->recordDestructuredValueOfDeclaredProperty($value_node, $property, $element_type->withIsPossiblyUndefined(false));
@@ -1006,6 +1008,8 @@ class AssignmentVisitor extends AnalysisVisitor
                     // Replacing it made `[$this->prop] = [null];` change the type of the property to `null` for the code analyzed after it)
                     if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
                         $this->analyzeSetUnionType($property, $element_type, $value_node);
+                        // What was inferred in the scope was about the value before (`$this->prop = new A(); ['k' => $this->prop] = $values;`)
+                        $this->context = PropertyWrites::withWrite($this->code_base, $this->context, $value_node, PropertyWrites::WRITE_FORGET);
                     } else {
                         // As for `$this->prop = $value;`, the value has its type in the rest of the scope
                         $this->recordDestructuredValueOfDeclaredProperty($value_node, $property, $element_type->withIsPossiblyUndefined(false));

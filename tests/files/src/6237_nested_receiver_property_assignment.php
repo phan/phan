@@ -235,3 +235,55 @@ function variableReceiverNotAssigned(Car $car, string $s): void
     $car->engine->label = $s;
     takesString($car->engine->label);  // reported: $car->engine was not assigned in this function
 }
+
+final class Van
+{
+    private Engine $spare;
+    private $untyped;
+
+    public function __construct()
+    {
+        $this->spare = new Engine();
+        $this->untyped = new Engine();
+    }
+
+    // The receiver named by a variable that holds a known string is the same receiver
+    public function dynamicName(string $s): void
+    {
+        $this->spare = new Engine();
+        $this->spare->label = $s;
+        $name = 'spare';
+        takesString($this->$name->label);
+        $this->$name->label = null;
+        takesString($this->spare->label);  // reported
+    }
+
+    /** @param list<string> $values */
+    public function foreachValue(string $s, array $values): void
+    {
+        $this->spare = new Engine();
+        $this->spare->label = $s;
+        foreach ($values as $this->spare->label) {
+            echo $this->spare->label;
+        }
+        takesString($this->spare->label);
+        foreach ([null] as $this->spare->label) {
+            echo 'x';
+        }
+        takesString($this->spare->label);  // reported
+    }
+
+    // A destructuring assignment to an untyped property: what was inferred for it and for its properties is forgotten
+    public function destructuringToUntyped(string $s): void
+    {
+        $this->untyped = new Engine();
+        $this->untyped->label = $s;
+        takesString($this->untyped->label);
+        [$this->untyped] = [new Engine()];
+        takesString($this->untyped->label);  // reported
+        $this->untyped = new Engine();
+        $this->untyped->label = $s;
+        ['k' => $this->untyped] = ['k' => new Engine()];
+        takesString($this->untyped->label);  // reported
+    }
+}

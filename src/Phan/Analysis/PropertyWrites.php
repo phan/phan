@@ -329,16 +329,8 @@ final class PropertyWrites
         $property_name = $node->children['prop'];
         if ($property_name instanceof Node) {
             // `$x->$name`: the name, if it is a known string
-            $was_discarding_issues = Issue::$is_discarding_issues;
-            Issue::$is_discarding_issues = true;
-            try {
-                $property_name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $property_name)->asSingleScalarValueOrNull();
-            } catch (Exception) {
-                $property_name = null;
-            } finally {
-                Issue::$is_discarding_issues = $was_discarding_issues;
-            }
-            if (!\is_string($property_name)) {
+            $property_name = self::getKnownPropertyName($code_base, $context, $property_name);
+            if ($property_name === null) {
                 return [[$receiver, null, null, $is_inside]];
             }
             // Look up the property as for `$x->name`
@@ -367,12 +359,13 @@ final class PropertyWrites
             return \is_string($name) ? $name : null;
         }
         if ($expr_node->kind === ast\AST_PROP) {
-            $name = $expr_node->children['prop'];
-            if (!\is_string($name)) {
-                return null;
-            }
             $receiver = self::getReceiverKey($code_base, $context, $expr_node->children['expr']);
             if ($receiver === null) {
+                return null;
+            }
+            // (`$this->$name` with a name that is a known string is `$this->a`, as in getTargets())
+            $name = self::getKnownPropertyName($code_base, $context, $expr_node->children['prop']);
+            if ($name === null) {
                 return null;
             }
             // (Each check starts with a lookup of the variable that holds the types for the receiver: cheap when nothing is inferred)
@@ -388,6 +381,27 @@ final class PropertyWrites
             return $context->getStaticPropertyIfOverridden($key, $is_possibly_undefined) !== null && !$is_possibly_undefined ? $key : null;
         }
         return null;
+    }
+
+    /**
+     * The name of the property for the `prop` child of a property access: the string, or for `$x->$name` the value of the name
+     * if it is a known string (without emitting issues). Null if it is not known.
+     */
+    private static function getKnownPropertyName(CodeBase $code_base, Context $context, Node|string|int|float|null $name): ?string
+    {
+        if (!$name instanceof Node) {
+            return \is_string($name) ? $name : null;
+        }
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $name)->asSingleScalarValueOrNull();
+        } catch (Exception) {
+            return null;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        return \is_string($name) ? $name : null;
     }
 
     /**

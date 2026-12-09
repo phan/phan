@@ -20,3 +20,7 @@
 %s:216 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$shared->name of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
 %s:230 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $car->engine->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
 %s:236 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $car->engine->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:258 PhanTypeMismatchArgumentReal Argument 1 ($s) is $this->spare->label of type null but \NS6237\takesString() takes string defined at %s:25
+%s:273 PhanTypeMismatchArgumentReal Argument 1 ($s) is $this->spare->label of type null but \NS6237\takesString() takes string defined at %s:25
+%s:283 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->untyped->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
+%s:287 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->untyped->label of type ?string but \NS6237\takesString() takes string defined at %s:25 (expected type to be non-nullable)
