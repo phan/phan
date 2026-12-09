@@ -174,3 +174,17 @@ class UsesInit {
         '@phan-debug-var $y';
     }
 }
+
+// A private static property of a parent class is not used for `$this->label`: the parent assigns the property of the class.
+class StaticLabelBase {
+    private static ?string $label = null;
+    protected function resetLabel(): void { $this->label = null; }
+}
+final class InstanceLabel extends StaticLabelBase {
+    public ?string $label = null;
+    public function afterReset(string $label): string {
+        $this->label = $label;
+        $this->resetLabel();
+        return $this->label; // may be null
+    }
+}

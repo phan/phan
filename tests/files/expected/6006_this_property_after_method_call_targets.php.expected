@@ -28,3 +28,5 @@
 %s:167 PhanUnusedVariable Unused definition of variable $x
 %s:173 PhanDebugAnnotation @phan-debug-var requested for variable $y - it has union type \NS6006\Conn|null(real=\NS6006\Conn|null)
 %s:173 PhanUnusedVariable Unused definition of variable $y
+%s:181 PhanAccessPropertyStaticAsNonStatic Accessing static property \NS6006\StaticLabelBase::$label as non static
+%s:188 PhanTypeMismatchReturnNullable Returning $this->label of type ?string but afterReset() is declared to return string (expected returned value to be non-nullable)
