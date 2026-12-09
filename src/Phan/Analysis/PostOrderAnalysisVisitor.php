@@ -580,10 +580,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         } elseif ($kind === ast\AST_PROP) {
             // (For `unset($this->prop)`, analyzeUnsetProp() records that the property was unset)
             $context = $this->analyzeUnsetProp($var_node);
-            $receiver = $var_node->children['expr'];
-            return $receiver instanceof Node && $receiver->kind === ast\AST_VAR && ($receiver->children['name'] !== 'this' || !\is_string($var_node->children['prop']))
-                ? PropertyWrites::withWrite($this->code_base, $context, $var_node, PropertyWrites::WRITE_FORGET)
-                : $context;
+            return self::isThisNode($var_node->children['expr']) && \is_string($var_node->children['prop'])
+                ? $context
+                : PropertyWrites::withWrite($this->code_base, $context, $var_node, PropertyWrites::WRITE_FORGET);
         } elseif ($kind === ast\AST_STATIC_PROP) {
             // unset(self::$prop) (or any other class) always throws Error: "Attempt to unset static property"
             $this->emitIssue(
@@ -672,14 +671,15 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 // `$key = 'field'; unset($x->prop[$key]);`, a class constant
                 $dim = (new ContextNode($this->code_base, $this->context, $dim))->getEquivalentPHPScalarValue();
             }
-            if ($object_node instanceof Node && $object_node->kind === ast\AST_VAR && \is_string($property_name) && (\is_string($dim) || \is_int($dim))) {
-                $var_name = $object_node->children['name'];
+            if (\is_string($property_name) && (\is_string($dim) || \is_int($dim))) {
+                // (Also `unset($this->a->prop['field'])`: see PropertyWrites::getReceiverKey())
+                $var_name = PropertyWrites::getReceiverKey($this->code_base, $this->context, $object_node);
                 if ($var_name === 'this') {
                     $narrowed_type = $this->context->getThisPropertyIfOverridden($property_name);
                     if ($narrowed_type !== null) {
                         $this->context = $this->context->withThisPropertySetToTypeByName($property_name, $narrowed_type->withoutArrayShapeField($dim));
                     }
-                } elseif (\is_string($var_name)) {
+                } elseif ($var_name !== null) {
                     $narrowed_type = $this->context->getVariablePropertyIfOverridden($var_name, $property_name);
                     if ($narrowed_type !== null) {
                         $this->context = $this->context->withVariablePropertySetToTypeByName($var_name, $property_name, $narrowed_type->withoutArrayShapeField($dim));
@@ -5873,8 +5873,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $expr = $node->children['expr'];
             if (self::isThisNode($expr)) {
                 $this->widenThisPropertyOverridesAssignedByMethod($method, true);
-            } elseif ($expr instanceof Node && $expr->kind === ast\AST_VAR && \is_string($expr->children['name'])) {
-                $this->forgetVariablePropertyOverridesAssignedByMethod($method, $expr->children['name']);
+            } else {
+                // (Also `$this->client->reset()`: see PropertyWrites::getReceiverKey())
+                $receiver = PropertyWrites::getReceiverKey($this->code_base, $this->context, $expr);
+                if ($receiver !== null) {
+                    $this->forgetVariablePropertyOverridesAssignedByMethod($method, $receiver);
+                }
             }
         }
 

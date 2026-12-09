@@ -1829,17 +1829,20 @@ class BlockAnalysisVisitor extends AnalysisVisitor
             // `$x->$name` with a name that is a known string
             $property_name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $property_name)->asSingleScalarValueOrNull();
         }
-        if ($node->kind === ast\AST_PROP && $expr instanceof Node && $expr->kind === ast\AST_VAR && \is_string($property_name)) {
-            $variable_name = $expr->children['name'];
+        if ($node->kind === ast\AST_PROP && $expr instanceof Node && \is_string($property_name)) {
+            // (A variable, or a property that is a receiver, `$this->a->prop`: see PropertyWrites::getReceiverKey())
+            $variable_name = PropertyWrites::getReceiverKey($code_base, $context, $expr);
             if ($variable_name === 'this') {
                 $type = $context->getThisPropertyIfOverridden($property_name);
                 return $type !== null ? $context->withThisPropertySetToTypeByName($property_name, $type->asNormalizedTypes()) : $context;
             }
-            if (\is_string($variable_name)) {
+            if ($variable_name !== null) {
                 $type = $context->getVariablePropertyIfOverridden($variable_name, $property_name);
                 return $type !== null ? $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $type->asNormalizedTypes()) : $context;
             }
-            return $context;
+            if ($expr->kind === ast\AST_VAR) {
+                return $context;
+            }
         }
         if ($node->kind === ast\AST_STATIC_PROP) {
             $key = PropertyWrites::getStaticPropertyKey($code_base, $context, $node);

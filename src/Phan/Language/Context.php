@@ -1369,7 +1369,9 @@ class Context extends FileRef
                 0
             );
         }
-        return $this->withScopeVariable($variable);
+        $context = $this->withScopeVariable($variable);
+        $context->forgetPropertyOverridesOfReceiverInPlace('this->' . $property->getName());
+        return $context;
     }
 
     /**
@@ -1397,7 +1399,9 @@ class Context extends FileRef
                 0
             );
         }
-        return $this->withScopeVariable($variable);
+        $context = $this->withScopeVariable($variable);
+        $context->forgetPropertyOverridesOfReceiverInPlace('this->' . $property_name);
+        return $context;
     }
 
     /**
@@ -1503,7 +1507,11 @@ class Context extends FileRef
             $type = $type->withoutArrayShapeField($property_name);
         }
         $variable->setUnionType($type);
-        return $context->withScopeVariable($variable);
+        $context = $context->withScopeVariable($variable);
+        foreach ($property_names as $property_name) {
+            $context->forgetPropertyOverridesOfReceiverInPlace('this->' . $property_name);
+        }
+        return $context;
     }
 
     public function getThisPropertyIfOverridden(string $name): ?UnionType
@@ -1572,7 +1580,9 @@ class Context extends FileRef
                 0
             );
         }
-        return $this->withScopeVariable($variable);
+        $context = $this->withScopeVariable($variable);
+        $context->forgetPropertyOverridesOfReceiverInPlace($variable_name . '->' . $property_name);
+        return $context;
     }
 
     /**
@@ -1687,6 +1697,10 @@ class Context extends FileRef
         $no_property_overrides = $this->variableWithoutPropertyOverrides($variable_name);
         if ($no_property_overrides) {
             $context = $context->withScopeVariable($no_property_overrides);
+            // (And for the properties of its properties, `$x->a->b`: see forgetPropertyOverridesOfReceiverInPlace())
+            foreach ($this->getVariablePropertyOverrideNames($variable_name) as $name) {
+                $context->forgetPropertyOverridesOfReceiverInPlace($variable_name . '->' . $name);
+            }
         }
         $known_var_name = "phan\0\$" . $variable_name . "->methods";
         if (!$context->scope->hasVariableWithName($known_var_name) || $context->hasNoMethodsKnownToExist($known_var_name)) {
@@ -1697,14 +1711,12 @@ class Context extends FileRef
 
     /**
      * When a variable is assigned another value, what was inferred about the properties of the object it held (`$x->prop`) no longer applies.
+     * (Also for a property that is a receiver, `this->a`: see PropertyWrites::getReceiverKey())
      * @return ?Variable the replacement for the variable holding those types, or null if nothing was inferred
      * (The variable is replaced, and not removed: it can be a variable of a parent scope of a branch)
      */
     private function variableWithoutPropertyOverrides(string $variable_name): ?Variable
     {
-        if (\str_starts_with($variable_name, 'this->')) {
-            return null;
-        }
         $override_var_name = "phan\0\$" . $variable_name . "->properties";
         if (!$this->scope->hasVariableWithName($override_var_name)) {
             return null;
@@ -1720,16 +1732,31 @@ class Context extends FileRef
     }
 
     /**
+     * What was inferred about the properties of a property (`$this->a->b`) applies while the type inferred for that property (`$this->a`)
+     * is unchanged (see PropertyWrites::getReceiverKey()). When that type is set or forgotten, this forgets, modifying this context,
+     * the types inferred for the properties of the receiver $receiver (`this->a`, `x->a`, the key of a static property),
+     * and for the properties of those properties (`this->a->b`).
+     */
+    private function forgetPropertyOverridesOfReceiverInPlace(string $receiver): void
+    {
+        $variable = $this->variableWithoutPropertyOverrides($receiver);
+        if (!$variable) {
+            return;
+        }
+        foreach ($this->getVariablePropertyOverrideNames($receiver) as $name) {
+            $this->forgetPropertyOverridesOfReceiverInPlace($receiver . '->' . $name);
+        }
+        $this->addScopeVariable($variable);
+    }
+
+    /**
      * Forget what is known about the methods of the variable and the types inferred for its properties, in the scope of this context:
      * the variable is assigned another value by something that adds the variable to the scope
      * (an element of `[$a, $b] = ...`, an argument that is passed by reference, the variable of a `catch`).
      */
     public function forgetVariableMethodsKnownToExist(string $variable_name): void
     {
-        $no_property_overrides = $this->variableWithoutPropertyOverrides($variable_name);
-        if ($no_property_overrides) {
-            $this->addScopeVariable($no_property_overrides);
-        }
+        $this->forgetPropertyOverridesOfReceiverInPlace($variable_name);
         $known_var_name = "phan\0\$" . $variable_name . "->methods";
         if ($this->scope->hasVariableWithName($known_var_name) && !$this->hasNoMethodsKnownToExist($known_var_name)) {
             $this->addScopeVariable($this->variableForNoMethodsKnownToExist($known_var_name));
@@ -1808,6 +1835,8 @@ class Context extends FileRef
         $new_context = $type !== null ? $this->withStaticPropertySetToTypeByName($property_name, $type) : $this->withoutStaticPropertyOverrides([$property_name]);
         if ($new_context !== $this && $new_context->scope->hasVariableWithName(self::VAR_NAME_STATIC_PROPERTIES)) {
             $this->addScopeVariable($new_context->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
+            // (Only that variable is copied from $new_context)
+            $this->forgetPropertyOverridesOfReceiverInPlace($property_name);
         }
     }
 
@@ -1828,6 +1857,8 @@ class Context extends FileRef
         }
         if ($new_context !== $this && $new_context->scope->hasVariableWithName($override_var_name)) {
             $this->addScopeVariable($new_context->scope->getVariableByName($override_var_name));
+            // (Only that variable is copied from $new_context)
+            $this->forgetPropertyOverridesOfReceiverInPlace($variable_name . '->' . $property_name);
         }
     }
 
@@ -1840,8 +1871,8 @@ class Context extends FileRef
      */
     public function widenPropertyOverridesOfOtherReceiversInPlace(CodeBase $code_base, string $receiver, string $property_name, ?UnionType $written_type): void
     {
-        $receiver_type = $this->scope->getVariableByNameOrNull($receiver)?->getUnionType();
-        foreach ($this->scope->getVariableMap() as $variable_name => $variable) {
+        $receiver_type = $this->getTypeOfReceiver($receiver);
+        foreach ($this->scope->getVariableMap() as $variable_name => $_) {
             $variable_name = (string)$variable_name;
             if ($variable_name === self::VAR_NAME_THIS_PROPERTIES) {
                 $other = 'this';
@@ -1853,9 +1884,11 @@ class Context extends FileRef
             if ($other === $receiver) {
                 continue;
             }
-            if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $this->scope->getVariableByNameOrNull($other)?->getUnionType())) {
+            if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $this->getTypeOfReceiver($other))) {
                 continue;
             }
+            // (What is inferred for the properties of `$other->a` may have been forgotten in this loop, after `$other` was widened)
+            $variable = $this->scope->getVariableByName($variable_name);
             $type = $variable->getUnionType();
             $new_type = $type->withoutArrayShapeField($property_name);
             if ($new_type === $type || $new_type->isIdenticalTo($type)) {
@@ -1872,7 +1905,30 @@ class Context extends FileRef
             $variable = clone($variable);
             $variable->setUnionType($new_type->isEmpty() ? ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType() : $new_type);
             $this->addScopeVariable($variable);
+            $this->forgetPropertyOverridesOfReceiverInPlace($other . '->' . $property_name);
         }
+    }
+
+    /**
+     * The type of the receiver $receiver (see PropertyWrites::getReceiverKey()): the type of the variable,
+     * or the type inferred for the property that is the receiver (`this->a`, `x->a`, the key of a static property). Null if not known.
+     */
+    private function getTypeOfReceiver(string $receiver): ?UnionType
+    {
+        $variable = $this->scope->getVariableByNameOrNull($receiver);
+        if ($variable) {
+            return $variable->getUnionType();
+        }
+        $pos = \strrpos($receiver, '->');
+        if ($pos === false) {
+            // (The key of a static property has no `->`)
+            $is_possibly_undefined = false;
+            $type = $this->getStaticPropertyIfOverridden($receiver, $is_possibly_undefined);
+            return $is_possibly_undefined ? null : $type;
+        }
+        $name = \substr($receiver, $pos + 2);
+        $parent = \substr($receiver, 0, $pos);
+        return $parent === 'this' ? $this->getThisPropertyIfOverridden($name) : $this->getVariablePropertyIfOverridden($parent, $name);
     }
 
     /**
@@ -1951,7 +2007,11 @@ class Context extends FileRef
             $type = $type->withoutArrayShapeField($property_name);
         }
         $variable->setUnionType($type);
-        return $this->withScopeVariable($variable);
+        $context = $this->withScopeVariable($variable);
+        foreach ($property_names as $property_name) {
+            $context->forgetPropertyOverridesOfReceiverInPlace($variable_name . '->' . $property_name);
+        }
+        return $context;
     }
 
     /**
@@ -2083,7 +2143,9 @@ class Context extends FileRef
                 0
             );
         }
-        return $this->withScopeVariable($variable);
+        $context = $this->withScopeVariable($variable);
+        $context->forgetPropertyOverridesOfReceiverInPlace($property_name);
+        return $context;
     }
 
     /**
@@ -2151,6 +2213,7 @@ class Context extends FileRef
             return;
         }
         $variable = clone($this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
+        $keys_of_receivers = $keys ?? $this->getStaticPropertyOverrideNames();
         if ($keys === null) {
             $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
         } else {
@@ -2161,6 +2224,9 @@ class Context extends FileRef
         }
         $variable->setUnionType($type);
         $this->addScopeVariable($variable);
+        foreach ($keys_of_receivers as $key) {
+            $this->forgetPropertyOverridesOfReceiverInPlace($key);
+        }
     }
 
     /**
@@ -2179,6 +2245,7 @@ class Context extends FileRef
         }
         // (The variable is replaced, and not removed: in a branch, removing it would expose the types inferred in the parent scope)
         $variable = clone($this->scope->getVariableByName(self::VAR_NAME_STATIC_PROPERTIES));
+        $keys_of_receivers = $property_names ?? $this->getStaticPropertyOverrideNames();
         if ($property_names === null) {
             $type = ArrayShapeType::fromFieldTypes([], false)->asPHPDocUnionType();
         } else {
@@ -2194,6 +2261,10 @@ class Context extends FileRef
         $variable->setUnionType($type);
         $new_scope = clone($this->scope);
         $new_scope->addVariable($variable);
-        return $this->withScope($new_scope);
+        $context = $this->withScope($new_scope);
+        foreach ($keys_of_receivers as $key) {
+            $context->forgetPropertyOverridesOfReceiverInPlace($key);
+        }
+        return $context;
     }
 }

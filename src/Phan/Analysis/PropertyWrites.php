@@ -47,6 +47,9 @@ use Phan\Language\UnionType;
  *
  * Static properties are identified by the property that the access resolves to (its declaring FQSEN),
  * the same for `self::`, `static::`, `parent::`, a class name and a `use` alias.
+ *
+ * A property whose type is inferred in the scope (`$this->a`, `$x->a`, `self::$a`) is itself a receiver (`$this->a->b`):
+ * see getReceiverKey().
  */
 final class PropertyWrites
 {
@@ -319,26 +322,15 @@ final class PropertyWrites
             return [];
         }
         $expr = $node->children['expr'];
-        if (!$expr instanceof Node || $expr->kind !== ast\AST_VAR) {
-            return [];
-        }
-        $receiver = $expr->children['name'];
-        if (!\is_string($receiver)) {
+        $receiver = self::getReceiverKey($code_base, $context, $expr);
+        if ($receiver === null) {
             return [];
         }
         $property_name = $node->children['prop'];
         if ($property_name instanceof Node) {
             // `$x->$name`: the name, if it is a known string
-            $was_discarding_issues = Issue::$is_discarding_issues;
-            Issue::$is_discarding_issues = true;
-            try {
-                $property_name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $property_name)->asSingleScalarValueOrNull();
-            } catch (Exception) {
-                $property_name = null;
-            } finally {
-                Issue::$is_discarding_issues = $was_discarding_issues;
-            }
-            if (!\is_string($property_name)) {
+            $property_name = self::getKnownPropertyName($code_base, $context, $property_name);
+            if ($property_name === null) {
                 return [[$receiver, null, null, $is_inside]];
             }
             // Look up the property as for `$x->name`
@@ -348,6 +340,78 @@ final class PropertyWrites
             return [];
         }
         return [[$receiver, $property_name, self::getInstanceProperty($code_base, $context, $node), $is_inside, $node]];
+    }
+
+    /**
+     * The receiver (see applyToTarget()) for the receiver expression $expr_node of an instance property access, or null if it is not tracked:
+     * the name of a variable (`this` included), or the key of a property whose type is inferred in the scope:
+     * `this->a` for `$this->a`, `x->a` for `$x->a`, `this->a->b` for `$this->a->b`, the key of a static property for `self::$a`.
+     * What is inferred for the properties of such a receiver applies while the type inferred for it is unchanged:
+     * Context forgets it when that type is set or forgotten.
+     */
+    public static function getReceiverKey(CodeBase $code_base, Context $context, Node|string|int|float|null $expr_node): ?string
+    {
+        if (!$expr_node instanceof Node) {
+            return null;
+        }
+        if ($expr_node->kind === ast\AST_VAR) {
+            $name = $expr_node->children['name'];
+            return \is_string($name) ? $name : null;
+        }
+        if ($expr_node->kind === ast\AST_PROP || $expr_node->kind === ast\AST_NULLSAFE_PROP) {
+            // (`$x?->a` is the same receiver as `$x->a`)
+            $receiver = self::getReceiverKey($code_base, $context, $expr_node->children['expr']);
+            if ($receiver === null) {
+                return null;
+            }
+            // (`$this->$name` with a name that is a known string is `$this->a`, as in getTargets())
+            $name = self::getKnownPropertyName($code_base, $context, $expr_node->children['prop']);
+            if ($name === null) {
+                return null;
+            }
+            // (Each check starts with a lookup of the variable that holds the types for the receiver: cheap when nothing is inferred)
+            $type = $receiver === 'this' ? $context->getThisPropertyIfOverridden($name) : $context->getVariablePropertyIfOverridden($receiver, $name);
+            if ($type === null) {
+                return null;
+            }
+            // A read of a magic property or of a property with hooks may return another object each time
+            // (a condition gives such a property a type in the scope: `if ($x->a !== null)`)
+            $property = self::getInstanceProperty($code_base, $context, $expr_node);
+            if ($property !== null && AssignmentVisitor::isAssignmentToPropertyIntercepted($code_base, $context, $property, $receiver === 'this')) {
+                return null;
+            }
+            return $receiver . '->' . $name;
+        }
+        if ($expr_node->kind === ast\AST_STATIC_PROP && $context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES)) {
+            $key = self::getStaticPropertyKey($code_base, $context, $expr_node);
+            if ($key === null) {
+                return null;
+            }
+            $is_possibly_undefined = false;
+            return $context->getStaticPropertyIfOverridden($key, $is_possibly_undefined) !== null && !$is_possibly_undefined ? $key : null;
+        }
+        return null;
+    }
+
+    /**
+     * The name of the property for the `prop` child of a property access: the string, or for `$x->$name` the value of the name
+     * if it is a known string (without emitting issues). Null if it is not known.
+     */
+    private static function getKnownPropertyName(CodeBase $code_base, Context $context, Node|string|int|float|null $name): ?string
+    {
+        if (!$name instanceof Node) {
+            return \is_string($name) ? $name : null;
+        }
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $name = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $name)->asSingleScalarValueOrNull();
+        } catch (Exception) {
+            return null;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        return \is_string($name) ? $name : null;
     }
 
     /**
