@@ -1871,7 +1871,52 @@ class Context extends FileRef
      */
     public function widenPropertyOverridesOfOtherReceiversInPlace(CodeBase $code_base, string $receiver, string $property_name, ?UnionType $written_type): void
     {
-        $receiver_type = $this->getTypeOfReceiver($receiver);
+        $this->widenPropertyOverridesOfReceiversInPlace($code_base, $this->getTypeOfReceiver($receiver), $receiver, $property_name, $written_type);
+    }
+
+    /**
+     * A write to `->$property_name` of a receiver that is not tracked (`$list[0]->prop`, `$x->getA()->prop`: see PropertyWrites::getReceiverKey())
+     * may write the object that a tracked receiver refers to. Modifies this context as widenPropertyOverridesOfOtherReceiversInPlace() does,
+     * for each tracked receiver that may be an object of the type $receiver_type (any object if it is null: see mayBeSameObject()).
+     * The caller checks hasPropertyOverrideOfAnyReceiver() first, before it computes the type of the receiver.
+     */
+    public function widenPropertyOverridesOfReceiversOfTypeInPlace(CodeBase $code_base, ?UnionType $receiver_type, string $property_name, ?UnionType $written_type): void
+    {
+        $this->widenPropertyOverridesOfReceiversInPlace($code_base, $receiver_type, null, $property_name, $written_type);
+    }
+
+    /**
+     * Returns true if a type is inferred in this scope for the property $property_name of a receiver (`$this`, a variable,
+     * or a property that is a receiver: see PropertyWrites::getReceiverKey()): see widenPropertyOverridesOfReceiversOfTypeInPlace()
+     */
+    public function hasPropertyOverrideOfAnyReceiver(string $property_name): bool
+    {
+        // (Without building the combined map of a branch. A variable of a parent scope that the branch replaced is checked too:
+        // then the caller finds nothing to widen)
+        foreach ($this->scope->getVariableMapsInnermostFirst() as $variable_map) {
+            foreach ($variable_map as $variable_name => $variable) {
+                $variable_name = (string)$variable_name;
+                if ($variable_name !== self::VAR_NAME_THIS_PROPERTIES
+                    && !(\str_starts_with($variable_name, "phan\0\$") && \str_ends_with($variable_name, '->properties'))) {
+                    continue;
+                }
+                foreach ($variable->getUnionType()->getTypeSet() as $type) {
+                    if ($type instanceof ArrayShapeType && \array_key_exists($property_name, $type->getFieldTypes())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param ?UnionType $receiver_type the type of the written receiver (null if not known)
+     * @param ?string $except_receiver the written receiver if it is tracked: what is inferred for it is set by the caller
+     * @see widenPropertyOverridesOfOtherReceiversInPlace()
+     */
+    private function widenPropertyOverridesOfReceiversInPlace(CodeBase $code_base, ?UnionType $receiver_type, ?string $except_receiver, string $property_name, ?UnionType $written_type): void
+    {
         foreach ($this->scope->getVariableMap() as $variable_name => $_) {
             $variable_name = (string)$variable_name;
             if ($variable_name === self::VAR_NAME_THIS_PROPERTIES) {
@@ -1881,7 +1926,7 @@ class Context extends FileRef
             } else {
                 continue;
             }
-            if ($other === $receiver) {
+            if ($other === $except_receiver) {
                 continue;
             }
             if ($receiver_type !== null && !self::mayBeSameObject($code_base, $receiver_type, $this->getTypeOfReceiver($other))) {

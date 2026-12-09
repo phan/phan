@@ -1420,6 +1420,10 @@ class AssignmentVisitor extends AnalysisVisitor
             }
         }
 
+        // A receiver that is not tracked (`$list[0]->prop`, `$x->getA()->prop`) may be the object of a tracked receiver
+        // for which a type is inferred for this property. (Not `clone($x, ['prop' => $v])`, which writes a new object)
+        $may_write_tracked_receiver = $receiver_variable_name === null && !$this->is_conditional_check && !$this->is_clone_with_properties
+            && $this->context->hasPropertyOverrideOfAnyReceiver($property_name);
         if ($property && $class_with_property) {
             if ($class_without_property && Config::get_strict_object_checking()) {
                 if (!($class_without_property->isInterface() && $expr_node instanceof Node && $expr_node->kind === \ast\AST_VAR && $expr_node->children['name'] === 'this' && $expr_has_static_type)) {
@@ -1440,6 +1444,13 @@ class AssignmentVisitor extends AnalysisVisitor
             if ($receiver_variable_name !== null) {
                 // Another variable (or `$this`) may refer to the same object
                 PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->code_base, $this->context, $receiver_variable_name, $property_name);
+            } elseif ($may_write_tracked_receiver) {
+                $this->context->widenPropertyOverridesOfReceiversOfTypeInPlace(
+                    $this->code_base,
+                    $expr_union_type,
+                    $property_name,
+                    $this->getTypeStoredInPropertyOfUntrackedReceiver($candidate_properties)
+                );
             }
             try {
                 return $this->analyzePropAssignment($class_with_property, $property, $node);
@@ -1451,6 +1462,8 @@ class AssignmentVisitor extends AnalysisVisitor
         if ($receiver_variable_name !== null) {
             // Another variable (or `$this`) may refer to the same object
             $this->context->widenPropertyOverridesOfOtherReceiversInPlace($this->code_base, $receiver_variable_name, $property_name, null);
+        } elseif ($may_write_tracked_receiver) {
+            $this->context->widenPropertyOverridesOfReceiversOfTypeInPlace($this->code_base, $expr_union_type, $property_name, null);
         }
         // Check if it is a built in class with dynamic properties but (possibly) no __set, such as SimpleXMLElement or stdClass or V8Js
         $is_class_with_arbitrary_types = isset($class_list[0]) ? $class_list[0]->hasDynamicProperties($this->code_base) : false;
@@ -2016,6 +2029,25 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
+     * The type that this assignment stores in the property of a receiver that is not tracked, as for a variable receiver
+     * (recordAssignmentToDeclaredPropertyOfVariable()), or null if it is not known: a write to an offset (the type before is not known),
+     * an untyped property (its type is not inferred for a variable receiver either), a value that is not known or not compatible.
+     * @param list<Property> $properties the property of each class that the receiver may be an instance of
+     */
+    private function getTypeStoredInPropertyOfUntrackedReceiver(array $properties): ?UnionType
+    {
+        if ($this->dim_depth > 0 || !$properties) {
+            return null;
+        }
+        foreach ($properties as $property) {
+            if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+                return null;
+            }
+        }
+        return self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $this->right_type, false);
+    }
+
+    /**
      * The type stored by an assignment of $new_type to the property, for each of the candidates (one per class that the receiver may be
      * an instance of): `int|float` stores 1 as 1 or as 1.0. Null if the type is not known, not compatible, or what is stored is not known.
      * @param non-empty-list<Property> $properties
@@ -2069,7 +2101,21 @@ class AssignmentVisitor extends AnalysisVisitor
         }
         $expr_node = $value_node->children['expr'] ?? null;
         $variable_name = PropertyWrites::getReceiverKey($this->code_base, $this->context, $expr_node);
-        if (!($expr_node instanceof Node) || $variable_name === null) {
+        if (!($expr_node instanceof Node)) {
+            return;
+        }
+        if ($variable_name === null) {
+            // A receiver that is not tracked (`[$list[0]->prop] = $values;`) may be the object of a tracked receiver
+            if ($this->context->hasPropertyOverrideOfAnyReceiver($property->getName())) {
+                $properties = self::getCandidateProperties($this->code_base, $this->context, $expr_node, $property);
+                PropertyWrites::widenReceiversAfterWriteThroughUntrackedReceiver(
+                    $this->code_base,
+                    $this->context,
+                    $expr_node,
+                    $property->getName(),
+                    self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $element_type, false)
+                );
+            }
             return;
         }
         if ($variable_name === 'this') {
