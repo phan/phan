@@ -707,13 +707,14 @@ class AssignmentVisitor extends AnalysisVisitor
                 }
                 $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
             } catch (UnanalyzableException | NodeException) {
-                // Ignore it. There's nothing we can do.
+                $this->forgetPropertyOfUnresolvedDestructuringTarget($value_node);
             } catch (IssueException $exception) {
                 Issue::maybeEmitInstance(
                     $this->code_base,
                     $this->context,
                     $exception->getIssueInstance()
                 );
+                $this->forgetPropertyOfUnresolvedDestructuringTarget($value_node);
                 return;
             }
         } else {
@@ -726,6 +727,19 @@ class AssignmentVisitor extends AnalysisVisitor
             ))->__invoke($value_node);
         }
     }  // TODO: Warn if $value_node is not a node. NativeSyntaxCheckPlugin already does this.
+
+    /**
+     * For an element of a destructuring assignment whose property is not resolved (`[$anything->prop] = $values;`,
+     * `[$list[0]->prop] = $values;` with elements of an unknown class, a property that is not declared): another variable (or `$this`)
+     * may refer to the same object, so what was inferred for its property is forgotten, as after `$anything->prop = $value;` (see visitProp()).
+     * @param Node $value_node the access `$expr->prop`
+     */
+    private function forgetPropertyOfUnresolvedDestructuringTarget(Node $value_node): void
+    {
+        if (!$this->is_conditional_check) {
+            $this->context = PropertyWrites::withWrite($this->code_base, $this->context, $value_node, PropertyWrites::WRITE_FORGET);
+        }
+    }
 
     /**
      * Set the element's union type.
@@ -1016,13 +1030,14 @@ class AssignmentVisitor extends AnalysisVisitor
                     }
                     $this->context->forgetMethodsKnownToExistOfThisPropertyNode($value_node);
                 } catch (UnanalyzableException | NodeException) {
-                    // Ignore it. There's nothing we can do.
+                    $this->forgetPropertyOfUnresolvedDestructuringTarget($value_node);
                 } catch (IssueException $exception) {
                     Issue::maybeEmitInstance(
                         $this->code_base,
                         $this->context,
                         $exception->getIssueInstance()
                     );
+                    $this->forgetPropertyOfUnresolvedDestructuringTarget($value_node);
                     continue;
                 }
             } else {
@@ -2058,7 +2073,7 @@ class AssignmentVisitor extends AnalysisVisitor
                     return null;
                 }
             }
-            return PropertyWrites::getTypeAfterWriteInsidePropertyOfUntrackedReceiver($this->code_base, $this->context, $properties[0], $node);
+            return PropertyWrites::getTypeAfterWriteInsidePropertyOfUntrackedReceiver($this->code_base, $this->context, $properties, $node);
         }
         return self::getTypeStoredInCandidateProperties($this->code_base, $this->context, $properties, $this->right_type, false);
     }

@@ -1,0 +1,18 @@
+%s:79 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:82 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:85 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:88 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:92 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:99 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:106 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:114 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:117 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:122 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:129 PhanUndeclaredProperty Reference to undeclared property \NS6241\Archivable->note
+%s:130 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:132 PhanUndeclaredProperty Reference to undeclared property \NS6241\Archivable->note
+%s:133 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $order->note of type ?string but \NS6241\takesString() takes string defined at %s:71 (expected type to be non-nullable)
+%s:174 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $order->quantities of type ?array<int,int> but \NS6241\takesArray() takes array defined at %s:72 (expected type to be non-nullable)
+%s:182 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $order->quantities of type ?array<int,int> but \NS6241\takesArray() takes array defined at %s:72 (expected type to be non-nullable)
+%s:190 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $order->quantities of type ?array<int,int> but \NS6241\takesArray() takes array defined at %s:72 (expected type to be non-nullable)
+%s:226 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $other->quantities of type ?array<int,int> but \NS6241\takesArray() takes array defined at %s:72 (expected type to be non-nullable)
