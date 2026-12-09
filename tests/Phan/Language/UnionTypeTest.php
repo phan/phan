@@ -408,6 +408,12 @@ final class UnionTypeTest extends TestBase
             ['?\ArrayObject|\ArrayObject', '?\ArrayObject'],
             ["?'a'|'a'", "?'a'"],
             ['?list<int>|list<int>', '?list<int>'],
+            // Types that are not the same object as an equal type after withIsNullable()
+            ['?\Closure(int):void|\Closure(int):void', '?Closure(int):void'],
+            ['?callable(int):void|callable(int):void', '?callable(int):void'],
+            ['?class-string<\stdClass>|class-string<\stdClass>', '?class-string<\stdClass>'],
+            ['?\Closure(int):void|\Closure(string):void', '?Closure(int):void|Closure(string):void'],
+            ['?\Closure(int):void|callable(int):void', '?Closure(int):void|callable(int):void'],
             ['?array<string,int>|array<string,int>', '?array<string,int>'],
             ['?int|int|string', '?int|string'],
             ['?int|int|mixed', '?int|mixed'],

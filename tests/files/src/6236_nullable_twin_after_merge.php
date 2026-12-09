@@ -106,3 +106,16 @@ function mergeWithMixed(?string $s, $value, bool $flag, bool $suffix): void {
     '@phan-debug-var $text';
     takesString($text);
 }
+
+/** @return ?\Closure(int):void */
+function maybeClosure() { return rand(0, 1) ? static function (int $i): void {} : null; }
+
+// A type that is not the same object as an equal type: the signature of a closure
+/** @param list<\Closure(int):void> $closures */
+function mergeClosureField(array $closures): void {
+    if (rand(0, 1)) {
+        $closures = [maybeClosure()];
+    }
+    '@phan-debug-var $closures';
+    sink($closures);
+}

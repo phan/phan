@@ -5511,12 +5511,37 @@ class UnionType implements Serializable, Stringable
             // (null and void are their own non-nullable form)
             if ($non_nullable_type !== $type) {
                 $i = \array_search($non_nullable_type, $result, true);
+                if ($i === false) {
+                    $i = self::searchTypeWithSameString($result, $non_nullable_type);
+                }
                 if ($i !== false) {
                     unset($result[$i]);
                 }
             }
         }
         return \count($result) === \count($type_set) ? $type_set : \array_values($result);
+    }
+
+    /**
+     * Not every type is the same object as an equal type: withIsNullable() returns a new object
+     * for `Closure(int):void`, `callable(int):void` and `class-string<T>`.
+     *
+     * @param array<int,Type> $type_set
+     * @return int|false the key of the non-nullable type of the class of $type that is written the same way as $type, if there is one
+     */
+    private static function searchTypeWithSameString(array $type_set, Type $type): int|false
+    {
+        $class = \get_class($type);
+        $string = null;
+        foreach ($type_set as $i => $other_type) {
+            if (\get_class($other_type) === $class && !$other_type->isNullableLabeled()) {
+                $string ??= $type->__toString();
+                if ($other_type->__toString() === $string) {
+                    return $i;
+                }
+            }
+        }
+        return false;
     }
 
     /**
