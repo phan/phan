@@ -1,0 +1,5 @@
+%s:35 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->node->label of type ?string but \NS6240\takesString() takes string defined at %s:15 (expected type to be non-nullable)
+%s:46 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6240\takesString() takes string defined at %s:15 (expected type to be non-nullable)
+%s:53 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6240\takesString() takes string defined at %s:15 (expected type to be non-nullable)
+%s:62 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6240\takesString() takes string defined at %s:15 (expected type to be non-nullable)
+%s:80 PhanTypeMismatchArgumentNullable Argument 1 ($c) is $e->conn of type ?\NS6240\Conn but \NS6240\takesConn() takes \NS6240\Conn defined at %s:16 (expected type to be non-nullable)
