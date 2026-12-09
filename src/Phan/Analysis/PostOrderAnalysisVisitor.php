@@ -4482,7 +4482,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static function withAssignedValueOfDeclaredType(UnionType $old_override, UnionType $declared_type, bool $may_be_null): UnionType
     {
         $result = $old_override->withUnionType(self::getTypeOfAssignedValue($declared_type, $may_be_null));
-        return $may_be_null && $declared_type->hasTypeMarkedNullable() ? $result->asNormalizedTypes() : $result;
+        // (`?Conn` inferred before the call and the declared `Conn` is `?Conn`)
+        return $may_be_null && $declared_type->hasTypeMarkedNullable() ? $result->asNormalizedTypes() : $result->withoutNonNullableDuplicates();
     }
 
     private static function getTypeOfAssignedValue(UnionType $type, bool $may_be_null): UnionType

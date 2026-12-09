@@ -1527,7 +1527,8 @@ class Context extends FileRef
             }
             if ($result) {
                 '@phan-var UnionType $result';
-                $result = $result->withUnionType($extra);
+                // (`?Conn` on one branch and `Conn` on another is `?Conn`)
+                $result = $result->withUnionType($extra)->withoutNonNullableDuplicates();
             } else {
                 $result = $extra;
             }

@@ -1,0 +1,15 @@
+%s:26 PhanDebugAnnotation @phan-debug-var requested for variable $parts - it has union type array{0?:string,1?:?string,2?:'x'|string}|non-empty-list<string>(real=array{0?:string,1?:?string,2?:'x'|string}|non-empty-list<string>)
+%s:30 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $parts[1] of type ?string but \NS6236\takesString() takes string defined at %s:11 (expected type to be non-nullable)
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $children - it has union type array{0?:?\NS6236\Base|\NS6236\Child}|list<\NS6236\Child>(real=array|array{0?:mixed})
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $lists - it has union type array{0?:?list<int>}|list<list<int>>(real=array|array{0?:mixed})
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $literals - it has union type array{0?:?'a'}|list<'a'>(real=array|array{0?:mixed})
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $mixed - it has union type array{0?:?\NS6236\Model|int}|list<\NS6236\Model>|list<int>(real=array|array{0?:mixed})
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $models - it has union type array{0?:?\NS6236\Model}|list<\NS6236\Model>(real=array|array{0?:mixed})
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $strings - it has union type array{0?:null|string}|list<string>(real=array|array{0?:mixed})
+%s:53 PhanTypeMismatchArgumentNullable Argument 1 ($m) is $models[0] of type ?\NS6236\Model but \NS6236\takesModel() takes \NS6236\Model defined at %s:12 (expected type to be non-nullable)
+%s:76 PhanPossiblyNullTypeMismatchProperty Assigning maybeModel() of type ?\NS6236\Model to property but \NS6236\Handler->current is \NS6236\Model (null is incompatible)
+%s:78 PhanDebugAnnotation @phan-debug-var requested for variable $current - it has union type ?\NS6236\Model
+%s:80 PhanTypeMismatchArgumentNullable Argument 1 ($m) is $current of type ?\NS6236\Model but \NS6236\takesModel() takes \NS6236\Model defined at %s:12 (expected type to be non-nullable)
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $segment - it has union type ?\NS6236\Model
+%s:95 PhanTypeMismatchReturnNullable Returning $segment of type ?\NS6236\Model but getOrCalculate() is declared to return \NS6236\Model (expected returned value to be non-nullable)
+%s:103 PhanDebugAnnotation @phan-debug-var requested for variable $text - it has union type ?string|mixed

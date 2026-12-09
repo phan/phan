@@ -393,6 +393,50 @@ final class UnionTypeTest extends TestBase
         $this->assertSame(ObjectType::instance(true), \reset($type_set));
     }
 
+    public function testNormalizeWithMixed(): void
+    {
+        // The types next to mixed are not made nullable, but `T` next to `?T` is dropped
+        $this->assertSame('?string|mixed', (string)self::makePHPDocUnionType('?string|mixed|string')->asNormalizedTypes());
+        $this->assertSame("'a'|?string|mixed", (string)self::makePHPDocUnionType("'a'|?string|mixed")->asNormalizedTypes());
+    }
+
+    /** @return list<array{0:string,1:string}> */
+    public static function withoutNonNullableDuplicatesProvider(): array
+    {
+        return [
+            ['?string|string', '?string'],
+            ['?\ArrayObject|\ArrayObject', '?\ArrayObject'],
+            ["?'a'|'a'", "?'a'"],
+            ['?list<int>|list<int>', '?list<int>'],
+            ['?array<string,int>|array<string,int>', '?array<string,int>'],
+            ['?int|int|string', '?int|string'],
+            ['?int|int|mixed', '?int|mixed'],
+            ['?int|?string|int|string', '?int|?string'],
+            ['?int', '?int'],
+            ['int|null', 'int|null'],
+            ['?\Exception|\RuntimeException', '?\Exception|\RuntimeException'],
+            ['?list<int>|list<?int>', '?list<int>|list<?int>'],
+        ];
+    }
+
+    /**
+     * @dataProvider withoutNonNullableDuplicatesProvider
+     */
+    public function testWithoutNonNullableDuplicates(string $type_string, string $expected): void
+    {
+        $this->assertSame($expected, (string)self::makePHPDocUnionType($type_string)->withoutNonNullableDuplicates());
+    }
+
+    public function testWithoutNonNullableDuplicatesInRealTypeSet(): void
+    {
+        $union_type = UnionType::fromFullyQualifiedRealString('?int|int|string')->withoutNonNullableDuplicates();
+        $this->assertSame('?int|string', (string)$union_type);
+        $this->assertSame('?int|string', (string)$union_type->getRealUnionType());
+        $union_type = UnionType::fromFullyQualifiedPHPDocAndRealString('?int|int', 'int|null')->withoutNonNullableDuplicates();
+        $this->assertSame('?int', (string)$union_type);
+        $this->assertSame('int|null', (string)$union_type->getRealUnionType());
+    }
+
     /**
      * A nullable intersection type (`(A&B)|null`) must survive serialize() (used by the fork pool and the disk cache)
      * and parsing its own string representation.
