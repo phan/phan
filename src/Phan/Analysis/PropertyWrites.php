@@ -358,7 +358,8 @@ final class PropertyWrites
             $name = $expr_node->children['name'];
             return \is_string($name) ? $name : null;
         }
-        if ($expr_node->kind === ast\AST_PROP) {
+        if ($expr_node->kind === ast\AST_PROP || $expr_node->kind === ast\AST_NULLSAFE_PROP) {
+            // (`$x?->a` is the same receiver as `$x->a`)
             $receiver = self::getReceiverKey($code_base, $context, $expr_node->children['expr']);
             if ($receiver === null) {
                 return null;

@@ -287,3 +287,23 @@ final class Van
         takesString($this->untyped->label);  // reported
     }
 }
+
+// `$x?->engine` is the same receiver as `$x->engine`
+function nullsafeHop(?Car $car, string $s): void
+{
+    if (!$car) {
+        return;
+    }
+    $car->engine = new Engine();
+    $car->engine->label = $s;
+    takesString($car?->engine->label);
+    $car?->engine->touch();
+    takesString($car->engine->label);
+    $car?->engine->clearLabel();
+    takesString($car->engine->label);  // reported
+    $car->engine->next = new Engine();
+    $car->engine->next->label = $s;
+    takesString($car->engine?->next->label);
+    $car?->engine->next->clearLabel();
+    takesString($car->engine->next->label);  // reported
+}
