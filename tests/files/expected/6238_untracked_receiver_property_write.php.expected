@@ -12,3 +12,7 @@
 %s:137 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
 %s:146 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
 %s:192 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $b->items of type ?array<int,int> but \NS6238\takesArray() takes array defined at %s:174 (expected type to be non-nullable)
+%s:201 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
+%s:204 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
+%s:214 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)
+%s:224 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $e->label of type ?string but \NS6238\takesString() takes string defined at %s:17 (expected type to be non-nullable)

@@ -1445,6 +1445,9 @@ class AssignmentVisitor extends AnalysisVisitor
                 // Another variable (or `$this`) may refer to the same object
                 PropertyWrites::widenOtherReceiversToTypeAfterWrite($this->code_base, $this->context, $receiver_variable_name, $property_name);
             } elseif ($may_write_tracked_receiver) {
+                // (In a scope of its own: the context may be shared with code that this write does not precede,
+                // such as the other branch of `$c ? ($list[0]->prop = null) : f($x->prop)`)
+                $this->context = $this->context->withClonedScope();
                 $this->context->widenPropertyOverridesOfReceiversOfTypeInPlace(
                     $this->code_base,
                     $expr_union_type,
@@ -1463,6 +1466,8 @@ class AssignmentVisitor extends AnalysisVisitor
             // Another variable (or `$this`) may refer to the same object
             $this->context->widenPropertyOverridesOfOtherReceiversInPlace($this->code_base, $receiver_variable_name, $property_name, null);
         } elseif ($may_write_tracked_receiver) {
+            // (In a scope of its own, as above)
+            $this->context = $this->context->withClonedScope();
             $this->context->widenPropertyOverridesOfReceiversOfTypeInPlace($this->code_base, $expr_union_type, $property_name, null);
         }
         // Check if it is a built in class with dynamic properties but (possibly) no __set, such as SimpleXMLElement or stdClass or V8Js
@@ -2119,6 +2124,8 @@ class AssignmentVisitor extends AnalysisVisitor
             // A receiver that is not tracked (`[$list[0]->prop] = $values;`) may be the object of a tracked receiver
             if ($this->context->hasPropertyOverrideOfAnyReceiver($property->getName())) {
                 $properties = self::getCandidateProperties($this->code_base, $this->context, $expr_node, $property);
+                // (In a scope of its own: see visitProp())
+                $this->context = $this->context->withClonedScope();
                 PropertyWrites::widenReceiversAfterWriteThroughUntrackedReceiver(
                     $this->code_base,
                     $this->context,

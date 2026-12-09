@@ -192,3 +192,63 @@ function offsetWriteOfMagicProperty(MagicBox $b, array $list): void
         takesArray($b->items);  // reported
     }
 }
+
+/** @param list<Engine> $list */
+function writeInOneBranch(Engine $e, array $list, string $s): void
+{
+    $e->label = $s;
+    rand(0, 1) ? ($list[0]->label = null) : takesString($e->label);  // the other branch does not see the write
+    takesString($e->label);  // reported
+    $e->label = $s;
+    rand(0, 1) ? ([$list[0]->label] = [null]) : takesString($e->label);
+    takesString($e->label);  // reported
+}
+
+/** @param list<Engine> $list */
+function writeInIf(Engine $e, array $list, string $s, bool $b): void
+{
+    $e->label = $s;
+    if ($b) {
+        $list[0]->label = null;
+    }
+    takesString($e->label);  // reported
+}
+
+/** @param list<?string> $values */
+function foreachTargetOfVariableVariable(Engine $e, array $values, string $s): void
+{
+    $name = 'e';
+    $e->label = $s;
+    foreach ($values as ${$name}->label) {
+    }
+    takesString($e->label);  // reported
+}
+
+// A loop that may not run, with the property of another receiver as its target: what was inferred for `$car->engine->label` is kept
+/** @param list<Engine> $engines */
+function foreachTargetOfOtherVariable(Car $car, Car $other, array $engines, string $s): void
+{
+    $car->engine = new Engine();
+    $car->engine->label = $s;
+    foreach ($engines as $other->engine) {
+        $car->engine = new Engine();
+        $car->engine->label = $s;
+    }
+    takesString($car->engine->label);
+}
+
+/**
+ * @param list<Car> $list
+ * @param list<Engine> $engines
+ */
+function foreachTargetOfUntrackedReceiver(Car $car, array $list, array $engines, string $s): void
+{
+    $car->engine = new Engine();
+    $car->engine->label = $s;
+    foreach ($engines as $list[0]->engine) {
+        $car->engine = new Engine();
+        $car->engine->label = $s;
+    }
+    takesString($car->engine->label);
+}
+

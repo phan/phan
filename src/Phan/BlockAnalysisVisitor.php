@@ -1800,8 +1800,8 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     /**
      * After a loop that may not run, with `$x->prop`, `$this->prop` or a static property as its key or value: the type of the property merged from the branches
      * (`'x'|?string`) is normalized (`?'x'|?string`), so that a non-null member does not hide that the property may be null.
-     * (Also for the elements of `[$x->a, $x->b]` and for `$x->prop[]`.) The assignment in the loop also widened `->prop` of the other receivers
-     * that may be the same object, also for a receiver that is not tracked (`$list[0]->prop`): their types are normalized too.
+     * (Also for the elements of `[$x->a, $x->b]` and for `$x->prop[]`.) A target through a receiver that is not tracked (`$list[0]->prop`,
+     * `${$name}->prop`) is left to the assignment in the loop, which widened the receivers that may be the same object.
      * For other targets that are properties (`$x->$name` with a name that is not known, a static property that is not known),
      * what was inferred for them is forgotten.
      */
@@ -1835,20 +1835,17 @@ class BlockAnalysisVisitor extends AnalysisVisitor
         if ($node->kind === ast\AST_PROP && $expr instanceof Node && \is_string($property_name)) {
             // (A variable, or a property that is a receiver, `$this->a->prop`: see PropertyWrites::getReceiverKey())
             $variable_name = PropertyWrites::getReceiverKey($code_base, $context, $expr);
-            if (($variable_name === null && $expr->kind === ast\AST_VAR) || !$context->hasPropertyOverrideOfAnyReceiver($property_name)) {
-                return $context;
+            if ($variable_name === 'this') {
+                $type = $context->getThisPropertyIfOverridden($property_name);
+                return $type !== null ? $context->withThisPropertySetToTypeByName($property_name, $type->asNormalizedTypes()) : $context;
             }
-            // (With an empty written type, the types of the other receivers are only normalized. They are modified in place)
-            $context = $context->withScope(clone($context->getScope()));
-            if ($variable_name === null) {
-                PropertyWrites::widenReceiversAfterWriteThroughUntrackedReceiver($code_base, $context, $expr, $property_name, UnionType::empty());
-                return $context;
+            if ($variable_name !== null) {
+                $type = $context->getVariablePropertyIfOverridden($variable_name, $property_name);
+                return $type !== null ? $context->withVariablePropertySetToTypeByName($variable_name, $property_name, $type->asNormalizedTypes()) : $context;
             }
-            $type = $variable_name === 'this' ? $context->getThisPropertyIfOverridden($property_name) : $context->getVariablePropertyIfOverridden($variable_name, $property_name);
-            if ($type !== null) {
-                $context->setPropertyTypeInPlace($variable_name, $property_name, $type->asNormalizedTypes());
-            }
-            $context->widenPropertyOverridesOfOtherReceiversInPlace($code_base, $variable_name, $property_name, UnionType::empty());
+            // A receiver that is not tracked: nothing is inferred for the target itself, and the assignment in the loop already widened
+            // the receivers that may be the same object. A read normalizes their merged types (Context::getVariablePropertyIfOverridden(),
+            // getThisPropertyIfOverridden())
             return $context;
         }
         if ($node->kind === ast\AST_STATIC_PROP) {

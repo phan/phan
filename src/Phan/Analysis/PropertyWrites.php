@@ -165,8 +165,7 @@ final class PropertyWrites
     /**
      * After a write to `->$name` of the receiver expression $expr that is not tracked (`$list[0]->prop`, `$x->getA()->prop`: getReceiverKey()
      * returns null): it may be the object of a tracked receiver, so what was inferred for its property also gets $written_type,
-     * or, for null, is forgotten (see Context::widenPropertyOverridesOfReceiversOfTypeInPlace()). With an empty $written_type,
-     * nothing more is written: the inferred type is normalized. Modifies $context.
+     * or, for null, is forgotten (see Context::widenPropertyOverridesOfReceiversOfTypeInPlace()). Modifies $context.
      * The caller checks Context::hasPropertyOverrideOfAnyReceiver() first.
      */
     public static function widenReceiversAfterWriteThroughUntrackedReceiver(CodeBase $code_base, Context $context, Node|string|int|float|null $expr, string $name, ?UnionType $written_type): void
