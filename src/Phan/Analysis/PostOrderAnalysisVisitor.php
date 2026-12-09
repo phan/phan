@@ -5027,7 +5027,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * The types inferred for the properties of $holder are kept: the method does not assign them.
      *
      * @param list<string> $names the names of the properties of $holder that have an inferred type
-     * @param non-empty-array<string,?array<string,bool>> $nested_writes see getThisPropertyWritesOfMethod()
+     * @param non-empty-array<string,?array<string,array<string,bool>>> $nested_writes see getThisPropertyWritesOfMethod()
      */
     private function widenPropertyOverridesOfNestedReceivers(string $holder, array $names, array $nested_writes): void
     {
@@ -5045,16 +5045,27 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 $this->context = $this->context->withoutPropertyOverridesOfReceiver($receiver);
                 continue;
             }
+            $written_names = [];
+            foreach ($this->context->getVariablePropertyOverrideNames($receiver) as $property_name) {
+                if (isset($writes[$property_name])) {
+                    $written_names[] = $property_name;
+                }
+            }
+            if (!$written_names) {
+                continue;
+            }
             // The class of the object, as far as it is known: the type inferred for the receiver
             $class = $this->getClassOfObjectType($holder === 'this' ? $this->context->getThisPropertyIfOverridden($name) : $this->context->getVariablePropertyIfOverridden($holder, $name));
             $forgotten = [];
             $widened = [];
-            foreach ($this->context->getVariablePropertyOverrideNames($receiver) as $property_name) {
-                if (!isset($writes[$property_name])) {
+            foreach ($written_names as $property_name) {
+                $may_assign_null = $this->mayAssignNullToPropertyOfObject($class, $property_name, $writes[$property_name]);
+                if ($may_assign_null === null) {
+                    // The methods write another property with that name (a private property of their class)
                     continue;
                 }
                 $forgotten[] = $property_name;
-                $type = $this->getTypeOfPropertyAssignedByMethod($class, $property_name, $this->context->getVariablePropertyIfOverridden($receiver, $property_name), $writes[$property_name]);
+                $type = $this->getTypeOfPropertyAssignedByMethod($class, $property_name, $this->context->getVariablePropertyIfOverridden($receiver, $property_name), $may_assign_null);
                 if ($type !== null) {
                     $widened[$property_name] = $type;
                 }
@@ -5066,6 +5077,61 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             foreach ($widened as $property_name => $type) {
                 $this->context = $this->context->withVariablePropertySetToTypeByName($receiver, (string)$property_name, $type);
             }
+        }
+    }
+
+    /**
+     * Whether the writes of the property $name of an object of the class $class in the bodies of methods (`$this->engine->label = null`)
+     * may make null the property that is tracked in this scope (`$this->engine->label` here), or null if none of them writes that property:
+     * see getPropertyOfObjectInScope(). Every write counts when the class is not known.
+     *
+     * @param array<string,bool> $writes_of_scope_classes for each class of the methods that write the property (see getThisPropertyWritesOfMethod()),
+     * whether a write may make it null
+     */
+    private function mayAssignNullToPropertyOfObject(?Clazz $class, string $name, array $writes_of_scope_classes): ?bool
+    {
+        $tracked = $class !== null ? $this->getPropertyOfObjectInScope($this->context->getClassFQSENOrNull(), $class, $name) : null;
+        $result = null;
+        foreach ($writes_of_scope_classes as $scope_class_fqsen => $may_assign_null) {
+            if ($class !== null && $tracked !== null) {
+                try {
+                    $written = $this->getPropertyOfObjectInScope(FullyQualifiedClassName::fromFullyQualifiedString((string)$scope_class_fqsen), $class, $name);
+                } catch (FQSENException) {
+                    $written = null;
+                }
+                if ($written !== null && $written !== $tracked) {
+                    continue;
+                }
+            }
+            $result = ($result ?? false) || $may_assign_null;
+        }
+        return $result;
+    }
+
+    /**
+     * The property that `$object->$name` is in the scope of the class $scope_class_fqsen (null outside of a class) for an object
+     * of the class $class: the private property of the class in scope if that class declares one and $class is that class or extends it,
+     * and the property of $class otherwise. (In a method of a class with `private $label`, `$this->engine->label` is that property
+     * also for an instance of a subclass that declares its own `$label`.)
+     * @return ?string the defining FQSEN of the property ('' for a property that $class does not declare), or null if it is not known
+     */
+    private function getPropertyOfObjectInScope(?FullyQualifiedClassName $scope_class_fqsen, Clazz $class, string $name): ?string
+    {
+        try {
+            if ($scope_class_fqsen !== null && $this->code_base->hasClassWithFQSEN($scope_class_fqsen)) {
+                $scope_class = $this->code_base->getClassByFQSEN($scope_class_fqsen);
+                if ($scope_class->hasPropertyWithName($this->code_base, $name)) {
+                    $property = $scope_class->getPropertyByName($this->code_base, $name);
+                    // (A private property that a trait declares is declared by the class that uses the trait)
+                    if ($property->isPrivate() && $property->getDefiningFQSEN()->getFullyQualifiedClassName() === $scope_class_fqsen
+                        && ($class === $scope_class || $class->getFQSEN()->asType()->asExpandedTypes($this->code_base)->hasType($scope_class_fqsen->asType()))) {
+                        return (string)$property->getDefiningFQSEN();
+                    }
+                }
+            }
+            return $class->hasPropertyWithName($this->code_base, $name) ? (string)$class->getPropertyByName($this->code_base, $name)->getDefiningFQSEN() : '';
+        } catch (Exception) {
+            return null;
         }
     }
 
@@ -5097,9 +5163,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * @param bool $is_late_bound whether a method that overrides $method may be the one that is called
      * @param bool $has_unknown_body set to true if $method or a method that it calls on `$this` has no body,
      * or can be overridden by a class that extends $class @phan-output-reference
-     * @param array<string,?array<string,bool>> $nested_writes set to the names of the properties of `$this` whose objects the bodies may change,
-     * each with the properties of the object that they write, each with whether a write may make it null (`$this->engine->label = $v`),
-     * or with null if that is not known by property (`$this->engine->clearLabel()`): see computeThisPropertyWritesOfNode().
+     * @param array<string,?array<string,array<string,bool>>> $nested_writes set to the names of the properties of `$this` whose objects the bodies may change,
+     * each with the properties of the object that they write (`$this->engine->label = $v`), each with the classes of the methods that write it
+     * (see Method::getSelfContext(): `$this->engine->label` may be a private property of that class), each with whether a write may make it null.
+     * Null instead if that is not known by property (`$this->engine->clearLabel()`): see computeThisPropertyWritesOfNode().
      * The key `''` is for `$this->$name->label = $v`. @phan-output-reference
      * @return array<string,bool> the names of the properties of `$this` that the body of $method assigns,
      * or that the methods that it calls on `$this` assign (also `parent::method()`, `self::method()` and `static::method()`),
@@ -5131,7 +5198,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 continue;
             }
             // (The same body of a trait is another method in each class that uses the trait: `self`, `parent` and the private members differ)
-            $key = $body_key . ':' . $method->getSelfContext()->getClassFQSEN();
+            $scope_class_fqsen = (string)$method->getSelfContext()->getClassFQSEN();
+            $key = $body_key . ':' . $scope_class_fqsen;
             if (isset($seen[$key])) {
                 continue;
             }
@@ -5147,7 +5215,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             foreach ($body_nested_writes as $name => $writes_of_object) {
                 $name = (string)$name;
                 if (!$this->isPropertyOfOtherClass($method, $class, $name)) {
-                    self::mergeNestedWrites($nested_writes, $name, $writes_of_object);
+                    self::mergeNestedWritesOfScopeClass($nested_writes, $name, $writes_of_object, $scope_class_fqsen);
                 }
             }
             foreach ($calls as $call => $_) {
@@ -5461,6 +5529,26 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
         foreach ($writes as $property_name => $may_assign_null) {
             $old_writes[$property_name] = ($old_writes[$property_name] ?? false) || $may_assign_null;
+        }
+        $nested_writes[$name] = $old_writes;
+    }
+
+    /**
+     * As mergeNestedWrites(), for the body of a method of the class $scope_class_fqsen (see getThisPropertyWritesOfMethod()):
+     * each written property also has the classes of the methods that write it.
+     *
+     * @param array<string,?array<string,array<string,bool>>> $nested_writes @phan-output-reference
+     * @param ?array<string,bool> $writes
+     */
+    private static function mergeNestedWritesOfScopeClass(array &$nested_writes, string $name, ?array $writes, string $scope_class_fqsen): void
+    {
+        if ($writes === null || (\array_key_exists($name, $nested_writes) && $nested_writes[$name] === null)) {
+            $nested_writes[$name] = null;
+            return;
+        }
+        $old_writes = $nested_writes[$name] ?? [];
+        foreach ($writes as $property_name => $may_assign_null) {
+            $old_writes[$property_name][$scope_class_fqsen] = ($old_writes[$property_name][$scope_class_fqsen] ?? false) || $may_assign_null;
         }
         $nested_writes[$name] = $old_writes;
     }

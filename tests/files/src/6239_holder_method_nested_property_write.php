@@ -221,3 +221,142 @@ final class Garage
         takesString($this->car->engine->label);  // not reported
     }
 }
+
+// In a method of a class that declares a private property, `$this->engine->label` is that property also for an instance of a subclass
+// that declares its own `$label`: what is inferred for the property of the subclass is not changed.
+class PrivateLabelHolder
+{
+    private ?string $label = null;
+    /** @var ?PrivateLabelHolder */
+    public $engine;
+
+    public function clearEngineLabel(): void
+    {
+        if ($this->engine !== null) {
+            $this->engine->label = null;
+        }
+    }
+
+    public function sameClass(string $s): void
+    {
+        $this->engine = new self();
+        $this->engine->label = $s;
+        $this->clearEngineLabel();
+        takesString($this->engine->label);  // reported: the private property of this class
+    }
+}
+
+class OwnLabelHolder extends PrivateLabelHolder
+{
+    public ?string $label = null;
+
+    private function clearViaThis(): void { $this->clearEngineLabel(); }
+    private function clearViaParent(): void { parent::clearEngineLabel(); }
+
+    public function subclass(string $s): void
+    {
+        $this->engine = new self();
+        $this->engine->label = $s;
+        $this->clearEngineLabel();
+        takesString($this->engine->label);  // not reported: the method writes the private property of the parent
+        $this->clearViaThis();
+        takesString($this->engine->label);  // not reported
+        $this->clearViaParent();
+        takesString($this->engine->label);  // not reported
+    }
+}
+
+trait ClearsEngineLabel
+{
+    public function clearEngineLabelOfTrait(): void
+    {
+        if ($this->engine !== null) {
+            $this->engine->label = null;
+        }
+    }
+}
+
+class TraitLabelHolder extends PrivateLabelHolder
+{
+    use ClearsEngineLabel;
+
+    public ?string $label = null;
+
+    public function ofTrait(string $s): void
+    {
+        $this->engine = new self();
+        $this->engine->label = $s;
+        $this->clearEngineLabelOfTrait();
+        takesString($this->engine->label);  // reported: the method of the trait is a method of this class
+    }
+}
+
+function variableHolderOfSubclass(OwnLabelHolder $holder, string $s): void
+{
+    $holder->engine = new OwnLabelHolder();
+    $holder->engine->label = $s;
+    $holder->clearEngineLabel();
+    takesString($holder->engine->label);  // not reported
+}
+
+// The same property in the class and in the subclass
+class SharedLabelHolder
+{
+    public ?string $label = null;
+    /** @var ?SharedLabelHolder */
+    public $engine;
+
+    public function clearEngineLabel(): void
+    {
+        if ($this->engine !== null) {
+            $this->engine->label = null;
+        }
+    }
+}
+
+class SharedLabelChild extends SharedLabelHolder
+{
+    private function clearViaThis(): void { $this->clearEngineLabel(); }
+
+    public function subclass(string $s): void
+    {
+        $this->engine = new self();
+        $this->engine->label = $s;
+        $this->clearEngineLabel();
+        takesString($this->engine->label);  // reported
+        $this->engine->label = $s;
+        $this->clearViaThis();
+        takesString($this->engine->label);  // reported
+    }
+}
+
+function variableHolderOfSharedLabel(SharedLabelChild $holder, string $s): void
+{
+    $holder->engine = new SharedLabelChild();
+    $holder->engine->label = $s;
+    $holder->clearEngineLabel();
+    takesString($holder->engine->label);  // reported
+}
+
+// The private property of the holder is not a property of an object of another class
+final class PrivateLabelCar
+{
+    private ?string $label = null;
+    private Engine $engine;
+
+    public function __construct()
+    {
+        $this->engine = new Engine();
+    }
+
+    private function clearEngineLabel(): void { $this->engine->label = null; }
+
+    public function otherClass(string $s): ?string
+    {
+        $this->engine = new Engine();
+        $this->engine->label = $s;
+        $this->clearEngineLabel();
+        takesString($this->engine->label);  // reported: an Engine is not a PrivateLabelCar
+        return $this->label;
+    }
+}
