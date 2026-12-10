@@ -1379,9 +1379,15 @@ class CodeBase
      *
      * (Not found: a write in a trait to a property that a parent class of a class using the trait declares.
      * That would need the classes that use each trait.)
+     *
+     * Before all files are parsed, this returns true: the writes in the files not parsed yet are not recorded.
      */
     public function hasStaticPropertyWrite(FullyQualifiedClassName $class_fqsen, string $name): bool
     {
+        if (!$this->should_hydrate_requested_elements) {
+            // Still parsing (e.g. `define(C::$p['k'], ...)` resolves the type of C::$p in the parse phase)
+            return true;
+        }
         $class_key = $class_fqsen->__toString();
         $ancestor_keys = null;
         foreach ([$name, ''] as $key) {

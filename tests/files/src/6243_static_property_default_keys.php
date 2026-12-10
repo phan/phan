@@ -215,3 +215,14 @@ class TraitWithDefaultUser {
     public static function write(): void { self::$t['k'] = 1; }
     public static function read(): int { return strlen(self::$t); }
 }
+
+// A property whose type is resolved in the parse phase (here by define()) counts as written:
+// the write below is parsed after it
+class ReadWhileParsing {
+    public static $table = ['name' => 'NS6243_DEFINED_BY_TABLE'];
+    public static function read() { return self::$table['extra']; }
+}
+define(ReadWhileParsing::$table['name'], 1);
+function writeReadWhileParsing(): void {
+    ReadWhileParsing::$table['extra'] = 'x';
+}
