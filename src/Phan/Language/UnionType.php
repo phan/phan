@@ -5435,18 +5435,25 @@ class UnionType implements Serializable, Stringable
      * as it does after the branches of a falsey check on `mixed` are merged (see toNonTruthyTypeSet()),
      * returns the type set with those types replaced by `mixed`. Otherwise returns null.
      *
+     * The other types are made non-nullable: in a normalized type set, null is spread over the types as their nullability
+     * (`?''|?'0'|...|?array`), so the nullability of another type cannot be told from the null of the falsey values.
+     *
      * @param list<Type> $type_set
+     * @param bool $keep_nullability_next_to_null if true and null is a type of its own in the type set,
+     * the other types keep their nullability (for a type set that is not normalized, see withFalseyAndNonEmptyMixedAsMixed())
      * @return ?non-empty-list<Type>
      */
-    private static function asMixedIfFalseyAndNonEmptyMixed(array $type_set): ?array
+    private static function asMixedIfFalseyAndNonEmptyMixed(array $type_set, bool $keep_nullability_next_to_null = false): ?array
     {
         $seen = 0;
+        $has_null_type = false;
         $other_types = [];
         foreach ($type_set as $type) {
             if ($type->isNullable()) {
                 $seen |= 1;
             }
             if ($type instanceof NullType || $type instanceof VoidType) {
+                $has_null_type = true;
                 continue;
             } elseif ($type instanceof NonEmptyMixedType || ($type instanceof MixedType && !$type->isNullableLabeled())) {
                 // non-empty-mixed from the truthy branch, or mixed from a branch that did not narrow the value (e.g. `$m ?: $default`).
@@ -5466,11 +5473,16 @@ class UnionType implements Serializable, Stringable
                 // array{} or a shape with only optional fields such as array{k?:T} (after dim checks on mixed): both include the empty array
                 $seen |= 128;
             } else {
-                $other_types[] = $type->withIsNullable(false);
+                $other_types[] = $type;
             }
         }
         if ($seen !== 255) {
             return null;
+        }
+        if (!$keep_nullability_next_to_null || !$has_null_type) {
+            foreach ($other_types as $i => $type) {
+                $other_types[$i] = $type->withIsNullable(false);
+            }
         }
         return self::getUniqueTypes(\array_merge([MixedType::instance(false)], $other_types));
     }
@@ -5491,6 +5503,31 @@ class UnionType implements Serializable, Stringable
             return $this;
         }
         return UnionType::ofUnique($type_set, $real_type_set);
+    }
+
+    /**
+     * Returns this union type with `non-empty-mixed` and every falsey value replaced by `mixed`, in the phpdoc and the real type set,
+     * as asNormalizedTypes() does for the merged type of a variable (see asMixedIfFalseyAndNonEmptyMixed()).
+     * Unlike asNormalizedTypes(), this changes nothing else.
+     *
+     * For the type of a property that is combined from its types on the branches of a falsey check on `mixed`
+     * (`if (!$this->prop) { ... }`, `empty($this->prop)`, `if ($this->prop ?? null)`).
+     *
+     * That type set is not normalized: null is a type of its own, and `?T` is nullable because the value may be a null T
+     * on one of the branches. With null as a type of its own, the other types keep their nullability (`?array|mixed`, the type
+     * of a variable after the same branches). With null only as the nullability of the types, they are made non-nullable, as for a variable.
+     */
+    public function withFalseyAndNonEmptyMixedAsMixed(): UnionType
+    {
+        $type_set = $this->type_set;
+        $real_type_set = $this->real_type_set;
+        // (non-empty-mixed and the 7 falsey values, null possibly as the nullability of the others)
+        $new_type_set = \count($type_set) >= 7 ? (self::asMixedIfFalseyAndNonEmptyMixed($type_set, true) ?? $type_set) : $type_set;
+        $new_real_type_set = \count($real_type_set) >= 7 ? (self::asMixedIfFalseyAndNonEmptyMixed($real_type_set, true) ?? $real_type_set) : $real_type_set;
+        if ($new_type_set === $type_set && $new_real_type_set === $real_type_set) {
+            return $this;
+        }
+        return UnionType::ofUnique($new_type_set, $new_real_type_set);
     }
 
     /**

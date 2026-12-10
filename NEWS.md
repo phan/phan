@@ -146,6 +146,7 @@ Bug fixes:
 - An `@param-out` type that uses a class template is now applied for a call on an object of the class without template arguments, with `mixed` for a template type without default or bound.
 - An offset assignment to an untyped property that holds a non-null object (an `ArrayAccess` container) no longer adds array types to the property, fixing false positive `PhanUndeclaredMethod` in other methods. Also for static properties.
 - A `mixed` value is no longer nullable after a falsey check (`if (!$m)`) whose branches are merged, fixing false positive `PhanTypeArraySuspiciousNullable`.
+- The same for a `mixed` property (of `$this`, of another object, or static): after `if (!$this->p)`, `empty($this->p)` or `if ($this->p ?? false)` it is `mixed` again instead of `non-empty-mixed` next to each falsey value, fixing false positives `PhanTypeArraySuspiciousNullable` and, with the strict type checks, `PhanPartialTypeMismatchProperty`.
 - Infer `\C`, not `\C<mixed>`, for `new C()` of a generic class when no template argument is inferred and each template type of `C` is `mixed`.
 - Do not report `PhanAccessMethodInternal`/`PhanAccessPropertyInternal` for a member that an `@internal` class has through `@mixin` unless the member itself is `@internal`.
 - Do not report `PhanTypeComparisonToArray`/`PhanTypeComparisonFromArray` for comparing an `iterable` with an array (`$iterable === []`).

@@ -1,0 +1,25 @@
+%s:27 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:30 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:42 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ''|'0'|0|0.0|array{}|false|null(real=?''|?'0'|?0|?0.0|?array{}|?false)
+%s:45 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:52 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ''|'0'|0|0.0|array{}|false|null
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed
+%s:64 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:73 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:84 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:94 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:104 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-empty-mixed|null(real=non-empty-mixed|null)
+%s:106 PhanTypeArraySuspiciousNullable Suspicious array access to $this->v of nullable type non-empty-mixed|null
+%s:112 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-falsy-string(real=non-falsy-string)
+%s:115 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?string(real=?string)
+%s:125 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:134 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:143 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type non-empty-mixed(real=non-empty-mixed)
+%s:146 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type mixed(real=mixed)
+%s:167 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?array|mixed
+%s:169 PhanTypeArraySuspiciousNullable Suspicious array access to $this->v of nullable type ?array|mixed
+%s:181 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?array|mixed
+%s:183 PhanTypeArraySuspiciousNullable Suspicious array access to $this->v of nullable type ?array|mixed
+%s:196 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?array|mixed(real=?array|mixed)
+%s:198 PhanTypeArraySuspiciousNullable Suspicious array access to $v of nullable type ?array|mixed
