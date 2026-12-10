@@ -265,3 +265,40 @@ function offsetAssignment(array $a, Holder $holder): \Closure
         return count($a);
     };
 }
+
+// A nested closure in a dropped operand assigns its own $x: is_string($x) is applied
+function nestedClosureLocal(?string $x, array $list): \Closure
+{
+    $ok = is_string($x) && array_filter($list, static function (int $i): bool {
+        $x = $i;
+        return $x > 0;
+    }) !== [];
+    return fn(): int => $ok ? strlen($x) : 0;
+}
+
+// The nested closure captures $x by reference and assigns it: is_string($x) is not applied
+function nestedClosureByReference(?string $x): \Closure
+{
+    $ok = is_string($x) && (static function () use (&$x): bool {
+        $x = null;
+        return true;
+    })();
+    return function () use ($ok, $x): int {
+        if ($ok) {
+            '@phan-debug-var $x';
+        }
+        return (int)$x;
+    };
+}
+
+namespace NS6246\Alias;
+
+use function compact as snapshot;
+
+// An imported alias of compact() reads the variables of the scope it is called in: only is_string($s) is applied
+function aliasedScopeReadingCall(?string $s): \Closure
+{
+    $v = 'a';
+    $ok = in_array('a', snapshot('v'), true) && is_string($s);
+    return fn(): int => $ok ? strlen($s) : 0;
+}

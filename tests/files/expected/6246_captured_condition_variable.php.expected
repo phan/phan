@@ -14,3 +14,4 @@
 %s:221 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string(real=string)
 %s:250 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?int|?string(real=?int|?string)
 %s:262 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array|array{k?:mixed}|non-empty-array<mixed,mixed>(real=array|array{k?:mixed}|non-empty-array<mixed,mixed>)
+%s:287 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?string

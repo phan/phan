@@ -582,7 +582,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 $func->getInternalScope()->addVariable($variable);
             }
         }
-        self::keepConditionsOfCapturedVariables($context, $func, $captured_by_value);
+        self::keepConditionsOfCapturedVariables($code_base, $context, $func, $captured_by_value);
         if (!$func->hasReturn() && $func->getUnionType()->isEmpty()) {
             $func->setUnionType(VoidType::instance(false)->asRealUnionType());
         }
@@ -628,7 +628,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
      *
      * @param array<string,Variable> $captured_by_value the variables of $func that are copies of variables of $context
      */
-    private static function keepConditionsOfCapturedVariables(Context $context, Func $func, array $captured_by_value): void
+    private static function keepConditionsOfCapturedVariables(CodeBase $code_base, Context $context, Func $func, array $captured_by_value): void
     {
         $scope_key = PostOrderAnalysisVisitor::getConditionScopeKey($context);
         foreach ($captured_by_value as $variable) {
@@ -636,7 +636,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             if (!$expr instanceof Node || ($variable->phan_condition_scope ?? null) !== $scope_key) {
                 continue;
             }
-            $expr = self::getConditionOperandsReadingOnly($expr, $captured_by_value);
+            $expr = self::getConditionOperandsReadingOnly($code_base, $context, $expr, $captured_by_value);
             if ($expr) {
                 $variable->phan_condition_expr = $expr;
                 $variable->phan_condition_scope = $func->getInternalScope()->getFunctionLikeFQSEN();
@@ -652,7 +652,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
      *
      * @param array<string,Variable> $variables
      */
-    private static function getConditionOperandsReadingOnly(Node $node, array $variables): ?Node
+    private static function getConditionOperandsReadingOnly(CodeBase $code_base, Context $context, Node $node, array $variables): ?Node
     {
         $operands = self::getAndOperands($node);
         $kept = [];
@@ -663,7 +663,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             if (!$operand instanceof Node) {
                 continue;
             }
-            if (self::readsOnlyVariables($operand, $readable)) {
+            if (self::readsOnlyVariables($code_base, $context, $operand, $readable)) {
                 \array_unshift($kept, $operand);
             } elseif (!self::removeAssignedVariables($operand, $readable)) {
                 break;
@@ -713,6 +713,18 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                     return false;
                 }
                 break;
+            case ast\AST_CLOSURE:
+                // It assigns its own variables, and when called, those it captures by reference
+                foreach ($node->children['uses']->children ?? [] as $use) {
+                    if ($use instanceof Node && $use->flags & ast\flags\CLOSURE_USE_REF) {
+                        unset($variables[(string)$use->children['name']]);
+                    }
+                }
+                return true;
+            case ast\AST_ARROW_FUNC:
+            case ast\AST_CLASS:
+                // They assign their own variables
+                return true;
         }
         foreach ($node->children as $child) {
             if ($child instanceof Node && !self::removeAssignedVariables($child, $variables)) {
@@ -773,7 +785,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
     /**
      * @param array<string,Variable> $variables
      */
-    private static function readsOnlyVariables(Node $node, array $variables): bool
+    private static function readsOnlyVariables(CodeBase $code_base, Context $context, Node $node, array $variables): bool
     {
         switch ($node->kind) {
             case ast\AST_VAR:
@@ -783,13 +795,8 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 // `__FUNCTION__` and `__METHOD__` name the closure there
                 return $node->flags !== ast\flags\MAGIC_FUNCTION && $node->flags !== ast\flags\MAGIC_METHOD;
             case ast\AST_CALL:
-                $expr = $node->children['expr'];
-                $name = $expr instanceof Node && $expr->kind === ast\AST_NAME ? $expr->children['name'] : null;
-                if (\is_string($name)) {
-                    $pos = \strrpos($name, '\\');
-                    if (isset(self::SCOPE_READING_FUNCTIONS[\strtolower($pos === false ? $name : \substr($name, $pos + 1))])) {
-                        return false;
-                    }
+                if (isset(self::SCOPE_READING_FUNCTIONS[ConditionVisitor::getGlobalFunctionName($node, $context, $code_base) ?? ''])) {
+                    return false;
                 }
                 break;
             case ast\AST_PROP:
@@ -807,7 +814,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 return false;
         }
         foreach ($node->children as $child) {
-            if ($child instanceof Node && !self::readsOnlyVariables($child, $variables)) {
+            if ($child instanceof Node && !self::readsOnlyVariables($code_base, $context, $child, $variables)) {
                 return false;
             }
         }
@@ -877,7 +884,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 $func->getInternalScope()->addVariable($variable);
             }
         }
-        self::keepConditionsOfCapturedVariables($context, $func, $captured_by_value);
+        self::keepConditionsOfCapturedVariables($code_base, $context, $func, $captured_by_value);
         if (!$func->hasReturn() && $func->getUnionType()->isEmpty()) {
             $func->setUnionType(VoidType::instance(false)->asRealUnionType());
         }
