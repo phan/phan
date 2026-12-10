@@ -146,3 +146,54 @@ function variable(): void {
     $x = $v;
     '@phan-debug-var $x';
 }
+
+// A branch that assigns a nullable array: the property keeps ?array next to mixed, as a variable does
+function maybeArray(): ?array {
+    return rand(0, 1) ? [] : null;
+}
+
+class NullableBranch {
+    public $v;
+
+    public function ifElse(bool $c): void {
+        if ($c) {
+            $this->v = maybeArray();
+        } else {
+            $this->v = value();
+            if (!$this->v) {
+                echo "falsey\n";
+            }
+        }
+        $x = $this->v;
+        '@phan-debug-var $x';
+        echo $this->v['key'];
+    }
+
+    // The falsey check first, then the nullable array on one branch
+    public function checkFirst(bool $c): void {
+        $this->v = value();
+        if (!$this->v) {
+            echo "falsey\n";
+        }
+        if ($c) {
+            $this->v = maybeArray();
+        }
+        $x = $this->v;
+        '@phan-debug-var $x';
+        echo $this->v['key'];
+    }
+}
+
+function nullableBranchVariable(bool $c): void {
+    if ($c) {
+        $v = maybeArray();
+    } else {
+        $v = value();
+        if (!$v) {
+            echo "falsey\n";
+        }
+    }
+    $x = $v;
+    '@phan-debug-var $x';
+    echo $v['key'];
+}
