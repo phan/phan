@@ -461,6 +461,17 @@ EOT;
             }
         }
 
+        // (At every level, like LaravelPlugin: this is about PHPUnit's conventions, not about the strictness of the analysis)
+        $phpunit_directory = $scanner->package_directories['phpunit/phpunit'] ?? null;
+        if ($phpunit_directory !== null) {
+            $phpunit_directory .= '/';
+            echo "Found phpunit/phpunit; adding $phpunit_directory to internal_access_ignored_directory_list\n";
+            $comments['internal_access_ignored_directory_list'] = [
+                "Added by 'phan --init' because phpunit/phpunit is installed.",
+                "Without this entry, Phan reports the uses of PHPUnit's `@internal` methods in tests.",
+            ];
+        }
+
         // More than one process needs pcntl: Phan stops with an error without it (always on Windows)
         $use_processes = $scanner->first_party_file_count >= self::MANY_FILES && (self::$pcntl_available ?? \extension_loaded('pcntl'));
         $phan_settings += [
@@ -493,6 +504,7 @@ EOT;
             'exclude_file_regex' => $exclude_file_regex,
             'exclude_file_list' => [],
             'exclude_analysis_directory_list' => $exclude_analysis_directory_list,
+            ...($phpunit_directory !== null ? ['internal_access_ignored_directory_list' => [$phpunit_directory]] : []),
             'enable_include_path_checks' => !$is_weak_level,
             // ('.' is the directory of the including file; the generated config refers to the project root with Config::getProjectRootDirectory())
             ...($is_weak_level ? [] : ['include_paths' => ['.', Config::getProjectRootDirectory()]]),
@@ -654,6 +666,9 @@ EOT;
         }
         if (count($scanner->third_party) > 0) {
             $summary[] = '- Third-party code (parsed, not analyzed): ' . self::describeList(\array_keys($scanner->third_party), 6);
+        }
+        if ($phpunit_directory !== null) {
+            $summary[] = "- @internal not enforced: $phpunit_directory (phpunit/phpunit, see internal_access_ignored_directory_list)";
         }
         $summary[] = '- Plugins: ' . (count($plugins) > 0 ? \implode(', ', $plugins) : 'none') . ($is_laravel ? ' (LaravelPlugin because laravel/framework is required)' : '');
         $summary[] = '- PHP versions: ' . ($target_php_version === null

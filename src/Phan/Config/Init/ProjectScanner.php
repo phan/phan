@@ -134,6 +134,9 @@ final class ProjectScanner
     /** @var int of these, the packages required directly by composer.json */
     public int $direct_package_count = 0;
 
+    /** @var array<string,string> the packages counted in package_count (lowercase names) => their directory (spelled like the entries of directory_list, without a trailing `/`) */
+    public array $package_directories = [];
+
 
     /** @var bool whether the packages came from installed.json */
     public bool $used_installed_json = false;
@@ -1471,6 +1474,7 @@ final class ProjectScanner
                     if ($relative !== null && isset($this->installed_third_party[$relative])) {
                         $this->package_count++;
                         $this->direct_package_count += $is_direct ? 1 : 0;
+                        $this->package_directories[$name] = $relative;
                     }
                     continue;
                 }
@@ -1482,6 +1486,7 @@ final class ProjectScanner
                 $package = $installed->getPackage($name);
                 $this->package_count++;
                 $this->direct_package_count += $is_direct ? 1 : 0;
+                $this->package_directories[$name] = $relative;
                 $paths = !$is_direct ? $this->getUsedPartsOfHugePackage($name, $package, $path, $installed) : null;
                 foreach ($paths ?? self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
                     $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
@@ -1514,6 +1519,10 @@ final class ProjectScanner
                 }
                 $this->package_count++;
                 $this->direct_package_count++;
+                $relative = $this->vendorRelative($path);
+                if ($relative !== null) {
+                    $this->package_directories[\strtolower($name)] = $relative;
+                }
                 foreach (self::autoloadPaths($package['autoload'] ?? null, $path) as [$absolute, $section]) {
                     $this->addVendorPath($absolute, $tests_regex, $directories, $files, $section === 'files' ? $path : null);
                 }

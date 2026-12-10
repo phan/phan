@@ -232,6 +232,80 @@ final class InitializerProjectTest extends TestBase
         $this->assertStringContainsString('installed.json was not found', $output);
     }
 
+    /**
+     * When phpunit/phpunit is parsed, its directory is put in internal_access_ignored_directory_list at every level, spelled like the
+     * paths of its files in directory_list (`../vendor/...` for a vendor directory outside of the project). Otherwise the setting is not generated.
+     *
+     * @dataProvider phpunitDirectoryProvider
+     * @param array<string,string> $tree
+     * @param string $project the directory of the project in the tree
+     * @param array<string,mixed> $opts
+     * @param ?string $expected the entry, or null if there is none
+     */
+    public function testPHPUnitDirectoryIsInternalAccessIgnored(array $tree, string $project, array $opts, ?string $expected): void
+    {
+        $root = $this->createTemporaryFileTree($tree);
+        $root = $project === '' ? $root : "$root/$project";
+        for ($level = 1; $level <= 5; $level++) {
+            [$settings, $output, $contents] = $this->runInit($root, $opts + ['init-level' => $level]);
+            if ($expected === null) {
+                $this->assertArrayNotHasKey('internal_access_ignored_directory_list', $settings, "--init-level $level");
+                $this->assertStringNotContainsString('internal_access_ignored_directory_list', $contents . $output, "--init-level $level");
+                continue;
+            }
+            $this->assertSame([$expected], $settings['internal_access_ignored_directory_list'], "--init-level $level");
+            $keys = \array_keys($settings);
+            $this->assertSame('internal_access_ignored_directory_list', $keys[(int)\array_search('exclude_analysis_directory_list', $keys, true) + 1]);
+            $this->assertStringContainsString(
+                "    // Added by 'phan --init' because phpunit/phpunit is installed.\n" .
+                "    // Without this entry, Phan reports the uses of PHPUnit's `@internal` methods in tests.\n" .
+                "    'internal_access_ignored_directory_list' => [\n        '$expected',\n    ],\n",
+                $contents
+            );
+            $this->assertStringContainsString("Found phpunit/phpunit; adding $expected to internal_access_ignored_directory_list\n", $output);
+            $this->assertStringContainsString("- @internal not enforced: $expected (phpunit/phpunit, see internal_access_ignored_directory_list)\n", $output);
+        }
+    }
+
+    /**
+     * @return array<string,array{0:array<string,string>,1:string,2:array<string,mixed>,3:?string}>
+     */
+    public static function phpunitDirectoryProvider(): array
+    {
+        $without_installed_json = self::createPackagesTree('vendor');
+        unset($without_installed_json['vendor/composer/installed.json']);
+        // (Composer package names are not case-sensitive)
+        $without_installed_json['composer.json'] = \str_replace('"phpunit/phpunit"', '"PHPUnit/PHPUnit"', $without_installed_json['composer.json']);
+        $without_installed_json['vendor/phpunit/phpunit/composer.json'] = self::json(['autoload' => ['classmap' => ['src/']]]);
+        $outside = [
+            'app/composer.json' => self::json(['require-dev' => ['phpunit/phpunit' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']], 'config' => ['vendor-dir' => '../vendor']]),
+            'app/src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'phpunit/phpunit', 'install-path' => '../phpunit/phpunit', 'autoload' => ['classmap' => ['src/']]],
+            ])),
+            'vendor/phpunit/phpunit/src/TestCase.php' => "<?php\n",
+        ];
+        $missing = self::createPackagesTree('vendor');
+        unset($missing['vendor/phpunit/phpunit/src/TestCase.php']);
+        $not_installed = [
+            'composer.json' => self::json(['require' => ['acme/lib' => '*'], 'autoload' => ['psr-4' => ['App\\' => 'src/']]]),
+            'src/App.php' => "<?php\nnamespace App;\nclass App {}\n",
+            'vendor/composer/installed.json' => self::json(self::installedJson([
+                ['name' => 'acme/lib', 'install-path' => '../acme/lib', 'autoload' => ['psr-4' => ['Acme\\Lib\\' => 'src/']]],
+            ])),
+            'vendor/acme/lib/src/L.php' => "<?php\n",
+        ];
+        return [
+            'installed.json' => [self::createPackagesTree('vendor'), '', [], 'vendor/phpunit/phpunit/'],
+            'installed.json of Composer 1 in a custom vendor-dir' => [self::createPackagesTree('deps', true), '', [], 'deps/phpunit/phpunit/'],
+            'without installed.json' => [$without_installed_json, '', [], 'vendor/phpunit/phpunit/'],
+            'vendor-dir outside of the project' => [$outside, 'app', [], '../vendor/phpunit/phpunit/'],
+            'in installed.json, but not in the vendor directory' => [$missing, '', [], null],
+            'not installed' => [$not_installed, '', [], null],
+            '--init-no-composer' => [self::createPackagesTree('vendor'), '', ['init-no-composer' => false], null],
+        ];
+    }
+
     public function testComputeClosure(): void
     {
         $root = $this->createTemporaryFileTree(self::createPackagesTree('vendor'));
@@ -605,6 +679,7 @@ final class InitializerProjectTest extends TestBase
         [$settings, $output] = $this->runInit($root);
         $this->assertSame(['administrator', 'libraries'], $settings['directory_list']);
         $this->assertSame(['libraries/vendor/', '.phan/'], $settings['exclude_analysis_directory_list']);
+        $this->assertSame(['libraries/vendor/phpunit/phpunit/'], $settings['internal_access_ignored_directory_list']);
         $this->assertSame('@^libraries/vendor/.*/(tests?|Tests)/@', $settings['exclude_file_regex']);
         $this->assertStringContainsString('because the autoload paths of composer.json have only 1 of the 61 PHP files of the project', $output);
     }

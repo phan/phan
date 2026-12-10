@@ -7,7 +7,7 @@ Backwards incompatible changes:
 - **`@internal` now means internal to the package, not to the namespace.** The new config setting `internal_access_scope` (default `'package'`) selects the meaning.
   - A use of a project's own `@internal` element in another namespace of the project is no longer reported (`PhanAccessMethodInternal` and related issues), so some suppressions may become unused.
   - A use of a dependency's `@internal` element is still reported, now also for members inherited from it (`$this->addToAssertionCount()` in a test). Add a copied library to `exclude_analysis_directory_list` to treat it as a dependency. Code in the same root namespace (`Acme\Tools` and `Acme\Lib`) may always use the element, also from another package.
-  - To leave the `@internal` tags of a dependency unenforced, list its directory in the new config setting `internal_access_ignored_directory_list` (e.g. `['vendor/phpunit/phpunit/']`).
+  - To leave the `@internal` tags of a dependency unenforced, list its directory in the new config setting `internal_access_ignored_directory_list` (e.g. `['vendor/phpunit/phpunit/']`, which `phan --init` generates when PHPUnit is installed).
   - To keep the old meaning, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 - **`included_extension_subset` now also applies to Phan's bundled stubs** (`internal/stubs`), so uses of an unlisted extension that is not loaded are now reported. Stubs in `autoload_internal_extension_signatures` are still loaded.
 - **A direct call of an unavailable internal function is reported again as `PhanUndeclaredFunction`** when `ignore_undeclared_functions_with_known_signatures` is `false` (implied by `included_extension_subset`). Calls guarded by `function_exists()` are not reported.
@@ -107,6 +107,7 @@ New features:
 - `phan --init` keeps autoload paths and a vendor directory outside of the project as `../` paths, and adds `autoload.files` and `classmap` files with the files they include by a known path.
 - `phan --init` parses every installed Composer package (including `require-dev`) by package directory, and `vendor/composer/ClassLoader.php`. Package tests are excluded with `'^vendor/.*/(tests?|Tests)/'`.
 - `phan --init` excludes the project's tests with `exclude_file_regex`, and adds the usual directories of Laravel and Symfony applications such as `config/` and `routes/`.
+- `phan --init` adds the directory of `phpunit/phpunit` to `internal_access_ignored_directory_list` when PHPUnit is installed, so that calls in tests to methods that PHPUnit marks `@internal`, such as `$this->addToAssertionCount()`, are not reported.
 - `phan --init` uses the top-level directories with PHP files when autoload paths are missing or cover too little of an application, and puts bundled third-party code in `exclude_analysis_directory_list`.
 - `phan --init` sets the PHP versions from the `"php"` requirement, `enable_class_alias_support` for literal `class_alias()` calls, and `processes` for large projects with `pcntl`.
 - `phan --init` parses only the referenced parts of a very large indirectly required package, and prints a summary of what it found and the next command.
