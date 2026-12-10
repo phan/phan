@@ -737,8 +737,9 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         if (\is_string($var_name) && self::$conditional_expr_depth < self::MAX_CONDITIONAL_EXPR_DEPTH) {
             $variable = $this->context->getScope()->getVariableByNameOrNull($var_name);
             if ($variable && isset($variable->phan_condition_expr)) {
-                // A closure or arrow function that captures this variable must not re-apply the expression:
-                // it refers to variables of the scope where it was assigned, which may not exist or may differ here.
+                // Only in the scope where it was assigned: the expression refers to variables of that scope, which may not exist
+                // or may differ in a closure or arrow function capturing this variable.
+                // (PreOrderAnalysisVisitor::keepConditionsOfCapturedVariables() gives a copy captured by value the parts that still hold there)
                 if (($variable->phan_condition_scope ?? null) === PostOrderAnalysisVisitor::getConditionScopeKey($this->context)) {
                     $cond_expr = $variable->phan_condition_expr;
                 }

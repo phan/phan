@@ -319,8 +319,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     // Store the RHS expression node so ConditionVisitor can re-apply type narrowing
                     // when this variable is tested in an if/while condition
                     $variable->phan_condition_expr = $expr_node;
-                    // The variables in $expr_node are those of this function-like scope:
-                    // a closure or arrow function capturing this variable must not re-apply it (see ConditionVisitor::visitVar())
+                    // The variables in $expr_node are those of this function-like scope: a closure or arrow function capturing this variable
+                    // re-applies only what PreOrderAnalysisVisitor::keepConditionsOfCapturedVariables() keeps (see ConditionVisitor::visitVar())
                     $variable->phan_condition_scope = self::getConditionScopeKey($context);
                 }
             }

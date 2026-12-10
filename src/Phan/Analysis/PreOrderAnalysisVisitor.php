@@ -479,6 +479,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
         // Make the closure reachable by FQSEN from anywhere
         $code_base->addFunction($func);
 
+        $captured_by_value = [];
         if (($node->children['uses']->kind ?? null) === ast\AST_CLOSURE_USES) {
             foreach ($node->children['uses']->children ?? [] as $use) {
                 if (!($use instanceof Node) || $use->kind !== ast\AST_CLOSURE_VAR) {
@@ -556,6 +557,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                     // doesn't update the outer scope
                     if (!($use->flags & ast\flags\CLOSURE_USE_REF)) {
                         $variable = clone($variable);
+                        $captured_by_value[$variable_name] = $variable;
                         if (LoopCarriedVariables::isSeedType($variable->getUnionType())) {
                             // A variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables):
                             // `use ($var)` reads it. In the closure, its type is unknown.
@@ -580,6 +582,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 $func->getInternalScope()->addVariable($variable);
             }
         }
+        self::keepConditionsOfCapturedVariables($context, $func, $captured_by_value);
         if (!$func->hasReturn() && $func->getUnionType()->isEmpty()) {
             $func->setUnionType(VoidType::instance(false)->asRealUnionType());
         }
@@ -617,6 +620,86 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
     }
 
     /**
+     * A boolean variable that the closure or arrow function $func captures by value keeps the condition it was assigned from
+     * (`$ok = $x instanceof Foo`, see PostOrderAnalysisVisitor::visitAssign()), so that testing it in $func narrows the variables
+     * of the condition (see ConditionVisitor::visitVar()), but only with the operands of the top-level `&&` of the condition
+     * that read nothing but variables that $func also captures by value. Those have the values they had when the condition
+     * was evaluated: an assignment to one of them discards the condition, in the scope of the assignment as in $func.
+     *
+     * @param array<string,Variable> $captured_by_value the variables of $func that are copies of variables of $context
+     */
+    private static function keepConditionsOfCapturedVariables(Context $context, Func $func, array $captured_by_value): void
+    {
+        $scope_key = PostOrderAnalysisVisitor::getConditionScopeKey($context);
+        foreach ($captured_by_value as $variable) {
+            $expr = $variable->phan_condition_expr ?? null;
+            if (!$expr instanceof Node || ($variable->phan_condition_scope ?? null) !== $scope_key) {
+                continue;
+            }
+            $expr = self::getConditionOperandsReadingOnly($expr, $captured_by_value);
+            if ($expr) {
+                $variable->phan_condition_expr = $expr;
+                $variable->phan_condition_scope = $func->getInternalScope()->getFunctionLikeFQSEN();
+            }
+        }
+    }
+
+    /**
+     * Returns the operands of the top-level `&&` of the condition $node that read only variables of $variables,
+     * combined with `&&`, or null if there are none. Each of them is true if $node is true.
+     *
+     * @param array<string,Variable> $variables
+     */
+    private static function getConditionOperandsReadingOnly(Node $node, array $variables): ?Node
+    {
+        if ($node->kind === ast\AST_BINARY_OP && $node->flags === ast\flags\BINARY_BOOL_AND) {
+            $left = $node->children['left'];
+            $right = $node->children['right'];
+            $new_left = $left instanceof Node ? self::getConditionOperandsReadingOnly($left, $variables) : null;
+            $new_right = $right instanceof Node ? self::getConditionOperandsReadingOnly($right, $variables) : null;
+            if ($new_left === $left && $new_right === $right) {
+                return $node;
+            }
+            if ($new_left && $new_right) {
+                return new Node(ast\AST_BINARY_OP, ast\flags\BINARY_BOOL_AND, ['left' => $new_left, 'right' => $new_right], $node->lineno);
+            }
+            return $new_left ?? $new_right;
+        }
+        return self::readsOnlyVariables($node, $variables) ? $node : null;
+    }
+
+    /**
+     * @param array<string,Variable> $variables
+     */
+    private static function readsOnlyVariables(Node $node, array $variables): bool
+    {
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $name = $node->children['name'];
+                return \is_string($name) && isset($variables[$name]);
+            case ast\AST_PROP:
+            case ast\AST_NULLSAFE_PROP:
+            case ast\AST_STATIC_PROP:
+            case ast\AST_METHOD_CALL:
+            case ast\AST_NULLSAFE_METHOD_CALL:
+                // A property (also one that a method asserts, `@phan-assert-if-true !null $this->prop`)
+                // may be modified before the closure is called
+                return false;
+            case ast\AST_CLOSURE:
+            case ast\AST_ARROW_FUNC:
+            case ast\AST_CLASS:
+                // Its variables are not variables of the scope of the condition
+                return false;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && !self::readsOnlyVariables($child, $variables)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Visit a node with kind `ast\AST_ARROW_FUNC`
      *
      * @param Node $node
@@ -647,6 +730,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
         // Make the closure reachable by FQSEN from anywhere
         $code_base->addFunction($func);
 
+        $captured_by_value = [];
         foreach (ArrowFunc::getUses($node) as $variable_name => $use) {
             $variable_name = (string)$variable_name;
             // Check to see if the variable exists in this scope
@@ -671,10 +755,14 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                     $variable = clone($variable);
                     $variable->setUnionType(\Phan\Language\UnionType::empty());
                 }
+                if (!($use->flags & ast\flags\CLOSURE_USE_REF)) {
+                    $captured_by_value[$variable_name] = $variable;
+                }
                 // Pass the variable into a new scope
                 $func->getInternalScope()->addVariable($variable);
             }
         }
+        self::keepConditionsOfCapturedVariables($context, $func, $captured_by_value);
         if (!$func->hasReturn() && $func->getUnionType()->isEmpty()) {
             $func->setUnionType(VoidType::instance(false)->asRealUnionType());
         }

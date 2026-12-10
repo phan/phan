@@ -1,0 +1,9 @@
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $id - it has union type int(real=int)
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $source - it has union type \NS6246\Source&\NS6246\WindowedSource(real=\NS6246\Source&\NS6246\WindowedSource)
+%s:100 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
+%s:108 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
+%s:117 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
+%s:126 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
+%s:137 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
+%s:145 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
+%s:164 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $box->file of type ?string but \strlen() takes string (expected type to be non-nullable)

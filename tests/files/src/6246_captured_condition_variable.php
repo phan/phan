@@ -1,0 +1,165 @@
+<?php
+
+namespace NS6246;
+
+// A boolean variable assigned from a condition (`$ok = $x instanceof Foo`) and captured by value
+// by a closure or arrow function narrows the variables of that condition when it is tested there,
+// as it does in the function where it was assigned. Only the operands of the top-level && that read
+// nothing but variables also captured by value (no property, no method call) are applied: the closure
+// has the values they had when the condition was evaluated. (6034 has the cases where none of them is captured)
+
+interface Source { public function find(array $items): array; }
+interface WindowedSource { public function findWindow(array $items, int $offset): array; }
+interface MenuSource { public function findMenu(array $items): array; }
+interface MetaSource { public function withMeta(array $items): array; }
+
+final class Reader
+{
+    public function __construct(private readonly Source $source, private Source $current) {}
+
+    private function measure(\Closure $read): array
+    {
+        return $read();
+    }
+
+    // $id is not captured: `$source instanceof WindowedSource` is still applied
+    public function arrow(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return fn(): array => $windowed ? $source->findWindow([], 0) : $source->find([]);
+    }
+
+    public function arrowInCallArgument(bool $menuOnly, ?int $id, bool $withMeta): array
+    {
+        $items = [1];
+        $source = $this->source;
+        if ($withMeta && $source instanceof MetaSource) {
+            $items = $this->measure(fn(): array => $source->withMeta($items));
+        }
+        $windowed = $id !== null && $items !== [] && $source instanceof WindowedSource;
+        return $this->measure(
+            fn(): array =>
+            $menuOnly && $source instanceof MenuSource
+                ? $source->findMenu($items)
+                : ($windowed
+                    ? $source->findWindow($items, 0)
+                    : $source->find($items)),
+        );
+    }
+
+    public function closure(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use ($windowed, $source): array {
+            return $windowed ? $source->findWindow([], 0) : $source->find([]);
+        };
+    }
+
+    public function closureCapturingAll(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use ($source, $id, $windowed): array {
+            if ($windowed) {
+                '@phan-debug-var $id, $source';
+                return $source->findWindow([], $id);
+            }
+            return [];
+        };
+    }
+
+    public function staticAndNested(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return static fn(): \Closure => fn(): array => $windowed ? $source->findWindow([], 0) : $source->find([]);
+    }
+
+    public function nestedClosures(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use ($windowed, $source): \Closure {
+            return function () use ($windowed, $source): array {
+                return $windowed ? $source->findWindow([], 0) : $source->find([]);
+            };
+        };
+    }
+
+    // The cases below do not narrow $source: each call to findWindow() is reported.
+
+    // The closure's $source is not the captured one
+    public function notCaptured(?int $id, Source $other): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use ($windowed, $other): array {
+            $source = $other;
+            return $windowed ? $source->findWindow([], 0) : $source->find([]);
+        };
+    }
+
+    public function parameterShadows(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return fn(Source $source): array => $windowed ? $source->findWindow([], 0) : $source->find([]);
+    }
+
+    // The outer function may assign another object to $source before the closure is called
+    public function capturedByReference(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use ($windowed, &$source): array {
+            return $windowed ? $source->findWindow([], 0) : $source->find([]);
+        };
+    }
+
+    public function conditionVariableByReference(?int $id): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use (&$windowed, $source): array {
+            return $windowed ? $source->findWindow([], 0) : $source->find([]);
+        };
+    }
+
+    public function reassignedInClosure(?int $id, Source $other): \Closure
+    {
+        $source = $this->source;
+        $windowed = $id !== null && $source instanceof WindowedSource;
+        return function () use ($windowed, $source, $other): array {
+            $items = $source->find([]);
+            $source = $other;
+            return $windowed ? $source->findWindow($items, 0) : $source->find($items);
+        };
+    }
+
+    // The property may be assigned another object before the closure is called
+    public function property(): \Closure
+    {
+        $windowed = $this->current instanceof WindowedSource;
+        return fn(): array => $windowed ? $this->current->findWindow([], 0) : $this->current->find([]);
+    }
+}
+
+final class Box
+{
+    public ?string $file = null;
+
+    /** @phan-assert-if-true !null $this->file */
+    public function hasFile(): bool
+    {
+        return $this->file !== null;
+    }
+}
+
+// The method narrows a property, which may be modified before the closure is called: only is_string($name) is applied
+function methodAssertion(Box $box, ?string $name): \Closure
+{
+    $ok = $box->hasFile() && is_string($name);
+    return fn(): int => $ok ? strlen($box->file) + strlen($name) : 0;
+}
