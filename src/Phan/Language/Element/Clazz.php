@@ -6638,6 +6638,11 @@ class Clazz extends AddressableElement
                 // template types we're going to be mapping
                 $constructor_method =
                     $this->getMethodByName($code_base, '__construct');
+                if (!$constructor_method->isPHPInternal()) {
+                    // The (at)param types of the constructor are added to its parameters when its scope is initialized,
+                    // which may not have happened yet (`new Foo($x)` as the default of a parameter of a method analyzed before it)
+                    $constructor_method->ensureScopeInitialized($code_base);
+                }
 
                 $class_suppresses_template = $this->checkHasSuppressIssueAndIncrementCount(Issue::TemplateTypeNotDeclaredInFunctionParams);
                 $constructor_suppresses_template = $constructor_method->checkHasSuppressIssueAndIncrementCount(Issue::TemplateTypeNotDeclaredInFunctionParams);
