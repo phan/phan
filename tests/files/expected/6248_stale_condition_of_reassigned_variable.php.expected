@@ -1,0 +1,21 @@
+%s:19 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:27 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:37 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:46 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:56 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:63 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:72 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:78 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:84 PhanUndeclaredMethod Call to undeclared method \NS6248\S::win
+%s:92 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:98 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:104 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:111 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $name of type ?string|null but \strlen() takes string (expected type to be non-nullable)
+%s:128 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type \NS6248\S&\NS6248\W(real=\NS6248\S&\NS6248\W)
+%s:218 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string|null but \strlen() takes string (expected type to be non-nullable)
+%s:228 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:240 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:247 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:284 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string|null but \strlen() takes string (expected type to be non-nullable)
+%s:299 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:352 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)

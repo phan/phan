@@ -6,6 +6,7 @@ namespace Phan\Analysis;
 
 use AssertionError;
 use ast\Node;
+use Phan\AST\ASTHasher;
 use Phan\AST\Visitor\KindVisitorImplementation;
 use Phan\CodeBase;
 use Phan\Language\Context;
@@ -268,6 +269,8 @@ class ContextMergeVisitor extends KindVisitorImplementation
                 // (and its parent scopes), which other branches may still use (e.g. the `else` of an `if` containing this try statement).
                 $merged_variable = clone($merged_variable);
                 $merged_variable->setUnionType($new_union_type);
+                // (The code after the try statement is reached from the end of the try block or from the end of a catch block)
+                self::setConditionOfBranches($merged_variable, $variable_name, [$raw_try_scope, $catch_scope]);
                 $merged_try_scope->addVariable($merged_variable);
             }
         }
@@ -588,6 +591,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
                     continue;
                 }
                 $variable = clone($variable);
+                self::setConditionOfBranches($variable, $name, $scope_list);
                 $variable->setUnionType($union_type($name)->withIsPossiblyUndefined(true));
                 if (ConfigPluginSet::$mergeVariableInfoClosure) {
                     (ConfigPluginSet::$mergeVariableInfoClosure)($variable, $scope_list, false);
@@ -602,6 +606,7 @@ class ContextMergeVisitor extends KindVisitorImplementation
             // Limit the type of the variable to the subset
             // of types that are common to all branches
             $variable = clone($variable);
+            self::setConditionOfBranches($variable, $name, $scope_list);
 
             $variable->setUnionType(
                 $union_type($name)
@@ -620,5 +625,36 @@ class ContextMergeVisitor extends KindVisitorImplementation
         // Set the new scope with only the variables and types
         // that are common to all branches
         return $this->context->withScope($scope);
+    }
+
+    /**
+     * The condition saved by `$ok = $x instanceof Foo` (see PostOrderAnalysisVisitor::visitAssign()) applies after the merge
+     * if every branch on which $ok can be truthy has the same one: a branch may have assigned $ok another value.
+     * (A branch on which $ok is undefined, false or null does not matter: the condition is applied when $ok is truthy)
+     * @param Variable $variable the merged variable (a copy that can be modified)
+     * @param list<Scope> $scope_list
+     */
+    private static function setConditionOfBranches(Variable $variable, string $name, array $scope_list): void
+    {
+        $condition = null;
+        foreach ($scope_list as $scope) {
+            $branch_variable = $scope->getVariableByNameOrNull($name);
+            if (!$branch_variable || (!$branch_variable->getUnionType()->isEmpty() && !$branch_variable->getUnionType()->containsTruthy())) {
+                continue;
+            }
+            $branch_condition = [$branch_variable->phan_condition_expr ?? null, $branch_variable->phan_condition_scope ?? null];
+            // (`$ok = $x instanceof Foo` on each branch is the same condition: an assignment to $x after it would have removed it)
+            if ($branch_condition[0] === null || ($condition !== null && ($condition[1] !== $branch_condition[1]
+                || ($condition[0] !== $branch_condition[0] && ASTHasher::hash($condition[0]) !== ASTHasher::hash($branch_condition[0]))))) {
+                $condition = null;
+                break;
+            }
+            $condition = $branch_condition;
+        }
+        if ($condition) {
+            [$variable->phan_condition_expr, $variable->phan_condition_scope] = $condition;
+        } else {
+            unset($variable->phan_condition_expr);
+        }
     }
 }
