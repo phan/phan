@@ -241,6 +241,7 @@ Bug fixes:
 - `AlwaysReturnPlugin`: Check the code after each `goto` label instead of reporting any function with `goto` as `PhanPluginAlwaysReturnFunction`/`Method`, the `InconsistentReturn` issues or `PhanPluginNeverReturnFunction`/`Method`.
 - Fix false positive `PhanTypeMissingReturn`/`PhanTypeMissingReturnReal` for a function with `goto` where every path throws or exits. `AddNeverReturnTypePlugin` suggests `never` for it.
 - Follow `break 2`, `continue 2` and depth 3 to the loop or switch they apply to, fixing false positive `PhanPluginUnreachableCode` after nested loops.
+- After a `foreach` that may run no iterations, a variable has the types it had before the loop or at the end of an iteration, and no longer a type it only had inside the body (`$x = f(); if ($x === null) { throw ...; }` in the body left `$x` nullable after the loop), fixing false positive `PhanTypeMismatchArgumentNullable`.
 - `DuplicateArrayKeyPlugin`: Compare switch cases and match arms that are negative floats or float constants (`case -1.5:`) with the other cases. A `static::NAME` case no longer takes the value of the constant in the current class.
 - `sprintf()`, `printf()` and `fprintf()` accept `null` and `bool` values.
 - `socket_get_status()` and `socket_set_blocking()` take a stream resource, not a `Socket`. The `wrapper_type`, `wrapper_data` and `uri` keys of `stream_get_meta_data()` are optional, and `crypto` is added.
