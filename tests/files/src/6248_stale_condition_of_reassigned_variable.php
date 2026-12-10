@@ -200,3 +200,101 @@ function inSwitch(S $s, int $n): int {
     }
     return $w ? $s->win() : 0;
 }
+
+function mayThrow(): void {
+    if (rand(0, 1)) {
+        throw new \RuntimeException('x');
+    }
+}
+
+// A catch block assigns the variable that the condition reads, or $w: strlen() is reported.
+function catchAssignsReadVariable(?string $n): int {
+    $w = is_string($n);
+    try {
+        mayThrow();
+    } catch (\Exception) {
+        $n = null;
+    }
+    return $w ? strlen($n) : 0;
+}
+
+function catchAssignsConditionVariable(?string $n, bool $c): int {
+    $w = is_string($n);
+    try {
+        mayThrow();
+    } catch (\Exception) {
+        $w = $c;
+    }
+    return $w ? strlen($n) : 0;
+}
+
+function secondCatchAssignsReadVariable(?string $n): int {
+    $w = is_string($n);
+    try {
+        mayThrow();
+    } catch (\RuntimeException) {
+        echo "runtime\n";
+    } catch (\Exception) {
+        $n = null;
+    }
+    return $w ? strlen($n) : 0;
+}
+
+// $w is passed to a read-write reference parameter that keeps its type: strlen() is reported.
+function settypeConditionVariable(?string $n): int {
+    $w = is_string($n);
+    settype($w, 'array');
+    return $w ? strlen($n) : 0;
+}
+
+// The cases below narrow $n: strlen() is not reported.
+
+// The try statement assigns nothing
+function tryAssignsNothing(?string $n): int {
+    $w = is_string($n);
+    try {
+        mayThrow();
+    } catch (\Exception) {
+        echo "caught\n";
+    }
+    return $w ? strlen($n) : 0;
+}
+
+// Another variable is passed by reference
+function otherVariablePassedByReference(?string $n, bool $c): int {
+    $w = is_string($n);
+    $list = [$c, !$c];
+    sort($list);
+    echo count($list), "\n";
+    return $w ? strlen($n) : 0;
+}
+
+// The try statement is in an if: the else branch keeps the narrowing, after the if strlen() is reported
+function catchInIfAssignsReadVariable(?string $n, bool $c): int {
+    $w = is_string($n);
+    if ($c) {
+        try {
+            mayThrow();
+        } catch (\Exception) {
+            $n = null;
+        }
+    } else {
+        return $w ? strlen($n) : 0;
+    }
+    return $w ? strlen($n) : 0;
+}
+
+// The try statement is in a loop: strlen() is reported
+/** @param list<string> $list */
+function catchInLoopAssignsReadVariable(?string $n, array $list): int {
+    $w = is_string($n);
+    foreach ($list as $item) {
+        echo $item, "\n";
+        try {
+            mayThrow();
+        } catch (\Exception) {
+            $n = null;
+        }
+    }
+    return $w ? strlen($n) : 0;
+}
