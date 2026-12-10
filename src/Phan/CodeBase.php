@@ -133,6 +133,17 @@ class CodeBase
     private $ignored_class_alias_locations = [];
 
     /**
+     * @var array<string,array<string,array<string,?FullyQualifiedClassName>>>
+     * Maps the name of a static property to the classes through which the parse phase saw a write to a static property of that name
+     * (assignments, `foreach`, `unset()`, etc., see ParseVisitor::markStaticPropertyWrites()), and each class to the files with such writes
+     * (and the FQSEN of the class).
+     * The name is '' if it is not a literal (`self::$$name = ...`).
+     * The class is '' (and its FQSEN null) if it cannot be determined in the parse phase (`$class::$p = ...`).
+     * A write where neither is known (`$class::$$name = ...`) is not recorded.
+     */
+    private $static_property_writes = [];
+
+    /**
      * @var bool true if a plugin registered a class alias with addClassAliasFromPlugin()
      * (then resolveClassAliases() is called even if enable_class_alias_support is false)
      */
@@ -1056,6 +1067,7 @@ class CodeBase
         $code_base->fqsen_alias_map =
             clone($this->fqsen_alias_map);
         $code_base->ignored_class_alias_locations = $this->ignored_class_alias_locations;
+        $code_base->static_property_writes = $this->static_property_writes;
         $code_base->has_plugin_class_aliases = $this->has_plugin_class_aliases;
 
         $code_base->fqsen_global_constant_map =
@@ -1330,6 +1342,121 @@ class CodeBase
             }
         }
         return null;
+    }
+
+    /**
+     * Records that the parse phase saw a write to the static property $name through the class $class_fqsen in $file.
+     *
+     * @param ?FullyQualifiedClassName $class_fqsen null if the class cannot be determined in the parse phase
+     * @param ?string $name null if the name is not a literal (the caller does not pass null for both)
+     */
+    public function recordStaticPropertyWrite(?FullyQualifiedClassName $class_fqsen, ?string $name, string $file): void
+    {
+        $name ??= '';
+        $class_key = $class_fqsen ? $class_fqsen->__toString() : '';
+        if (\array_key_exists($file, $this->static_property_writes[$name][$class_key] ?? [])) {
+            return;
+        }
+        $this->static_property_writes[$name][$class_key][$file] = $class_fqsen;
+        if ($this->undo_tracker) {
+            // In daemon mode and the language server, forget this file's writes when the file changes or is removed.
+            $this->undo_tracker->recordUndo(static function (CodeBase $inner) use ($name, $class_key, $file): void {
+                unset($inner->static_property_writes[$name][$class_key][$file]);
+                if (\count($inner->static_property_writes[$name][$class_key] ?? []) === 0) {
+                    unset($inner->static_property_writes[$name][$class_key]);
+                    if (\count($inner->static_property_writes[$name] ?? []) === 0) {
+                        unset($inner->static_property_writes[$name]);
+                    }
+                }
+            });
+        }
+    }
+
+    /**
+     * Returns true if the parse phase saw a write to a static property named $name (or whose name is not a literal)
+     * through $class_fqsen, a subclass, a parent class or trait, a class that uses $class_fqsen if it is a trait,
+     * or a class that it could not determine (see recordStaticPropertyWrite()).
+     *
+     * (Not found: a write in a trait to a property that a parent class of a class using the trait declares.
+     * That would need the classes that use each trait.)
+     *
+     * Before all files are parsed, this returns true: the writes in the files not parsed yet are not recorded.
+     */
+    public function hasStaticPropertyWrite(FullyQualifiedClassName $class_fqsen, string $name): bool
+    {
+        if (!$this->should_hydrate_requested_elements) {
+            // Still parsing (e.g. `define(C::$p['k'], ...)` resolves the type of C::$p in the parse phase)
+            return true;
+        }
+        $class_key = $class_fqsen->__toString();
+        $ancestor_keys = null;
+        foreach ([$name, ''] as $key) {
+            $writes = $this->static_property_writes[$key] ?? null;
+            if (!$writes) {
+                continue;
+            }
+            if (isset($writes[$class_key]) || isset($writes[''])) {
+                // Through the class itself, or through a class that is not known
+                return true;
+            }
+            // Through a parent class or a trait
+            $ancestor_keys ??= $this->getClassAndAncestorKeys($class_fqsen);
+            foreach ($ancestor_keys as $ancestor_key => $_) {
+                if (isset($writes[$ancestor_key])) {
+                    return true;
+                }
+            }
+            // Through a subclass, or a class that uses the trait
+            foreach ($writes as $files) {
+                $written_fqsen = \reset($files);
+                if ($written_fqsen && isset($this->getClassAndAncestorKeys($written_fqsen)[$class_key])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the FQSEN strings of the class $fqsen, its parent classes, the traits that they use,
+     * and the classes that those traits require with (at)phan-require-extends (what Type::asExpandedTypes() includes, without interfaces).
+     * A class alias is resolved to its class. A class that is not loaded is included, without its ancestors.
+     *
+     * This does not hydrate any class: it is called while the default type of a property is resolved,
+     * and a class hydrated then would copy that property without its type.
+     *
+     * @return array<string,true>
+     */
+    private function getClassAndAncestorKeys(FullyQualifiedClassName $fqsen): array
+    {
+        $keys = [];
+        $pending = [$fqsen];
+        while ($pending) {
+            $fqsen = \array_pop($pending);
+            // (Not hasClassWithFQSEN(), which loads internal classes from reflection: they do not declare the properties of the project)
+            if (!$this->hasLoadedClassWithFQSEN($fqsen)) {
+                $keys[$fqsen->__toString()] = true;
+                continue;
+            }
+            $class = $this->getClassByFQSENWithoutHydrating($fqsen);
+            $key = $class->getFQSEN()->__toString();
+            if (isset($keys[$key])) {
+                continue;
+            }
+            $keys[$key] = true;
+            if ($class->hasParentType()) {
+                $pending[] = $class->getParentClassFQSEN();
+            }
+            foreach ($class->getTraitFQSENList() as $trait_fqsen) {
+                $pending[] = $trait_fqsen;
+            }
+            if ($class->isTrait()) {
+                foreach ($class->getRequiredExtendsFQSENList() as $required_fqsen) {
+                    $pending[] = $required_fqsen;
+                }
+            }
+        }
+        return $keys;
     }
 
     /**

@@ -1,0 +1,5 @@
+%s:14 PhanTypeInvalidDimOffset Invalid offset "typo" of self::$prot of array type array{a:1}
+%s:14 PhanTypeInvalidDimOffset Invalid offset "typo" of self::$pub of array type array{a:1}
+%s:135 PhanTypeInvalidDimOffset Invalid offset "b" of self::$shared of array type array{a:1}
+%s:153 PhanTypeInvalidDimOffset Invalid offset "b" of self::$private of array type array{a:1}
+%s:216 PhanTypeMismatchArgumentInternal Argument 1 ($string) is self::$t of type array|array<string,int> but \strlen() takes string
