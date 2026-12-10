@@ -1,0 +1,5 @@
+%s:98 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $value of type ?array but \NS6247\takesArray() takes array defined at %s:8 (expected type to be non-nullable)
+%s:108 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $value of type ?array but \NS6247\takesArray() takes array defined at %s:8 (expected type to be non-nullable)
+%s:119 PhanTypeMismatchArgumentNullable Argument 1 ($a) is $value of type ?array but \NS6247\takesArray() takes array defined at %s:8 (expected type to be non-nullable)
+%s:138 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string=(real=string=)
+%s:149 PhanDebugAnnotation @phan-debug-var requested for variable $count - it has union type ?1(real=?1)

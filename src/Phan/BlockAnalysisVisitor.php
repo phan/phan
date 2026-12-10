@@ -1772,21 +1772,23 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
             // This is the context after performing at least one iteration of the foreach loop.
         } else {
-            $inner_context_list = [$context_inside_loop_start, $inner_context];
-
+            // The states at the end of an iteration: at the end of the body, and at continue and break statements
+            $iteration_end_context_list = [$inner_context];
             if (isset($node->phan_loop_contexts)) {
-                $inner_context_list = \array_merge($inner_context_list, $node->phan_loop_contexts);
+                $iteration_end_context_list = \array_merge($iteration_end_context_list, $node->phan_loop_contexts);
                 // Combine contexts from continue/break statements within this foreach loop
                 unset($node->phan_loop_contexts);
             }
             // Perform deferred checks about the inside of the loop.
             // Here, this combines the states of the inner loop (but not the outer loop) to avoid some types of false positives
             // such as undeclared variable warnings. (imperfect heuristic but works well for most uses)
-            $context_inside_loop_start = (new ContextMergeVisitor($context_inside_loop_start, $inner_context_list, $this->code_base))->combineChildContextList();
-            $context_inside_loop_start = $context_inside_loop_start->withExitLoop($node);
+            (new ContextMergeVisitor($context_inside_loop_start, \array_merge([$context_inside_loop_start], $iteration_end_context_list), $this->code_base))
+                ->combineChildContextList()
+                ->withExitLoop($node);
 
-            // Combine the outer scope with the inner scope
-            $context_list = [$context, $context_inside_loop_start];
+            // After the loop, the state is the one before the loop (no iterations) or one at the end of an iteration.
+            // (Not the state at the start of the body, $context_inside_loop_start: the statements of the body change its scope in place, e.g. with an assignment)
+            $context_list = \array_merge([$context], $iteration_end_context_list);
             $context = (new ContextMergeVisitor($context, $context_list, $this->code_base))->combineChildContextList();
             // `foreach ($values as $x->prop)` when the loop may not run: the property has the value it had or one of the elements.
             $context = self::withNormalizedTypeOfLoopTargetProperty($code_base, $context, $value_node);
