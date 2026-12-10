@@ -682,8 +682,9 @@ class AssignmentVisitor extends AnalysisVisitor
             // adding variables to the existing scope
             $this->context->addScopeVariable($variable);
             $this->context->forgetVariableMethodsKnownToExist($variable->getName());
-            // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`)
-            $this->invalidateStaleConditionExpressions($variable->getName());
+            // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`, in it or in another variable)
+            unset($variable->phan_condition_expr);
+            self::invalidateStaleConditionExpressions($this->context, $variable->getName());
         } elseif ($kind === \ast\AST_PROP) {
             try {
                 $property = (new ContextNode(
@@ -1009,8 +1010,9 @@ class AssignmentVisitor extends AnalysisVisitor
                 // adding variables to the existing scope
                 $this->context->addScopeVariable($variable);
                 $this->context->forgetVariableMethodsKnownToExist($variable->getName());
-                // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`)
-                $this->invalidateStaleConditionExpressions($variable->getName());
+                // (And what a condition that was saved in a variable showed about it: `$has = method_exists($e, 'name');`, in it or in another variable)
+                unset($variable->phan_condition_expr);
+                self::invalidateStaleConditionExpressions($this->context, $variable->getName());
             } elseif ($value_node->kind === \ast\AST_PROP) {
                 try {
                     $property = (new ContextNode(
@@ -3581,9 +3583,14 @@ class AssignmentVisitor extends AnalysisVisitor
             // We clone the variable so as to not disturb its previous types
             // as we replace it.
             $variable = clone($variable);
+            if ($this->dim_depth === 0 && !$this->is_conditional_check
+                && !self::isTruthyOnlyIfVariableIs($this->assignment_node->children['expr'] ?? null, $variable_name)) {
+                // The condition saved by `$variable = $x instanceof Foo` was about the old value (visitAssign() saves the new one).
+                unset($variable->phan_condition_expr);
+            }
 
             // Invalidate any stale condition expressions that reference this variable (issue #5301)
-            $this->invalidateStaleConditionExpressions($variable_name);
+            self::invalidateStaleConditionExpressions($this->context, $variable_name);
 
             // If we're assigning to an array element then we don't
             // know what the array structure of the parameter is
@@ -4650,18 +4657,35 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
+     * Whether `$name = $expr` makes $name truthy only if it was truthy: `$ok = $ok && is_int($y)`.
+     * Then the condition saved in $name holds for the new value too (and visitAssign() saves none for it).
+     */
+    private static function isTruthyOnlyIfVariableIs(Node|string|int|float|null $expr, string $name): bool
+    {
+        if (!$expr instanceof Node) {
+            return false;
+        }
+        if ($expr->kind === ast\AST_VAR) {
+            return $expr->children['name'] === $name;
+        }
+        return $expr->kind === ast\AST_BINARY_OP && $expr->flags === ast\flags\BINARY_BOOL_AND
+            && (self::isTruthyOnlyIfVariableIs($expr->children['left'], $name) || self::isTruthyOnlyIfVariableIs($expr->children['right'], $name));
+    }
+
+    /**
      * Invalidate any stored conditional expressions (phan_condition_expr) that reference the given variable.
      * This is necessary because when a variable is reassigned, any cached condition expressions that
      * reference it become stale and would cause incorrect type narrowing.
      * See issue #5301 for details.
      *
+     * @param Context $context the context to modify
      * @param string $assigned_var_name The name of the variable that was just assigned
      */
-    private function invalidateStaleConditionExpressions(string $assigned_var_name): void
+    public static function invalidateStaleConditionExpressions(Context $context, string $assigned_var_name): void
     {
         // Visit the same variables as iterating over getVariableMap() would, without building that combined map:
         // a variable in an outer map is skipped if an inner map has a variable with the same name.
-        $maps = $this->context->getScope()->getVariableMapsInnermostFirst();
+        $maps = $context->getScope()->getVariableMapsInnermostFirst();
         foreach ($maps as $i => $map) {
             foreach ($map as $name => $var) {
                 // Check if this variable has a cached condition expression
@@ -4680,7 +4704,10 @@ class AssignmentVisitor extends AnalysisVisitor
 
                 // If the stored expression references the variable being assigned, clear it
                 if (PostOrderAnalysisVisitor::exprReferencesVariable($expr_node, $assigned_var_name)) {
+                    // (In a copy: the variable object is shared with the scopes of the other branches)
+                    $var = clone($var);
                     unset($var->phan_condition_expr);
+                    $context->addScopeVariable($var);
                 }
             }
         }

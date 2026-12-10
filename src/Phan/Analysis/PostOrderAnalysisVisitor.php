@@ -7607,8 +7607,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
 
         if ($variable instanceof Variable && $kind === ast\AST_VAR && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
-            // (What `method_exists($variable, 'name')` showed was about the value before)
+            // (What `method_exists($variable, 'name')` showed was about the value before, as is a condition saved in another variable)
             $context->forgetVariableMethodsKnownToExist($variable->getName());
+            AssignmentVisitor::invalidateStaleConditionExpressions($context, $variable->getName());
         } elseif ($variable && $kind === ast\AST_PROP && $parameter->getReferenceType() !== Parameter::REFERENCE_IGNORED) {
             $context->forgetMethodsKnownToExistOfThisPropertyNode($argument);
         }
@@ -7618,6 +7619,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             $set_variable_type = static function (UnionType $new_type) use ($code_base, $context, $variable, $argument, $is_write_only): void {
                 if ($variable instanceof Variable) {
                     $variable = clone $variable;
+                    // (A condition saved in the variable was about the value before)
+                    unset($variable->phan_condition_expr);
                     AssignmentVisitor::analyzeSetUnionTypeInContext($code_base, $context, $variable, $new_type, $argument);
                     $context->addScopeVariable($variable);
                 } else {

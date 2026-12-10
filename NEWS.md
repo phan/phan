@@ -132,6 +132,7 @@ Bug fixes:
 - `LaravelPlugin` merges the framework's base configuration (Laravel 11+) also for an older `bootstrap/app.php` that uses `new Application(...)`, unless it calls `dontMergeFrameworkConfiguration()`, so the default facade aliases are found.
 - `phan --init` also adds the top-level directories with PHP files when the autoload paths of `composer.json` leave out many of the project's PHP files, even if they cover most of them.
 - A variable captured by reference with `use (&$var)` now has, after the closure, both its earlier types and the types that the closure body assigns to it.
+- After `$ok = $x instanceof Foo`, testing `$ok` no longer narrows `$x` once `$ok` was assigned another value (also on one branch only, by a list assignment, a `foreach` or a by-reference argument) or `$x` was passed by reference. An assignment to `$x` on one branch no longer ends the narrowing on the other branches.
 - Do not report `PhanTypeExpectedObjectPropAccessButGotNull`, `PhanUndeclaredVariableDim` or `PhanUndeclaredVariableAssignOp` for a write through an undeclared global variable with `ignore_undeclared_variables_in_global_scope`.
 - `LaravelPlugin` reads the facade aliases of a `config/app.php` that calls `->forget()`, `->except()` or `->only()` with literal keys on `Facade::defaultAliases()`.
 - `phan --init` at the levels that enable `enable_include_path_checks` also sets `include_paths` to `['.', \Phan\Config::getProjectRootDirectory()]`, so a relative `require`/`include` path is also looked up in the project root.
