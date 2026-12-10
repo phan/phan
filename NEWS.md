@@ -389,6 +389,7 @@ Bug fixes:
 - An undeclared property of a class with `__get()` now starts with the return type of `__get()`, not only the type of an assignment analyzed before any read.
 - When that type is `mixed` or unknown, assignments no longer add their types to it, so a read has the same type whether or not a write was analyzed before it, fixing false positives such as `PhanPossiblyNullTypeArgument` for `mixed|null` after `$obj->prop = null`.
 - Do not report `PhanGenericConstructorTypes` at instantiations of a generic class declared in a file excluded from analysis.
+- Fix false positive `PhanGenericConstructorTypes` at the constructor and at the `new`, and template types inferred as `mixed`, when a `new` of a generic class is analyzed before its constructor (such as `new Box('a')` as the default of a parameter of a method declared earlier): the `@param` types of the constructor are now used.
 - Resolve the template types of a `clamp()` or `preg_split()` declared by the analyzed code (such as a polyfill) when Phan runs on a PHP version without that function.
 - Fix false positive `PhanAccessPropertyNonStaticAsStatic` for `Cls::$prop` in a class that declares both a static property and a magic `@property` of the same name.
 - Infer `class-string<ClassInScope>` for `static::class` in a non-final class, fixing false positives `PhanTypeInvalidDimOffset` and `PhanTypeInstantiateAbstract`.

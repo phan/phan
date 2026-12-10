@@ -1,0 +1,1 @@
+%s:9 PhanDebugAnnotation @phan-debug-var requested for variable $pair - it has union type ?\NS6244\Pair|?\NS6244\Pair<'a','b'>(real=?\NS6244\Pair)
