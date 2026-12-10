@@ -163,3 +163,105 @@ function methodAssertion(Box $box, ?string $name): \Closure
     $ok = $box->hasFile() && is_string($name);
     return fn(): int => $ok ? strlen($box->file) + strlen($name) : 0;
 }
+
+// A dropped operand assigns $v: the operand to its left is not applied either, it is about the value replaced
+function assignmentInDroppedOperand(int|string $v, int $n): \Closure
+{
+    $ok = is_string($v) && ($v = $n);
+    return function () use ($ok, $v): int {
+        if ($ok) {
+            '@phan-debug-var $v';
+        }
+        return (int)$v;
+    };
+}
+
+function assignmentInDroppedOperandNullable(?string $s, ?string $t): \Closure
+{
+    $ok = is_string($s) && ($s = $t) === null;
+    return fn(): int => $ok ? strlen($s) : 0;
+}
+
+final class Holder
+{
+    public int|string|null $value = null;
+}
+
+// An operand to the right of the assignment is applied: it is about the value assigned
+function assignmentThenTest(Holder $holder): \Closure
+{
+    $ok = ($value = $holder->value) !== null && is_string($value);
+    return function () use ($ok, $value): int {
+        if ($ok) {
+            '@phan-debug-var $value';
+            return strlen($value);
+        }
+        return 0;
+    };
+}
+
+// In the closure, __FUNCTION__ and __METHOD__ name the closure
+function magicFunction(string $name): \Closure
+{
+    $ok = in_array($name, [__FUNCTION__], true);
+    return function () use ($ok, $name): string {
+        if ($ok) {
+            '@phan-debug-var $name';
+        }
+        return $name;
+    };
+}
+
+final class Named
+{
+    public function magicMethod(string $name): \Closure
+    {
+        $ok = in_array($name, [__METHOD__], true);
+        return function () use ($ok, $name): string {
+            if ($ok) {
+                '@phan-debug-var $name';
+            }
+            return $name;
+        };
+    }
+}
+
+// compact() reads the variables of the scope it is called in: only is_string($s) is applied
+function scopeReadingCall(?string $s): \Closure
+{
+    $v = 'a';
+    $ok = in_array('a', compact('v'), true) && is_string($s);
+    return fn(): int => $ok ? strlen($s) : 0;
+}
+
+// The dropped operand assigns another variable: is_string($x) is applied
+function unrelatedAssignment(?string $x, Holder $holder): \Closure
+{
+    $ok = is_string($x) && ($y = $holder->value) !== null;
+    echo $y ?? '';
+    return fn(): int => $ok ? strlen($x) : 0;
+}
+
+// The list assigns $x: is_string($x) is not applied
+function listAssignment(?string $x, Holder $holder): \Closure
+{
+    $ok = is_string($x) && ([$x] = [$holder->value]);
+    return function () use ($ok, $x): int {
+        if ($ok) {
+            '@phan-debug-var $x';
+        }
+        return (int)$x;
+    };
+}
+
+// The offset assignment changes $a: is_string($a['k']) is not applied
+function offsetAssignment(array $a, Holder $holder): \Closure
+{
+    $ok = is_string($a['k']) && ($a['k'] = $holder->value);
+    return function () use ($ok, $a): int {
+        if ($ok) {
+            '@phan-debug-var $a';
+        }
+        return count($a);
+    };
+}

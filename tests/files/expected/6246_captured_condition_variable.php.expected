@@ -7,3 +7,10 @@
 %s:137 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
 %s:145 PhanUndeclaredMethod Call to undeclared method \NS6246\Source::findWindow
 %s:164 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $box->file of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:172 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type int|string(real=int|string)
+%s:182 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $s of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:195 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type string(real=string)
+%s:208 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string(real=string)
+%s:221 PhanDebugAnnotation @phan-debug-var requested for variable $name - it has union type string(real=string)
+%s:250 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type ?int|?string(real=?int|?string)
+%s:262 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array|array{k?:mixed}|non-empty-array<mixed,mixed>(real=array|array{k?:mixed}|non-empty-array<mixed,mixed>)

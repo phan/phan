@@ -647,26 +647,128 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
     /**
      * Returns the operands of the top-level `&&` of the condition $node that read only variables of $variables,
      * combined with `&&`, or null if there are none. Each of them is true if $node is true.
+     * An operand to the left of a dropped operand that assigns a variable it reads is dropped too:
+     * it may be about the value that the assignment replaced (`is_string($v) && ($v = $other)`).
      *
      * @param array<string,Variable> $variables
      */
     private static function getConditionOperandsReadingOnly(Node $node, array $variables): ?Node
     {
-        if ($node->kind === ast\AST_BINARY_OP && $node->flags === ast\flags\BINARY_BOOL_AND) {
-            $left = $node->children['left'];
-            $right = $node->children['right'];
-            $new_left = $left instanceof Node ? self::getConditionOperandsReadingOnly($left, $variables) : null;
-            $new_right = $right instanceof Node ? self::getConditionOperandsReadingOnly($right, $variables) : null;
-            if ($new_left === $left && $new_right === $right) {
-                return $node;
+        $operands = self::getAndOperands($node);
+        $kept = [];
+        // $variables without those that the dropped operands to the right assign
+        $readable = $variables;
+        for ($i = \count($operands) - 1; $i >= 0; $i--) {
+            $operand = $operands[$i];
+            if (!$operand instanceof Node) {
+                continue;
             }
-            if ($new_left && $new_right) {
-                return new Node(ast\AST_BINARY_OP, ast\flags\BINARY_BOOL_AND, ['left' => $new_left, 'right' => $new_right], $node->lineno);
+            if (self::readsOnlyVariables($operand, $readable)) {
+                \array_unshift($kept, $operand);
+            } elseif (!self::removeAssignedVariables($operand, $readable)) {
+                break;
             }
-            return $new_left ?? $new_right;
         }
-        return self::readsOnlyVariables($node, $variables) ? $node : null;
+        if (\count($kept) === \count($operands)) {
+            return $node;
+        }
+        $result = null;
+        foreach ($kept as $operand) {
+            $result = $result ? new Node(ast\AST_BINARY_OP, ast\flags\BINARY_BOOL_AND, ['left' => $result, 'right' => $operand], $node->lineno) : $operand;
+        }
+        return $result;
     }
+
+    /**
+     * Returns the operands of the `&&` chain $node in the order they are evaluated, or [$node] for another expression.
+     *
+     * @return list<Node|string|int|float|null>
+     */
+    private static function getAndOperands(Node|string|int|float|null $node): array
+    {
+        if ($node instanceof Node && $node->kind === ast\AST_BINARY_OP && $node->flags === ast\flags\BINARY_BOOL_AND) {
+            return \array_merge(self::getAndOperands($node->children['left']), self::getAndOperands($node->children['right']));
+        }
+        return [$node];
+    }
+
+    /**
+     * Removes from $variables the variables that $node assigns (with `=`, `.=`, `++`, ...).
+     * Returns false if it assigns a variable that cannot be named here (`$$name`) or creates a reference.
+     *
+     * @param array<string,Variable> $variables
+     */
+    private static function removeAssignedVariables(Node $node, array &$variables): bool
+    {
+        switch ($node->kind) {
+            case ast\AST_ASSIGN_REF:
+                return false;
+            case ast\AST_ASSIGN:
+            case ast\AST_ASSIGN_OP:
+            case ast\AST_PRE_INC:
+            case ast\AST_PRE_DEC:
+            case ast\AST_POST_INC:
+            case ast\AST_POST_DEC:
+                if (!self::removeAssignedTarget($node->children['var'], $variables)) {
+                    return false;
+                }
+                break;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && !self::removeAssignedVariables($child, $variables)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param Node|string|int|float|null $target the target of an assignment, `++` or `--`
+     * @param array<string,Variable> $variables
+     */
+    private static function removeAssignedTarget(Node|string|int|float|null $target, array &$variables): bool
+    {
+        if (!$target instanceof Node) {
+            return false;
+        }
+        switch ($target->kind) {
+            case ast\AST_VAR:
+                $name = $target->children['name'];
+                if (!\is_string($name)) {
+                    return false;
+                }
+                unset($variables[$name]);
+                return true;
+            case ast\AST_DIM:
+                return self::removeAssignedTarget($target->children['expr'], $variables);
+            case ast\AST_ARRAY:
+                // `[$a, , 'k' => [$b]] = ...`
+                foreach ($target->children as $element) {
+                    if ($element instanceof Node && ($element->flags & ast\flags\ARRAY_ELEM_REF || !self::removeAssignedTarget($element->children['value'] ?? null, $variables))) {
+                        return false;
+                    }
+                }
+                return true;
+            case ast\AST_PROP:
+            case ast\AST_NULLSAFE_PROP:
+            case ast\AST_STATIC_PROP:
+                // An operand that reads a property is not kept
+                return true;
+        }
+        return false;
+    }
+
+    /**
+     * Functions that read the variables or the arguments of the scope they are called in.
+     */
+    private const SCOPE_READING_FUNCTIONS = [
+        'compact' => true,
+        'extract' => true,
+        'get_defined_vars' => true,
+        'func_get_args' => true,
+        'func_get_arg' => true,
+        'func_num_args' => true,
+    ];
 
     /**
      * @param array<string,Variable> $variables
@@ -677,6 +779,19 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
             case ast\AST_VAR:
                 $name = $node->children['name'];
                 return \is_string($name) && isset($variables[$name]);
+            case ast\AST_MAGIC_CONST:
+                // `__FUNCTION__` and `__METHOD__` name the closure there
+                return $node->flags !== ast\flags\MAGIC_FUNCTION && $node->flags !== ast\flags\MAGIC_METHOD;
+            case ast\AST_CALL:
+                $expr = $node->children['expr'];
+                $name = $expr instanceof Node && $expr->kind === ast\AST_NAME ? $expr->children['name'] : null;
+                if (\is_string($name)) {
+                    $pos = \strrpos($name, '\\');
+                    if (isset(self::SCOPE_READING_FUNCTIONS[\strtolower($pos === false ? $name : \substr($name, $pos + 1))])) {
+                        return false;
+                    }
+                }
+                break;
             case ast\AST_PROP:
             case ast\AST_NULLSAFE_PROP:
             case ast\AST_STATIC_PROP:
