@@ -3583,9 +3583,10 @@ class AssignmentVisitor extends AnalysisVisitor
             // We clone the variable so as to not disturb its previous types
             // as we replace it.
             $variable = clone($variable);
-            if ($this->dim_depth === 0 && !$this->is_conditional_check
+            if ($this->dim_depth === 0 && !$this->is_conditional_check && !$this->is_coalesce_assign
                 && !self::isTruthyOnlyIfVariableIs($this->assignment_node->children['expr'] ?? null, $variable_name)) {
                 // The condition saved by `$variable = $x instanceof Foo` was about the old value (visitAssign() saves the new one).
+                // (`$ok ??= $x` keeps the value unless it is null)
                 unset($variable->phan_condition_expr);
             }
 

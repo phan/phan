@@ -269,8 +269,8 @@ class ContextMergeVisitor extends KindVisitorImplementation
                 // (and its parent scopes), which other branches may still use (e.g. the `else` of an `if` containing this try statement).
                 $merged_variable = clone($merged_variable);
                 $merged_variable->setUnionType($new_union_type);
-                // ($merged_variable is a copy of the variable of the try side, which is the scope of $this->context)
-                self::setConditionOfBranches($merged_variable, $variable_name, [$this->context->getScope(), $catch_scope]);
+                // (The code after the try statement is reached from the end of the try block or from the end of a catch block)
+                self::setConditionOfBranches($merged_variable, $variable_name, [$raw_try_scope, $catch_scope]);
                 $merged_try_scope->addVariable($merged_variable);
             }
         }

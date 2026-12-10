@@ -298,3 +298,56 @@ function catchInLoopAssignsReadVariable(?string $n, array $list): int {
     }
     return $w ? strlen($n) : 0;
 }
+
+// The try block sets $w to false at its end: a truthy $w comes from before the try statement, strlen() is not reported
+function tryEndsWithFalse(?string $n): int {
+    $w = is_string($n);
+    try {
+        mayThrow();
+        $w = false;
+    } catch (\Exception) {
+        echo "caught\n";
+    }
+    return $w ? strlen($n) : 0;
+}
+
+// `??=` keeps a value that is never null: strlen() is not reported
+function coalesceAssignNeverNull(?string $n): int {
+    $w = is_string($n);
+    $w ??= false;
+    return $w ? strlen($n) : 0;
+}
+
+// `??= false` after a null default: a truthy $w comes from the if, strlen() is not reported
+function coalesceAssignAfterNullDefault(?string $n, bool $c): int {
+    $w = null;
+    if ($c) {
+        $w = is_string($n);
+    }
+    $w ??= false;
+    return $w ? strlen($n) : 0;
+}
+
+// The try block and the catch block save the same condition: strlen() is not reported
+function tryAndCatchSaveSameCondition(?string $n): int {
+    $w = true;
+    try {
+        mayThrow();
+        $w = is_string($n);
+    } catch (\Exception) {
+        $w = is_string($n);
+    }
+    return $w ? strlen($n) : 0;
+}
+
+// Only the try block saves the condition and $w is true before it: strlen() is reported
+function onlyTrySavesCondition(?string $n): int {
+    $w = true;
+    try {
+        mayThrow();
+        $w = is_string($n);
+    } catch (\Exception) {
+        echo "caught\n";
+    }
+    return $w ? strlen($n) : 0;
+}

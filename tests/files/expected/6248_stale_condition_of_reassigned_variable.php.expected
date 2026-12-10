@@ -18,3 +18,4 @@
 %s:247 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
 %s:284 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string|null but \strlen() takes string (expected type to be non-nullable)
 %s:299 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
+%s:352 PhanTypeMismatchArgumentNullableInternal Argument 1 ($string) is $n of type ?string but \strlen() takes string (expected type to be non-nullable)
