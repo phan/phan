@@ -2,6 +2,7 @@ modules/custom/src/Module.php:9: [W15004] PhanAccessMethodInternal: Cannot acces
 src/Child.php:17: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Base::innerOfBase() of namespace \Acme\Lib defined at third_party/acme/lib/src/Base.php:6 from namespace \App
 src/Child.php:29: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Parts::innerPart() of namespace \Acme\Lib defined at third_party/acme/lib/src/Parts.php:9 from namespace \App
 src/Child.php:29: [W15003] PhanAccessPropertyInternal: Cannot access internal property \Acme\Lib\Parts->part of namespace \Acme\Lib defined at third_party/acme/lib/src/Parts.php:6 from namespace \App
+src/Child.php:35: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Base::innerOfBase() of namespace \Acme\Lib defined at third_party/acme/lib/src/Base.php:6 from namespace \App
 src/RootNamespace.php:23: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Tool::secret() of namespace \Acme\Lib defined at third_party/acme/lib/src/Tool.php:6 from namespace \AcmeExtra
 src/RootNamespace.php:28: [W15004] PhanAccessMethodInternal: Cannot access internal method \AcmeGlobal::inner() of namespace \ defined at third_party/acme/lib/src/global.php:6 from namespace \AcmeExtra
 src/Sub/MixinUser.php:11: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Matcher::innerMatch() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Matcher.php:10 from namespace \App\Sub

@@ -1,0 +1,5 @@
+modules/custom/src/Module.php:9: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Core::inner() of namespace \App defined at src/Core.php:6 from namespace \Custom\Module
+src/Sub/MixinUser.php:11: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Matcher::innerMatch() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Matcher.php:10 from namespace \App\Sub
+src/Sub/User.php:18: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Addon::inner() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Addon.php:8 from namespace \App\Sub
+src/Sub/User.php:23: [W15004] PhanAccessMethodInternal: Cannot access internal method \Bundled\Bundled::inner() of namespace \Bundled defined at libs/bundled/Bundled.php:9 from namespace \App\Sub
+src/Sub/User.php:38: [W15004] PhanAccessMethodInternal: Cannot access internal method \Custom\Module\Module::inner() of namespace \Custom\Module defined at modules/custom/src/Module.php:8 from namespace \App\Sub
