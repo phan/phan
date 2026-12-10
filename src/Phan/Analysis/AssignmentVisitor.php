@@ -753,6 +753,10 @@ class AssignmentVisitor extends AnalysisVisitor
         UnionType $element_type,
         Node|float|int|null|string $node
     ): void {
+        if ($element instanceof Property && self::isUndeclaredPropertyWithMixedOrUnknownMagicGetType($this->code_base, $element)) {
+            // A destructuring assignment does not replace the type of __get() either (see addTypesToProperty())
+            return;
+        }
         // Let the caller warn about possibly undefined offsets, e.g. ['field' => $value] = ...
         // TODO: Convert real types to nullable?
         $element_type = $element_type->withIsPossiblyUndefined(false);
@@ -3164,6 +3168,22 @@ class AssignmentVisitor extends AnalysisVisitor
     }
 
     /**
+     * True for a property that a class with __get() does not declare (created with the type of __get(), see ContextNode::getOrCreateProperty())
+     * when that type is `mixed` or unknown. Assignments add nothing to it: `mixed` already includes their types,
+     * and a read analyzed before any write has the type of __get(), so a read analyzed after `$obj->prop = null`
+     * would otherwise have another type (`mixed|null`, or only `null`).
+     */
+    private static function isUndeclaredPropertyWithMixedOrUnknownMagicGetType(CodeBase $code_base, Property $property): bool
+    {
+        if (!$property->isDynamicProperty()) {
+            return false;
+        }
+        $union_type = $property->getUnionType();
+        return ($union_type->isEmpty() || $union_type->hasMixedTypeStrict())
+            && $code_base->getClassByFQSEN($property->getClassFQSEN())->hasGetMethod($code_base);
+    }
+
+    /**
      * Based on AssignmentVisitor->addTypesToProperty
      * Used for analyzing reference parameters' possible effects on properties.
      * @internal the API will likely change
@@ -3176,6 +3196,9 @@ class AssignmentVisitor extends AnalysisVisitor
     ): void {
         $original_property_types = $property->getUnionType();
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+            if (self::isUndeclaredPropertyWithMixedOrUnknownMagicGetType($code_base, $property)) {
+                return;
+            }
             $property->setUnionType(
                 $new_types
                      ->eraseRealTypeSetRecursively()
@@ -3259,6 +3282,9 @@ class AssignmentVisitor extends AnalysisVisitor
     private function addTypesToProperty(Property $property, Node $node): void
     {
         if ($property->getRealUnionType()->isEmpty() && $property->getPHPDocUnionType()->isEmpty()) {
+            if (self::isUndeclaredPropertyWithMixedOrUnknownMagicGetType($this->code_base, $property)) {
+                return;
+            }
             if ($this->dim_depth > 0 && $this->isDimAssignmentToNonNullObject($node)) {
                 // `$this->container['key'] = $value` where `$this->container` is an ArrayAccess object calls offsetSet():
                 // the property does not become an array.

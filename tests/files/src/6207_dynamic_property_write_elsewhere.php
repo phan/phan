@@ -6,7 +6,7 @@ namespace NS6207;
 // @phan-file-suppress PhanUndeclaredClassAttribute
 
 // A class with __get(): an undeclared property is read through __get() (or is what that object was given).
-// A write elsewhere adds its type to the type of __get(), whichever of the read and the write is analyzed first.
+// A write elsewhere does not change the type mixed of __get(), whichever of the read and the write is analyzed first (see 6242).
 #[\AllowDynamicProperties]
 class Input {
     /** @return mixed */
@@ -31,14 +31,14 @@ function readGroups(Input $in): void {
     }
 }
 
-// In the same scope, the type of the write is added to the type of __get()
+// The same in the scope of the write
 function sameScope(Input $in): void {
     $in->x = [1];
     foreach ($in->x as $v) {
         echo intdiv($v, 1);
     }
     $in->y = 2;
-    foreach ($in->y as $_) {  // not reported: the type is mixed|2
+    foreach ($in->y as $_) {  // not reported: the type is mixed
         echo $_;
     }
 }

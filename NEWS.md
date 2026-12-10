@@ -386,6 +386,7 @@ Bug fixes:
 - `in_array($var, $array)` now defines a possibly undefined `$var` in the guarded code also when the element type of `$array` is unknown, so it is reported only at the first read.
 - Report `PhanGenericConstructorTypes` for a generic class without a constructor at each `new` whose template types cannot be inferred, not once per analysis process.
 - An undeclared property of a class with `__get()` now starts with the return type of `__get()`, not only the type of an assignment analyzed before any read.
+- When that type is `mixed` or unknown, assignments no longer add their types to it, so a read has the same type whether or not a write was analyzed before it, fixing false positives such as `PhanPossiblyNullTypeArgument` for `mixed|null` after `$obj->prop = null`.
 - Do not report `PhanGenericConstructorTypes` at instantiations of a generic class declared in a file excluded from analysis.
 - Resolve the template types of a `clamp()` or `preg_split()` declared by the analyzed code (such as a polyfill) when Phan runs on a PHP version without that function.
 - Fix false positive `PhanAccessPropertyNonStaticAsStatic` for `Cls::$prop` in a class that declares both a static property and a magic `@property` of the same name.
