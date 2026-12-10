@@ -5494,6 +5494,27 @@ class UnionType implements Serializable, Stringable
     }
 
     /**
+     * Returns this union type with `non-empty-mixed` and every falsey value replaced by `mixed`, in the phpdoc and the real type set,
+     * as asNormalizedTypes() does for the merged type of a variable (see asMixedIfFalseyAndNonEmptyMixed()).
+     * Unlike asNormalizedTypes(), this changes nothing else.
+     *
+     * For the type of a property that is combined from its types on the branches of a falsey check on `mixed`
+     * (`if (!$this->prop) { ... }`, `empty($this->prop)`, `if ($this->prop ?? null)`).
+     */
+    public function withFalseyAndNonEmptyMixedAsMixed(): UnionType
+    {
+        $type_set = $this->type_set;
+        $real_type_set = $this->real_type_set;
+        // (non-empty-mixed and the 7 falsey values, null possibly as the nullability of the others)
+        $new_type_set = \count($type_set) >= 7 ? (self::asMixedIfFalseyAndNonEmptyMixed($type_set) ?? $type_set) : $type_set;
+        $new_real_type_set = \count($real_type_set) >= 7 ? (self::asMixedIfFalseyAndNonEmptyMixed($real_type_set) ?? $real_type_set) : $real_type_set;
+        if ($new_type_set === $type_set && $new_real_type_set === $real_type_set) {
+            return $this;
+        }
+        return UnionType::ofUnique($new_type_set, $new_real_type_set);
+    }
+
+    /**
      * @param list<Type> $type_set
      * @return list<Type> $type_set without each type whose nullable form is also in $type_set
      */

@@ -1541,7 +1541,9 @@ class Context extends FileRef
                 $result = $extra;
             }
         }
-        return $result;
+        // After `if (!$this->prop) { ... }` on mixed, `non-empty-mixed` and the falsey values are mixed again, as they are for a variable
+        // (whose merged type is normalized). The merge of the branches may have combined the fields of the two shapes into one.
+        return $result?->withFalseyAndNonEmptyMixedAsMixed();
     }
 
     /**
@@ -2163,9 +2165,9 @@ class Context extends FileRef
                 $result = $extra;
             }
         }
-        // (`?Conn` on one branch and `Conn` on another is `?Conn`, as in getThisPropertyIfOverridden().
-        // The merge of the branches may have combined the fields of the two shapes into one)
-        return $result?->withoutNonNullableDuplicates();
+        // (`?Conn` on one branch and `Conn` on another is `?Conn`, and the falsey values next to non-empty-mixed are mixed,
+        // as in getThisPropertyIfOverridden(). The merge of the branches may have combined the fields of the two shapes into one)
+        return $result ? $result->withoutNonNullableDuplicates()->withFalseyAndNonEmptyMixedAsMixed() : null;
     }
 
     /**
@@ -2297,7 +2299,8 @@ class Context extends FileRef
                 $result = $extra;
             }
         }
-        return $result;
+        // (The falsey values next to non-empty-mixed are mixed, as in getThisPropertyIfOverridden())
+        return $result?->withFalseyAndNonEmptyMixedAsMixed();
     }
 
     /**

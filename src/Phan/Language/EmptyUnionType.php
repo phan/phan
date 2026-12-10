@@ -1279,6 +1279,11 @@ final class EmptyUnionType extends UnionType
         return $this;
     }
 
+    public function withFalseyAndNonEmptyMixedAsMixed(): UnionType
+    {
+        return $this;
+    }
+
     public function asSignatureUnionType(): UnionType {
         return $this;
     }
