@@ -313,7 +313,7 @@ Bug fixes:
 - An assignment in `empty()` now narrows the variable as `!($x = expr)` does, as in `if (empty($x = f())) { return; }`.
 - Do not report `PhanParamTooMany` or `PhanParamTooFew` for a call of a value that may be a `Closure` or `callable` of unknown signature as well as a known closure.
 - `@phpstan-require-extends` on an interface no longer adds the required class's methods as abstract to implementing classes (false positive `PhanClassContainsAbstractMethod`). Add `PhanInterfaceRequireExtendsMissing` and `PhanInterfaceRequireImplementsMissing`.
-- Do not re-apply the condition of a captured boolean variable inside a closure, fixing false positives such as `PhanUndeclaredVariable` and `PhanImpossibleTypeComparison`.
+- When a closure or arrow function tests a captured boolean variable that was assigned from a condition (`$ok = $x instanceof Foo`), apply only the parts of the condition that read variables it also captures by value, fixing false positives such as `PhanUndeclaredVariable` and `PhanImpossibleTypeComparison`.
 - Report `PhanAttributeWrongTargetPromotedProperty` only for an attribute on a promoted property that supports neither `Attribute::TARGET_PARAMETER` nor `Attribute::TARGET_PROPERTY`.
 - Do not report `PhanParamSignatureRealMismatchReturnType` for a method returning `static` that overrides a method returning `self` or an interface of the class.
 - `self` and `static` in the signature of a closure or arrow function declared in a trait now refer to the class using the trait, fixing false positives such as `PhanUndeclaredTypeParameter`.

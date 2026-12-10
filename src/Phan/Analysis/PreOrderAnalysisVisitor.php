@@ -479,6 +479,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
         // Make the closure reachable by FQSEN from anywhere
         $code_base->addFunction($func);
 
+        $captured_by_value = [];
         if (($node->children['uses']->kind ?? null) === ast\AST_CLOSURE_USES) {
             foreach ($node->children['uses']->children ?? [] as $use) {
                 if (!($use instanceof Node) || $use->kind !== ast\AST_CLOSURE_VAR) {
@@ -556,6 +557,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                     // doesn't update the outer scope
                     if (!($use->flags & ast\flags\CLOSURE_USE_REF)) {
                         $variable = clone($variable);
+                        $captured_by_value[$variable_name] = $variable;
                         if (LoopCarriedVariables::isSeedType($variable->getUnionType())) {
                             // A variable that the loop assigns, which is not assigned yet on this path (see LoopCarriedVariables):
                             // `use ($var)` reads it. In the closure, its type is unknown.
@@ -580,6 +582,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                 $func->getInternalScope()->addVariable($variable);
             }
         }
+        self::keepConditionsOfCapturedVariables($code_base, $context, $func, $captured_by_value);
         if (!$func->hasReturn() && $func->getUnionType()->isEmpty()) {
             $func->setUnionType(VoidType::instance(false)->asRealUnionType());
         }
@@ -617,6 +620,208 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
     }
 
     /**
+     * A boolean variable that the closure or arrow function $func captures by value keeps the condition it was assigned from
+     * (`$ok = $x instanceof Foo`, see PostOrderAnalysisVisitor::visitAssign()), so that testing it in $func narrows the variables
+     * of the condition (see ConditionVisitor::visitVar()), but only with the operands of the top-level `&&` of the condition
+     * that read nothing but variables that $func also captures by value. Those have the values they had when the condition
+     * was evaluated: an assignment to one of them discards the condition, in the scope of the assignment as in $func.
+     *
+     * @param array<string,Variable> $captured_by_value the variables of $func that are copies of variables of $context
+     */
+    private static function keepConditionsOfCapturedVariables(CodeBase $code_base, Context $context, Func $func, array $captured_by_value): void
+    {
+        $scope_key = PostOrderAnalysisVisitor::getConditionScopeKey($context);
+        foreach ($captured_by_value as $variable) {
+            $expr = $variable->phan_condition_expr ?? null;
+            if (!$expr instanceof Node || ($variable->phan_condition_scope ?? null) !== $scope_key) {
+                continue;
+            }
+            $expr = self::getConditionOperandsReadingOnly($code_base, $context, $expr, $captured_by_value);
+            if ($expr) {
+                $variable->phan_condition_expr = $expr;
+                $variable->phan_condition_scope = $func->getInternalScope()->getFunctionLikeFQSEN();
+            }
+        }
+    }
+
+    /**
+     * Returns the operands of the top-level `&&` of the condition $node that read only variables of $variables,
+     * combined with `&&`, or null if there are none. Each of them is true if $node is true.
+     * An operand to the left of a dropped operand that assigns a variable it reads is dropped too:
+     * it may be about the value that the assignment replaced (`is_string($v) && ($v = $other)`).
+     *
+     * @param array<string,Variable> $variables
+     */
+    private static function getConditionOperandsReadingOnly(CodeBase $code_base, Context $context, Node $node, array $variables): ?Node
+    {
+        $operands = self::getAndOperands($node);
+        $kept = [];
+        // $variables without those that the dropped operands to the right assign
+        $readable = $variables;
+        for ($i = \count($operands) - 1; $i >= 0; $i--) {
+            $operand = $operands[$i];
+            if (!$operand instanceof Node) {
+                continue;
+            }
+            if (self::readsOnlyVariables($code_base, $context, $operand, $readable)) {
+                \array_unshift($kept, $operand);
+            } elseif (!self::removeAssignedVariables($operand, $readable)) {
+                break;
+            }
+        }
+        if (\count($kept) === \count($operands)) {
+            return $node;
+        }
+        $result = null;
+        foreach ($kept as $operand) {
+            $result = $result ? new Node(ast\AST_BINARY_OP, ast\flags\BINARY_BOOL_AND, ['left' => $result, 'right' => $operand], $node->lineno) : $operand;
+        }
+        return $result;
+    }
+
+    /**
+     * Returns the operands of the `&&` chain $node in the order they are evaluated, or [$node] for another expression.
+     *
+     * @return list<Node|string|int|float|null>
+     */
+    private static function getAndOperands(Node|string|int|float|null $node): array
+    {
+        if ($node instanceof Node && $node->kind === ast\AST_BINARY_OP && $node->flags === ast\flags\BINARY_BOOL_AND) {
+            return \array_merge(self::getAndOperands($node->children['left']), self::getAndOperands($node->children['right']));
+        }
+        return [$node];
+    }
+
+    /**
+     * Removes from $variables the variables that $node assigns (with `=`, `.=`, `++`, ...).
+     * Returns false if it assigns a variable that cannot be named here (`$$name`) or creates a reference.
+     *
+     * @param array<string,Variable> $variables
+     */
+    private static function removeAssignedVariables(Node $node, array &$variables): bool
+    {
+        switch ($node->kind) {
+            case ast\AST_ASSIGN_REF:
+                return false;
+            case ast\AST_ASSIGN:
+            case ast\AST_ASSIGN_OP:
+            case ast\AST_PRE_INC:
+            case ast\AST_PRE_DEC:
+            case ast\AST_POST_INC:
+            case ast\AST_POST_DEC:
+                if (!self::removeAssignedTarget($node->children['var'], $variables)) {
+                    return false;
+                }
+                break;
+            case ast\AST_CLOSURE:
+                // It assigns its own variables, and when called, those it captures by reference
+                foreach ($node->children['uses']->children ?? [] as $use) {
+                    if ($use instanceof Node && $use->flags & ast\flags\CLOSURE_USE_REF) {
+                        unset($variables[(string)$use->children['name']]);
+                    }
+                }
+                return true;
+            case ast\AST_ARROW_FUNC:
+            case ast\AST_CLASS:
+                // They assign their own variables
+                return true;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && !self::removeAssignedVariables($child, $variables)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param Node|string|int|float|null $target the target of an assignment, `++` or `--`
+     * @param array<string,Variable> $variables
+     */
+    private static function removeAssignedTarget(Node|string|int|float|null $target, array &$variables): bool
+    {
+        if (!$target instanceof Node) {
+            return false;
+        }
+        switch ($target->kind) {
+            case ast\AST_VAR:
+                $name = $target->children['name'];
+                if (!\is_string($name)) {
+                    return false;
+                }
+                unset($variables[$name]);
+                return true;
+            case ast\AST_DIM:
+                return self::removeAssignedTarget($target->children['expr'], $variables);
+            case ast\AST_ARRAY:
+                // `[$a, , 'k' => [$b]] = ...`
+                foreach ($target->children as $element) {
+                    if ($element instanceof Node && ($element->flags & ast\flags\ARRAY_ELEM_REF || !self::removeAssignedTarget($element->children['value'] ?? null, $variables))) {
+                        return false;
+                    }
+                }
+                return true;
+            case ast\AST_PROP:
+            case ast\AST_NULLSAFE_PROP:
+            case ast\AST_STATIC_PROP:
+                // An operand that reads a property is not kept
+                return true;
+        }
+        return false;
+    }
+
+    /**
+     * Functions that read the variables or the arguments of the scope they are called in.
+     */
+    private const SCOPE_READING_FUNCTIONS = [
+        'compact' => true,
+        'extract' => true,
+        'get_defined_vars' => true,
+        'func_get_args' => true,
+        'func_get_arg' => true,
+        'func_num_args' => true,
+    ];
+
+    /**
+     * @param array<string,Variable> $variables
+     */
+    private static function readsOnlyVariables(CodeBase $code_base, Context $context, Node $node, array $variables): bool
+    {
+        switch ($node->kind) {
+            case ast\AST_VAR:
+                $name = $node->children['name'];
+                return \is_string($name) && isset($variables[$name]);
+            case ast\AST_MAGIC_CONST:
+                // `__FUNCTION__` and `__METHOD__` name the closure there
+                return $node->flags !== ast\flags\MAGIC_FUNCTION && $node->flags !== ast\flags\MAGIC_METHOD;
+            case ast\AST_CALL:
+                if (isset(self::SCOPE_READING_FUNCTIONS[ConditionVisitor::getGlobalFunctionName($node, $context, $code_base) ?? ''])) {
+                    return false;
+                }
+                break;
+            case ast\AST_PROP:
+            case ast\AST_NULLSAFE_PROP:
+            case ast\AST_STATIC_PROP:
+            case ast\AST_METHOD_CALL:
+            case ast\AST_NULLSAFE_METHOD_CALL:
+                // A property (also one that a method asserts, `@phan-assert-if-true !null $this->prop`)
+                // may be modified before the closure is called
+                return false;
+            case ast\AST_CLOSURE:
+            case ast\AST_ARROW_FUNC:
+            case ast\AST_CLASS:
+                // Its variables are not variables of the scope of the condition
+                return false;
+        }
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && !self::readsOnlyVariables($code_base, $context, $child, $variables)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Visit a node with kind `ast\AST_ARROW_FUNC`
      *
      * @param Node $node
@@ -647,6 +852,7 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
         // Make the closure reachable by FQSEN from anywhere
         $code_base->addFunction($func);
 
+        $captured_by_value = [];
         foreach (ArrowFunc::getUses($node) as $variable_name => $use) {
             $variable_name = (string)$variable_name;
             // Check to see if the variable exists in this scope
@@ -671,10 +877,14 @@ class PreOrderAnalysisVisitor extends ScopeVisitor
                     $variable = clone($variable);
                     $variable->setUnionType(\Phan\Language\UnionType::empty());
                 }
+                if (!($use->flags & ast\flags\CLOSURE_USE_REF)) {
+                    $captured_by_value[$variable_name] = $variable;
+                }
                 // Pass the variable into a new scope
                 $func->getInternalScope()->addVariable($variable);
             }
         }
+        self::keepConditionsOfCapturedVariables($code_base, $context, $func, $captured_by_value);
         if (!$func->hasReturn() && $func->getUnionType()->isEmpty()) {
             $func->setUnionType(VoidType::instance(false)->asRealUnionType());
         }
