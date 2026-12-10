@@ -2063,7 +2063,7 @@ class ParseVisitor extends ScopeVisitor
     /**
      * Records the static properties that this node writes (see CodeBase::recordStaticPropertyWrite()):
      * the target of an assignment, `++`/`--` or `unset()`, both sides of `=&`, the key and value of a `foreach`,
-     * and what a `foreach` iterates over by reference.
+     * and what a `foreach` iterates over or an assignment destructures by reference.
      * (By-reference arguments of calls are not recognized here.)
      *
      * @param Node $node a node of a kind in NO_OP_NODE_KINDS_TO_RECORD
@@ -2072,6 +2072,13 @@ class ParseVisitor extends ScopeVisitor
     {
         switch ($node->kind) {
             case ast\AST_ASSIGN:
+                $var = $node->children['var'];
+                if ($var instanceof Node && $var->kind === ast\AST_ARRAY && self::hasReferenceElement($var)) {
+                    // `['k' => &$ref] = X::$p;`
+                    self::markStaticPropertyWriteTarget($code_base, $context, $node->children['expr']);
+                }
+                self::markStaticPropertyWriteTarget($code_base, $context, $var);
+                return;
             case ast\AST_ASSIGN_OP:
             case ast\AST_PRE_INC:
             case ast\AST_PRE_DEC:
@@ -2086,14 +2093,40 @@ class ParseVisitor extends ScopeVisitor
                 return;
             case ast\AST_FOREACH:
                 $value = $node->children['value'];
-                if ($value instanceof Node && $value->kind === ast\AST_REF) {
-                    self::markStaticPropertyWriteTarget($code_base, $context, $node->children['expr']);
-                    $value = $value->children['var'];
+                if ($value instanceof Node) {
+                    if ($value->kind === ast\AST_REF) {
+                        // `foreach (X::$p as &$v)`
+                        self::markStaticPropertyWriteTarget($code_base, $context, $node->children['expr']);
+                        $value = $value->children['var'];
+                    } elseif ($value->kind === ast\AST_ARRAY && self::hasReferenceElement($value)) {
+                        // `foreach (X::$p as ['k' => &$v])`
+                        self::markStaticPropertyWriteTarget($code_base, $context, $node->children['expr']);
+                    }
                 }
                 self::markStaticPropertyWriteTarget($code_base, $context, $value);
                 self::markStaticPropertyWriteTarget($code_base, $context, $node->children['key']);
                 return;
         }
+    }
+
+    /**
+     * Returns true if the destructuring target $node (an AST_ARRAY) takes an element by reference, at any depth.
+     */
+    private static function hasReferenceElement(Node $node): bool
+    {
+        foreach ($node->children as $elem) {
+            if (!($elem instanceof Node) || $elem->kind !== ast\AST_ARRAY_ELEM) {
+                continue;
+            }
+            if ($elem->flags & ast\flags\ARRAY_ELEM_REF) {
+                return true;
+            }
+            $value = $elem->children['value'];
+            if ($value instanceof Node && $value->kind === ast\AST_ARRAY && self::hasReferenceElement($value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -2148,7 +2181,7 @@ class ParseVisitor extends ScopeVisitor
             if (\in_array(\strtolower($name), ['self', 'static', 'parent'], true)) {
                 return $context->isInClassScope() ? $context->getClassFQSEN() : null;
             }
-            return FullyQualifiedClassName::fromStringInContext($name, $context);
+            return FullyQualifiedClassName::fromNameInContext($name, $context);
         } catch (FQSENException) {
             return null;
         }

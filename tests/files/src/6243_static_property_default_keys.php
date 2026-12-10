@@ -161,3 +161,57 @@ class Controls {
 function writeUnknownClassAndName(string $class, string $name): void {
     $class::$$name = [];
 }
+
+namespace NS6243\Tables;
+
+class Qualified {
+    public static $p = ['a' => 1];
+    public static function read() { return self::$p['b']; }
+}
+
+namespace NS6243;
+
+// A qualified name is relative to the namespace: this writes \NS6243\Tables\Qualified::$p
+function writeQualifiedName(): void {
+    Tables\Qualified::$p['k'] = 2;
+}
+
+// A property declared in a trait that two classes use: a write through one of them counts for both
+// (declared before the trait, so that the first class copies the property before the trait's copy is resolved)
+class TraitUserReading {
+    use DeclaringTrait;
+    public static function read() { return self::$table['b']; }
+}
+class TraitUserWriting {
+    use DeclaringTrait;
+    public static function read() { return self::$table['b']; }
+    public static function write(): void { self::$table['k'] = 2; }
+}
+trait DeclaringTrait {
+    public static $table = ['a' => 1];
+}
+
+// Destructuring by reference writes to the destructured property
+class ForeachDestructuredByReference {
+    public static $rows = ['x' => ['payload' => 1]];
+    public static function read() { return self::$rows['y']; }
+    /** @suppress PhanUnusedVariable, PhanSideEffectFreeForeachBody (the reference is not tracked) */
+    public static function write(): void { foreach (self::$rows as ['payload' => &$row]) { $row = 2; } }
+}
+class AssignDestructuredByReference {
+    public static $rows = ['x' => 1];
+    public static function read() { return self::$rows['y']; }
+    /** @suppress PhanUnusedVariable (the reference is not tracked) */
+    public static function write(): void { ['x' => &$ref] = self::$rows; $ref = 2; }
+}
+
+// Looking for the writes to the property of a trait does not lose the default of the copy in the class using it
+// (array|array<string,int>, not only the type of the write)
+trait TraitWithDefault {
+    public static $t = ['a' => 1];
+}
+class TraitWithDefaultUser {
+    use TraitWithDefault;
+    public static function write(): void { self::$t['k'] = 1; }
+    public static function read(): int { return strlen(self::$t); }
+}

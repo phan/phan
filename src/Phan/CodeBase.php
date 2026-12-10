@@ -1374,31 +1374,83 @@ class CodeBase
 
     /**
      * Returns true if the parse phase saw a write to a static property named $name (or whose name is not a literal)
-     * through $class_fqsen, a subclass, an ancestor class or trait, or a class that it could not determine (see recordStaticPropertyWrite()).
+     * through $class_fqsen, a subclass, a parent class or trait, a class that uses $class_fqsen if it is a trait,
+     * or a class that it could not determine (see recordStaticPropertyWrite()).
+     *
+     * (Not found: a write in a trait to a property that a parent class of a class using the trait declares.
+     * That would need the classes that use each trait.)
      */
     public function hasStaticPropertyWrite(FullyQualifiedClassName $class_fqsen, string $name): bool
     {
         $class_key = $class_fqsen->__toString();
-        $class_type = null;
+        $ancestor_keys = null;
         foreach ([$name, ''] as $key) {
-            $writes = $this->static_property_writes[$key] ?? [];
+            $writes = $this->static_property_writes[$key] ?? null;
+            if (!$writes) {
+                continue;
+            }
             if (isset($writes[$class_key]) || isset($writes[''])) {
                 // Through the class itself, or through a class that is not known
                 return true;
             }
+            // Through a parent class or a trait
+            $ancestor_keys ??= $this->getClassAndAncestorKeys($class_fqsen);
+            foreach ($ancestor_keys as $ancestor_key => $_) {
+                if (isset($writes[$ancestor_key])) {
+                    return true;
+                }
+            }
+            // Through a subclass, or a class that uses the trait
             foreach ($writes as $files) {
                 $written_fqsen = \reset($files);
-                if (!$written_fqsen) {
-                    continue;
-                }
-                $class_type ??= $class_fqsen->asType();
-                $written_type = $written_fqsen->asType();
-                if ($written_type->asExpandedTypes($this)->hasType($class_type) || $class_type->asExpandedTypes($this)->hasType($written_type)) {
+                if ($written_fqsen && isset($this->getClassAndAncestorKeys($written_fqsen)[$class_key])) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    /**
+     * Returns the FQSEN strings of the class $fqsen, its parent classes, the traits that they use,
+     * and the classes that those traits require with (at)phan-require-extends (what Type::asExpandedTypes() includes, without interfaces).
+     * A class alias is resolved to its class. A class that is not loaded is included, without its ancestors.
+     *
+     * This does not hydrate any class: it is called while the default type of a property is resolved,
+     * and a class hydrated then would copy that property without its type.
+     *
+     * @return array<string,true>
+     */
+    private function getClassAndAncestorKeys(FullyQualifiedClassName $fqsen): array
+    {
+        $keys = [];
+        $pending = [$fqsen];
+        while ($pending) {
+            $fqsen = \array_pop($pending);
+            // (Not hasClassWithFQSEN(), which loads internal classes from reflection: they do not declare the properties of the project)
+            if (!$this->hasLoadedClassWithFQSEN($fqsen)) {
+                $keys[$fqsen->__toString()] = true;
+                continue;
+            }
+            $class = $this->getClassByFQSENWithoutHydrating($fqsen);
+            $key = $class->getFQSEN()->__toString();
+            if (isset($keys[$key])) {
+                continue;
+            }
+            $keys[$key] = true;
+            if ($class->hasParentType()) {
+                $pending[] = $class->getParentClassFQSEN();
+            }
+            foreach ($class->getTraitFQSENList() as $trait_fqsen) {
+                $pending[] = $trait_fqsen;
+            }
+            if ($class->isTrait()) {
+                foreach ($class->getRequiredExtendsFQSENList() as $required_fqsen) {
+                    $pending[] = $required_fqsen;
+                }
+            }
+        }
+        return $keys;
     }
 
     /**
