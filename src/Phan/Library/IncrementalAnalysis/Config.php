@@ -84,6 +84,7 @@ class Config
             'redundant_condition_detection' => PhanConfig::getValue('redundant_condition_detection'),
             'simplify_ast' => PhanConfig::getValue('simplify_ast'),
             'internal_access_scope' => PhanConfig::getValue('internal_access_scope'),
+            'internal_access_ignored_directory_list' => PhanConfig::getValue('internal_access_ignored_directory_list'),
         ];
         if ($config_data['internal_access_scope'] === 'package') {
             // The packages are read from composer.json and installed.json.

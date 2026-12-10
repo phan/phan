@@ -7,6 +7,7 @@ Backwards incompatible changes:
 - **`@internal` now means internal to the package, not to the namespace.** The new config setting `internal_access_scope` (default `'package'`) selects the meaning.
   - A use of a project's own `@internal` element in another namespace of the project is no longer reported (`PhanAccessMethodInternal` and related issues), so some suppressions may become unused.
   - A use of a dependency's `@internal` element is still reported, now also for members inherited from it (`$this->addToAssertionCount()` in a test). Add a copied library to `exclude_analysis_directory_list` to treat it as a dependency. Code in the same root namespace (`Acme\Tools` and `Acme\Lib`) may always use the element, also from another package.
+  - To leave the `@internal` tags of a dependency unenforced, list its directory in the new config setting `internal_access_ignored_directory_list` (e.g. `['vendor/phpunit/phpunit/']`).
   - To keep the old meaning, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 - **`included_extension_subset` now also applies to Phan's bundled stubs** (`internal/stubs`), so uses of an unlisted extension that is not loaded are now reported. Stubs in `autoload_internal_extension_signatures` are still loaded.
 - **A direct call of an unavailable internal function is reported again as `PhanUndeclaredFunction`** when `ignore_undeclared_functions_with_known_signatures` is `false` (implied by `included_extension_subset`). Calls guarded by `function_exists()` are not reported.

@@ -1,0 +1,13 @@
+modules/custom/src/Module.php:9: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Core::inner() of namespace \App defined at src/Core.php:6 from namespace \Custom\Module
+src/Sub/MixinUser.php:10: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Expect::innerExpect() of namespace \App defined at src/Expect.php:14 from namespace \App\Sub
+src/Sub/MixinUser.php:11: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Matcher::innerMatch() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Matcher.php:10 from namespace \App\Sub
+src/Sub/User.php:12: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Hidden::__construct() of namespace \App defined at src/Core.php:18 from namespace \App\Sub
+src/Sub/User.php:13: [W15002] PhanAccessClassConstantInternal: Cannot access internal class constant \App\Core::LIMIT defined at src/Core.php:14
+src/Sub/User.php:13: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Core::inner() of namespace \App defined at src/Core.php:6 from namespace \App\Sub
+src/Sub/User.php:13: [W15003] PhanAccessPropertyInternal: Cannot access internal property \App\Core->state of namespace \App defined at src/Core.php:11 from namespace \App\Sub
+src/Sub/User.php:18: [W15004] PhanAccessMethodInternal: Cannot access internal method \Acme\Lib\Extra\Addon::inner() of namespace \Acme\Lib\Extra defined at third_party/acme/tools/src/Addon.php:8 from namespace \App\Sub
+src/Sub/User.php:23: [W15004] PhanAccessMethodInternal: Cannot access internal method \Bundled\Bundled::inner() of namespace \Bundled defined at libs/bundled/Bundled.php:9 from namespace \App\Sub
+src/Sub/User.php:33: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\InternalChild::open() of namespace \App defined at third_party/acme/lib/src/Base.php:10 from namespace \App\Sub
+src/Sub/User.php:38: [W15004] PhanAccessMethodInternal: Cannot access internal method \Custom\Module\Module::inner() of namespace \Custom\Module defined at modules/custom/src/Module.php:8 from namespace \App\Sub
+src/Tests.php:5: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Core::inner() of namespace \App defined at src/Core.php:6 from namespace \App\Tests
+src/outside.php:6: [W15004] PhanAccessMethodInternal: Cannot access internal method \App\Core::inner() of namespace \App defined at src/Core.php:6 from namespace \Elsewhere

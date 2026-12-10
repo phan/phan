@@ -518,7 +518,21 @@ class Config
         //
         // This affects `PhanAccessMethodInternal`, `PhanAccessPropertyInternal`,
         // `PhanAccessClassInternal`, `PhanAccessClassConstantInternal` and `PhanAccessConstantInternal`.
+        //
+        // To leave the `@internal` tags of a dependency unenforced, see `internal_access_ignored_directory_list`.
         'internal_access_scope' => 'package',
+
+        // A list of directories (relative to the project root) of code whose `@internal` tags Phan does not enforce,
+        // with either value of `internal_access_scope`: a use of an `@internal` element is not reported if the declaration
+        // that makes it `@internal` is in a file in one of these directories. That declaration is the element itself,
+        // or the class of a method, property or constant that is only `@internal` because its class is.
+        // The directories are matched like the ones of `exclude_analysis_directory_list`.
+        //
+        // E.g. `['vendor/phpunit/phpunit/']` for tests that call `$this->addToAssertionCount()`, which PHPUnit declares `@internal`.
+        'internal_access_ignored_directory_list' => [],
+
+        // This is set internally by Phan based on internal_access_ignored_directory_list
+        '__internal_access_ignored_regex' => null,
 
         // If true, seemingly undeclared variables in the global
         // scope will be ignored.
@@ -1611,6 +1625,9 @@ class Config
             case 'exclude_analysis_directory_list':
                 self::$configuration['__exclude_analysis_regex'] = self::generateDirectoryListRegex($value);
                 break;
+            case 'internal_access_ignored_directory_list':
+                self::$configuration['__internal_access_ignored_regex'] = self::generateDirectoryListRegex($value);
+                break;
             case 'directory_list':
                 self::$configuration['__directory_regex'] = self::generateDirectoryListRegex($value);
                 break;
@@ -1969,6 +1986,7 @@ class Config
                 }
                 return "Expected 'namespace' or 'package'" . (is_string($value) ? ", but got '$value'" : self::errSuffixGotType($value));
             },
+            'internal_access_ignored_directory_list' => $is_string_list,
             'ignore_undeclared_functions_with_known_signatures' => $is_bool,
             'ignore_undeclared_variables_in_global_scope' => $is_bool,
             'include_analysis_file_list' => $is_string_list,

@@ -28,3 +28,10 @@ class WithParts {
 function traitMembers(WithParts $object): int {
     return $object->part + $object->exposedPart();
 }
+
+// The same in a class that inherits the method, like `$this->addToAssertionCount()` in a PHPUnit test: reported.
+class ChildTest extends Child {
+    public function testInner(): int {
+        return $this->innerOfBase();
+    }
+}

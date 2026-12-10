@@ -588,6 +588,18 @@ NOTE: This step will only be performed if [`analyze_signature_compatibility`](#a
 
 (Default: `true`)
 
+## internal_access_ignored_directory_list
+
+A list of directories (relative to the project root) of code whose `@internal` tags Phan does not enforce,
+with either value of [`internal_access_scope`](#internal_access_scope): a use of an `@internal` element is not reported if the declaration
+that makes it `@internal` is in a file in one of these directories. That declaration is the element itself,
+or the class of a method, property or constant that is only `@internal` because its class is.
+The directories are matched like the ones of [`exclude_analysis_directory_list`](#exclude_analysis_directory_list).
+
+E.g. `['vendor/phpunit/phpunit/']` for tests that call `$this->addToAssertionCount()`, which PHPUnit declares `@internal`.
+
+(Default: `[]`)
+
 ## internal_access_scope
 
 What `@internal` in a doc comment means for the code that may use the element.
@@ -611,6 +623,8 @@ What `@internal` in a doc comment means for the code that may use the element.
 
 This affects `PhanAccessMethodInternal`, `PhanAccessPropertyInternal`,
 `PhanAccessClassInternal`, `PhanAccessClassConstantInternal` and `PhanAccessConstantInternal`.
+
+To leave the `@internal` tags of a dependency unenforced, see [`internal_access_ignored_directory_list`](#internal_access_ignored_directory_list).
 
 (Default: `"package"`)
 

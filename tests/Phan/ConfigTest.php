@@ -135,6 +135,11 @@ final class ConfigTest extends TestBase
             ["Invalid config value for 'internal_access_scope': Expected 'namespace' or 'package', but got 'project'"],
             Config::getConfigErrors(['internal_access_scope' => 'project'])
         );
+        $this->assertSame([], Config::getConfigErrors(['internal_access_ignored_directory_list' => ['vendor/phpunit/phpunit/']]));
+        $this->assertSame(
+            ["Invalid config value for 'internal_access_ignored_directory_list': Expected a list of strings, but got type 'string'"],
+            Config::getConfigErrors(['internal_access_ignored_directory_list' => 'vendor/phpunit/phpunit/'])
+        );
         $this->assertSame([], Config::getConfigErrors(['process_file_assignment' => 'hierarchy']));
         $this->assertSame([], Config::getConfigErrors(['process_file_assignment' => 'balanced']));
         $this->assertSame(

@@ -215,7 +215,7 @@ abstract class AddressableElement extends TypedElement implements AddressableEle
             return true;
         }
         if (!$is_package_scope) {
-            return false;
+            return $this->isInternalAccessIgnored($code_base, null);
         }
         // With `internal_access_scope` set to `'package'`: or within the same root namespace (`Acme` of `\Acme\Lib`),
         if (0 === \strcasecmp(self::getRootNamespace($element_namespace), self::getRootNamespace($context_namespace))) {
@@ -223,7 +223,25 @@ abstract class AddressableElement extends TypedElement implements AddressableEle
         }
         // or declared in a file of the same package as the file that uses it.
         $element_package = ComposerPackages::packageOfFile($element_file);
-        return $element_package !== null && $element_package === ComposerPackages::packageOfFile($context->getFile());
+        if ($element_package !== null && $element_package === ComposerPackages::packageOfFile($context->getFile())) {
+            return true;
+        }
+        return $this->isInternalAccessIgnored($code_base, $element_file);
+    }
+
+    /**
+     * @param ?string $element_file the file of getInternalOwnerNamespaceAndFile(), if it was computed
+     * @return bool true if the declaration that makes this element `(at)internal` is in a directory of `internal_access_ignored_directory_list`
+     */
+    private function isInternalAccessIgnored(CodeBase $code_base, ?string $element_file): bool
+    {
+        $regex = Config::getValue('__internal_access_ignored_regex');
+        if (!$regex) {
+            return false;
+        }
+        // (Matched like the paths of `exclude_analysis_directory_list` in Phan::isExcludedAnalysisFile())
+        $element_file ??= $this->getInternalOwnerNamespaceAndFile($code_base)[1];
+        return \preg_match($regex, \str_replace('\\', '/', $element_file)) > 0;
     }
 
     /**
@@ -238,7 +256,7 @@ abstract class AddressableElement extends TypedElement implements AddressableEle
 
     /**
      * @return array{0:string,1:string} the namespace and the file of the declaration that makes this element `(at)internal`,
-     * for `internal_access_scope` set to `'package'`
+     * for `internal_access_scope` set to `'package'` (and the file for `internal_access_ignored_directory_list`)
      * @suppress PhanUnusedProtectedMethodParameter used by subclasses
      */
     protected function getInternalOwnerNamespaceAndFile(CodeBase $code_base): array
