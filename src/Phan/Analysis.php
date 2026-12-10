@@ -478,12 +478,16 @@ class Analysis
         if (isset(ParseVisitor::NO_OP_NODE_KINDS[$kind])) {
             // ParseVisitor's handler for this kind (most nodes) returns $context and does nothing else,
             // so skip creating the visitor. This is equivalent to the default case below.
-            if ($kind === ast\AST_IF && !$context->isInFunctionLikeScope()) {
-                // Find the declarations in `if (!function_exists('f')) { function f() {} }`
-                ParseVisitor::markGuardedDeclarations($context, $node);
-            } elseif (($kind === ast\AST_FOR || $kind === ast\AST_FOREACH || $kind === ast\AST_WHILE || $kind === ast\AST_DO_WHILE) && !$context->isInFunctionLikeScope()) {
-                // Several branches of an `if` in a loop can run.
-                ParseVisitor::markIfStatementsInLoop($node);
+            if (isset(ParseVisitor::NO_OP_NODE_KINDS_TO_RECORD[$kind])) {
+                if ($kind === ast\AST_IF && !$context->isInFunctionLikeScope()) {
+                    // Find the declarations in `if (!function_exists('f')) { function f() {} }`
+                    ParseVisitor::markGuardedDeclarations($context, $node);
+                } elseif (($kind === ast\AST_FOR || $kind === ast\AST_FOREACH || $kind === ast\AST_WHILE || $kind === ast\AST_DO_WHILE) && !$context->isInFunctionLikeScope()) {
+                    // Several branches of an `if` in a loop can run.
+                    ParseVisitor::markIfStatementsInLoop($node);
+                }
+                // Record writes to static properties (assignments, `foreach`, `unset()`, etc.; other kinds are ignored)
+                ParseVisitor::markStaticPropertyWrites($code_base, $context, $node);
             }
             $child_context = $context;
             foreach ($node->children as $child_node) {

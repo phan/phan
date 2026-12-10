@@ -89,6 +89,16 @@ final class ParseVisitorNoOpKindsTest extends TestBase
     }
 
     /**
+     * Analysis::parseNodeInContext() checks NO_OP_NODE_KINDS_TO_RECORD only for the kinds in NO_OP_NODE_KINDS.
+     */
+    public function testKindsToRecordAreNoOpKinds(): void
+    {
+        foreach (ParseVisitor::NO_OP_NODE_KINDS_TO_RECORD as $kind => $_) {
+            $this->assertArrayHasKey($kind, ParseVisitor::NO_OP_NODE_KINDS, \ast\get_kind_name($kind));
+        }
+    }
+
+    /**
      * The handlers of these kinds record declarations and other facts, so nodes of these kinds must be visited.
      */
     public function testKindsWithEffectsAreVisited(): void

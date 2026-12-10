@@ -315,6 +315,7 @@ Bug fixes:
 - `self` and `static` in the signature of a closure or arrow function declared in a trait now refer to the class using the trait, fixing false positives such as `PhanUndeclaredTypeParameter`.
 - Do not check an array passed to a `Closure` parameter as a callable array (false positive `PhanTypeInvalidCallableArraySize` or `PhanTypeInvalidCallableMethodName`).
 - Do not limit the keys of a public or protected property without a declared type or `@var` to those of its array default, fixing false positive `PhanTypeInvalidDimOffset` for other keys.
+- A static property of that kind keeps the keys of its array default when no code in the project assigns to it through its class, a subclass, a parent class or trait, or a class that Phan cannot determine, so a read of a missing key is reported as in 6.0.
 - Treat the output parameters of `sscanf()` and `fscanf()` as written, not read, fixing false positive `PhanTypeMismatchArgumentInternal`. An output variable keeps its earlier type in addition to `float|int|string`.
 - Fix the signatures of `uploadprogress_get_info()` and of `RecursiveIterator::getChildren()` and `RecursiveFilterIterator::getChildren()`, which return nullable types (false positive `PhanParamSignatureMismatchInternal`).
 - Do not report `PhanSyntaxReturnStatementInNever` or `PhanPluginNeverReturnFunction` for an arrow function returning `never` whose expression never completes (`fn (): never => throw new Exception()`) when `minimum_target_php_version` is 8.2+.

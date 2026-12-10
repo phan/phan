@@ -729,13 +729,17 @@ class Property extends ClassElement
                 && $this->getPHPDocUnionType()->isEmpty()
                 && $union_type->hasTypeMatchingCallback(static function (Type $type): bool {
                     return $type instanceof ArrayShapeType && !$type->isEmptyArrayShape();
-                })) {
+                })
+                && (!$this->isStatic()
+                    || $future_union_type->getCodeBase()->hasStaticPropertyWrite($this->getDefiningClassFQSEN(), $this->name))) {
                 // A non-private property with no declared type and no (at)var can be assigned any array
                 // by code that Phan does not see (e.g. other packages or subclasses), so the keys of its default value
                 // are not the only keys it can have.
                 // Treat it like `public array $prop = [...]`, which keeps the types of the known fields
                 // without reporting reads of other fields as invalid offsets (or inferring null for them).
                 // (Phan sees the writes to private properties, and dim assignments such as `$this->prop['key'] = ...` add to their types)
+                // A static property keeps the keys of its default unless the parse phase saw a write to it
+                // through its class, a subclass, a parent class or trait, or a class that could not be determined.
                 $union_type = $union_type->withType(ArrayType::instance(false));
             }
         }

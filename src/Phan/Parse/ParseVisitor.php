@@ -2061,6 +2061,100 @@ class ParseVisitor extends ScopeVisitor
     }
 
     /**
+     * Records the static properties that this node writes (see CodeBase::recordStaticPropertyWrite()):
+     * the target of an assignment, `++`/`--` or `unset()`, both sides of `=&`, the key and value of a `foreach`,
+     * and what a `foreach` iterates over by reference.
+     * (By-reference arguments of calls are not recognized here.)
+     *
+     * @param Node $node a node of a kind in NO_OP_NODE_KINDS_TO_RECORD
+     */
+    public static function markStaticPropertyWrites(CodeBase $code_base, Context $context, Node $node): void
+    {
+        switch ($node->kind) {
+            case ast\AST_ASSIGN:
+            case ast\AST_ASSIGN_OP:
+            case ast\AST_PRE_INC:
+            case ast\AST_PRE_DEC:
+            case ast\AST_POST_INC:
+            case ast\AST_POST_DEC:
+            case ast\AST_UNSET:
+                self::markStaticPropertyWriteTarget($code_base, $context, $node->children['var']);
+                return;
+            case ast\AST_ASSIGN_REF:
+                self::markStaticPropertyWriteTarget($code_base, $context, $node->children['var']);
+                self::markStaticPropertyWriteTarget($code_base, $context, $node->children['expr']);
+                return;
+            case ast\AST_FOREACH:
+                $value = $node->children['value'];
+                if ($value instanceof Node && $value->kind === ast\AST_REF) {
+                    self::markStaticPropertyWriteTarget($code_base, $context, $node->children['expr']);
+                    $value = $value->children['var'];
+                }
+                self::markStaticPropertyWriteTarget($code_base, $context, $value);
+                self::markStaticPropertyWriteTarget($code_base, $context, $node->children['key']);
+                return;
+        }
+    }
+
+    /**
+     * Records a write to the static property at the root of $node (`X::$p`, `X::$p['k']`, `X::$p[]`, ...),
+     * or to those in the elements of a destructuring target (`[X::$p['a'], $b]`, `['k' => X::$p]`).
+     */
+    private static function markStaticPropertyWriteTarget(CodeBase $code_base, Context $context, Node|string|int|float|null $node): void
+    {
+        while ($node instanceof Node && $node->kind === ast\AST_DIM) {
+            $node = $node->children['expr'];
+        }
+        if (!($node instanceof Node)) {
+            return;
+        }
+        if ($node->kind === ast\AST_STATIC_PROP) {
+            $name = $node->children['prop'];
+            $class_fqsen = self::classOfStaticPropertyWrite($context, $node->children['class']);
+            if ($class_fqsen || \is_string($name)) {
+                // (`$class::$$name = ...` names neither the class nor the property, and is not recorded)
+                $code_base->recordStaticPropertyWrite($class_fqsen, \is_string($name) ? $name : null, $context->getFile());
+            }
+        } elseif ($node->kind === ast\AST_ARRAY) {
+            foreach ($node->children as $elem) {
+                if ($elem instanceof Node && $elem->kind === ast\AST_ARRAY_ELEM) {
+                    self::markStaticPropertyWriteTarget($code_base, $context, $elem->children['value']);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param Node|string|int|float|null $class_node the class of an AST_STATIC_PROP node
+     * @return ?FullyQualifiedClassName the class named by $class_node (the class in scope for `self`, `static` and `parent`),
+     * or null if it cannot be determined in the parse phase (`$class::$p`, or `self::$p` outside of a class)
+     */
+    private static function classOfStaticPropertyWrite(Context $context, Node|string|int|float|null $class_node): ?FullyQualifiedClassName
+    {
+        if (!($class_node instanceof Node) || $class_node->kind !== ast\AST_NAME) {
+            return null;
+        }
+        $name = $class_node->children['name'];
+        if (!\is_string($name)) {
+            return null;
+        }
+        try {
+            if ($class_node->flags === ast\flags\NAME_FQ) {
+                return FullyQualifiedClassName::fromFullyQualifiedString('\\' . $name);
+            }
+            if ($class_node->flags === ast\flags\NAME_RELATIVE) {
+                return FullyQualifiedClassName::fromFullyQualifiedString(\rtrim($context->getNamespace(), '\\') . '\\' . $name);
+            }
+            if (\in_array(\strtolower($name), ['self', 'static', 'parent'], true)) {
+                return $context->isInClassScope() ? $context->getClassFQSEN() : null;
+            }
+            return FullyQualifiedClassName::fromStringInContext($name, $context);
+        } catch (FQSENException) {
+            return null;
+        }
+    }
+
+    /**
      * Records the class-likes that are declared in the branches of this `if`/`elseif`/`else` statement
      * (directly, or in nested `if` statements of the branch: `elseif` is parsed as an `if` in the `else` branch).
      *
@@ -3181,6 +3275,27 @@ class ParseVisitor extends ScopeVisitor
         ast\AST_TRAIT_PRECEDENCE => true,
         ast\AST_TRY => true,
         ast\AST_UNPACK => true,
+        ast\AST_UNSET => true,
+    ];
+
+    /**
+     * The kinds in NO_OP_NODE_KINDS for which Analysis::parseNodeInContext() still records something:
+     * `if` statements and loops (see markGuardedDeclarations() and markIfStatementsInLoop()),
+     * and writes to static properties (see markStaticPropertyWrites()).
+     */
+    public const NO_OP_NODE_KINDS_TO_RECORD = [
+        ast\AST_IF => true,
+        ast\AST_FOR => true,
+        ast\AST_FOREACH => true,
+        ast\AST_WHILE => true,
+        ast\AST_DO_WHILE => true,
+        ast\AST_ASSIGN => true,
+        ast\AST_ASSIGN_OP => true,
+        ast\AST_ASSIGN_REF => true,
+        ast\AST_PRE_INC => true,
+        ast\AST_PRE_DEC => true,
+        ast\AST_POST_INC => true,
+        ast\AST_POST_DEC => true,
         ast\AST_UNSET => true,
     ];
 
