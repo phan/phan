@@ -2603,13 +2603,31 @@ EOB
             }
 
             $exclude_file_regex = Config::getValue('exclude_file_regex');
-            $filter_folder_or_file = static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex): bool {
+            $visited_directories = [];
+            $directory_real_path = \realpath($directory_name);
+            if ($directory_real_path !== false) {
+                // Mark the directory and its ancestors so symlinks into an ancestor are not followed.
+                do {
+                    $visited_directories[$directory_real_path] = true;
+                    $parent_directory = \dirname($directory_real_path);
+                    if ($parent_directory === $directory_real_path) {
+                        break;
+                    }
+                    $directory_real_path = $parent_directory;
+                } while (true);
+            }
+            $filter_folder_or_file = static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex, &$visited_directories): bool {
                 try {
                     if (\in_array($file_info->getBaseName(), ['.', '..'], true)) {
                         // Exclude '.' and '..'
                         return false;
                     }
                     if ($file_info->isDir()) {
+                        $real_path = $file_info->getRealPath();
+                        if ($real_path === false || isset($visited_directories[$real_path])) {
+                            // Skip symlink loops and directories already visited through another path.
+                            return false;
+                        }
                         if (!$iterator->hasChildren()) {
                             return false;
                         }
@@ -2620,6 +2638,7 @@ EOB
                             return false;
                         }
 
+                        $visited_directories[$real_path] = true;
                         return true;
                     }
 
