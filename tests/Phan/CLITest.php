@@ -514,6 +514,19 @@ final class CLITest extends TestBase
         $this->assertSame(['lib/kept.php', 'src/c.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
     }
 
+    public function testDirectorySymlinkLoopDoesNotHideFiles(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['.'], 'exclude_file_regex' => '@^\\\\.phan/@'];\n",
+            'foo.php' => "<?php\n",
+            'subdir/placeholder' => '',
+        ]);
+        $this->createSymlinkOrSkip($root, "$root/subdir/loop1");
+        $this->createSymlinkOrSkip($root, "$root/subdir/loop2");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(['foo.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
+    }
+
     /**
      * The warnings about unknown config settings go to stderr once per invocation, never to stdout.
      * When Phan restarts itself without a problematic extension (uopz here), only the restarted process prints them.
