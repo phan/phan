@@ -527,6 +527,36 @@ final class CLITest extends TestBase
         $this->assertSame(['foo.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
     }
 
+    public function testExcludeFileRegexSeesEachPathToSymlinkedDirectory(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['tree'], 'exclude_file_regex' => '@^tree/(?:vendor/.*/hidden1\\\\.php|src/hidden2\\\\.php)$@'];\n",
+            'tree/vendor/placeholder' => '',
+            'tree/src/hidden1.php' => "<?php\n",
+            'tree/src/hidden2.php' => "<?php\n",
+        ]);
+        $this->createSymlinkOrSkip("$root/tree/src", "$root/tree/vendor/pkg");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(
+            ['tree/src/hidden1.php', 'tree/vendor/pkg/hidden2.php'],
+            \explode("\n", \trim(\str_replace('\\', '/', $stdout))),
+            $stderr
+        );
+    }
+
+    public function testDirectoryWithFileUriIsTraversedAndSkipsSymlinkLoop(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => '',
+            'project/src/Foo.php' => "<?php\n",
+        ]);
+        $url = 'file://' . \str_replace('\\', '/', $root) . '/project';
+        \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => [" . \var_export($url, true) . "]];\n");
+        $this->createSymlinkOrSkip("$root/project/src", "$root/project/src/loop");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(['file://' . \str_replace('\\', '/', $root) . '/project/src/Foo.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
+    }
+
     /**
      * The warnings about unknown config settings go to stderr once per invocation, never to stdout.
      * When Phan restarts itself without a problematic extension (uopz here), only the restarted process prints them.

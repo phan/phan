@@ -2605,42 +2605,57 @@ EOB
             }
 
             $exclude_file_regex = Config::getValue('exclude_file_regex');
-            $visited_directories = [];
-            $directory_real_path = \realpath($directory_name);
-            if ($directory_real_path !== false) {
-                // Mark the directory and its ancestors so symlinks into an ancestor are not followed.
-                do {
-                    $visited_directories[$directory_real_path] = true;
-                    $parent_directory = \dirname($directory_real_path);
-                    if ($parent_directory === $directory_real_path) {
-                        break;
-                    }
-                    $directory_real_path = $parent_directory;
-                } while (true);
-            }
-            $filter_folder_or_file = /** @param mixed $unused_key */ static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex, &$visited_directories): bool {
+            $directory_identities = [];
+            $get_directory_identity = static function (string $path): ?string {
+                $real_path = \realpath($path);
+                if ($real_path !== false) {
+                    return $real_path;
+                }
+                $stat = @\stat($path);
+                if ($stat !== false) {
+                    return $stat['dev'] . ':' . $stat['ino'];
+                }
+                return null;
+            };
+            $filter_folder_or_file = /** @param mixed $unused_key */ static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex, &$directory_identities, $get_directory_identity): bool {
                 try {
                     if (\in_array($file_info->getBaseName(), ['.', '..'], true)) {
                         // Exclude '.' and '..'
                         return false;
                     }
                     if ($file_info->isDir()) {
-                        $real_path = $file_info->getRealPath();
-                        if ($real_path === false || isset($visited_directories[$real_path])) {
-                            // Skip symlink loops and directories already visited through another path.
-                            return false;
+                        $pathname = $file_info->getPathname();
+                        $identity = $get_directory_identity($pathname);
+                        if ($identity !== null) {
+                            // Skip symlink loops by checking directories on the active recursion path.
+                            $ancestor_path = \dirname($pathname);
+                            while (true) {
+                                if (!\array_key_exists($ancestor_path, $directory_identities)) {
+                                    $directory_identities[$ancestor_path] = $get_directory_identity($ancestor_path);
+                                }
+                                if ($directory_identities[$ancestor_path] === $identity) {
+                                    return false;
+                                }
+                                $parent_ancestor_path = \dirname($ancestor_path);
+                                if ($parent_ancestor_path === $ancestor_path) {
+                                    break;
+                                }
+                                $ancestor_path = $parent_ancestor_path;
+                            }
                         }
                         if (!$iterator->hasChildren()) {
                             return false;
                         }
                         // Compare exclude_file_regex against the relative path of the folder within the project
                         // (E.g. src/subfolder/)
-                        if ($exclude_file_regex && self::isPathMatchedByRegex($exclude_file_regex, $file_info->getPathname() . '/')) {
+                        if ($exclude_file_regex && self::isPathMatchedByRegex($exclude_file_regex, $pathname . '/')) {
                             // E.g. for phan itself, excludes vendor/psr/log/Psr/Log/Test and vendor/symfony/console/Tests
                             return false;
                         }
 
-                        $visited_directories[$real_path] = true;
+                        if ($identity !== null) {
+                            $directory_identities[$pathname] = $identity;
+                        }
                         return true;
                     }
 
