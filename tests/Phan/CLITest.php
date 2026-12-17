@@ -514,6 +514,154 @@ final class CLITest extends TestBase
         $this->assertSame(['lib/kept.php', 'src/c.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
     }
 
+    public function testDirectorySymlinkLoopDoesNotHideFiles(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['.'], 'exclude_file_regex' => '@^\\\\.phan/@'];\n",
+            'foo.php' => "<?php\n",
+            'subdir/placeholder' => '',
+        ]);
+        $this->createSymlinkOrSkip($root, "$root/subdir/loop1");
+        $this->createSymlinkOrSkip($root, "$root/subdir/loop2");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(['foo.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
+    }
+
+    public function testExcludeFileRegexSeesEachPathToSymlinkedDirectory(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['tree'], 'exclude_file_regex' => '@^tree/(?:vendor/.*/hidden1\\\\.php|src/hidden2\\\\.php)$@'];\n",
+            'tree/vendor/placeholder' => '',
+            'tree/src/hidden1.php' => "<?php\n",
+            'tree/src/hidden2.php' => "<?php\n",
+        ]);
+        $this->createSymlinkOrSkip("$root/tree/src", "$root/tree/vendor/pkg");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(
+            ['tree/src/hidden1.php', 'tree/vendor/pkg/hidden2.php'],
+            \explode("\n", \trim(\str_replace('\\', '/', $stdout))),
+            $stderr
+        );
+    }
+
+    public function testDirectoryWithFileUriIsTraversedAndSkipsSymlinkLoop(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => '',
+            'project/src/Foo.php' => "<?php\n",
+        ]);
+        $url = 'file://' . \str_replace('\\', '/', $root) . '/project';
+        \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => [" . \var_export($url, true) . "]];\n");
+        $this->createSymlinkOrSkip("$root/project/src", "$root/project/src/loop");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(['file://' . \str_replace('\\', '/', $root) . '/project/src/Foo.php'], \explode("\n", \trim(\str_replace('\\', '/', $stdout))), $stderr);
+    }
+
+    public function testDirectoryListWithParentSegmentsKeepsDirectories(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            'repo/tools/phan/.phan/config.php' => "<?php\nreturn ['directory_list' => ['..']];\n",
+            'repo/tools/phan/stubs/s.php' => "<?php\n",
+            'repo/tools/phan/top.php' => "<?php\n",
+            'repo/tools/other/o.php' => "<?php\n",
+        ]);
+        [$stdout, $stderr] = self::runPhan("$root/repo/tools/phan", [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(
+            ['../other/o.php', '../phan/.phan/config.php', '../phan/stubs/s.php', '../phan/top.php'],
+            \explode("\n", \trim(\str_replace('\\', '/', $stdout))),
+            $stderr
+        );
+    }
+
+    public function testSymlinkAboveScannedDirectoryIsTraversed(): void
+    {
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => "<?php\nreturn ['directory_list' => ['src'], 'exclude_file_regex' => '@^src/(?:all/)?\\\\.phan/@'];\n",
+            'src/a.php' => "<?php\n",
+            'lib/l.php' => "<?php\n",
+        ]);
+        $this->createSymlinkOrSkip($root, "$root/src/all");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $this->assertSame(
+            ['src/a.php', 'src/all/lib/l.php'],
+            \explode("\n", \trim(\str_replace('\\', '/', $stdout))),
+            $stderr
+        );
+    }
+
+    public function testPharDirectoryListIncludesSubdirectories(): void
+    {
+        if (!\class_exists(\Phar::class)) {
+            $this->markTestSkipped('The phar extension is not available');
+        }
+        $root = $this->createTemporaryFileTree([
+            '.phan/config.php' => '',
+        ]);
+        $phar_path = "$root/archive.phar";
+        $create_code = '$p = new Phar($argv[1]); $p->startBuffering(); $p->addFromString("src/Top.php", "<?php\n"); $p->addFromString("src/a/b/Foo.php", "<?php\n"); $p->setStub("<?php __HALT_COMPILER(); ?>"); $p->setSignatureAlgorithm(Phar::SHA256); $p->stopBuffering();';
+        $process = \proc_open(
+            [\PHP_BINARY, '-d', 'phar.readonly=0', '-r', $create_code, $phar_path],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        if (!\is_resource($process)) {
+            $this->fail('Failed to start PHP to create a phar archive');
+        }
+        $creation_stdout = (string)\stream_get_contents($pipes[1]);
+        $creation_stderr = (string)\stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        $this->assertSame(0, \proc_close($process), "Failed to create phar archive: $creation_stdout $creation_stderr");
+
+        $url = 'phar://' . \str_replace('\\', '/', $phar_path) . '/src';
+        \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => [" . \var_export($url, true) . "]];\n");
+        [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+        $paths = \explode("\n", \trim(\str_replace('\\', '/', $stdout)));
+        $names = \array_map(static fn (string $path): string => \basename($path), $paths);
+        \sort($names);
+        $this->assertSame(['Foo.php', 'Top.php'], $names, $stderr);
+    }
+
+    public function testSymlinkedPackageGraphIsBounded(): void
+    {
+        $package_count = 8;
+        $tree = ['.phan/config.php' => ''];
+        for ($i = 1; $i <= $package_count; $i++) {
+            $tree["pkgs/p$i/p$i.php"] = "<?php\n";
+        }
+        $root = $this->createTemporaryFileTree($tree);
+        for ($i = 1; $i <= $package_count; $i++) {
+            \mkdir("$root/pkgs/p$i/deps", 0700, true);
+            for ($j = 1; $j <= $package_count; $j++) {
+                if ($i !== $j) {
+                    $this->createSymlinkOrSkip("$root/pkgs/p$j", "$root/pkgs/p$i/deps/p$j");
+                }
+            }
+        }
+        $expected_names = [];
+        for ($i = 1; $i <= $package_count; $i++) {
+            $expected_names[] = "p$i.php";
+        }
+        \sort($expected_names);
+
+        foreach ([false, true] as $with_exclude_file_regex) {
+            if ($with_exclude_file_regex) {
+                \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => ['pkgs'], 'exclude_file_regex' => '@^does-not-match@'];\n");
+            } else {
+                \file_put_contents("$root/.phan/config.php", "<?php\nreturn ['directory_list' => ['pkgs']];\n");
+            }
+            [$stdout, $stderr] = self::runPhan($root, [], ['--dump-parsed-file-list', '--disable-cache']);
+            $paths = \explode("\n", \trim(\str_replace('\\', '/', $stdout)));
+            $names = \array_map(static fn (string $path): string => \basename($path), $paths);
+            \sort($names);
+            $context = ($with_exclude_file_regex ? 'with exclude_file_regex: ' : 'without exclude_file_regex: ') . $stderr;
+            $this->assertSame($expected_names, $names, $context);
+            if ($with_exclude_file_regex) {
+                $this->assertStringContainsString('Skipping additional traversal of directory', $stderr);
+            }
+        }
+    }
+
     /**
      * The warnings about unknown config settings go to stderr once per invocation, never to stdout.
      * When Phan restarts itself without a problematic extension (uopz here), only the restarted process prints them.
