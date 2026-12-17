@@ -2605,6 +2605,7 @@ EOB
             }
 
             $exclude_file_regex = Config::getValue('exclude_file_regex');
+            $has_exclude_file_regex = (bool)$exclude_file_regex;
             $directory_identities = [];
             $get_directory_identity = static function (string $path): ?string {
                 $real_path = \realpath($path);
@@ -2612,12 +2613,36 @@ EOB
                     return $real_path;
                 }
                 $stat = @\stat($path);
-                if ($stat !== false) {
+                if ($stat !== false && $stat['ino'] !== 0) {
                     return $stat['dev'] . ':' . $stat['ino'];
                 }
                 return null;
             };
-            $filter_folder_or_file = /** @param mixed $unused_key */ static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex, &$directory_identities, $get_directory_identity): bool {
+            $normalize_ancestor_path = static function (string $path): string {
+                $trimmed = \rtrim($path, '/\\');
+                if ($trimmed === '' || \preg_match('@^[A-Za-z]:$@', $trimmed) === 1) {
+                    return $path;
+                }
+                return \preg_replace('@^(?:\.[/\\\\]+)+(?=[^/\\\\])@', '', $trimmed);
+            };
+            // Stop the ancestor walk at the directory being scanned, so paths above it
+            // (for example via '..' or a symlink to a parent) are not treated as loops.
+            $scan_root_path = $normalize_ancestor_path($directory_name);
+            // Without exclude_file_regex, every path to a directory yields the same files
+            // after realpath deduplication, so each directory only needs to be expanded once.
+            $visited_directory_identities = [];
+            if (!$has_exclude_file_regex) {
+                $root_identity = $get_directory_identity($directory_name);
+                if ($root_identity !== null) {
+                    $visited_directory_identities[$root_identity] = true;
+                }
+            }
+            // With exclude_file_regex, different paths can match differently, so cap how often
+            // one directory identity is expanded to avoid factorial time in symlink cycles.
+            $directory_expansion_counts = [];
+            $warned_directory_identities = [];
+            $max_directory_expansions = 100;
+            $filter_folder_or_file = /** @param mixed $unused_key */ static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex, $has_exclude_file_regex, &$directory_identities, $get_directory_identity, $normalize_ancestor_path, $scan_root_path, &$visited_directory_identities, &$directory_expansion_counts, &$warned_directory_identities, $max_directory_expansions): bool {
                 try {
                     if (\in_array($file_info->getBaseName(), ['.', '..'], true)) {
                         // Exclude '.' and '..'
@@ -2627,6 +2652,9 @@ EOB
                         $pathname = $file_info->getPathname();
                         $identity = $get_directory_identity($pathname);
                         if ($identity !== null) {
+                            if (!$has_exclude_file_regex && isset($visited_directory_identities[$identity])) {
+                                return false;
+                            }
                             // Skip symlink loops by checking directories on the active recursion path.
                             $ancestor_path = \dirname($pathname);
                             while (true) {
@@ -2635,6 +2663,9 @@ EOB
                                 }
                                 if ($directory_identities[$ancestor_path] === $identity) {
                                     return false;
+                                }
+                                if ($normalize_ancestor_path($ancestor_path) === $scan_root_path) {
+                                    break;
                                 }
                                 $parent_ancestor_path = \dirname($ancestor_path);
                                 if ($parent_ancestor_path === $ancestor_path) {
@@ -2654,6 +2685,23 @@ EOB
                         }
 
                         if ($identity !== null) {
+                            if ($has_exclude_file_regex) {
+                                $expansion_count = $directory_expansion_counts[$identity] ?? 0;
+                                if ($expansion_count >= $max_directory_expansions) {
+                                    if (!isset($warned_directory_identities[$identity])) {
+                                        $warned_directory_identities[$identity] = true;
+                                        self::printWarningToStderr(sprintf(
+                                            "Skipping additional traversal of directory '%s': already expanded %d times (check directory_list for symlink cycles)\n",
+                                            $pathname,
+                                            $max_directory_expansions
+                                        ));
+                                    }
+                                    return false;
+                                }
+                                $directory_expansion_counts[$identity] = $expansion_count + 1;
+                            } else {
+                                $visited_directory_identities[$identity] = true;
+                            }
                             $directory_identities[$pathname] = $identity;
                         }
                         return true;
