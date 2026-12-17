@@ -1,7 +1,7 @@
 ## Phan NEWS
 
-Phan 6.1.0-dev
--------------
+Dec 17 2026, Phan 6.1.0
+-----------------------
 
 Highlights:
 - PHP 8.6 support: partial function application, readonly property defaults, `#[\Override]` on class constants, and the 8.6 deprecations and function signatures (`target_php_version` `'8.6'`).
