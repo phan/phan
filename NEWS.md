@@ -3,6 +3,15 @@
 Phan 6.1.0-dev
 -------------
 
+Highlights:
+- PHP 8.6 support: partial function application, readonly property defaults, `#[\Override]` on class constants, and the 8.6 deprecations and function signatures (`target_php_version` `'8.6'`).
+- `@internal` now means internal to the package (see the first backwards incompatible change below).
+- New `LaravelPlugin` for Laravel applications, including Eloquent models, scopes and relations.
+- Phan reads most PHPStan and Psalm annotations: `@phpstan-param`/`-return`/`-var`, type aliases, assertions, `@param-out`, and type syntax such as `int<1, 10>` and `list{int, string}`.
+- An inline `/** @var T $x */` comment on a statement sets the type of the variable.
+- `phan --init` generates a working config for more projects from `composer.json`, the installed packages and the directory tree.
+- `lazy_inherited_methods` is on by default, which cuts time and memory on code bases with many classes that extend excluded code, such as test classes.
+
 Backwards incompatible changes:
 - **`@internal` now means internal to the package, not to the namespace.** The new config setting `internal_access_scope` (default `'package'`) selects the meaning.
   - A use of a project's own `@internal` element in another namespace of the project is no longer reported (`PhanAccessMethodInternal` and related issues), so some suppressions may become unused.
@@ -11,6 +20,7 @@ Backwards incompatible changes:
   - To keep the old meaning, set `'internal_access_scope' => 'namespace'` in `.phan/config.php`.
 - **`included_extension_subset` now also applies to Phan's bundled stubs** (`internal/stubs`), so uses of an unlisted extension that is not loaded are now reported. Stubs in `autoload_internal_extension_signatures` are still loaded.
 - **A direct call of an unavailable internal function is reported again as `PhanUndeclaredFunction`** when `ignore_undeclared_functions_with_known_signatures` is `false` (implied by `included_extension_subset`). Calls guarded by `function_exists()` are not reported.
+- **Plugin API: `emitPluginIssue()` and `PluginV3::emitIssue()` now return the `IssueInstance` instead of `void`.** A plugin that overrides them with return type `void` must change it.
 
 New features:
 - Add `LaravelPlugin` for Laravel applications, which `phan --init` enables when `composer.json` requires `laravel/framework`. It reads the configuration and framework files statically and never runs them.
@@ -62,7 +72,7 @@ New features:
 - Add `PhanReservedClassName` (critical) for a class, import alias, `extends`/`implements` target or qualified type that uses a name PHP reserves for its types, such as `class int {}`.
 - Analyze the second argument of `clone($obj, ['prop' => $value])` (PHP 8.5): each string-keyed entry is checked as an assignment to the property of the new object, with `PhanUndeclaredProperty`, `PhanTypeMismatchProperty` and the access checks.
 - Report `PhanTypeMismatchArgumentInternal` for a `clone()` properties argument that is not an array, and count those properties as written for dead code detection.
-- Support partial function application (PHP 8.6) such as `f(1, ?)`: the result is a closure of the remaining parameters and bound arguments are checked. Add `PhanCompatiblePartialApplication` (critical) for `minimum_target_php_version` older than 8.6.
+- Support partial function application (PHP 8.6) such as `f(1, ?)`: the result is a closure of the remaining parameters and bound arguments are checked. Add `PhanCompatiblePartialApplication` (critical) for `minimum_target_php_version` older than 8.6. With php-ast 1.1.4, Phan re-parses the files that use partial application to recover its arguments; it uses AST version 130 automatically once a php-ast release with it is installed.
 - Add `PhanInvalidMagicMethodSignature` (critical) for magic method signatures that are fatal errors in PHP, `PhanMagicMethodNonPublic` for a non-public magic method (not for `__construct()`, `__destruct()` and `__clone()`), and `PhanDeprecatedNullableDebugInfoReturnType` for `__debugInfo(): ?array` (PHP 8.6).
 - Add `PhanAccessOverridesFinalProperty` (critical) for a redeclaration of a `final` property of an ancestor, including an implicitly final `private(set)` property.
 - Emit `PhanPropertyHookFinalOverride` for a hook that is `final` in an ancestor, `PhanClassContainsAbstractMethod` for an unimplemented abstract hook, and `PhanCommentOverrideOnNonOverrideMethod` for a hook with `#[\Override]` that overrides nothing.
@@ -96,7 +106,6 @@ New features:
 - Infer the return type of `array_first()` and `array_last()` (PHP 8.5) from the element types of the array, e.g. `?string` for `list<string>`. ([#5634](https://github.com/phan/phan/issues/5634))
 - Add the plugin capability `ConditionalCallCapability`, which lets plugins narrow types when a function or method call is used as a condition, such as `if (isSafe($x))`. ([#5637](https://github.com/phan/phan/issues/5637))
 - Add the plugin capability `CustomAnnotationCapability`, which lets plugins declare and handle their own `@phan-x-*` doc comment annotations. `phan --help-annotations` lists them. ([#5663](https://github.com/phan/phan/issues/5663))
-- `emitPluginIssue()` and `PluginV3::emitIssue()` now return the `IssueInstance` instead of `void`. A plugin that overrides them with return type `void` must change it.
 - Read `@extends` (and `@template-extends`, `@phpstan-extends`, `@psalm-extends`) on an interface, so template types flow to the interfaces it extends and to implementing classes. Add `PhanCommentExtendsUnrelatedInterface`.
 - Read the default of a template type (`@template T = int`), used where no type is given or inferred. `PhanGenericMissingParameters` is not reported for omitted template types with defaults.
 - A type alias can be used before it is declared or imported in the same doc comment.
