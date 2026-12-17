@@ -48,7 +48,7 @@ if (PHP_VERSION_ID < 80100) {
     exit(1);
 }
 
-const LATEST_KNOWN_PHP_AST_VERSION = '1.1.3';
+const LATEST_KNOWN_PHP_AST_VERSION = '1.1.4';
 
 /**
  * Dump instructions on how to install php-ast
@@ -65,8 +65,9 @@ function phan_output_ast_installation_instructions(): void
         $extension_dir .= ' (extension directory does not exist and may need to be changed)';
     }
     if (DIRECTORY_SEPARATOR === '\\') {
-        // e.g. https://downloads.php.net/~windows/pecl/releases/ast/1.1.1/php_ast-1.1.1-8.3-nts-vs16-x64.zip for php 8.3, 64-bit non thread safe
-        // e.g. https://downloads.php.net/~windows/pecl/releases/ast/1.1.1/php_ast-1.1.1-8.4-ts-vc15-x86.zip for php 8.4, 32-bit thread safe
+        // e.g. https://downloads.php.net/~windows/pecl/releases/ast/1.1.4/php_ast-1.1.4-8.3-nts-vs16-x64.zip for php 8.3, 64-bit non thread safe
+        // e.g. https://downloads.php.net/~windows/pecl/releases/ast/1.1.4/php_ast-1.1.4-8.4-ts-vs17-x86.zip for php 8.4, 32-bit thread safe
+        // PHP 8.1-8.3 are built with vs16, PHP 8.4-8.5 with vs17 and PHP 8.6 with vs18.
         $version = LATEST_KNOWN_PHP_AST_VERSION;
         fprintf(
             STDERR,
@@ -75,11 +76,11 @@ function phan_output_ast_installation_instructions(): void
             $version,
             PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
             PHP_ZTS ? 'ts' : 'nts',
-            'vs16',
+            PHP_VERSION_ID >= 80600 ? 'vs18' : (PHP_VERSION_ID >= 80400 ? 'vs17' : 'vs16'),
             PHP_INT_SIZE == 4 ? 'x86' : 'x64'
         );
         fwrite(STDERR, "(if that link doesn't work, check https://downloads.php.net/~windows/pecl/releases/ast/ )" . PHP_EOL);
-        fwrite(STDERR, "php-ast 1.0.14 is the minimum php-ast version needed for PHP 8.1+." . PHP_EOL);
+        fwrite(STDERR, "Phan 6 needs php-ast 1.1.3 or newer, and 1.1.4 or newer for PHP 8.6." . PHP_EOL);
 
         fwrite(STDERR, "To install php-ast, add php_ast.dll from the zip to $extension_dir," . PHP_EOL);
         fwrite(STDERR, "Then, enable php-ast by adding the following lines to your php.ini file at '$ini_path'" . PHP_EOL . PHP_EOL);
