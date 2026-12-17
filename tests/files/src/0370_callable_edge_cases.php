@@ -67,3 +67,12 @@ class OverridePropertyChild extends OverridePropertyParent {
     #[Override]
     public int $value;
 }
+
+class OverrideConstantParent {
+    const LIMIT = 1;
+}
+
+class OverrideConstantChild extends OverrideConstantParent {
+    #[Override]
+    const LIMIT = 2;
+}
