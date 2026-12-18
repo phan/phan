@@ -1356,6 +1356,12 @@ class AssignmentVisitor extends AnalysisVisitor
             return $this->context;
         }
         $expr_node = $node->children['expr'];
+        if (!$this->is_conditional_check && $this->dim_depth === 0 && $this->assignment_node->kind === \ast\AST_ASSIGN
+                && $expr_node instanceof Node && $expr_node->kind === \ast\AST_STATIC_PROP) {
+            // `self::$a->prop = v` makes `self::$a` a receiver if it is not one yet (see PropertyWrites::withStaticPropertyReceiver()).
+            // (Only for `=`: not for a write to an offset of the property, a compound assignment, `++`, or a foreach or destructuring target)
+            $this->context = PropertyWrites::withStaticPropertyReceiver($this->code_base, $this->context, $expr_node);
+        }
         // The variable (or `this`, or a property that is a receiver: see PropertyWrites::getReceiverKey()) whose property is written,
         // for an assignment. (Before the assignment changes the context)
         $receiver_variable_name = $this->is_conditional_check ? null : PropertyWrites::getReceiverKey($this->code_base, $this->context, $expr_node);
