@@ -453,6 +453,7 @@ final class PropertyWrites
      * The receiver (see applyToTarget()) for the receiver expression $expr_node of an instance property access, or null if it is not tracked:
      * the name of a variable (`this` included), or the key of a property whose type is inferred in the scope:
      * `this->a` for `$this->a`, `x->a` for `$x->a`, `this->a->b` for `$this->a->b`, the key of a static property for `self::$a`.
+     * (An assignment to a property of a static property gives the static property a type in the scope: see withStaticPropertyReceiver())
      * What is inferred for the properties of such a receiver applies while the type inferred for it is unchanged:
      * Context forgets it when that type is set or forgotten.
      */
@@ -498,6 +499,49 @@ final class PropertyWrites
             return $context->getStaticPropertyIfOverridden($key, $is_possibly_undefined) !== null && !$is_possibly_undefined ? $key : null;
         }
         return null;
+    }
+
+    /**
+     * For an assignment to a property through the static property $expr_node (`self::$a->prop = v`, `static::$a->prop = v`,
+     * `Cls::$a->prop = v`): makes the static property a receiver (see getReceiverKey()) if it is not one yet, by giving it, in the
+     * returned context, the type that it has here as its inferred type. The write shows that the static property holds an object,
+     * as a check of it would, so what is assigned to its property applies until the static property changes.
+     * The type is not narrowed to non-null, as for a variable receiver (`$x->prop = v` does not narrow `$x`).
+     * Returns $context unchanged if the static property is not known, is a receiver already or has no known type,
+     * or if types are inferred for static properties on only some of the branches that lead here and other static properties are among them.
+     */
+    public static function withStaticPropertyReceiver(CodeBase $code_base, Context $context, Node|string|int|float|null $expr_node): Context
+    {
+        if (!$expr_node instanceof Node || $expr_node->kind !== ast\AST_STATIC_PROP) {
+            return $context;
+        }
+        $key = self::getStaticPropertyKey($code_base, $context, $expr_node);
+        if ($key === null) {
+            return $context;
+        }
+        $is_possibly_undefined = false;
+        if ($context->getStaticPropertyIfOverridden($key, $is_possibly_undefined) !== null && !$is_possibly_undefined) {
+            return $context;
+        }
+        // ($is_possibly_undefined is set whenever types are inferred for static properties: true if that is only on some of the branches)
+        if ($is_possibly_undefined && \array_diff($context->getStaticPropertyOverrideNames(), [$key])) {
+            // Setting the type of one static property would make Context read the others with their declared type alone
+            // (see Context::withStaticPropertySetToTypeByName() and Context::addArrayShapeTypes()), so they are left as they are.
+            return $context;
+        }
+        $was_discarding_issues = Issue::$is_discarding_issues;
+        Issue::$is_discarding_issues = true;
+        try {
+            $type = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $expr_node, false);
+        } catch (Exception) {
+            return $context;
+        } finally {
+            Issue::$is_discarding_issues = $was_discarding_issues;
+        }
+        if ($type->isEmpty()) {
+            return $context;
+        }
+        return $context->withStaticPropertySetToTypeByName($key, $type);
     }
 
     /**

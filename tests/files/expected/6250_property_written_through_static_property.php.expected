@@ -1,0 +1,15 @@
+%s:74 PhanTypeMismatchArgument Argument 1 ($i) is self::$instance->id of type string but \NS6250\takesInt() takes int defined at %s:232
+%s:80 PhanTypeMismatchArgumentReal Argument 1 ($s) is self::$instance->id of type null but \NS6250\takesString() takes string defined at %s:231
+%s:86 PhanTypeMismatchArgumentNullable Argument 1 ($h) is self::$instance of type ?\NS6250\Holder but \NS6250\takesHolder() takes \NS6250\Holder defined at %s:233 (expected type to be non-nullable)
+%s:88 PhanTypeMismatchArgumentNullable Argument 1 ($h) is self::$typed of type ?\NS6250\Holder but \NS6250\takesHolder() takes \NS6250\Holder defined at %s:233 (expected type to be non-nullable)
+%s:95 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:107 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:116 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:127 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->name of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:139 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:144 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:150 PhanTypeMismatchArgumentNullable Argument 1 ($s) is $this->child->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)
+%s:156 PhanTypeMismatchArgumentReal Argument 1 ($s) is self::$instance->list of type list<int> (real type array) but \NS6250\takesString() takes string defined at %s:231
+%s:162 PhanTypeMismatchArgument Argument 1 ($i) is self::$instance->id of type ?string but \NS6250\takesInt() takes int defined at %s:232
+%s:176 PhanRedundantCondition Redundant attempt to cast self::$typedNoDefault of type \NS6250\Holder to isset
+%s:189 PhanTypeMismatchArgumentNullable Argument 1 ($s) is self::$instance->id of type ?string but \NS6250\takesString() takes string defined at %s:231 (expected type to be non-nullable)

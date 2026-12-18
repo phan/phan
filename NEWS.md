@@ -5,6 +5,7 @@ Phan 6.1.1-dev
 
 Bug fixes:
 - Fix false positive `PhanAttributeWrongTarget` for `#[\Override]` on a class constant or enum case when Phan runs on PHP 8.5 or older, and on a property when Phan runs on PHP 8.3 or 8.4. `PhanCompatibleOverrideAttribute` still reports such a use when `target_php_version` is older than 8.6 (class constants) or 8.5 (properties).
+- Fix false positives such as `PhanTypeMismatchArgumentNullable` for a property that was assigned through a static property (`self::$instance->id = $id; f(self::$instance->id);`) when the static property was not assigned or checked earlier in the function. The property now has the assigned type until the static property changes, as it already did after `if (self::$instance !== null)`. With `redundant_condition_detection`, `isset(self::$instance)` after such an assignment is now reported as `PhanRedundantCondition` when the static property has a declared type and no default value: the assignment throws if the property is not initialized.
 
 Dec 17 2026, Phan 6.1.0
 -----------------------
