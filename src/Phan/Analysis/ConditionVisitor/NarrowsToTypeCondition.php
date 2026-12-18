@@ -16,6 +16,7 @@ use Phan\Language\Type\CallableType;
 use Phan\Language\Type\GenericArrayTemplateKeyType;
 use Phan\Language\Type\GenericArrayType;
 use Phan\Language\Type\GenericIterableType;
+use Phan\Language\Type\IntersectionType;
 use Phan\Language\Type\IterableType;
 use Phan\Language\Type\ListType;
 use Phan\Language\Type\MixedType;
@@ -32,7 +33,7 @@ use Phan\Language\UnionType;
  * A generic array asserted to be an `iterable<K,V>` or a generic array, when neither type is a subtype of the other,
  * keeps its kind of array and gets the asserted element type: a `list<mixed>` asserted to be an `iterable<\stdClass>` becomes a `list<\stdClass>`,
  * and a `list<Foo>` asserted to be a `non-empty-list` becomes a `non-empty-list<Foo>`.
- * An object with a declared type that is asserted to be an `iterable<K,V>` keeps its class: a `\Countable` stays a `\Countable`.
+ * An object with a declared type that is asserted to be an `iterable<K,V>` is of both types: a `\Countable` becomes a `\Countable&\Traversable<K,V>`.
  *
  * (HasTypeCondition replaces the type with T)
  */
@@ -81,7 +82,8 @@ class NarrowsToTypeCondition extends HasTypeCondition
      *   and with the key type that both allow (the asserted key type, if they have none in common).
      *   It is non-empty if either one is, and a list if the asserted part is a list, or if the old part is a list and the asserted part allows one.
      * - For a `callable` in $asserted_type: its callable subtype (`callable-string` for `string`).
-     * - For an `iterable` or `iterable<K,V>` in $asserted_type: an object is kept if $old_type has a real type (a declared `\Countable` stays a `\Countable`).
+     * - For an `iterable` or `iterable<K,V>` in $asserted_type, if $old_type has a real type: the intersection of an object with `\Traversable` or `\Traversable<K,V>`
+     *   (a declared `\Countable` becomes a `\Countable&\Traversable<K,V>`), unless the object is of a final class that is not a `\Traversable`.
      *
      * If nothing is left, this returns $asserted_type, with the real type of $old_type if $asserted_type is within it.
      */
@@ -129,7 +131,6 @@ class NarrowsToTypeCondition extends HasTypeCondition
             }
             $is_class = $type->hasObjectWithKnownFQSEN();
             $is_narrowable_array = $type instanceof GenericArrayType && self::isNarrowableArrayType($type);
-            $is_kept_object = false;
             foreach ($asserted_type_set as $asserted) {
                 $asserted = $asserted->withIsNullable(false);
                 // A value of this type may be of the asserted type, and nothing more is known about it:
@@ -147,11 +148,11 @@ class NarrowsToTypeCondition extends HasTypeCondition
                     if ($callable_type) {
                         $new_type_set[] = $callable_type;
                     }
-                } elseif ($old_real_type_set && !$is_kept_object && $type->isObject() && $asserted instanceof IterableType && !($asserted instanceof ArrayType)) {
-                    // An object can be a `\Traversable` without its declared type saying so, and no type in Phan is both.
-                    // `foreach` over the object is not reported, and dropping its class would make method calls on it reported.
-                    $new_type_set[] = $type;
-                    $is_kept_object = true;
+                } elseif ($old_real_type_set && $type->isObject() && $asserted instanceof IterableType && !($asserted instanceof ArrayType) && $type->isPossiblyIterable($code_base)) {
+                    // An object can be a `\Traversable` without its declared type saying so, unless its class is final and is not one.
+                    // It is then of both types. `\Traversable<\stdClass>` is the object type of `iterable<\stdClass>`: `\Countable&\Traversable<\stdClass>`
+                    // has the methods of `\Countable`, is accepted by `foreach` and by `\Traversable` parameters, and has the asserted element type.
+                    $new_type_set[] = IntersectionType::createFromTypes([$type, $asserted->asObjectType() ?? $asserted], $code_base, $context);
                 }
             }
         }

@@ -204,7 +204,7 @@ function stringToCallable(string $s): int {
     return \strlen($s);
 }
 
-function countableIsKept(\Countable $c): int {
+function countableIsAlsoTraversable(\Countable $c): int {
     assertAllStdClass($c);
     '@phan-debug-var $c';
     foreach ($c as $v) {
@@ -246,13 +246,13 @@ function stringWithinRealType(int|string $x): int {
     return \strlen($x);
 }
 
-function countableOrIntIsCountable(\Countable|int $c): int {
+function countableOrIntIsTraversableCountable(\Countable|int $c): int {
     assertAllStdClass($c);
     '@phan-debug-var $c';
     return $c->count();
 }
 
-function nullableCountableIsCountable(?\Countable $c): int {
+function nullableCountableIsTraversableCountable(?\Countable $c): int {
     assertAllStdClass($c);
     '@phan-debug-var $c';
     return $c->count();
@@ -262,4 +262,38 @@ function nullableCountableIsCountable(?\Countable $c): int {
 function phpdocCountableIsReplaced($c): void {
     assertAllStdClass($c);
     '@phan-debug-var $c';
+}
+
+function takesIterable(iterable $i): int {
+    return \is_array($i) ? \count($i) : 0;
+}
+
+function countableIsIterable(\Countable $c): int {
+    assertAllStdClass($c);
+    foreach ($c as $e) {
+        '@phan-debug-var $e';
+        echo \get_class($e);
+    }
+    $c->missing();
+    return takesIterable($c) + $c->count();
+}
+
+function classIsTraversable(Foo $f): string {
+    assertAllStdClass($f);
+    '@phan-debug-var $f';
+    foreach ($f as $e) {
+        echo \get_class($e);
+    }
+    return $f->name();
+}
+
+final class Bag implements \Countable {
+    public function count(): int { return 0; }
+}
+
+// An object of a final class that is not a Traversable cannot be iterable: the assertion is trusted.
+function finalNonTraversableIsReplaced(Bag $b): int {
+    assertAllStdClass($b);
+    '@phan-debug-var $b';
+    return takesIterable($b);
 }

@@ -21,12 +21,16 @@
 %s:177 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type list<\stdClass>(real=array)
 %s:195 PhanDebugAnnotation @phan-debug-var requested for variable $items - it has union type list<\stdClass>(real=array)
 %s:202 PhanDebugAnnotation @phan-debug-var requested for variable $s - it has union type callable-string(real=string)
-%s:208 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Countable(real=\Countable)
+%s:208 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Countable&\Traversable<\stdClass>(real=\Countable)
 %s:218 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type iterable<string>
 %s:225 PhanUndeclaredMethod Call to undeclared method \NS6249\Foo::missing
 %s:230 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
 %s:237 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string
 %s:244 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type string(real=int|string)
-%s:250 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Countable(real=\Countable|int)
-%s:256 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Countable(real=?\Countable)
+%s:250 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Countable&\Traversable<\stdClass>(real=\Countable|int)
+%s:256 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type \Countable&\Traversable<\stdClass>(real=?\Countable)
 %s:263 PhanDebugAnnotation @phan-debug-var requested for variable $c - it has union type iterable<\stdClass>
+%s:273 PhanDebugAnnotation @phan-debug-var requested for variable $e - it has union type \stdClass
+%s:277 PhanUndeclaredMethod Call to undeclared method \Countable::missing
+%s:282 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type \NS6249\Foo&\Traversable<\stdClass>(real=\NS6249\Foo)
+%s:296 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type iterable<\stdClass>
