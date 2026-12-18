@@ -3,6 +3,9 @@
 Phan 6.1.1-dev
 --------------
 
+Bug fixes:
+- Fix false positive `PhanAttributeWrongTarget` for `#[\Override]` on a class constant or enum case when Phan runs on PHP 8.5 or older, and on a property when Phan runs on PHP 8.3 or 8.4. `PhanCompatibleOverrideAttribute` still reports such a use when `target_php_version` is older than 8.6 (class constants) or 8.5 (properties).
+
 Dec 17 2026, Phan 6.1.0
 -----------------------
 

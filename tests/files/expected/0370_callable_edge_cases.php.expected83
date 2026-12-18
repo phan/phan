@@ -11,5 +11,5 @@
 %s:50 PhanTypeMismatchArgumentReal Argument 1 ($x) is new stdClass() of type \stdClass but \C370::foo() takes int defined at %s:41
 %s:51 PhanTypeMismatchArgumentReal Argument 1 ($x) is new stdClass() of type \stdClass but \C370::foo() takes int defined at %s:41
 %s:59 PhanCompatibleOverrideAttribute Attribute #[Override] on \OverrideCompat::doWork() is only supported in PHP 8.3+.
-%s:67 PhanAttributeWrongTarget Saw use of attribute \Override declared at internal:0 which supports being declared on \Attribute::TARGET_METHOD but it was declared on public int $value which requires an attribute declared to support \Attribute::TARGET_PROPERTY
 %s:68 PhanCompatibleOverrideAttribute Attribute #[Override] on \OverridePropertyChild->value is only supported in PHP 8.5+.
+%s:77 PhanCompatibleOverrideAttribute Attribute #[Override] on \OverrideConstantChild::LIMIT is only supported in PHP 8.6+.

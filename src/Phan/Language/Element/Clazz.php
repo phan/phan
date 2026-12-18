@@ -7010,6 +7010,12 @@ class Clazz extends AddressableElement
                     // Handle the most common case
                     return Attribute::TARGET_CLASS;
                 }
+                if ($fqsen_string === '\Override') {
+                    // The targets of #[\Override] depend on the PHP version that runs Phan:
+                    // methods since PHP 8.3, properties since PHP 8.5 and class constants (and enum cases) since PHP 8.6.
+                    // Allow all of them: PhanCompatibleOverrideAttribute reports a use that target_php_version does not support.
+                    return Attribute::TARGET_METHOD | Attribute::TARGET_PROPERTY | Attribute::TARGET_CLASS_CONSTANT;
+                }
                 if (\class_exists($fqsen_string)) {
                     foreach ((new ReflectionClass($fqsen_string))->getAttributes() as $php_attribute) {
                         // @phan-suppress-next-line PhanPluginUnknownObjectMethodCall

@@ -14,3 +14,5 @@
 %s:59 PhanCompatibleOverrideAttribute Attribute #[Override] on \OverrideCompat::doWork() is only supported in PHP 8.3+.
 %s:67 PhanUndeclaredClassAttribute Reference to undeclared class \Override in an attribute
 %s:68 PhanCompatibleOverrideAttribute Attribute #[Override] on \OverridePropertyChild->value is only supported in PHP 8.5+.
+%s:76 PhanUndeclaredClassAttribute Reference to undeclared class \Override in an attribute
+%s:77 PhanCompatibleOverrideAttribute Attribute #[Override] on \OverrideConstantChild::LIMIT is only supported in PHP 8.6+.
