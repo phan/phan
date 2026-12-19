@@ -95,8 +95,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     private static $checked_methods_for_static_property_modifications = [];
 
     /**
-     * @var ?WeakMap<Node,list<array{0:Node,1:bool}>> the AST_STATIC_PROP nodes that are assigned in the body of a method,
-     * each with whether the assignment may make the property null, by the node of the method
+     * @var ?WeakMap<Node,array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>}> the AST_STATIC_PROP nodes that are assigned
+     * in the body of a method, each with whether the assignment may make the property null, and the writes of the objects in static properties
+     * (see getStaticPropertyWritesOfNode()), by the node of the method
      */
     private static $assigned_static_property_nodes = null;
 
@@ -4194,7 +4195,10 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!($method_node instanceof Node)) {
             return;
         }
-        $nodes = self::getAssignedStaticPropertyNodes($method_node);
+        [$nodes, $object_writes] = self::getStaticPropertyWritesOfNode($method_node);
+        if ($object_writes) {
+            $this->widenPropertyOverridesOfStaticReceiversWrittenByMethod($method, $object_writes);
+        }
         if (!$nodes) {
             return;
         }
@@ -4226,17 +4230,53 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @return list<array{0:Node,1:bool}> the AST_STATIC_PROP nodes that are assigned in the body of the function-like $method_node,
-     * with whether the assignment may make the property null (those come first)
+     * @return array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>} computed once for the node:
+     * the AST_STATIC_PROP nodes that are assigned in the body of the function-like $method_node,
+     * with whether the assignment may make the property null (those come first),
+     * and the static properties (their AST_STATIC_PROP nodes) whose objects the body may change, one for each class and name:
+     * each with the properties of the object that it writes (`self::$a->b = null`, `self::$a->b++`, `unset(self::$a->b)`, `self::$a->b[] = $v`),
+     * each with whether a write may make it null, or with null if that is not known by property: a call of a method on it (`self::$a->clear()`,
+     * `self::$a->b->clear()`), a dynamic name (`self::$a->$name = $v`) or a write of something reached from a property of the object
+     * (`self::$a->b->c = $v`), as for the objects in the properties of `$this` (see computeThisPropertyWritesOfNode()).
      */
-    private static function getAssignedStaticPropertyNodes(Node $method_node): array
+    private static function getStaticPropertyWritesOfNode(Node $method_node): array
     {
         self::$assigned_static_property_nodes ??= new WeakMap();
         if (!self::$assigned_static_property_nodes->offsetExists($method_node)) {
-            $nodes = [];
+            $collected = [];
             $stmts_node = $method_node->children['stmts'] ?? null;
             if ($stmts_node instanceof Node) {
-                self::collectAssignedStaticPropertyNodes($stmts_node, self::getNamesOfNonNullParameters($method_node), $nodes);
+                self::collectAssignedStaticPropertyNodes($stmts_node, self::getNamesOfNonNullParameters($method_node), $collected);
+            }
+            $nodes = [];
+            $writes_of_objects = [];
+            $static_property_nodes = [];
+            foreach ($collected as $entry) {
+                [$node, $may_assign_null] = $entry;
+                if ($node->kind === ast\AST_STATIC_PROP) {
+                    $nodes[] = $entry;
+                    continue;
+                }
+                // `self::$a->b = $v` (a node of kind ast\AST_PROP), or `self::$a->clear()`
+                $expr = $node->children['expr'];
+                $static_property_node = self::getStaticPropertyRoot($expr);
+                if ($static_property_node === null) {
+                    continue;
+                }
+                $class_node = $static_property_node->children['class'];
+                $class_name = $class_node instanceof Node && $class_node->kind === ast\AST_NAME ? $class_node->children['name'] : null;
+                $static_property_name = $static_property_node->children['prop'];
+                // (The accesses with the same class and name are the same static property)
+                $key = \is_string($class_name) && \is_string($static_property_name)
+                    ? $class_node->flags . ':' . \strtolower($class_name) . '::' . $static_property_name
+                    : '#' . \spl_object_id($static_property_node);
+                $static_property_nodes[$key] ??= $static_property_node;
+                $name = $node->kind === ast\AST_PROP ? $node->children['prop'] : null;
+                self::mergeNestedWrites($writes_of_objects, $key, $expr === $static_property_node && \is_string($name) ? [$name => $may_assign_null] : null);
+            }
+            $object_writes = [];
+            foreach ($writes_of_objects as $key => $writes) {
+                $object_writes[] = [$static_property_nodes[$key], $writes];
             }
             // The assignments that may make the property null come first: the type of a property is widened once.
             \usort(
@@ -4247,7 +4287,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                  */
                 static fn (array $a, array $b): int => $b[1] <=> $a[1]
             );
-            self::$assigned_static_property_nodes[$method_node] = $nodes;
+            self::$assigned_static_property_nodes[$method_node] = [$nodes, $object_writes];
         }
         return self::$assigned_static_property_nodes[$method_node];
     }
@@ -4269,8 +4309,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!$function_node instanceof Node) {
             return [];
         }
+        [$nodes, $object_writes] = self::getStaticPropertyWritesOfNode($function_node);
+        if ($object_writes) {
+            $this->widenPropertyOverridesOfStaticReceiversWrittenByCallee($context, $function_like, $object_writes);
+        }
         $widened_keys = [];
-        foreach (self::getAssignedStaticPropertyNodes($function_node) as [$node, $may_assign_null]) {
+        foreach ($nodes as [$node, $may_assign_null]) {
             $class_node = $node->children['class'];
             if (!\is_string($node->children['prop']) || !$class_node instanceof Node || $class_node->kind !== ast\AST_NAME) {
                 $context->forgetStaticPropertyOverridesInPlace();
@@ -4328,6 +4372,139 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 PropertyWrites::applyContentsWriteToStaticPropertyInPlace($this->code_base, $context, $key, $property);
             } else {
                 $context->forgetStaticPropertyOverridesInPlace([$key]);
+            }
+        }
+    }
+
+    /**
+     * As widenStaticPropertyOverridesAssignedByMethod() for the static properties of the class in scope that the called method assigns:
+     * what was inferred for the properties of the objects in those static properties (`self::$instance->id`) that it writes
+     * is widened (see widenPropertyOverridesOfStaticReceiversInPlace()).
+     * @param non-empty-list<array{0:Node,1:?array<string,bool>}> $object_writes see getStaticPropertyWritesOfNode()
+     */
+    private function widenPropertyOverridesOfStaticReceiversWrittenByMethod(Method $method, array $object_writes): void
+    {
+        $keys = self::getKeysOfStaticReceiversWithPropertyOverrides($this->context);
+        if (!$keys) {
+            return;
+        }
+        $scope_class = (string)$method->getSelfContext()->getClassFQSEN();
+        $writes_by_key = [];
+        foreach ($object_writes as [$node, $writes]) {
+            $name = $node->children['prop'];
+            // (`self::$$name->prop = $v` may change the object in any of them)
+            $names = \is_string($name) ? [$name] : \array_map(
+                static fn(string $key): string => \substr($key, (int)\strrpos($key, '::') + 2),
+                \array_keys($keys)
+            );
+            foreach ($names as $name) {
+                $key = PropertyWrites::getStaticPropertyKeyOfClassInScope($this->code_base, $this->context, $name);
+                if ($key === null || !isset($keys[$key])) {
+                    continue;
+                }
+                $property = $this->getStaticPropertyOfClassInScope($name);
+                if ($property !== null && !$this->mayBeSameStaticProperty($node, $method, $property)) {
+                    continue;
+                }
+                self::mergeNestedWritesOfScopeClass($writes_by_key, $key, $writes, $scope_class);
+            }
+        }
+        if ($writes_by_key) {
+            $context = $this->context->withScope(clone($this->context->getScope()));
+            $this->widenPropertyOverridesOfStaticReceiversInPlace($context, $writes_by_key);
+            $this->context = $context;
+        }
+    }
+
+    /**
+     * As widenStaticPropertyOverridesAssignedByCallee() for the static properties that $function_like assigns:
+     * what was inferred for the properties of the objects in those static properties that it writes is widened
+     * (see widenPropertyOverridesOfStaticReceiversInPlace()). Modifies $context.
+     * @param non-empty-list<array{0:Node,1:?array<string,bool>}> $object_writes see getStaticPropertyWritesOfNode()
+     */
+    private function widenPropertyOverridesOfStaticReceiversWrittenByCallee(Context $context, FunctionInterface $function_like, array $object_writes): void
+    {
+        $keys = self::getKeysOfStaticReceiversWithPropertyOverrides($context);
+        if (!$keys) {
+            return;
+        }
+        $function_context = $function_like->getContext();
+        $scope_class = $function_like instanceof Method ? (string)$function_like->getSelfContext()->getClassFQSEN() : ($function_context->getClassFQSENOrNull()?->__toString() ?? '');
+        $writes_by_key = [];
+        foreach ($object_writes as [$node, $writes]) {
+            $class_node = $node->children['class'];
+            if (!\is_string($node->children['prop']) || !$class_node instanceof Node || $class_node->kind !== ast\AST_NAME) {
+                // A static property with a dynamic name or class may be any of them
+                $resolved_keys = \array_keys($keys);
+            } else {
+                $resolved = PropertyWrites::resolveStaticProperty($this->code_base, $function_context, $node);
+                $resolved_keys = $resolved !== null && isset($keys[$resolved[0]]) ? [$resolved[0]] : [];
+            }
+            foreach ($resolved_keys as $key) {
+                self::mergeNestedWritesOfScopeClass($writes_by_key, $key, $writes, $scope_class);
+            }
+        }
+        if ($writes_by_key) {
+            $this->widenPropertyOverridesOfStaticReceiversInPlace($context, $writes_by_key);
+        }
+    }
+
+    /**
+     * @return array<string,true> the keys of the static properties that are receivers with types inferred for the properties of their objects
+     * (`self::$instance->id`: see PropertyWrites::getReceiverKey())
+     */
+    private static function getKeysOfStaticReceiversWithPropertyOverrides(Context $context): array
+    {
+        $keys = [];
+        foreach ($context->getStaticPropertyOverrideNames() as $key) {
+            if ($context->getVariablePropertyOverrideNames($key)) {
+                $keys[$key] = true;
+            }
+        }
+        return $keys;
+    }
+
+    /**
+     * After a call whose body writes properties of the objects in static properties (`self::$instance->id = null`),
+     * widens what was inferred for those properties, as widenPropertyOverridesOfNestedReceivers() does for the objects in the properties of `$this`:
+     * only the properties that it writes, or all of them (and what was inferred below them) when that is not known by property.
+     * The types inferred for the static properties are kept: the writes do not assign them. Modifies $context.
+     *
+     * @param array<string,?array<string,array<string,bool>>> $writes_by_key the writes of the object in each static property, by its key
+     * (see getThisPropertyWritesOfMethod() for the writes)
+     */
+    private function widenPropertyOverridesOfStaticReceiversInPlace(Context $context, array $writes_by_key): void
+    {
+        foreach ($writes_by_key as $key => $writes) {
+            $key = (string)$key;
+            $names = $context->getVariablePropertyOverrideNames($key);
+            if ($writes === null) {
+                foreach ($names as $name) {
+                    $context->setPropertyTypeInPlace($key, $name, null);
+                }
+                continue;
+            }
+            // The class of the object, as far as it is known: the type inferred for the static property
+            $class = null;
+            $is_class_computed = false;
+            foreach ($names as $name) {
+                if (!isset($writes[$name])) {
+                    continue;
+                }
+                if (!$is_class_computed) {
+                    $class = $this->getClassOfObjectType($context->getStaticPropertyIfOverridden($key));
+                    $is_class_computed = true;
+                }
+                $may_assign_null = $this->mayAssignNullToPropertyOfObject($class, $name, $writes[$name]);
+                if ($may_assign_null === null) {
+                    // The method writes another property with that name (a private property of its class)
+                    continue;
+                }
+                $type = $this->getTypeOfPropertyAssignedByMethod($class, $name, $context->getVariablePropertyIfOverridden($key, $name), $may_assign_null);
+                $context->setPropertyTypeInPlace($key, $name, null);
+                if ($type !== null) {
+                    $context->setPropertyTypeInPlace($key, $name, $type);
+                }
             }
         }
     }
@@ -4590,7 +4767,8 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     /**
      * Collects the AST_STATIC_PROP nodes that are assigned by running $node, such as `self::$prop = $v`,
      * `static::$prop['key'] ??= $v`, `[self::$a, Other::$b] = $v`, `self::$prop++` or `foreach ($values as self::$prop)`,
-     * without analyzing it.
+     * without analyzing it. Also the AST_PROP nodes of the properties of the objects in static properties that are written
+     * (`self::$a->b = $v`, `unset(self::$a->b)`) and the calls of methods on those objects (`self::$a->clear()`): see getStaticPropertyWritesOfNode().
      *
      * The bodies of closures, functions and classes declared in $node are not run by running $node.
      *
@@ -4637,6 +4815,29 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                     if ($var instanceof Node) {
                         self::collectStaticPropertyNodesOfAssignmentTarget($var, true, $nodes, $prop_kind);
                     }
+                }
+                break;
+            case ast\AST_UNSET:
+                if ($prop_kind !== ast\AST_STATIC_PROP) {
+                    // (For `$this`, see collectCallsOnThisAndUnsetProperties())
+                    break;
+                }
+                // `unset(self::$a->b)` changes the object in `self::$a`, and `unset(self::$a->b['k'])` does not make the property null.
+                $var = $node->children['var'];
+                $target = $var;
+                while ($target instanceof Node && $target->kind === ast\AST_DIM) {
+                    $target = $target->children['expr'];
+                }
+                if ($var instanceof Node && $target instanceof Node && $target->kind === ast\AST_PROP) {
+                    self::collectStaticPropertyNodesOfAssignmentTarget($var, true, $nodes, $prop_kind);
+                }
+                break;
+            case ast\AST_METHOD_CALL:
+            case ast\AST_NULLSAFE_METHOD_CALL:
+                // `self::$a->clear()` may write any property of the object in `self::$a` (that method is not looked at).
+                // (For `$this`, see collectCallsOnThisAndUnsetProperties())
+                if ($prop_kind === ast\AST_STATIC_PROP && !self::isCallableConvert($node) && self::getStaticPropertyRoot($node->children['expr']) !== null) {
+                    $nodes[] = [$node, true];
                 }
                 break;
         }
@@ -4771,6 +4972,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 if ($prop_kind === ast\AST_PROP
                     && (self::isThisNode($node->children['expr']) || self::getNameOfThisPropertyRoot($node->children['expr']) !== null)) {
                     $nodes[] = [$node, $may_assign_null];
+                } elseif ($prop_kind === ast\AST_STATIC_PROP && self::getStaticPropertyRoot($node->children['expr']) !== null) {
+                    // `self::$a->b = $v` does not assign `self::$a` either: see getStaticPropertyWritesOfNode()
+                    $nodes[] = [$node, $may_assign_null];
                 }
                 return;
             case ast\AST_DIM:
@@ -4826,6 +5030,29 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
                 return \is_string($name) ? $name : '';
             }
             $node = $expr;
+        }
+        return null;
+    }
+
+    /**
+     * @param Node|string|int|float|null $node
+     * @return ?Node the static property (a node of kind ast\AST_STATIC_PROP) if $node is one or is reached from one
+     * through properties and offsets (`self::$a->b`, `self::$a['k']->b`), as getNameOfThisPropertyRoot() for `$this`
+     */
+    private static function getStaticPropertyRoot(Node|float|int|string|null $node): ?Node
+    {
+        while ($node instanceof Node) {
+            switch ($node->kind) {
+                case ast\AST_STATIC_PROP:
+                    return $node;
+                case ast\AST_DIM:
+                case ast\AST_PROP:
+                case ast\AST_NULLSAFE_PROP:
+                    $node = $node->children['expr'];
+                    break;
+                default:
+                    return null;
+            }
         }
         return null;
     }
