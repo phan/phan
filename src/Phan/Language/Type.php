@@ -3212,13 +3212,22 @@ class Type implements Stringable
     {
         static $iterator_fqsen;
         static $iterator_aggregate_fqsen;
+        static $traversable_fqsen;
         if ($iterator_fqsen === null) {
             // @phan-suppress-next-line PhanThrowTypeAbsentForCall
             $iterator_fqsen = Type::fromFullyQualifiedString('\Iterator');
             // @phan-suppress-next-line PhanThrowTypeAbsentForCall
             $iterator_aggregate_fqsen = Type::fromFullyQualifiedString('\IteratorAggregate');
+            // @phan-suppress-next-line PhanThrowTypeAbsentForCall
+            $traversable_fqsen = Type::fromFullyQualifiedString('\Traversable');
         }
         $expanded_types = $this->asExpandedTypes($code_base);
+        if (!$expanded_types->hasTypeWithFQSEN($traversable_fqsen)) {
+            // foreach over an object that is not a Traversable gives the names of its accessible properties.
+            // Unless the class is final, the object can be of a subclass that is a Traversable with keys of any type.
+            $string_type = StringType::instance(false);
+            return $code_base->getClassByFQSEN($fqsen)->isFinal() ? $string_type->asRealUnionType() : $string_type->asPHPDocUnionType();
+        }
         $iterator_type = $this;
         // Given an IteratorAggregate implementation with getIterator, determine the class of the Iterator if possible.
         if ($expanded_types->hasTypeWithFQSEN($iterator_aggregate_fqsen)) {
@@ -3295,7 +3304,8 @@ class Type implements Stringable
             }
             return $result;
         }
-        return StringType::instance(false)->asRealUnionType();
+        // A Traversable that is neither an Iterator nor an IteratorAggregate (e.g. an interface that extends only Traversable)
+        return null;
     }
 
     /**

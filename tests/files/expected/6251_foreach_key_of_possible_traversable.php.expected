@@ -1,0 +1,25 @@
+%s:39 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type (empty union type)
+%s:48 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type (empty union type)
+%s:57 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type (empty union type)
+%s:66 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type (empty union type)
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:84 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type \stdClass
+%s:93 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:101 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type string
+%s:101 PhanTypeSuspiciousNonTraversableForeach Class \NS6251\Plain was passed to foreach, but it does not extend Traversable. This may be intentional, because some of that class's declared properties are accessible from this context. (This check excludes dynamic properties)
+%s:103 PhanTypeMismatchArgument Argument 1 ($i) is $k of type string but \NS6251\takesInt() takes int defined at %s:9
+%s:110 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type string
+%s:112 PhanTypeMismatchArgument Argument 1 ($i) is $k of type string but \NS6251\takesInt() takes int defined at %s:9
+%s:119 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type string
+%s:121 PhanTypeMismatchArgument Argument 1 ($i) is $k of type string but \NS6251\takesInt() takes int defined at %s:9
+%s:127 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type string(real=string)
+%s:127 PhanTypeSuspiciousNonTraversableForeach Class \NS6251\FinalPlain was passed to foreach, but it does not extend Traversable. This may be intentional, because some of that class's declared properties are accessible from this context. (This check excludes dynamic properties)
+%s:129 PhanTypeMismatchArgumentReal Argument 1 ($i) is $k of type string but \NS6251\takesInt() takes int defined at %s:9
+%s:130 PhanRedundantConditionInLoop Redundant attempt to cast $k of type string to string in a loop body (likely a false positive)
+%s:136 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type string(real=string)
+%s:136 PhanTypeSuspiciousNonTraversableForeach Class \NS6251\Suit was passed to foreach, but it does not extend Traversable. This may be intentional, because some of that class's declared properties are accessible from this context. (This check excludes dynamic properties)
+%s:138 PhanTypeMismatchArgumentReal Argument 1 ($i) is $k of type string but \NS6251\takesInt() takes int defined at %s:9
+%s:145 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string
+%s:161 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|mixed
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|mixed
+%s:180 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string
