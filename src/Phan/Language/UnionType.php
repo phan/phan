@@ -4396,10 +4396,15 @@ class UnionType implements Serializable, Stringable
     {
         // This is frequently called, and has been optimized
         $new_type_builder = new UnionTypeBuilder();
+        $has_unknown_keys = false;
         foreach ($this->type_set as $type) {
             $key_union_type = $type->iterableKeyUnionType($code_base);
-            if ($key_union_type === null) {
-                // Does not have iterable values
+            if ($key_union_type === null || $key_union_type->isEmpty()) {
+                // Does not have iterable values, or is a Traversable (or `iterable`) whose keys are not known:
+                // the keys of `array<int,string>|\Traversable` are not known to be `int`.
+                if (!($type instanceof ArrayType) && $type->isIterable($code_base)) {
+                    $has_unknown_keys = true;
+                }
                 continue;
             }
             $new_type_builder->addUnionType($key_union_type);
@@ -4411,9 +4416,10 @@ class UnionType implements Serializable, Stringable
                 continue;
             }
             $key_union_type = $type->iterableKeyUnionType($code_base);
-            if ($key_union_type === null || (!$key_union_type->hasRealTypeSet() && !$type->isIterable($code_base))) {
+            if ($key_union_type === null || (!$key_union_type->hasRealTypeSet() && !($type instanceof ArrayType))) {
                 // Not certain of the real type. It could be a subclass of Traversable with unknown keys.
-                // (Also for a class that is not final and not a Traversable: the keys are property names unless a subclass is a Traversable)
+                // (Also for an object whose keys are only known from phpdoc, and for a class that is not final and not a Traversable:
+                // the keys are property names unless a subclass is a Traversable)
                 $new_real_type_builder->clearTypeSet();
                 break;
             }
@@ -4445,6 +4451,10 @@ class UnionType implements Serializable, Stringable
                 }
             }
             $new_real_type_builder->addUnionType($key_union_type->getRealUnionType());
+        }
+        if ($has_unknown_keys && !$new_type_builder->isEmpty()) {
+            // (Alone, unknown keys are the empty union type)
+            $new_type_builder->addType(MixedType::instance(false));
         }
         $type_set = $new_type_builder->getTypeSet();
         $real_type_set = $new_real_type_builder->getTypeSet();

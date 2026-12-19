@@ -149,3 +149,36 @@ function arrayOrCountable(array|\Countable $c): void {
         }
     }
 }
+
+function takesString(string $s): void {}
+
+/** @extends \Traversable<string,int> */
+interface StringKeyed extends \Traversable {}
+
+// An array or a \Traversable whose keys are not known: the keys are not known to be those of the array.
+/** @param array<int,string>|OnlyTraversable $c */
+function arrayOrOnlyTraversable(array|OnlyTraversable $c): void {
+    foreach ($c as $k => $_) {
+        '@phan-debug-var $k';
+        takesString($k);
+    }
+}
+
+// The same for \Traversable itself.
+/** @param array<int,string>|\Traversable $c */
+function arrayOrTraversable(array|\Traversable $c): void {
+    foreach ($c as $k => $_) {
+        '@phan-debug-var $k';
+        takesString($k);
+    }
+}
+
+// A list or a \Traversable whose keys are known from phpdoc only: the real type of the key is not that of the list.
+/** @param array<string,int> $a */
+function listOrStringKeyed(array $a, StringKeyed $s, bool $b): void {
+    $c = $b ? \array_values($a) : $s;
+    foreach ($c as $k => $_) {
+        '@phan-debug-var $k';
+        takesString($k);
+    }
+}

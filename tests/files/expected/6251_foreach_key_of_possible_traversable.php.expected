@@ -20,3 +20,6 @@
 %s:136 PhanTypeSuspiciousNonTraversableForeach Class \NS6251\Suit was passed to foreach, but it does not extend Traversable. This may be intentional, because some of that class's declared properties are accessible from this context. (This check excludes dynamic properties)
 %s:138 PhanTypeMismatchArgumentReal Argument 1 ($i) is $k of type string but \NS6251\takesInt() takes int defined at %s:9
 %s:145 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string
+%s:161 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|mixed
+%s:170 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|mixed
+%s:180 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string
