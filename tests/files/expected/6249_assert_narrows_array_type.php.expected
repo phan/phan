@@ -34,3 +34,7 @@
 %s:277 PhanUndeclaredMethod Call to undeclared method \Countable::missing
 %s:282 PhanDebugAnnotation @phan-debug-var requested for variable $f - it has union type \NS6249\Foo&\Traversable<\stdClass>(real=\NS6249\Foo)
 %s:296 PhanDebugAnnotation @phan-debug-var requested for variable $b - it has union type iterable<\stdClass>
+%s:306 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable
+%s:316 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable
+%s:326 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable
+%s:335 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable-object|callable-string(real=object|string)

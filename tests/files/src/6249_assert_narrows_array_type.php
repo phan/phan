@@ -297,3 +297,46 @@ function finalNonTraversableIsReplaced(Bag $b): int {
     '@phan-debug-var $b';
     return takesIterable($b);
 }
+
+function takesCallable(callable $c): void {}
+
+// \Countable has no callable subtype, so the string is not narrowed to `callable-string` either: the \Countable would be missing
+// from the type but not from the real type, and `$x()` after an `is_string()` check would see it.
+function stringOrCountableToCallable(string|\Countable $x): void {
+    assertCallable($x);
+    '@phan-debug-var $x';
+    if (!\is_string($x)) {
+        echo "not a string\n";
+    }
+    $x();
+}
+
+// The same for a final class without __invoke(), which has no callable subtype either.
+function stringOrFinalToCallable(string|Bag $x): void {
+    assertCallable($x);
+    '@phan-debug-var $x';
+    if (!\is_string($x)) {
+        echo "not a string\n";
+    }
+    $x();
+}
+
+// And for iterable.
+function stringOrIterableToCallable(string|iterable $x): void {
+    assertCallable($x);
+    '@phan-debug-var $x';
+    if (!\is_string($x)) {
+        takesCallable($x);
+    }
+}
+
+// Each part has a callable subtype.
+function stringOrObjectToCallable(string|object $x): int {
+    assertCallable($x);
+    '@phan-debug-var $x';
+    if (\is_string($x)) {
+        return \strlen($x);
+    }
+    $x();
+    return 0;
+}

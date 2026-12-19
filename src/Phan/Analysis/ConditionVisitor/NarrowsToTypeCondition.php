@@ -81,7 +81,9 @@ class NarrowsToTypeCondition extends HasTypeCondition
      *   an array of its own kind, with its element type narrowed to the asserted element type in the same way,
      *   and with the key type that both allow (the asserted key type, if they have none in common).
      *   It is non-empty if either one is, and a list if the asserted part is a list, or if the old part is a list and the asserted part allows one.
-     * - For a `callable` in $asserted_type: its callable subtype (`callable-string` for `string`).
+     * - For a `callable` in $asserted_type: its callable subtype (`callable-string` for `string`), if every part of $old_type that gets here has one.
+     *   Otherwise this gives nothing for any part: a part without a callable subtype (`int`, `\Countable`) would be missing from the type
+     *   while it is still in the real type, and a later check such as `is_string()` would bring it back.
      * - For an `iterable` or `iterable<K,V>` in $asserted_type, if $old_type has a real type: the intersection of an object with `\Traversable` or `\Traversable<K,V>`
      *   (a declared `\Countable` becomes a `\Countable&\Traversable<K,V>`), unless the object is of a final class that is not a `\Traversable`.
      *
@@ -108,6 +110,9 @@ class NarrowsToTypeCondition extends HasTypeCondition
         $allows_null = $asserted_type->containsNullable();
         $old_real_type_set = $old_type->getRealTypeSet();
         $new_type_set = [];
+        // The callable subtypes of the parts of $old_type, used only if every part that is narrowed to `callable` has one
+        $callable_type_set = [];
+        $has_part_without_callable_type = false;
         foreach ($old_type->getTypeSet() as $type) {
             if ($type instanceof NullType) {
                 if ($allows_null) {
@@ -143,10 +148,14 @@ class NarrowsToTypeCondition extends HasTypeCondition
                         $new_type_set[] = $combined;
                     }
                 } elseif ($asserted instanceof CallableType) {
-                    // The values of this type that are callable, e.g. `callable-string` for `string`
+                    // The values of this type that are callable, e.g. `callable-string` for `string`. These are used only if every part
+                    // that gets here has such a type: a part without one (`int`, `\Countable`) would be left out of the type but not out of the real type,
+                    // and a check such as `is_string()` would bring it back.
                     $callable_type = $type->asCallableType($code_base);
                     if ($callable_type) {
-                        $new_type_set[] = $callable_type;
+                        $callable_type_set[] = $callable_type;
+                    } else {
+                        $has_part_without_callable_type = true;
                     }
                 } elseif ($old_real_type_set && $type->isObject() && $asserted instanceof IterableType && !($asserted instanceof ArrayType) && $type->isPossiblyIterable($code_base)) {
                     // An object can be a `\Traversable` without its declared type saying so, unless its class is final and is not one.
@@ -155,6 +164,9 @@ class NarrowsToTypeCondition extends HasTypeCondition
                     $new_type_set[] = IntersectionType::createFromTypes([$type, $asserted->asObjectType() ?? $asserted], $code_base, $context);
                 }
             }
+        }
+        if (!$has_part_without_callable_type) {
+            $new_type_set = \array_merge($new_type_set, $callable_type_set);
         }
         if (!$new_type_set) {
             if ($old_real_type_set && $asserted_type->isStrictSubtypeOf($code_base, UnionType::of($old_real_type_set))) {
