@@ -96,18 +96,24 @@ class FullyQualifiedFunctionName extends FullyQualifiedGlobalStructuralElement i
         Context $context,
         Node $node
     ): FullyQualifiedFunctionName {
+        // @phan-suppress-next-line PhanThrowTypeAbsentForCall this is valid
+        return static::fromStringInContext(
+            self::getNameOfClosureNode($context->getFile(), $node),
+            $context
+        );
+    }
+
+    /**
+     * @return string the name of the closure (or arrow function) $node of the file $file (see fromClosureInContext())
+     */
+    public static function getNameOfClosureNode(string $file, Node $node): string
+    {
         $hash_material =
-            $context->getFile() . '|' .
+            $file . '|' .
             $node->lineno . '|' .
             $node->children['__declId'];
 
-        $name = 'closure_' . \substr(\md5($hash_material), 0, 12);
-
-        // @phan-suppress-next-line PhanThrowTypeAbsentForCall this is valid
-        return static::fromStringInContext(
-            $name,
-            $context
-        );
+        return 'closure_' . \substr(\md5($hash_material), 0, 12);
     }
 
     /**

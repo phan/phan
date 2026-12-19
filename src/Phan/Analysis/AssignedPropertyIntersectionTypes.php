@@ -375,19 +375,30 @@ final class AssignedPropertyIntersectionTypes
     public static function parseClassNode(CodeBase $code_base, Clazz $class): ?Node
     {
         $class_context = $class->getContext();
-        $file_path = $class_context->getFile();
+        $root = self::parseFile($code_base, $class_context->getFile());
+        return $root ? self::findClassNode($root, $class->getDeclId(), $class_context->getLineNumberStart()) : null;
+    }
+
+    /**
+     * The node of the file $file_path, parsed again (for quick mode, which does not keep the nodes of functions). Null if it can't be read or parsed,
+     * or if its contents do not match the regular expression $pattern (it is then not parsed).
+     */
+    public static function parseFile(CodeBase $code_base, string $file_path, ?string $pattern = null): ?Node
+    {
         $old_is_discarding_issues = Issue::$is_discarding_issues;
         // Whatever is wrong with this file is reported when it is analyzed.
         Issue::$is_discarding_issues = true;
         try {
             $contents = FileCache::getOrReadEntry(Config::projectPath($file_path))->getContents();
-            $root = Parser::parseCode($code_base, (new Context())->withFile($file_path), null, $file_path, $contents, true);
+            if ($pattern !== null && \preg_match($pattern, $contents) === 0) {
+                return null;
+            }
+            return Parser::parseCode($code_base, (new Context())->withFile($file_path), null, $file_path, $contents, true);
         } catch (Throwable) {
             return null;
         } finally {
             Issue::$is_discarding_issues = $old_is_discarding_issues;
         }
-        return self::findClassNode($root, $class->getDeclId(), $class_context->getLineNumberStart());
     }
 
     /**
