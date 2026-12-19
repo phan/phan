@@ -132,7 +132,6 @@ class TextDocument
     /**
      * The document change notification is sent from the client to the server to signal changes to a text document.
      *
-     * @param VersionedTextDocumentIdentifier $textDocument
      * @param TextDocumentContentChangeEvent[] $contentChanges
      * @suppress PhanUnreferencedPublicMethod called by client via AdvancedJsonRpc
      */
