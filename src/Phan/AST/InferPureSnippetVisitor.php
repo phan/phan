@@ -52,8 +52,6 @@ class InferPureSnippetVisitor extends InferPureVisitor
      * Returns true if the snippet $node is likely free of side effects and is not going to jump to outside of the snippet
      *
      * TODO: Use the types of local variables as a heuristic in this subclass, e.g. $knownClass->sideEffectFreeMethod()
-     *
-     * @param Node|int|string|float|null $node
      */
     public static function isSideEffectFreeSnippet(CodeBase $code_base, Context $context, Node|float|int|null|string $node): bool
     {

@@ -746,8 +746,6 @@ class AssignmentVisitor extends AnalysisVisitor
      * Set the element's union type.
      * This should be used for warning about assignments such as `$leftHandSide = $str`, but not `is_string($var)`,
      * when typed properties could be used.
-     *
-     * @param Node|string|int|float|null $node
      */
     private function analyzeSetUnionType(
         TypedElementInterface $element,

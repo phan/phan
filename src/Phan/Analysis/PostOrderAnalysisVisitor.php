@@ -2550,7 +2550,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * Emits Issue::TypeMismatchReturnNullable or TypeMismatchReturn, unless suppressed
-     * @param Node|string|int|float|null $inner_node
      */
     private function emitTypeMismatchReturnIssue(UnionType $expression_type, FunctionInterface $method, UnionType $method_return_type, int $lineno, Node|float|int|null|string $inner_node): void
     {
@@ -2952,9 +2951,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         return $this->checkCanCastToReturnType($nonnull_expression_type, $method_return_type);
     }
 
-    /**
-     * @param Node|string|int|float|null $inner_node
-     */
     private function analyzeReturnStrict(
         CodeBase $code_base,
         FunctionInterface $method,
@@ -3019,9 +3015,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         return true;
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function returnExpressionToShortString(Node|float|int|null|string $node): string
     {
         return $node !== null ? ASTReverter::toShortString($node) : 'void';
@@ -3042,7 +3035,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param \ast\Node|float|int|null|string $node
      * @return \Generator<int, array{0: UnionType, 1:\ast\Node|string|int|float|null}>
      */
     private function getReturnTypes(Context $context, Node|float|int|null|string $node, int $return_lineno): \Generator
@@ -3822,8 +3814,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * Checks if this is referring to the `static` class name (also allows `self` if $allow_self is true)
-     *
-     * @param Node|int|string|float|null $node
      */
     public static function isStaticNameNode(Node|float|int|null|string $node, bool $allow_self): bool
     {
@@ -5001,16 +4991,12 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         }
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function isThisNode(Node|float|int|string|null $node): bool
     {
         return $node instanceof Node && $node->kind === ast\AST_VAR && $node->children['name'] === 'this';
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @return ?string the name of the property `p` of `$this` (`''` for a dynamic name) if $node is `$this->p`
      * or is reached from it through properties and offsets (`$this->p->q`, `$this->p?->q['k']`), and null otherwise
      */
@@ -5986,7 +5972,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * gets the static method, or emits an issue.
-     * @param Node $node
      * @param string $method_name - NOTE: The caller should convert constants/class constants/etc in $node->children['method'] to a string.
      */
     private function getStaticMethodOrEmitIssue(Node $node, string $method_name): ?Method
@@ -6616,7 +6601,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * (e.g. `each($a)` in `PHP_VERSION_ID < 80000 && each($a)`, see PHPVersionGuard)
      *
      * @param Node|string|int|float|null $cond the condition that decides if $node runs
-     * @param Node|string|int|float|null $node
      * @param bool $runs_if_cond_is_true true if $node runs when $cond is true, false if it runs when $cond is false
      */
     private function hasPossibleImpactOfCodeAfterVersionGuard(Node|string|int|float|null $cond, Node|string|int|float|null $node, bool $runs_if_cond_is_true): bool

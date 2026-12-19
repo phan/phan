@@ -68,7 +68,6 @@ final class StaticEvaluator
     /**
      * Evaluates an expression.
      *
-     * @param Node|string|int|float|bool|null $node
      * @return array<mixed>|string|int|float|bool|null|UnresolvedValue the value (an array may contain UnresolvedValue), or UnresolvedValue
      */
     public function evaluate(Node|string|int|float|bool|null $node): array|string|int|float|bool|null|UnresolvedValue
@@ -138,9 +137,6 @@ final class StaticEvaluator
         return $result;
     }
 
-    /**
-     * @return bool|null|UnresolvedValue
-     */
     private static function evaluateConstant(Node $node): bool|null|UnresolvedValue
     {
         $name = $node->children['name']->children['name'] ?? null;
@@ -479,8 +475,6 @@ final class StaticEvaluator
 
     /**
      * Returns the path of the file in `require __DIR__ . '/other.php'` (also include, require_once, include_once), or null if $expr is not that.
-     *
-     * @param Node|string|int|float|bool|null $expr
      */
     private static function getIncludedPath(Node|string|int|float|bool|null $expr, string $path): ?string
     {

@@ -185,7 +185,6 @@ class Parameter
 
     /**
      * Change the parameter type to another.
-     * @param UnionType $other
      * @internal For Method::cloneWithTemplateParameterTypeMap()
      */
     public function setUnionType(UnionType $other): void

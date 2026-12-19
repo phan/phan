@@ -1792,7 +1792,6 @@ final class PhpDeprecationVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param ClassConstant $constant
      * @param array<string,string> $deprecated_map
      */
     private function maybeWarnDeprecatedClassConstant(ClassConstant $constant, Node $node, array $deprecated_map): void

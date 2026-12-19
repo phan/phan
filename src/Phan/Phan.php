@@ -612,7 +612,6 @@ class Phan implements IgnoredFilesFilterInterface
      * it to be initialized before any classes or files are
      * loaded.
      *
-     * @param ?Request $request
      * @param list<string> $analyze_file_path_list
      * @param array<string,string> $temporary_file_mapping
      *

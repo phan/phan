@@ -407,8 +407,6 @@ final class ConfigPluginSet extends PluginV3 implements
      * @param Context $context
      * A context with the file name for $file_contents and the scope before analyzing $node.
      *
-     * @param string $file_contents
-     * @param Node $node
      * @override
      */
     public function beforeAnalyzeFile(
@@ -495,8 +493,6 @@ final class ConfigPluginSet extends PluginV3 implements
      * @param Context $context
      * A context with the file name for $file_contents and the scope after analyzing $node.
      *
-     * @param string $file_contents
-     * @param Node $node
      * @override
      */
     public function afterAnalyzeFile(
@@ -562,8 +558,6 @@ final class ConfigPluginSet extends PluginV3 implements
 
     /**
      * This will be called if Phan's file and element-based suppressions did not suppress the issue.
-     *
-     * @param CodeBase $code_base
      *
      * @param Context $context context near where the issue occurred
      *
@@ -654,10 +648,6 @@ final class ConfigPluginSet extends PluginV3 implements
     /**
      * Analyze a string literal statement,
      * after parsing and before analyzing.
-     *
-     * @param CodeBase $code_base
-     *
-     * @param Context $context
      *
      * @param string $statement
      * The no-op literal statement

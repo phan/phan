@@ -107,7 +107,6 @@ final class DependencyGraphPlugin extends PluginV3 implements
      * Walk the class graph
      *
      * @param string[][] $newgraph
-     * @param string $node
      * @return string[][]
      */
     private function walkcGraph(array $newgraph, string $node, int $depth = 0): array
@@ -141,7 +140,6 @@ final class DependencyGraphPlugin extends PluginV3 implements
      * Walk the file graph
      *
      * @param string[][] $newgraph
-     * @param string $node
      * @return string[][]
      */
     private function walkfGraph(array $newgraph, string $node, int $depth = 0): array
@@ -439,7 +437,6 @@ final class DependencyGraphPlugin extends PluginV3 implements
 
     /**
      * Dump the graphviz dot output for the file graph
-     * @param string $title
      * @param ?array<string,array<string,string>> $graph
      */
     private function dumpFileDot(string $title, ?array $graph = null): void
@@ -480,7 +477,6 @@ final class DependencyGraphPlugin extends PluginV3 implements
 
     /**
      * Dump the graphviz dot output for the class graph
-     * @param string $title
      * @param ?array<string,array<string,string>> $graph
      */
     private function dumpClassDot(string $title, ?array $graph = null): void
@@ -550,10 +546,7 @@ final class DependencyGraphPlugin extends PluginV3 implements
 
     /**
      * Dump the class or file graph in GraphML format
-     * @param string $title
      * @param array<string,array<string,string>> $graph
-     * @param bool $is_classgraph
-     * @param bool $hide_labels
      */
     private function dumpGraphML(string $title, array $graph, bool $is_classgraph, bool $hide_labels): void
     {

@@ -26,8 +26,6 @@ class FutureUnionType
     private $node;
 
     /**
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param Node|string|int|bool|float $node
      */
     public function __construct(

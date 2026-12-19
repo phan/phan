@@ -227,7 +227,6 @@ class PregRegexCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapa
 
     /**
      * @param string[] $patterns 1 or more regex patterns
-     * @param Node|string|int|float $replacement_node
      */
     private static function analyzeReplacementTemplate(CodeBase $code_base, Context $context, array $patterns, Node|float|int|string $replacement_node): void
     {

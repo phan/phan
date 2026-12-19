@@ -15,10 +15,6 @@ interface AnalyzeLiteralStatementCapability
     /**
      * Analyze a string literal statement during Phan's analysis phase.
      *
-     * @param CodeBase $code_base
-     *
-     * @param Context $context
-     *
      * @param string $statement
      * The no-op literal statement
      *

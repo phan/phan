@@ -39,7 +39,6 @@ class Range
     /**
      * Checks if a position is within the range
      *
-     * @param Position $position
      * @suppress PhanUnreferencedPublicMethod
      */
     public function includes(Position $position): bool

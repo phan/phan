@@ -287,8 +287,6 @@ class Comment
      * For closures: Allows us to document the class of the object
      * to which a closure will be bound.
      *
-     * @param UnionType $throw_union_type
-     *
      * @param array<string,Assertion> $param_assertion_map
      *
      * @internal
@@ -523,8 +521,6 @@ class Comment
 
     /**
      * @param string $comment full text of doc comment
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param int $comment_type self::ON_* (the type of comment this is)
      * @return Comment
      * A comment built by parsing the given doc block

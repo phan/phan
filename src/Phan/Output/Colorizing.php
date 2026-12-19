@@ -114,7 +114,6 @@ class Colorizing
      * are replaced with printf conversion specifiers (e.g. `%s`)
      * and color control codes are inserted before/after those conversion specifiers.
      *
-     * @param string $template
      * @param list<int|string|float|FQSEN|Type|UnionType|TypedElementInterface|UnaddressableTypedElement> $template_parameters
      * @throws \Exception if the number of template parameters doesn't match the template
      */

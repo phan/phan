@@ -16,7 +16,6 @@ class NotIdenticalCondition implements BinaryCondition
     /**
      * Assert that this condition applies to the variable $var (i.e. $var !== $expr)
      *
-     * @param Node $var
      * @param Node|int|string|float $expr
      * @override
      */

@@ -75,7 +75,6 @@ final class PhantasmVisitor extends PluginAwarePostAnalysisVisitor
 
     /**
      * Check if the value node of a constant can be safely substituted in other files
-     * @param Node|string|float|int|null $value_node
      */
     public function isSafeNodeToSubstitute(Context $context, Node|float|int|null|string $value_node): bool
     {

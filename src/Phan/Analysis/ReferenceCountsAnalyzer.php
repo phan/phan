@@ -156,11 +156,7 @@ class ReferenceCountsAnalyzer
     }
 
     /**
-     * @param CodeBase $code_base
      * @param iterable<AddressableElement> $element_list
-     * @param string $issue_type
-     * @param int $total_count
-     * @param int $i
      */
     private static function analyzeGlobalElementListReferenceCounts(
         CodeBase $code_base,
@@ -182,10 +178,7 @@ class ReferenceCountsAnalyzer
     }
 
     /**
-     * @param CodeBase $code_base
      * @param iterable<ClassElement> $element_list
-     * @param int $total_count
-     * @param int $i
      *
      * @return \Generator|ClassElement[]
      * @phan-return \Generator<ClassElement>

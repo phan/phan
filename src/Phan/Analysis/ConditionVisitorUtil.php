@@ -1382,8 +1382,6 @@ trait ConditionVisitorUtil
     }
 
     /**
-     * @param Node $var_node
-     * @param Node|int|float|string $expr
      * @param int $flags (e.g. \ast\flags\BINARY_IS_SMALLER)
      * @return Context - Context after inferring type from a comparison expression involving a variable such as `if ($x > 0)`
      */
@@ -1461,7 +1459,6 @@ trait ConditionVisitorUtil
 
     /**
      * @param Node $var_node a node of type ast\AST_VAR, ast\AST_DIM (planned), or ast\AST_PROP
-     * @param Node|int|float|string $expr
      * @return Context - Context after inferring type from an expression such as `if ($x !== 'literal')`
      */
     final public function updateVariableToBeNotIdentical(
@@ -1798,7 +1795,6 @@ trait ConditionVisitorUtil
     }
 
     /**
-     * @param BinaryCondition $condition
      * @suppress PhanPartialTypeMismatchArgument
      */
     private function analyzeBinaryConditionSide(Node $var_node, Node|float|int|string $expr_node, BinaryCondition $condition): ?Context
@@ -2259,10 +2255,8 @@ trait ConditionVisitorUtil
     }
 
     /**
-     * @param Node|string|int|float $node
      * @param Closure(CodeBase,Context,Variable,list<mixed>):void $type_modification_callback
      *        A closure acting on a Variable instance (usually not really a variable) to modify its type
-     * @param Context $context
      * @param list<mixed> $args
      */
     protected function modifyComplexExpression(Node|float|int|string $node, Closure $type_modification_callback, Context $context, array $args): Context
@@ -2335,7 +2329,6 @@ trait ConditionVisitorUtil
      *        A closure acting on a Variable instance (not really a variable) to modify its type
      *
      *        This is a function such as is_array, is_null (questionable), etc.
-     * @param Context $context
      * @param list<mixed> $args
      */
     protected function modifyComplexDimExpression(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
@@ -2379,7 +2372,6 @@ trait ConditionVisitorUtil
      *        A closure acting on a Variable instance (not really a variable) to modify its type
      *
      *        This is a function such as is_array, is_null, etc.
-     * @param Context $context
      * @param list<mixed> $args
      */
     protected function modifyPropertyOfThis(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
@@ -2405,7 +2397,6 @@ trait ConditionVisitorUtil
      *
      * @param Node $node a node of kind ast\AST_PROP (e.g. the argument of is_array($param->prop_name))
      * @param Closure(CodeBase,Context,Variable,list<mixed>):void $type_modification_callback
-     * @param Context $context
      * @param list<mixed> $args
      */
     protected function modifyPropertyOfVariable(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
@@ -2444,7 +2435,6 @@ trait ConditionVisitorUtil
      *        A closure acting on a Variable instance (not really a variable) to modify its type
      *
      *        This is a function such as is_array, is_null, etc.
-     * @param Context $context
      * @param list<mixed> $args
      */
     protected function modifyStaticPropertyOfSelfOrStatic(Node $node, Closure $type_modification_callback, Context $context, array $args): Context
@@ -2471,7 +2461,6 @@ trait ConditionVisitorUtil
      * @param Node $node a node of kind ast\AST_PROP (e.g. the argument of is_array($this->prop_name))
      * @param Closure(UnionType):UnionType $type_mapping_callback
      *        Given a union type, returns the resulting union type.
-     * @param Context $context
      */
     protected function modifyPropertyOfThisSimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {
@@ -2494,7 +2483,6 @@ trait ConditionVisitorUtil
      *                   This is a no-op if the class is not self, static, or parent.
      * @param Closure(UnionType):UnionType $type_mapping_callback
      *        Given a union type, returns the resulting union type.
-     * @param Context $context
      */
     protected function modifyClassConstantSimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {
@@ -2546,7 +2534,6 @@ trait ConditionVisitorUtil
      *                   This is a no-op of the expression is not $this.
      * @param Closure(UnionType):UnionType $type_mapping_callback
      *        Given a union type, returns the resulting union type.
-     * @param Context $context
      */
     protected function modifyPropertySimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {
@@ -2599,7 +2586,6 @@ trait ConditionVisitorUtil
      *                   This is a no-op if the class is not self, static, or parent.
      * @param Closure(UnionType):UnionType $type_mapping_callback
      *        Given a union type, returns the resulting union type.
-     * @param Context $context
      */
     protected function modifyStaticPropertySimple(Node $node, Closure $type_mapping_callback, Context $context): Context
     {

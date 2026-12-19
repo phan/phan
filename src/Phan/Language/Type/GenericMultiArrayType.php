@@ -153,10 +153,6 @@ final class GenericMultiArrayType extends ArrayType implements MultiType, Generi
      * Public creator of GenericMultiArrayType instances
      *
      * @param non-empty-list<Type> $element_types
-     * @param bool $is_nullable
-     * @param int $key_type
-     * @param bool $always_has_elements
-     * @param bool $is_list
      */
     public static function fromElementTypes(
         array $element_types,

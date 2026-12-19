@@ -160,8 +160,6 @@ class Initializer
     }
 
     /**
-     * @param string $setting_name
-     * @param string|int|float|bool|array|null $setting_value
      * @param list<string> $additional_comment_lines
      */
     public static function generateEntrySnippetForSetting(string $setting_name, array|bool|float|int|null|string $setting_value, array $additional_comment_lines): string

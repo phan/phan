@@ -628,7 +628,6 @@ class ParameterTypesAnalyzer
      * This is a heuristic: if an interface method is marked as @phan-pure,
      * the internal implementation is likely pure as well.
      *
-     * @param CodeBase $code_base
      * @param Method $method the internal method
      * @param Clazz $class the class containing the method
      */
@@ -802,7 +801,6 @@ class ParameterTypesAnalyzer
      *
      * @see https://en.wikipedia.org/wiki/Liskov_substitution_principle
      *
-     * @param CodeBase $code_base
      * @param Method $method the overriding method.
      * @param Clazz  $class the subclass where the overrides take place.
      * @param Method $overridden_method the overridden method.
@@ -1184,7 +1182,6 @@ class ParameterTypesAnalyzer
      * Keeping that around(e.g. to check that string[] is compatible with string[])
      * and also checking the **real**(non-phpdoc) types.
      *
-     * @param $code_base
      * @param $method - The overriding method
      * @param $overridden_method - The overridden method. E.g. if a subclass overrid a base class implementation, then $overridden_method would be from the base class.
      * @param $o_class the overridden class
@@ -1783,14 +1780,10 @@ class ParameterTypesAnalyzer
     /**
      * Emit an $issue_type instance corresponding to a potential runtime inheritance warning/error
      *
-     * @param CodeBase $code_base
-     * @param Method $method
      * @param Method $overridden_method the overridden method
      * @param string $issue_type the ParamSignatureRealMismatch* (issue type if overriding user-defined method)
      * @param string $internal_issue_type the ParamSignatureRealMismatch* (issue type if overriding internal method)
      * @param string $phpdoc_issue_type the ParamSignaturePHPDocMismatch* (issue type if overriding internal method)
-     * @param ?int $lineno
-     * @param int|string ...$args
      */
     private static function emitSignatureRealMismatchIssue(
         CodeBase $code_base,

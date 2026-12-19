@@ -60,7 +60,6 @@ final class PhantasmPlugin extends PluginV3 implements
     /**
      * Convert a php-parser node with modifications back to a string
      *
-     * @param PhpParser\Node|Token|string $token
      * @suppress PhanUndeclaredProperty deliberately using dynamic properties
      */
     public static function convertToString(\Microsoft\PhpParser\Node|Token|string $token, string $file_contents): string

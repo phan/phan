@@ -55,8 +55,6 @@ class Debug
      * Print the name of a node to the terminal
      *
      * @suppress PhanUnreferencedPublicMethod
-     * @param Node|string|null $node
-     * @param int $indent
      */
     public static function printNodeName(Node|null|string $node, int $indent = 0): void
     {
@@ -78,7 +76,6 @@ class Debug
     /**
      * Return the name of a node
      *
-     * @param Node|string|null $node
      * @return string The name of the node
      */
     public static function nodeName(Node|null|string $node): string
@@ -262,7 +259,6 @@ class Debug
     /**
      * Dumps abstract syntax tree
      * Source: https://github.com/nikic/php-ast/blob/master/util.php
-     * @param Node|string|int|float|null $ast
      * @param int $options (self::AST_DUMP_*)
      */
     public static function astDump(Node|float|int|null|string $ast, int $options = 0): string

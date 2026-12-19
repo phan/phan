@@ -105,7 +105,6 @@ class RedundantConditionVisitor extends PluginAwarePostAnalysisVisitor
 
     /**
      * Check if a match arm contains a comparison against an impossible value
-     * @param Node|string|int|float $cond_node
      * @param UnionType $cond_type the initial union type of $cond_node
      * @param Node $arm_node a kind of ast\AST_MATCH_ARM
      */
@@ -241,8 +240,6 @@ class RedundantConditionVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float $left_node
-     * @param Node|string|int|float $right_node
      * @param int $flags a valid flags value for ast\AST_BINARY_OP
      */
     private function checkUselessScalarComparison(
@@ -406,7 +403,6 @@ class RedundantConditionVisitor extends PluginAwarePostAnalysisVisitor
 
     /**
      * @param Node $node a node resolving to 1 or more known scalars
-     * @param int|string|float|null|Node|array|bool $evaluated_value
      */
     private function shouldCheckScalarAsIfInLoopScope(Node $node, Node|array|bool|float|int|null|string $evaluated_value): bool
     {

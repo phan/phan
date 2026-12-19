@@ -234,7 +234,6 @@ final class TolerantASTConverterWithNodeMapping extends TolerantASTConverter
      * (so that functionality such as "go to definition" for classes, properties, etc. will work as expected)
      *
      * @param PhpParser\Node $node the parent node of the old value of
-     * @param string $key
      * @return PhpParser\Node|true
      */
     private static function adjustClosestNodeOrToken(PhpParser\Node $node, string $key): \Microsoft\PhpParser\Node|bool

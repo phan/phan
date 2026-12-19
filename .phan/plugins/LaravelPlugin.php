@@ -353,9 +353,6 @@ final class LaravelPlugin extends PluginV3 implements
         return $result;
     }
 
-    /**
-     * @param Node|string|int|float|null $arg
-     */
     private static function isNullLiteral(Node|string|int|float|null $arg): bool
     {
         return $arg instanceof Node && $arg->kind === ast\AST_CONST &&

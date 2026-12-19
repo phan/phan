@@ -21,7 +21,6 @@ class HTML
      * Returns a version of $template where template strings (e.g. `{FILE}`
      * are replaced with `<span class="phan_file">path/to/file.php</span>`
      *
-     * @param string $template
      * @param list<int|string|float|FQSEN|Type|UnionType|TypedElementInterface|UnaddressableTypedElement> $template_parameters
      */
     public static function htmlTemplate(

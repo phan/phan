@@ -52,7 +52,6 @@ class Some extends Option
     }
 
     /**
-     * @return string
      * @suppress PhanTypeSuspiciousStringExpression this should be used with T where __toString() is defined.
      * A string representation of this object
      */

@@ -249,7 +249,6 @@ class ContextNode
     /**
      * Handles a node of kind ast\AST_TRAIT_ALIAS, modifying the corresponding TraitAdaptations instance
      * @param array<string,TraitAdaptations> $adaptations_map
-     * @param Node $adaptation_node
      */
     private function handleTraitAlias(array $adaptations_map, Node $adaptation_node): void
     {
@@ -344,7 +343,6 @@ class ContextNode
     /**
      * Handles a node of kind ast\AST_TRAIT_PRECEDENCE, modifying the corresponding TraitAdaptations instance
      * @param array<string,TraitAdaptations> $adaptations_map
-     * @param Node $adaptation_node
      * @throws UnanalyzableException (should be caught and emitted as an issue)
      */
     private function handleTraitPrecedence(array $adaptations_map, Node $adaptation_node): void
@@ -2134,7 +2132,6 @@ class ContextNode
      * whatever other classes of `$this` have a property of that name. Returns the class in scope then, and null otherwise.
      * Only called when `$this` has more than one class.
      *
-     * @param Node|string|int|float|null $expr_node
      * @return ?list<Clazz>
      */
     public static function classListForPrivatePropertyOfClassInScope(CodeBase $code_base, Context $context, Node|float|int|null|string $expr_node, string $property_name): ?array

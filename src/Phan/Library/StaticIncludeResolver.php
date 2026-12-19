@@ -91,17 +91,12 @@ final class StaticIncludeResolver
     /**
      * Returns the path that the expression evaluates to in the file $file, or null if it is not known statically (see the class comment).
      * The result uses `/` as the separator for the parts that the expression adds.
-     *
-     * @param Node|string|int|float|bool|null $expr
      */
     public static function resolvePathExpression(Node|string|int|float|bool|null $expr, string $file): ?string
     {
         return self::resolve($expr, $file, 0);
     }
 
-    /**
-     * @param Node|string|int|float|bool|null $expr
-     */
     private static function resolve(Node|string|int|float|bool|null $expr, string $file, int $depth): ?string
     {
         if ($depth > 20) {

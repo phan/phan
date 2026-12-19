@@ -35,7 +35,6 @@ final class ClosureReturnTypeOverridePlugin extends PluginV3 implements
 {
 
     /**
-     * @param Node|int|string|float|null $arg_array_node
      * @return list<Node|int|string|float>|null
      */
     private static function extractArrayArgs(Node|float|int|null|string $arg_array_node) : array|null
@@ -326,10 +325,6 @@ final class ClosureReturnTypeOverridePlugin extends PluginV3 implements
     /**
      * Given a node of arguments to the callback of call_user_func_array, find if there are
      * pass-by-refs and empty their UnionType.
-     *
-     * @param CodeBase $code_base
-     * @param Context $context
-     * @param Node|int|string|float|null $arg_array_node
      */
     private static function resetReferenceArgumentsTypes(CodeBase $code_base, Context $context, Node|float|int|null|string $arg_array_node): void
     {
@@ -363,8 +358,6 @@ final class ClosureReturnTypeOverridePlugin extends PluginV3 implements
     /**
      * Analyze a function which is called with the un-transformed types from $arguments.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param list<FunctionInterface> $function_like_list
      * @param list<Node|string|int|float> $arguments
      */

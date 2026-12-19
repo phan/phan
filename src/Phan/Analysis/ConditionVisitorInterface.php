@@ -58,8 +58,6 @@ interface ConditionVisitorInterface
     ): Context;
 
     /**
-     * @param Node $var_node
-     * @param Node|int|float|string $expr
      * @param int $flags (e.g. \ast\flags\BINARY_IS_SMALLER)
      * @return Context - Context after inferring type from an expression such as `if ($x > 0)`
      */

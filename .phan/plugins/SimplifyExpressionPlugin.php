@@ -83,7 +83,6 @@ class SimplifyExpressionVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @return ?bool if this is the name of a boolean, the value. Otherwise, returns null.
      */
     private static function getBoolConst(Node|float|int|null|string $node): ?bool

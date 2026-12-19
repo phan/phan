@@ -28,8 +28,6 @@ class ScopeImpactCheckingVisitor extends InferPureVisitor
     /**
      * Returns true if this expression has a possible impact on the inferences in this scope.
      * (e.g. calls that assign by reference, assignments, control flow, throwing, etc.)
-     *
-     * @param Node|string|int|float|null $node
      */
     public static function hasPossibleImpact(
         CodeBase $code_base,
