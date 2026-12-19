@@ -1484,6 +1484,7 @@ class UnionTypeVisitor extends AnalysisVisitor
             $is_definitely_non_empty = false;
             $has_key = false;
             $has_unpack_string_key = false;
+            $has_unpack_non_int_real_key = false;
             foreach ($children as $child) {
                 if (!($child instanceof Node)) {
                     // Skip this, we already emitted a syntax error.
@@ -1493,11 +1494,12 @@ class UnionTypeVisitor extends AnalysisVisitor
                 }
                 if ($child->kind === ast\AST_UNPACK) {
                     // Analyze array spread operator, e.g. `[$a, ...$array, $b]`
-                    [$new_union_type, $new_union_type_has_string_keys] = $this->analyzeUnpack($child, true);
+                    [$new_union_type, $new_union_type_has_string_keys, $new_union_type_has_int_real_keys] = $this->analyzeUnpack($child, true);
                     if ($new_union_type_has_string_keys) {
                         $has_key = true;
                         $has_unpack_string_key = true;
                     }
+                    $has_unpack_non_int_real_key = $has_unpack_non_int_real_key || !$new_union_type_has_int_real_keys;
 
                     $has_key = $has_key || $new_union_type_has_string_keys;
                     $value_types_builder->addUnionType($new_union_type);
@@ -1559,7 +1561,14 @@ class UnionTypeVisitor extends AnalysisVisitor
             } else {
                 $result = $result->asNonEmptyListTypes();
             }
-            $result = $result->withRealTypeSet($this->arrayTypeFromRealTypeBuilder($real_value_types_builder, $node, $has_key, $has_unpack_string_key));
+            // The array spread operator keeps string keys: the array is a list only if the real types of the unpacked values
+            // say that their keys are integers (the phpdoc types may still guess that it is a list).
+            $result = $result->withRealTypeSet($this->arrayTypeFromRealTypeBuilder(
+                $real_value_types_builder,
+                $node,
+                $has_key || $has_unpack_non_int_real_key,
+                $has_unpack_string_key || $has_unpack_non_int_real_key
+            ));
             if ($is_definitely_non_empty) {
                 return $result->nonFalseyClone();
             }
@@ -3226,10 +3235,11 @@ class UnionTypeVisitor extends AnalysisVisitor
      * which tolerates integers that aren't consecutive.
      * Now unused since PHP 8.1+ supports both cases.
      *
-     * @return array{0:UnionType, 1:bool}
+     * @return array{0:UnionType, 1:bool, 2:bool}
      * The set of types that are possibly produced by the
      * given node (the type of a value OF the unpacked iterable),
-     * as well as whether this is likely to contain non-integer keys (imperfect check).
+     * as well as whether this is likely to contain non-integer keys (imperfect check),
+     * and whether the real type says that the keys are integers.
      *
      * @throws IssueException
      * if the unpack is on an invalid expression
@@ -3244,7 +3254,7 @@ class UnionTypeVisitor extends AnalysisVisitor
         )->withStaticResolvedInContext($this->context);
 
         if ($union_type->isEmpty()) {
-            return [$union_type, false];
+            return [$union_type, false, false];
         }
 
         // Figure out what the types of accessed array
@@ -3267,19 +3277,53 @@ class UnionTypeVisitor extends AnalysisVisitor
                         )
                     );
                 }
-                return [$generic_types, false];
+                return [$generic_types, false, $this->hasIntRealKeys($union_type)];
             }
             // Array unpacking with string keys is supported in PHP 8.1+ (our minimum version)
             foreach ($union_type->iterableKeyUnionType($this->code_base)->getTypeSet() as $key_type) {
                 if ($key_type instanceof StringType) {
-                    return [$generic_types, true];
+                    return [$generic_types, true, false];
                 }
             }
         } catch (IssueException $exception) {
             Issue::maybeEmitInstance($this->code_base, $this->context, $exception->getIssueInstance());
-            return [$generic_types, true];
+            return [$generic_types, true, false];
         }
-        return [$generic_types, false];
+        return [$generic_types, false, $this->hasIntRealKeys($union_type)];
+    }
+
+    /**
+     * Returns true if the real type of an unpacked value says that its keys are integers (ignoring null).
+     */
+    private function hasIntRealKeys(UnionType $union_type): bool
+    {
+        $found = false;
+        foreach ($union_type->getRealTypeSet() as $type) {
+            if ($type instanceof NullType) {
+                continue;
+            }
+            $key_union_type = $type->iterableKeyUnionType($this->code_base);
+            if ($key_union_type === null) {
+                return false;
+            }
+            // The keys of an array type are those of the type itself; those of an object come from its methods, possibly from phpdoc.
+            if ($type instanceof ArrayType) {
+                // (`array{}` has no keys)
+                $key_types = $key_union_type->getTypeSet();
+            } else {
+                $key_types = $key_union_type->getRealTypeSet();
+                if (!$key_types) {
+                    return false;
+                }
+            }
+            foreach ($key_types as $key_type) {
+                if (!($key_type instanceof IntType)) {
+                    return false;
+                }
+            }
+            $found = true;
+        }
+        return $found;
     }
 
 
