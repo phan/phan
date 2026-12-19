@@ -32,8 +32,20 @@ class AggGenInt implements \IteratorAggregate {
     public function getIterator(): \Generator { yield 'x'; }
 }
 
+class AggPhpdocIter implements \IteratorAggregate {
+    /** @return IntKeyIter */
+    public function getIterator(): \Traversable { return new IntKeyIter(); }
+}
+
+class AggRealIter implements \IteratorAggregate {
+    public function getIterator(): IntKeyIter { return new IntKeyIter(); }
+}
+
 /** @return list<string> */
 function listFromPhpdoc(): array { return ['a']; }
+
+/** @return array{0:string} */
+function shapeFromPhpdoc(): array { return ['a']; }
 
 // Real list: array_is_list() is redundant and the int key is a Real mismatch.
 function real_list(array $x): void {
@@ -99,6 +111,39 @@ function value_and_phpdoc_list(array $x): array { $a = [1, ...$x]; '@phan-debug-
 // Not a real list: one operand is a real list, the other one is not.
 /** @param list<string> $x */
 function real_and_phpdoc_list(array $x, array $y): array { $a = [...\array_values($y), ...$x]; '@phan-debug-var $a'; return $a; }
+
+// Not a real list: getIterator() returns IntKeyIter only in phpdoc.
+function aggregate_phpdoc_iterator(AggPhpdocIter $x): array { $a = [...$x]; '@phan-debug-var $a'; return $a; }
+
+// Not a real array shape: the keys of an `array` are not known from its phpdoc array shape.
+/** @param array{0:string} $x */
+function phpdoc_shape(array $x): void {
+    $a = [...$x];
+    '@phan-debug-var $a';
+    if (\array_is_list($a)) { echo 1; }
+}
+
+// Not a real array shape, but really non-empty.
+/** @param array{0:string} $x */
+function phpdoc_shape_and_value(array $x): array { $a = [...$x, 'z']; '@phan-debug-var $a'; return $a; }
+
+// Not a real array shape: shapeFromPhpdoc() really returns `array`.
+function phpdoc_shape_return(): array { $a = [...shapeFromPhpdoc()]; '@phan-debug-var $a'; return $a; }
+
+// Not a real array shape: a real array shape next to a phpdoc one.
+/** @param array{0:string} $x */
+function real_and_phpdoc_shape(array $x, string $s): array { $r = [$s]; $a = [...$r, ...$x]; '@phan-debug-var $a'; return $a; }
+
+// Real array shape: the array shape of $r is real, so array_is_list() is redundant.
+function real_shape(string $s): void {
+    $r = [$s];
+    $a = [...$r];
+    '@phan-debug-var $a';
+    if (\array_is_list($a)) { echo 1; }
+}
+
+// Real list: getIterator() really returns IntKeyIter.
+function aggregate_real_iterator(AggRealIter $x): array { $a = [...$x]; '@phan-debug-var $a'; return $a; }
 
 // Real list: a list built with `$l[] = ...`.
 function appended(string $s): array { $l = []; $l[] = $s; $l[] = $s; $a = [...$l]; '@phan-debug-var $a'; return $a; }

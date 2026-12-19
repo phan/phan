@@ -12,8 +12,8 @@
 %s:33 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type \NS6179\Foo
 %s:33 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
 %s:33 PhanUnusedVariable Unused definition of variable $k
-%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string(real=int|string)
-%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type mixed(real=mixed)
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int|string(real=non-null-mixed)
+%s:37 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type mixed
 %s:37 PhanUnusedVariableValueOfForeachWithKey Unused definition of variable $v as the value of a foreach loop that included keys
 %s:37 PhanUnusedVariable Unused definition of variable $k
 %s:42 PhanTypeMismatchArgumentInternalProbablyReal Argument 2 ($value) is 42 of type int (value: 42) but \ArrayObject::offsetSet() takes \NS6179\Foo

@@ -1453,13 +1453,19 @@ class UnionTypeVisitor extends AnalysisVisitor
         $missing_elements = ASTSimplifier::getMissingElementsOfArray($node);
         $children = $node->children;
         if (\count($children) > 0 || $missing_elements) {
+            $phpdoc_array_shape_type = null;
             if (!$missing_elements) {
                 $key_set = $this->getEquivalentArraySet($node);
                 if (\is_array($key_set)) {
                     // XXX decide how to deal with array components when the top level array is real
                     $array_shape_type = $this->createArrayShapeType($key_set);
                     if ($array_shape_type) {
-                        return $array_shape_type->asRealUnionType();
+                        if ($this->unpacksOnlyRealArrayShapes($key_set)) {
+                            return $array_shape_type->asRealUnionType();
+                        }
+                        // An unpacked value is an array shape only in phpdoc (e.g. `@param array{0:string} $x` on `array $x`):
+                        // its keys are not known, so the real type is the one computed below.
+                        $phpdoc_array_shape_type = $array_shape_type;
                     }
                 }
             }
@@ -1570,7 +1576,10 @@ class UnionTypeVisitor extends AnalysisVisitor
                 $has_unpack_string_key || $has_unpack_non_int_real_key
             ));
             if ($is_definitely_non_empty) {
-                return $result->nonFalseyClone();
+                $result = $result->nonFalseyClone();
+            }
+            if ($phpdoc_array_shape_type) {
+                return $phpdoc_array_shape_type->asPHPDocUnionType()->withRealTypeSet($result->getRealTypeSet());
             }
             return $result;
         }
@@ -1731,9 +1740,10 @@ class UnionTypeVisitor extends AnalysisVisitor
 
     /**
      * @param Node|mixed $expr
+     * @param bool $require_real_shape if true, the real type of $x must also be a packed array with the same keys
      * @return ?list<UnionType> the type of $x in ...$x, provided that it's a packed array (with keys 0, 1, ...)
      */
-    private function getPackedArrayFieldTypes(mixed $expr): ?array
+    private function getPackedArrayFieldTypes(mixed $expr, bool $require_real_shape = false): ?array
     {
         if (!$expr instanceof Node) {
             // TODO: Warn if non-array
@@ -1744,27 +1754,61 @@ class UnionTypeVisitor extends AnalysisVisitor
         $union_type = UnionTypeVisitor::unionTypeFromNode($this->code_base, $this->context, $expr, $this->should_catch_issue_exception);
         // TODO: Warn if non-array
 
-        if ($union_type->typeCount() === 1 && $union_type->hasTopLevelArrayShapeTypeInstances() && !$union_type->hasTopLevelNonArrayShapeTypeInstances()) {
-            $type_set = $union_type->getTypeSet();
-            $type = \reset($type_set);
-            // TODO: Warn if the keys aren't consecutive 0-based integers
-            $expected = 0;
-            if (!$type instanceof ArrayShapeType) {
-                return null;
-            }
-            $field_types = $type->getFieldTypes();
-            if ($expr->kind !== ast\AST_ARRAY && \count($field_types) >= self::ARRAY_UNPACK_COUNT_THRESHOLD) {
-                return null;
-            }
-            foreach ($field_types as $i => $type) {
-                if ($i !== $expected || $type->isPossiblyUndefined()) {
-                    return null;
-                }
-                $expected++;
-            }
-            return $field_types;
+        $field_types = self::getPackedArrayShapeFieldTypes($union_type);
+        if ($field_types === null) {
+            return null;
         }
-        return null;
+        if ($expr->kind !== ast\AST_ARRAY && \count($field_types) >= self::ARRAY_UNPACK_COUNT_THRESHOLD) {
+            return null;
+        }
+        if ($require_real_shape) {
+            $real_field_types = self::getPackedArrayShapeFieldTypes($union_type->getRealUnionType());
+            if ($real_field_types === null || \count($real_field_types) !== \count($field_types)) {
+                return null;
+            }
+        }
+        return $field_types;
+    }
+
+    /**
+     * @return ?list<UnionType> the field types of the only type of $union_type, provided that it's a packed array shape (with keys 0, 1, ...)
+     */
+    private static function getPackedArrayShapeFieldTypes(UnionType $union_type): ?array
+    {
+        if ($union_type->typeCount() !== 1) {
+            return null;
+        }
+        $type_set = $union_type->getTypeSet();
+        $type = \reset($type_set);
+        if (!$type instanceof ArrayShapeType) {
+            return null;
+        }
+        // TODO: Warn if the keys aren't consecutive 0-based integers
+        $field_types = $type->getFieldTypes();
+        $expected = 0;
+        foreach ($field_types as $i => $field_type) {
+            if ($i !== $expected || $field_type->isPossiblyUndefined()) {
+                return null;
+            }
+            $expected++;
+        }
+        return $field_types;
+    }
+
+    /**
+     * Returns true if the real type of each value unpacked in an array literal (`[...$x]`) is a packed array shape,
+     * so that the keys of the array shape built from their phpdoc types are real.
+     *
+     * @param array<int|string,Node> $key_set
+     */
+    private function unpacksOnlyRealArrayShapes(array $key_set): bool
+    {
+        foreach ($key_set as $child) {
+            if ($child->kind === ast\AST_UNPACK && $this->getPackedArrayFieldTypes($child->children['expr'], true) === null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
