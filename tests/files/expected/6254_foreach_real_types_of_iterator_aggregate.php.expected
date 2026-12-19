@@ -1,0 +1,40 @@
+%s:45 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:45 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:47 PhanTypeMismatchArgument Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:48 PhanTypeMismatchArgument Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int(real=int)
+%s:55 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string(real=string)
+%s:57 PhanTypeMismatchArgumentReal Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:58 PhanTypeMismatchArgumentReal Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:59 PhanRedundantConditionInLoop Redundant attempt to cast $k of type int to int in a loop body (likely a false positive)
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:65 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:67 PhanTypeMismatchArgument Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:68 PhanTypeMismatchArgument Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int(real=int)
+%s:75 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string(real=string)
+%s:77 PhanTypeMismatchArgumentReal Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:78 PhanTypeMismatchArgumentReal Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:79 PhanRedundantConditionInLoop Redundant attempt to cast $k of type int to int in a loop body (likely a false positive)
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:85 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:87 PhanTypeMismatchArgument Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:88 PhanTypeMismatchArgument Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:95 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:95 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:97 PhanTypeMismatchArgument Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:98 PhanTypeMismatchArgument Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:112 PhanDebugAnnotation @phan-debug-var requested for variable $k - it has union type int
+%s:112 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type string
+%s:114 PhanTypeMismatchArgument Argument 1 ($s) is $k of type int but \NS6254\takesString() takes string defined at %s:10
+%s:115 PhanTypeMismatchArgument Argument 1 ($i) is $v of type string but \NS6254\takesInt() takes int defined at %s:9
+%s:122 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type 1|string
+%s:124 PhanTypeMismatchArgument Argument 1 ($a) is $v of type int (value: 1)|string but \NS6254\takesArray() takes array defined at %s:103
+%s:131 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type 1|string
+%s:133 PhanTypeMismatchArgument Argument 1 ($a) is $v of type int (value: 1)|string but \NS6254\takesArray() takes array defined at %s:103
+%s:139 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type 1|string(real=1|string)
+%s:141 PhanTypeMismatchArgumentReal Argument 1 ($a) is $v of type int (value: 1)|string but \NS6254\takesArray() takes array defined at %s:103
+%s:147 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type 1|string(real=1|string)
+%s:149 PhanTypeMismatchArgumentReal Argument 1 ($a) is $v of type int (value: 1)|string but \NS6254\takesArray() takes array defined at %s:103
+%s:155 PhanDebugAnnotation @phan-debug-var requested for variable $v - it has union type 1(real=1)
+%s:157 PhanTypeMismatchArgumentReal Argument 1 ($a) is $v of type int (value: 1) but \NS6254\takesArray() takes array defined at %s:103

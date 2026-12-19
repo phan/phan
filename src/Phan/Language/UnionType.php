@@ -4494,8 +4494,10 @@ class UnionType implements Serializable, Stringable
                 continue;
             }
             $element_type = $type->iterableValueUnionType($code_base);
-            if ($element_type === null) {
+            if ($element_type === null || (!$element_type->hasRealTypeSet() && !($type instanceof ArrayShapeType && $type->isEmptyArrayShape()))) {
                 // Not certain of the real type. It could be a subclass of Traversable with unknown values.
+                // (Also for values known only from phpdoc, e.g. the iterator class of the phpdoc return type of getIterator(),
+                // or a field of an array shape. `array{}` has no values.)
                 $real_builder->clearTypeSet();
                 break;
             }
