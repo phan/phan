@@ -442,8 +442,6 @@ final class LoopCarriedVariables
     /**
      * For `$a?->b()->c()` (a chain of method calls, property accesses and offsets with a nullsafe operator in it),
      * returns the receiver of the innermost nullsafe operator (`$a`). Returns false if the chain has no nullsafe operator.
-     *
-     * @return Node|string|int|float|null|false
      */
     private static function getReceiverOfNullsafeInChain(Node $node): Node|float|int|null|string|false
     {

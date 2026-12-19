@@ -3644,9 +3644,6 @@ class TolerantASTConverter
         );
     }
 
-    /**
-     * @return int|string|float|bool|null
-     */
     private static function tokenToScalar(Token $n) : bool|float|int|null|string
     {
         $str = static::tokenToString($n);

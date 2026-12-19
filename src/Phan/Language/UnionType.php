@@ -3298,7 +3298,6 @@ class UnionType implements Serializable, Stringable
      * The context in which we're resolving this union
      * type.
      *
-     * @return Generator
      * @phan-return Generator<FullyQualifiedClassName>
      *
      * @throws CodeBaseException

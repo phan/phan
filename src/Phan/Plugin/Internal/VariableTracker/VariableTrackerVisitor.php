@@ -458,9 +458,6 @@ final class VariableTrackerVisitor extends AnalysisVisitor
         return $this->analyzeAssignmentTarget($var_node, false, null);
     }
 
-    /**
-     * @return Node|string|int|float|null
-     */
     private static function getConstExprOrNull(Node|float|int|string $expr) : Node|float|int|null|string
     {
         // Don't allow new expressions

@@ -137,9 +137,6 @@ final class StaticEvaluator
         return $result;
     }
 
-    /**
-     * @return bool|null|UnresolvedValue
-     */
     private static function evaluateConstant(Node $node): bool|null|UnresolvedValue
     {
         $name = $node->children['name']->children['name'] ?? null;
