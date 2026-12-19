@@ -8730,16 +8730,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Replace the method's parameter types with the argument
      * types and re-analyze the method.
      *
+     * TODO: deduplicate code.
+     *
      * @param Node $argument_list_node
      * An AST node listing the arguments
      *
      * @param FunctionInterface $method
      * The method or function being called
      * Precondition: $method->needsRecursiveAnalysis() === false
-     *
-     * @return void
-     *
-     * TODO: deduplicate code.
      */
     private function analyzeMethodWithArgumentTypes(
         Node $argument_list_node,

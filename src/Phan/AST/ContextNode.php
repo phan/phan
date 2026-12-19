@@ -2073,8 +2073,6 @@ class ContextNode
      * True if we're looking for a static property,
      * false if we're looking for an instance property.
      *
-     * @return Property
-     *
      * @throws NodeException
      * An exception is thrown if we can't understand the node
      *

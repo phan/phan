@@ -607,11 +607,10 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
     }
 
     /**
+     * TODO: Deduplicate and move to a trait?
+     *
      * @param Node $node with type AST_BINARY_OP
      * @param Closure(Type):bool $is_valid_type
-     * @return void
-     *
-     * TODO: Deduplicate and move to a trait?
      */
     private function warnAboutInvalidUnionType(
         Node $node,

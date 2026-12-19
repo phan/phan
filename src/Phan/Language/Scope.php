@@ -364,12 +364,10 @@ abstract class Scope
     }
 
     /**
+     * TODO: Make this work properly and merge properly when the variable is in a branch
+     *
      * @param string $variable_name
      * The name of a variable to unset in the local scope
-     *
-     * @return Scope
-     *
-     * TODO: Make this work properly and merge properly when the variable is in a branch
      *
      * @suppress PhanUnreferencedPublicMethod unused, but adding to be consistent with `withVariable`
      */

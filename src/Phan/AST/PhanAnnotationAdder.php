@@ -146,18 +146,12 @@ class PhanAnnotationAdder
                 }
             }
         };
-        /**
-         * @return void
-         */
         $initializes_handler = static function (Node $node): void {
             $inner_node = $node->children['var'];
             if ($inner_node instanceof Node) {
                 self::markNode($inner_node, self::FLAG_IGNORE_NULLABLE_AND_UNDEF | self::FLAG_INITIALIZES);
             }
         };
-        /**
-         * @return void
-         */
         $dim_handler = static function (Node $node): void {
             if ($node->flags & self::FLAG_IGNORE_NULLABLE_AND_UNDEF) {
                 $inner_node = $node->children['expr'];
@@ -169,9 +163,6 @@ class PhanAnnotationAdder
         // also marks $expr the same way
         $prop_handler = $dim_handler;
 
-        /**
-         * @return void
-         */
         $ignore_nullable_and_undef_handler = static function (Node $node): void {
             $inner_node = $node->children['var'];
             if ($inner_node instanceof Node) {
@@ -198,9 +189,6 @@ class PhanAnnotationAdder
                 self::markNode($inner_node, self::FLAG_IGNORE_NULLABLE_AND_UNDEF | self::FLAG_IGNORE_UNDEF_IN_ISSET_EMPTY);
             }
         };
-        /**
-         * @return void
-         */
         $ast_array_elem_handler = static function (Node $node): void {
             // Handle [$a1, $a2] = $array; - Don't warn about $node
             $bit = $node->flags & self::FLAG_IGNORE_UNDEF;

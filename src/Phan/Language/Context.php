@@ -566,8 +566,6 @@ class Context extends FileRef
     }
 
     /**
-     * @return Context
-     *
      * A new context with the a clone of the current scope.
      * This is useful when using AssignmentVisitor for things that aren't actually assignment operations.
      * (AssignmentVisitor modifies the passed in scope variables in place)

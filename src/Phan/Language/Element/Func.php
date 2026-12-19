@@ -101,11 +101,10 @@ class Func extends AddressableElement implements FunctionInterface
      * If a Closure overrides the scope(class) it will be executed in (via doc comment)
      * then return a context with the new scope instead.
      *
+     * Postcondition: if return value !== null, then $Type is the type of a class which exists in the codebase.
+     *
      * @param Context $context - The outer context in which the closure was declared.
      *                           Either this (or a new context for the other class) will be returned.
-     * @return ?FullyQualifiedClassName
-     *
-     * Postcondition: if return value !== null, then $Type is the type of a class which exists in the codebase.
      */
     private static function getClosureOverrideFQSEN(
         CodeBase $code_base,
@@ -355,7 +354,6 @@ class Func extends AddressableElement implements FunctionInterface
     }
 
     /**
-     * @return \Generator
      * @phan-return \Generator<Func>
      * The set of all alternates to this function
      */

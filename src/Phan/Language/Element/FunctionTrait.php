@@ -831,8 +831,6 @@ trait FunctionTrait
     }
 
     /**
-     * @return void
-     *
      * Call this before calling appendParameter, if parameters were already added.
      * @internal
      */

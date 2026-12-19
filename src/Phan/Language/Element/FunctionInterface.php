@@ -219,8 +219,6 @@ interface FunctionInterface extends AddressableElementInterface
     public function appendParameter(Parameter $parameter): void;
 
     /**
-     * @return void
-     *
      * Call this before calling appendParameter, if parameters were already added.
      */
     public function clearParameterList(): void;

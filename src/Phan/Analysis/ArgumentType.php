@@ -1997,9 +1997,6 @@ final class ArgumentType
         int $i
     ): void {
         $context = (clone $context)->withLineNumberStart($lineno);
-        /**
-         * @return ?string
-         */
         $choose_issue_type = static function (string $issue_type, string $nullable_issue_type, string $real_issue_type) use ($argument_type, $argument_type_expanded_resolved, $alternate_parameter_type, $code_base, $context, $lineno): ?string {
             if ($context->hasSuppressIssue($code_base, $real_issue_type)) {
                 // Suppressing the most severe argument type mismatch error will suppress related issues.

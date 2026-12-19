@@ -185,7 +185,6 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
 
     /**
      * Analyzes (isset($x['field']))
-     * @return void
      *
      * TODO: Add to NegatedConditionVisitor
      */

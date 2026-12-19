@@ -574,15 +574,14 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
-     * @param Clazz $clazz - The class to treat as the defining class of the alias. (i.e. the inheriting class)
-     * @param string $alias_method_name - The alias method name.
-     * @param int $new_visibility_flags (0 if unchanged)
-     * @return Method
-     *
      * An alias from a trait use, which is treated as though it was defined in $clazz
      * E.g. if you import a trait's method as private/protected, it becomes private/protected **to the class which used the trait**
      *
      * The resulting alias doesn't inherit the Node of the method body, so aliases won't have a redundant analysis step.
+     *
+     * @param Clazz $clazz - The class to treat as the defining class of the alias. (i.e. the inheriting class)
+     * @param string $alias_method_name - The alias method name.
+     * @param int $new_visibility_flags (0 if unchanged)
      */
     public function createUseAlias(
         Clazz $clazz,
@@ -1485,7 +1484,6 @@ class Method extends ClassElement implements FunctionInterface
     }
 
     /**
-     * @return \Generator
      * @phan-return \Generator<Method>
      * The set of all alternates to this method
      */
