@@ -1349,7 +1349,6 @@ final class MiscParamPlugin extends PluginV3 implements
     }
 
     /**
-     * @param Node|int|string|float|null $node
      * @param Closure(UnionType):IssueInstance $issue_instance
      */
     private static function analyzeNodeUnionTypeCast(
@@ -1384,7 +1383,6 @@ final class MiscParamPlugin extends PluginV3 implements
     }
 
     /**
-     * @param Node|int|string|float|null $node
      * @param Closure(UnionType):IssueInstance $issue_instance
      */
     private static function analyzeNodeUnionTypeCastStringArrayLike(

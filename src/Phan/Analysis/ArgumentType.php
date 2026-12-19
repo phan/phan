@@ -907,7 +907,6 @@ final class ArgumentType
      * [the number of leading positional values that it definitely has, whether it has exactly that many,
      *  the string keys that it may have (true if it definitely has them), whether it has no other string keys]
      *
-     * @param Node|string|int|float|null $expr
      * @return array{0:int,1:bool,2:array<string,bool>,3:bool}
      */
     private static function describeUnpackedArgument(CodeBase $code_base, Context $context, Node|string|int|float|null $expr): array
@@ -1382,9 +1381,6 @@ final class ArgumentType
         }
     }
 
-    /**
-     * @param Node|string|int|float|null $argument
-     */
     private static function warnVoidTypeArgument(
         CodeBase $code_base,
         Context $context,
@@ -1500,7 +1496,6 @@ final class ArgumentType
      * for a call made from the line $lineno.
      *
      * @param int $i the index of the parameter.
-     * @param Node|string|int|float|null $argument_node
      * @param ?Node $node the node of the call TODO: Default
      * @param ?Closure(UnionType):UnionType $type_transformer Optional transformer to apply to types
      *        (e.g., for array_map callback analysis, this extracts element types from array types)
@@ -2330,8 +2325,6 @@ final class ArgumentType
      * Used to check if a place expecting a reference is actually getting a reference from a node.
      * Obvious types which are always references (properties, variables) must be checked for before calling this.
      *
-     * @param Node|string|int|float|null $node
-     *
      * @return bool - True if this node is a call to a function that may return a reference?
      */
     public static function isExpressionReturningReference(CodeBase $code_base, Context $context, Node|float|int|null|string $node): bool
@@ -2399,8 +2392,6 @@ final class ArgumentType
      * Determines whether to suppress parameter validation (too many/few parameters)
      * when the called node represents a union type containing mixed.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param Node $node The call/new expression node
      * @return bool True if parameter validation should be suppressed
      */

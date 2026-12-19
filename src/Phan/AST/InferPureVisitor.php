@@ -234,9 +234,6 @@ class InferPureVisitor extends AnalysisVisitor
         $this->visitVar($var);
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     final protected function maybeInvoke(Node|float|int|null|string $node): void
     {
         if ($node instanceof Node) {

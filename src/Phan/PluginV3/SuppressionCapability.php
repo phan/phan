@@ -31,8 +31,6 @@ interface SuppressionCapability
      *     $absolute_file_path = Config::projectPath($context->getFile());
      *     $file_contents = \Phan\Library\FileCache::getOrReadEntry($absolute_file_path)->getContents()
      *
-     * @param CodeBase $code_base
-     *
      * @param Context $context context near where the issue occurred
      *
      * @param string $issue_type
@@ -62,8 +60,6 @@ interface SuppressionCapability
      *
      * To get the file's current contents, the recommended method is:
      * $file_contents = \Phan\Library\FileCache::getOrReadEntry(Config::projectPath($file_path))->getContents()
-     *
-     * @param CodeBase $code_base
      *
      * @param string $file_path the file to check for suppressions of
      *

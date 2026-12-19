@@ -98,9 +98,7 @@ final class IntersectionType extends Type
      * Create an intersection type from a list of type_parts
      *
      * @param non-empty-list<Type|UnionType> $types
-     * @param ?CodeBase $code_base
      * @param ?Context $context @unused-param
-     * @param bool $suppress_union_type_warnings
      */
     public static function createFromTypes(array $types, ?CodeBase $code_base, ?Context $context, bool $suppress_union_type_warnings = false): Type
     {
@@ -865,7 +863,6 @@ final class IntersectionType extends Type
     }
 
     /**
-     * @param mixed ...$args
      * @no-named-arguments
      */
     private function anyTypePartsMatchMethodWithArgs(string $method_name, mixed ...$args): bool
@@ -879,7 +876,6 @@ final class IntersectionType extends Type
     }
 
     /**
-     * @param mixed ...$args
      * @no-named-arguments
      */
     private function allTypePartsMatchMethodWithArgs(string $method_name, mixed ...$args): bool

@@ -109,7 +109,6 @@ class SleepCheckerVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param \ast\Node|int|string|float|null|array $node
      * @param array<string,true> $sleep_properties
      */
     private function analyzeStatementsOfSleep(Node|float|int|null|string|array $node, array &$sleep_properties = []): void
@@ -143,8 +142,6 @@ class SleepCheckerVisitor extends PluginAwarePostAnalysisVisitor
         ContextNode::RESOLVE_CONSTANTS;
 
     /**
-     * @param Node|string|int|float|null $expr_node
-     * @param int $lineno
      * @param array<string,true> $sleep_properties
      */
     private function analyzeReturnValue(Node|float|int|null|string $expr_node, int $lineno, array &$sleep_properties): void

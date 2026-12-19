@@ -764,8 +764,6 @@ final class TemplateType extends Type
      * to object is used with an object signature.
      *
      * @param UnionType $union_type the real signature type to check against
-     * @param Context $context
-     * @param CodeBase $code_base
      * @return bool true since template types are compatible with signature constraints
      *
      * @unused-param $union_type

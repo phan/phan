@@ -430,7 +430,6 @@ final class LoopCarriedVariables
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @param array<int,true> $ids
      */
     private static function collectUnconditionalChild(Node|float|int|null|string $node, array &$ids, Context $context): void

@@ -875,8 +875,6 @@ trait FunctionTrait
      * @param Context $context
      * The context in which the node appears
      *
-     * @param CodeBase $code_base
-     *
      * @param FunctionInterface $function - A Func or Method to add params to the local scope of.
      *
      * @param Comment $comment - processed doc comment of $node, with params
@@ -1197,7 +1195,6 @@ trait FunctionTrait
 
     /**
      * Records the fact that $parameter_name is an output-only reference.
-     * @param string $parameter_name
      * @suppress PhanUnreferencedPublicMethod
      * @unused - TODO: Clean up this and phpdoc_output_references
      */
@@ -1387,8 +1384,6 @@ trait FunctionTrait
     /**
      * Returns a union type based on $args_node and $context
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param list<Node|int|string|float> $args
      */
     public function getDependentReturnType(CodeBase $code_base, Context $context, array $args): UnionType
@@ -1685,8 +1680,6 @@ trait FunctionTrait
     /**
      * Perform additional analysis logic for invocations (From internal and user defined plugins)
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param list<Node|int|string|float> $args
      * @param ?Node $node - the node causing the call. This may be dynamic, e.g. call_user_func_array. This will be required in Phan 3.
      */

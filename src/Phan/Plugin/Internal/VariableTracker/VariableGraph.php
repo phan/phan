@@ -188,8 +188,6 @@ final class VariableGraph
     /**
      * Marks something as being a loop variable `$v` in `foreach ($arr as $k => $v)`
      * (Common false positive, since there's no way to avoid setting the value)
-     *
-     * @param Node|string|int|float|null $node
      */
     public function markAsLoopValueNode(Node|float|int|null|string $node): void
     {
@@ -200,8 +198,6 @@ final class VariableGraph
 
     /**
      * Marks something as being an unset variable `$v` in `unset($v)`
-     *
-     * @param Node|string|int|float|null $node
      */
     public function markAsUnset(Node|float|int|null|string $node): void
     {
@@ -212,8 +208,6 @@ final class VariableGraph
 
     /**
      * Indicates that warnings about unused definitions should be disabled
-     *
-     * @param Node|string|int|float|null $node
      */
     public function markAsDisabledWarnings(Node|float|int|null|string $node): void
     {
@@ -233,8 +227,6 @@ final class VariableGraph
     /**
      * Marks something as being a caught exception `$e` in `catch ($e)`
      * (Common false positive, since there's no way to avoid setting the value)
-     *
-     * @param Node|int|string|float|null $node
      */
     public function markAsCaughtException(Node|float|int|null|string $node): void
     {

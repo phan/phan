@@ -10,7 +10,6 @@ use ast\Node;
  * This function generates a 16-byte hash (XXH3-128 when available, otherwise MD5) of an AST node,
  * ignoring line numbers and spacing to detect semantically identical code.
  *
- * @param Node|string|int|float|null $node
  * @return string 16-byte binary hash
  * @suppress PhanRedefineFunctionInternal,UnusedSuppression
  */

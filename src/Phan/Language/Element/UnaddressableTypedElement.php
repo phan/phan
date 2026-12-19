@@ -195,8 +195,6 @@ abstract class UnaddressableTypedElement implements Stringable
 
 
     /**
-     * @param int $flags
-     *
      * @suppress PhanUnreferencedPublicMethod unused, other modifiers are used by Phan right now
      */
     public function setFlags(int $flags): void
@@ -228,8 +226,6 @@ abstract class UnaddressableTypedElement implements Stringable
     }
 
     /**
-     * @param int $phan_flags
-     *
      * @suppress PhanUnreferencedPublicMethod potentially used in the future
      */
     public function setPhanFlags(int $phan_flags): void

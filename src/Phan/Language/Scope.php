@@ -81,9 +81,7 @@ abstract class Scope
     private $state_version = 0;
 
     /**
-     * @param Scope $parent_scope
      * @param ?FQSEN $fqsen
-     * @param int $flags
      */
     public function __construct(
         Scope $parent_scope,

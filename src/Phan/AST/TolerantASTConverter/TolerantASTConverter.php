@@ -360,9 +360,6 @@ class TolerantASTConverter
     /**
      * Visible for testing
      *
-     * @param PhpParser\Node $parser_node
-     * @param int $ast_version
-     * @param string $file_contents
      * @throws InvalidArgumentException if the provided AST version isn't valid
      */
     public function phpParserToPhpast(PhpParser\Node $parser_node, int $ast_version, string $file_contents): \ast\Node
@@ -414,7 +411,6 @@ class TolerantASTConverter
      * @param Token|PhpParser\Node[]|PhpParser\Node\StatementNode|PhpParser\Node\Expression $parser_nodes
      *        This is represented as a single node for `if` with a colon (macro style)
      *        Can also be an Expression node (e.g. UnsetStatement) in brace-less control structures
-     * @param ?int $lineno
      * @param bool $return_null_on_empty (return null if non-array (E.g. semicolon is seen))
      * @return ?ast\Node
      * Throws RuntimeException|Exception if the statement list is invalid
@@ -601,7 +597,6 @@ class TolerantASTConverter
     }
 
     /**
-     * @param PhpParser\Node|Token $n
      * @throws InvalidNodeException if this was called on an unexpected type
      */
     final protected static function getStartLine(\Microsoft\PhpParser\Node|Token $n): int
@@ -1951,9 +1946,6 @@ class TolerantASTConverter
     /**
      * Overridden in TolerantASTConverterWithNodeMapping
      *
-     * @param PhpParser\Node\NamespaceUseClause $use_clause
-     * @param ?int $parser_use_kind
-     * @param int $start_line
      * @throws InvalidNodeException
      */
     protected static function astStmtUseOrGroupUseFromUseClause(PhpParser\Node\NamespaceUseClause $use_clause, ?int $parser_use_kind, int $start_line): ast\Node
@@ -2224,11 +2216,6 @@ class TolerantASTConverter
         return static::phpParserNodeToAstNode($type);
     }
 
-    /**
-     * @param ?\ast\Node $type
-     * @param string $name
-     * @param \ast\Node|float|int|null|string $default
-     */
     private static function astNodeParam(?ast\Node $attributes, bool $is_nullable, int $flags, ?\ast\Node $type, string $name, \ast\Node|float|int|null|string $default, int $line, ?ast\Node $hooks): ast\Node
     {
         if ($is_nullable) {
@@ -2469,9 +2456,7 @@ class TolerantASTConverter
     }
 
     /**
-     * @param ?ast\Node $return_type
      * @param ?ast\Node $stmts (TODO: create empty statement list instead of null)
-     * @param ?string $doc_comment
      */
     private static function astDeclFunction(
         bool $by_ref,
@@ -2518,7 +2503,6 @@ class TolerantASTConverter
         }
     }
     /**
-     * @param ?Token $modifier
      * @param list<Token> $modifiers
      * @throws InvalidArgumentException if the class flags were unexpected
      */
@@ -2813,7 +2797,6 @@ class TolerantASTConverter
     }
 
     /**
-     * @param ?int $kind
      * @throws InvalidArgumentException if the token kind was somehow invalid
      */
     private static function phpParserNamespaceUseKindToASTUseFlags(?int $kind): int
@@ -2877,8 +2860,6 @@ class TolerantASTConverter
     }
 
     /**
-     * @param ?int $type
-     * @param ?string $prefix
      * @param list<ast\Node> $uses
      * @suppress PhanPossiblyUndeclaredProperty $use should always be a node
      */
@@ -2914,8 +2895,6 @@ class TolerantASTConverter
 
     /**
      * @param ast\Node|string|int|float|null $cond (null for else statements)
-     * @param ast\Node $stmts
-     * @param int $line
      */
     private static function astIfElem(\ast\Node|float|int|null|string $cond, \ast\Node $stmts, int $line): ast\Node
     {
@@ -3069,8 +3048,6 @@ class TolerantASTConverter
     }
 
     /**
-     * @param PhpParser\Node\PropertyElement|PhpParser\Node\Expression\AssignmentExpression|PhpParser\Node\Expression\Variable $n
-     * @param ?string $doc_comment
      * @throws InvalidNodeException if the type can't be converted to a valid AST
      * @throws InvalidArgumentException if the passed in class is completely unexpected
      */
@@ -3462,10 +3439,6 @@ class TolerantASTConverter
         return new ast\Node(ast\AST_DECLARE, 0, $children, $start_line);
     }
 
-    /**
-     * @param ast\Node|string|int|float|null $expr
-     * @param ast\Node $args
-     */
     private static function astNodeCall(\ast\Node|string|int|float|null $expr, \ast\Node $args, int $start_line): ast\Node
     {
         if (\is_string($expr)) {
@@ -3479,17 +3452,12 @@ class TolerantASTConverter
 
     /**
      * @param ast\Node|string|int|float|null $expr (can parse non-nodes, but they'd cause runtime errors)
-     * @param ast\Node|string $method
      */
     private static function astNodeMethodCall(int $kind, \ast\Node|string|int|float|null $expr, \ast\Node|string $method, ast\Node $args, int $start_line): ast\Node
     {
         return new ast\Node($kind, 0, ['expr' => $expr, 'method' => $method, 'args' => $args], $start_line);
     }
 
-    /**
-     * @param ast\Node|string|int|float|null $class
-     * @param ast\Node|string $method
-     */
     private static function astNodeStaticCall(\ast\Node|string|int|float|null $class, \ast\Node|string $method, ast\Node $args, int $start_line): ast\Node
     {
         // TODO: is this applicable?
@@ -3504,7 +3472,6 @@ class TolerantASTConverter
 
     /**
      * TODO: Get rid of this function?
-     * @param string|PhpParser\Node|null|array $comments
      * @return ?string the doc comment, or null
      */
     private static function extractPhpdocComment(\Microsoft\PhpParser\Node|array|null|string $comments): ?string
@@ -3882,9 +3849,6 @@ class TolerantASTConverter
         return $result;
     }
 
-    /**
-     * @param string|int|float|bool|null|ast\Node $name
-     */
     private static function phpParserClassConstFetchToAstClassConstFetch(\Microsoft\PhpParser\Node\Expression|\Microsoft\PhpParser\Node\QualifiedName|Token $scope_resolution_qualifier, string|int|float|bool|null|ast\Node $name, int $start_line): ast\Node
     {
         if (\is_string($name) && \strcasecmp($name, 'class') === 0) {
@@ -4019,9 +3983,6 @@ class TolerantASTConverter
         return new ast\Node(ast\AST_ENCAPS_LIST, 0, $inner_node_parts, self::getStartLine($children[0]));
     }
 
-    /**
-     * @param ast\Node|string|int|float|null $node
-     */
     private static function setDeprecatedEncapsVar(\ast\Node|float|int|null|string $node): void
     {
         if ($node instanceof ast\Node && \in_array($node->kind, [ast\AST_VAR, ast\AST_DIM], true)) {

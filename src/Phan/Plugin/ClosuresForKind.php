@@ -34,7 +34,6 @@ class ClosuresForKind
      * Record the fact that the resulting closure for Node kind $kind should invoke $c
      *
      * @param int $kind - A valid value of a node kind
-     * @param Closure $c
      * @throws InvalidArgumentException if $kind is invalid
      */
     public function record(int $kind, Closure $c): void

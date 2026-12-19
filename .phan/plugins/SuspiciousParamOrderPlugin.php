@@ -68,9 +68,6 @@ class SuspiciousParamOrderVisitor extends PluginAwarePostAnalysisVisitor
         }
     }
 
-    /**
-     * @param Node|string|int|float|null $arg_node
-     */
     private static function extractName(Node|float|int|null|string $arg_node): ?string
     {
         if (!$arg_node instanceof Node) {
@@ -232,7 +229,6 @@ class SuspiciousParamOrderVisitor extends PluginAwarePostAnalysisVisitor
     /**
      * @param FunctionInterface $function the function being called
      * @param list<Node|string|int|float> $args
-     * @param Node $node
      * @param associative-array<int,string> $arg_names
      * @param associative-array<int,true> $places_set the places that were already warned about being transposed.
      */

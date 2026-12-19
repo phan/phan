@@ -90,8 +90,6 @@ class Parser
      * Parses the code with the native parser or the polyfill.
      * If $suppress_parse_errors is false, this also emits SyntaxError.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param ?Request $request (A daemon mode request if in daemon mode. May affect the parser used for $file_path)
      * @param string $file_path file path for error reporting
      * @param string $file_contents file contents to pass to parser. This may deliberately differ from what is currently on disk (e.g. for the language server mode or daemon mode)
@@ -199,11 +197,8 @@ class Parser
      * Handles ParseError|CompileError from the native parser.
      * This will return a Node or re-throw an error, depending on the configuration and parameters.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param string $file_path file path for error reporting
      * @param string $file_contents file contents to pass to parser. May be overridden to ignore what is currently on disk.
-     * @param CompileError $native_parse_error
      * @param ?Request $request used to check if caching should be enabled to save time.
      * @throws ParseError most of the time
      * @throws CompileError
@@ -256,8 +251,6 @@ class Parser
     /**
      * Emit PhanSyntaxError for ParseError|CompileError from the native parser.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param string $file_path file path for error reporting
      * @param FileCacheEntry $file_cache_entry for file contents that were passed to the polyfill parser. May be overridden to ignore what is currently on disk.
      * @param CompileError $native_parse_error
@@ -426,8 +419,6 @@ class Parser
     /**
      * Parses the code with the polyfill. If $suppress_parse_errors is false, this also emits SyntaxError.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param string $file_path file path for error reporting
      * @param string $file_contents file contents to pass to parser. May be overridden to ignore what is currently on disk.
      * @param bool $suppress_parse_errors (If true, don't emit SyntaxError)

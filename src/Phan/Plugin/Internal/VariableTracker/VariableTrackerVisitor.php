@@ -467,10 +467,6 @@ final class VariableTrackerVisitor extends AnalysisVisitor
         return ParseVisitor::isConstExpr($expr, ParseVisitor::CONSTANT_EXPRESSION_FORBID_NEW_EXPRESSION) ? $expr : null;
     }
 
-    /**
-     * @param Node|int|string|float|null $node
-     * @param Node|int|string|float|null $const_expr
-     */
     private function analyzeAssignmentTarget(Node|float|int|null|string $node, bool $is_ref, Node|float|int|null|string $const_expr): VariableTrackingScope
     {
         // TODO: Push onto the node list?
@@ -507,9 +503,6 @@ final class VariableTrackerVisitor extends AnalysisVisitor
         return $this->scope;
     }
 
-    /**
-     * @param Node|int|string|float|null $const_expr
-     */
     private function analyzeArrayAssignmentTarget(Node $node, Node|float|int|null|string $const_expr): VariableTrackingScope
     {
         foreach ($node->children as $elem_node) {
@@ -592,9 +585,6 @@ final class VariableTrackerVisitor extends AnalysisVisitor
         return $this->scope;
     }
 
-    /**
-     * @param Node|string|int|float|null $child_node
-     */
     private function analyzeWhenValidNode(VariableTrackingScope $scope, Node|float|int|null|string $child_node): VariableTrackingScope
     {
         if ($child_node instanceof Node) {
@@ -936,9 +926,6 @@ final class VariableTrackerVisitor extends AnalysisVisitor
         return $outer_scope_unbranched->mergeWithSingleBranchScope($outer_scope);
     }
 
-    /**
-     * @param Node|float|int|string|null $cond
-     */
     private function analyzeCondExprList(VariableTrackingScope $scope, Node|float|int|null|string $cond): VariableTrackingScope
     {
         if (!$cond instanceof Node) {

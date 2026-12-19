@@ -313,7 +313,6 @@ class CLI
     /**
      * @param array<string,mixed> $opts
      * @param list<string> $argv
-     * @param string $short_options_string
      * @param list<string> $long_options
      * @throws UsageException
      */
@@ -2480,7 +2479,6 @@ EOB
      * which match with a distance of <= 5
      *
      * @param string $key Misspelled key to attempt to correct
-     * @param string $short_options_string
      * @param list<string> $long_options
      * @internal
      */

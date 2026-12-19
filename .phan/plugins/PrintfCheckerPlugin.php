@@ -83,10 +83,6 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
      * Convert an expression(a list of tokens) to a primitive.
      * People who have custom such as methods or functions to fetch translations
      * may subclass this plugin and override this method to add checks for AST_CALL (foo()), AST_METHOD_CALL(MyClass::getTranslation($id), etc.)
-     *
-     * @param CodeBase $code_base
-     * @param Context $context
-     * @param bool|int|string|float|Node|array|null $ast_node
      */
     protected function astNodeToPrimitive(CodeBase $code_base, Context $context, Node|array|bool|float|int|null|string $ast_node): ?PrimitiveValue
     {
@@ -404,9 +400,6 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
 
     /**
      * Analyzes a printf pattern, emitting issues if necessary
-     * @param CodeBase $code_base
-     * @param Context $context
-     * @param FunctionInterface $function
      * @param Node|array|string|float|int|bool|resource|null $pattern_node
      * @param list<\ast\Node|string|int|float>|null $arg_nodes arguments following the format string. Null if the arguments could not be determined.
      * @suppress PhanPartialTypeMismatchArgument TODO: refactor into smaller functions
@@ -721,9 +714,6 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
      *
      * Emits issues.
      *
-     * @param CodeBase $code_base
-     * @param Context $context
-     * @param string $fmt_str
      * @param associative-array<int,array<mixed,ConversionSpec|true>> $types_of_arg contains array of ConversionSpec for
      *                                                                each position in the untranslated format string.
      */

@@ -5712,7 +5712,6 @@ class UnionType implements Serializable, Stringable
      * @param non-empty-list<Type> $type_set the elements of the type_set (both array shapes and non array shapes)
      * @param non-empty-list<ArrayShapeType> $array_shape_types the elements of the type_set that were ArrayShapeType instances
      * @param non-empty-list<UnionType> $union_types a list of two or more union types, at least one of which has array shapes
-     * @param bool $from_real_type_set
      * @return non-empty-list<Type> $type_set a type set with all array shape types normalized
      */
     private static function normalizeArrayShapes(array $type_set, array $array_shape_types, array $union_types, bool $from_real_type_set): array

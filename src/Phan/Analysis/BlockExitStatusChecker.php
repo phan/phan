@@ -1245,7 +1245,6 @@ final class BlockExitStatusChecker extends KindVisitorImplementation
 
     /**
      * Checks whether an assignment/unset target $target may refer to the variable $var_name.
-     * @param Node|string|int|float|null $target
      */
     private static function assignmentTargetMayBeVariable(Node|string|int|float|null $target, string $var_name): bool
     {
@@ -1273,9 +1272,6 @@ final class BlockExitStatusChecker extends KindVisitorImplementation
         }
     }
 
-    /**
-     * @param \ast\Node|float|int|null|string $constant_ast
-     */
     private static function computeTriggerErrorStatusCodeForConstant(Node|float|int|null|string $constant_ast): int
     {
         // return PROCEED if this can't be determined.

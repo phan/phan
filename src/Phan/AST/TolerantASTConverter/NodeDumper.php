@@ -113,7 +113,6 @@ class NodeDumper
     }
 
     /**
-     * @param Node|Token|null $ast_node
      * @param string $padding (to be echoed before the current node
      * @throws Exception for invalid $ast_node values
      */
@@ -155,7 +154,6 @@ class NodeDumper
     }
 
     /**
-     * @param Node|Token $ast_node
      * @param string $padding (to be echoed before the current node
      * @throws Exception for invalid $ast_node values
      * @suppress PhanUnreferencedPublicMethod

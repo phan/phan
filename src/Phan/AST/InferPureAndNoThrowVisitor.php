@@ -50,7 +50,6 @@ class InferPureAndNoThrowVisitor extends InferPureSnippetVisitor
 
     /**
      * Check if the statements and expressions found in $node are unlikely to throw
-     * @param Node|int|string|float|null $node
      */
     public static function isUnlikelyToThrow(CodeBase $code_base, Context $context, Node|float|int|null|string $node): bool
     {

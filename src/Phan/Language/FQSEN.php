@@ -28,8 +28,6 @@ interface FQSEN extends Stringable
      * Constructs an FQSEN from an FQSEN string such as '\Namespace\Class::method' or
      * 'Class' or 'Class::method', using namespace uses from the current context.
      *
-     * @param string $fqsen_string
-     *
      * @param Context $context
      * The context in which the FQSEN string was found
      *

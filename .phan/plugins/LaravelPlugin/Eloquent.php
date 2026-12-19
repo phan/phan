@@ -829,9 +829,6 @@ final class Eloquent
         return false;
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function isVariable(Node|string|int|float|null $node, string $name): bool
     {
         return $node instanceof Node && $node->kind === ast\AST_VAR && $node->children['name'] === $name;
@@ -839,8 +836,6 @@ final class Eloquent
 
     /**
      * Returns true if $node, the target of a write, is the variable $name or contains it (in a list `[$name] = ...`)
-     *
-     * @param Node|string|int|float|null $node
      */
     private static function writesVariable(Node|string|int|float|null $node, string $name): bool
     {

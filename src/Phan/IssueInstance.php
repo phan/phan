@@ -48,12 +48,7 @@ class IssueInstance
     private $baseline_symbol;
 
     /**
-     * @param Issue $issue
-     * @param string $file
-     * @param int $line
      * @param list<string|int|float|FQSEN|Type|UnionType|TypedElementInterface|UnaddressableTypedElement> $template_parameters
-     * @param ?Suggestion $suggestion
-     * @param int $column
      * @throws \Exception if template type is unknown or color information is missing/invalid
      * @suppress PhanPluginRemoveDebugAny
      */

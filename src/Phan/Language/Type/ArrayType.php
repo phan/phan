@@ -254,7 +254,6 @@ class ArrayType extends IterableType
      *
      * @param UnionType $left the left-hand side (e.g. of an isset check).
      * @param int|string|float|bool $field_dim_value (Ideally int|string)
-     * @param UnionType $field_type
      * @return UnionType with ArrayType subclass(es)
      */
     public static function combineArrayShapeTypesWithField(UnionType $left, bool|float|int|string $field_dim_value, UnionType $field_type): UnionType
@@ -327,7 +326,6 @@ class ArrayType extends IterableType
      * Precondition: $left has real types
      * @param UnionType $left the left-hand side (e.g. of an isset check).
      * @param int|string|float|bool $field_dim_value (Ideally int|string)
-     * @param UnionType $field_type
      * @return list<ArrayType>
      */
     private static function computeRealTypeSetForArrayShapeTypeWithField(UnionType $left, bool|float|int|string $field_dim_value, UnionType $field_type): array

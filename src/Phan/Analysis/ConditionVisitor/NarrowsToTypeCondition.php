@@ -49,7 +49,6 @@ class NarrowsToTypeCondition extends HasTypeCondition
     }
 
     /**
-     * @param Node $var
      * @param Node|int|string|float $expr @unused-param
      * @override
      */

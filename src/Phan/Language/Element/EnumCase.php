@@ -22,7 +22,6 @@ class EnumCase extends ClassConstant
 
     /**
      * If the enum case value exists and could be evaluated, this contains that value
-     * @param int|string|null $value
      */
     public function setEnumCaseValue(int|null|string $value): void
     {

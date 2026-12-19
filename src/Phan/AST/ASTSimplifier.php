@@ -134,7 +134,6 @@ class ASTSimplifier
 
     /**
      * Returns the name of a type of a value without side effects in an array of literals, or 'mixed' if it is not obvious
-     * @param Node|string|int|float|null $value
      */
     private static function getTypeNameOfDroppedValue(Node|string|int|float|null $value): string
     {
@@ -616,7 +615,6 @@ class ASTSimplifier
     /**
      * Check if an expression contains a class name or class constant reference
      * that needs to be preserved for use-tracking purposes.
-     * @param Node|string|float|int|null $node
      */
     private static function expressionHasClassReference(Node|float|int|string|null $node): bool
     {
@@ -821,7 +819,6 @@ class ASTSimplifier
     /**
      * Replaces the last node in a list with a list of 0 or more nodes
      * @param list<Node> $nodes
-     * @param Node ...$new_statements
      */
     private static function replaceLastNodeWithNodeList(array &$nodes, Node...$new_statements): void
     {
@@ -850,7 +847,6 @@ class ASTSimplifier
      * If this returns true, the expression has no side effects, and can safely be reordered.
      * (E.g. returns true for `MY_CONST` or `false` in `if (MY_CONST === ($x = y))`
      *
-     * @param Node|string|float|int|null $node
      * @internal the way this behaves may change
      * @see ScopeImpactCheckingVisitor::hasPossibleImpact() for a more general check
      */
