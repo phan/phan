@@ -101,6 +101,22 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      */
     private static $assigned_static_property_nodes = null;
 
+    /** What getStaticPropertyWritesOfNode() finds in a body that writes no static property and no object in one */
+    private const NO_STATIC_PROPERTY_WRITES = [[], []];
+
+    /**
+     * Matches `::$` with nothing but whitespace and comments between them. A file without a match accesses no static property
+     * (`self::$a`, `self::$$name`, `self::${'a'}`), so none of its bodies writes one (see getStaticPropertyWritesInFileParsedAgain())
+     */
+    private const STATIC_PROPERTY_ACCESS_PATTERN = '/::(?:\s|\/\*.*?\*\/|(?:\/\/|#)[^\r\n]*)*\$/s';
+
+    /**
+     * @var array<string,array{0:array<string,?array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>}>,1:bool}> in quick mode, by file:
+     * what computeStaticPropertyWritesOfNode() finds for the methods, functions and closures declared in it (see collectStaticPropertyWritesOfFile()),
+     * and whether it was parsed again: all of them were then looked at (see getStaticPropertyWritesInFileParsedAgain())
+     */
+    private static $static_property_writes_of_file = [];
+
     /**
      * @var ?WeakMap<Node,array{0:array<string,bool>,1:array<string,true>,2:array<string,?array<string,bool>>}> see computeThisPropertyWritesOfNode(), by the node of the method
      */
@@ -115,7 +131,7 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
 
     /**
      * @var ?WeakMap<Node,array<string,Node>> in quick mode, for the node of a class that is being analyzed:
-     * the nodes of the methods that it declares, by lowercase name (see getThisPropertyWritesOfBodyInQuickMode())
+     * the nodes of the methods that it declares, by lowercase name (see getThisPropertyWritesOfBodyInQuickMode() and getStaticPropertyWritesOfMethodInQuickMode())
      */
     private static $method_nodes_of_class_node = null;
 
@@ -4191,11 +4207,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
             // Nothing was inferred about static properties (the common case).
             return;
         }
-        $method_node = $method->getNode();
-        if (!($method_node instanceof Node)) {
+        $writes = $this->getStaticPropertyWritesOfFunctionLike($this->context, $method);
+        if ($writes === null) {
             return;
         }
-        [$nodes, $object_writes] = self::getStaticPropertyWritesOfNode($method_node);
+        [$nodes, $object_writes] = $writes;
         if ($object_writes) {
             $this->widenPropertyOverridesOfStaticReceiversWrittenByMethod($method, $object_writes);
         }
@@ -4243,53 +4259,222 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     {
         self::$assigned_static_property_nodes ??= new WeakMap();
         if (!self::$assigned_static_property_nodes->offsetExists($method_node)) {
-            $collected = [];
-            $stmts_node = $method_node->children['stmts'] ?? null;
-            if ($stmts_node instanceof Node) {
-                self::collectAssignedStaticPropertyNodes($stmts_node, self::getNamesOfNonNullParameters($method_node), $collected);
-            }
-            $nodes = [];
-            $writes_of_objects = [];
-            $static_property_nodes = [];
-            foreach ($collected as $entry) {
-                [$node, $may_assign_null] = $entry;
-                if ($node->kind === ast\AST_STATIC_PROP) {
-                    $nodes[] = $entry;
-                    continue;
-                }
-                // `self::$a->b = $v` (a node of kind ast\AST_PROP), or `self::$a->clear()`
-                $expr = $node->children['expr'];
-                $static_property_node = self::getStaticPropertyRoot($expr);
-                if ($static_property_node === null) {
-                    continue;
-                }
-                $class_node = $static_property_node->children['class'];
-                $class_name = $class_node instanceof Node && $class_node->kind === ast\AST_NAME ? $class_node->children['name'] : null;
-                $static_property_name = $static_property_node->children['prop'];
-                // (The accesses with the same class and name are the same static property)
-                $key = \is_string($class_name) && \is_string($static_property_name)
-                    ? $class_node->flags . ':' . \strtolower($class_name) . '::' . $static_property_name
-                    : '#' . \spl_object_id($static_property_node);
-                $static_property_nodes[$key] ??= $static_property_node;
-                $name = $node->kind === ast\AST_PROP ? $node->children['prop'] : null;
-                self::mergeNestedWrites($writes_of_objects, $key, $expr === $static_property_node && \is_string($name) ? [$name => $may_assign_null] : null);
-            }
-            $object_writes = [];
-            foreach ($writes_of_objects as $key => $writes) {
-                $object_writes[] = [$static_property_nodes[$key], $writes];
-            }
-            // The assignments that may make the property null come first: the type of a property is widened once.
-            \usort(
-                $nodes,
-                /**
-                 * @param array{0:Node,1:bool} $a
-                 * @param array{0:Node,1:bool} $b
-                 */
-                static fn (array $a, array $b): int => $b[1] <=> $a[1]
-            );
-            self::$assigned_static_property_nodes[$method_node] = [$nodes, $object_writes];
+            self::$assigned_static_property_nodes[$method_node] = self::computeStaticPropertyWritesOfNode($method_node);
         }
         return self::$assigned_static_property_nodes[$method_node];
+    }
+
+    /**
+     * @return array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>} see getStaticPropertyWritesOfNode().
+     * The nodes in it are AST_STATIC_PROP nodes: they do not keep the rest of the body.
+     */
+    private static function computeStaticPropertyWritesOfNode(Node $method_node): array
+    {
+        $collected = [];
+        $stmts_node = $method_node->children['stmts'] ?? null;
+        if ($stmts_node instanceof Node) {
+            self::collectAssignedStaticPropertyNodes($stmts_node, self::getNamesOfNonNullParameters($method_node), $collected);
+        }
+        if (!$collected) {
+            // (Most bodies: no array is allocated for them)
+            return self::NO_STATIC_PROPERTY_WRITES;
+        }
+        $nodes = [];
+        $writes_of_objects = [];
+        $static_property_nodes = [];
+        foreach ($collected as $entry) {
+            [$node, $may_assign_null] = $entry;
+            if ($node->kind === ast\AST_STATIC_PROP) {
+                $nodes[] = $entry;
+                continue;
+            }
+            // `self::$a->b = $v` (a node of kind ast\AST_PROP), or `self::$a->clear()`
+            $expr = $node->children['expr'];
+            $static_property_node = self::getStaticPropertyRoot($expr);
+            if ($static_property_node === null) {
+                continue;
+            }
+            $class_node = $static_property_node->children['class'];
+            $class_name = $class_node instanceof Node && $class_node->kind === ast\AST_NAME ? $class_node->children['name'] : null;
+            $static_property_name = $static_property_node->children['prop'];
+            // (The accesses with the same class and name are the same static property)
+            $key = \is_string($class_name) && \is_string($static_property_name)
+                ? $class_node->flags . ':' . \strtolower($class_name) . '::' . $static_property_name
+                : '#' . \spl_object_id($static_property_node);
+            $static_property_nodes[$key] ??= $static_property_node;
+            $name = $node->kind === ast\AST_PROP ? $node->children['prop'] : null;
+            self::mergeNestedWrites($writes_of_objects, $key, $expr === $static_property_node && \is_string($name) ? [$name => $may_assign_null] : null);
+        }
+        $object_writes = [];
+        foreach ($writes_of_objects as $key => $writes) {
+            $object_writes[] = [$static_property_nodes[$key], $writes];
+        }
+        // The assignments that may make the property null come first: the type of a property is widened once.
+        \usort(
+            $nodes,
+            /**
+             * @param array{0:Node,1:bool} $a
+             * @param array{0:Node,1:bool} $b
+             */
+            static fn (array $a, array $b): int => $b[1] <=> $a[1]
+        );
+        return [$nodes, $object_writes];
+    }
+
+    /**
+     * @return ?array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>} see getStaticPropertyWritesOfNode(),
+     * for the body of $function_like. Null if the body is not known (in quick mode, also for most bodies that write nothing).
+     */
+    private function getStaticPropertyWritesOfFunctionLike(Context $context, FunctionInterface $function_like): ?array
+    {
+        if (!Config::get_quick_mode()) {
+            $node = $function_like->getNode();
+            return $node instanceof Node ? self::getStaticPropertyWritesOfNode($node) : null;
+        }
+        // Quick mode does not keep the nodes of functions (see Analyzable::setNode()). The body is looked up only if a type
+        // is inferred for a static property: what is inferred for the properties of the object in one needs that too.
+        if (!$context->getStaticPropertyOverrideNames() || $function_like->isPHPInternal()) {
+            return null;
+        }
+        if ($function_like instanceof Method) {
+            return $this->getStaticPropertyWritesOfMethodInQuickMode($function_like);
+        }
+        return $function_like instanceof Func ? $this->getStaticPropertyWritesOfFunctionInQuickMode($function_like) : null;
+    }
+
+    /**
+     * Quick mode: see getStaticPropertyWritesOfFunctionLike(). Only for a method that has a node without quick mode, from its declaration in a class
+     * (also when it is inherited): not for a method from a trait (the class gets a copy without the node, see Method::createUseAlias()),
+     * from (at)method or a mixin, or the copy of `__call()` or `__callStatic()` that a call of an undeclared method gets (see Clazz::getCallMethod()).
+     * While the class that declares it is analyzed, the node of the class is known and only that method is looked at.
+     * Otherwise the file is parsed again (see getStaticPropertyWritesInFileParsedAgain()).
+     * @return ?array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>}
+     */
+    private function getStaticPropertyWritesOfMethodInQuickMode(Method $method): ?array
+    {
+        if ($method->isFromPHPDoc() || (!$method->getRealParameterList() && ($method->isMagicCall() || $method->isMagicCallStatic()))) {
+            return null;
+        }
+        $real_fqsen = $method->getRealDefiningFQSEN();
+        $class_fqsen = $real_fqsen->getFullyQualifiedClassName();
+        if (!$this->code_base->hasClassWithFQSEN($class_fqsen)) {
+            return null;
+        }
+        $class = $this->code_base->getClassByFQSEN($class_fqsen);
+        if ($class->isTrait() && $class_fqsen !== $method->getClassFQSEN()) {
+            return null;
+        }
+        $class_context = $class->getContext();
+        $file = $class_context->getFile();
+        $name = \strtolower($real_fqsen->getName());
+        // (See collectStaticPropertyWritesOfFile() for the keys)
+        $key = $class_context->getLineNumberStart() . ':' . $class->getDeclId() . '::' . $name;
+        [$writes, $is_parsed_again] = self::$static_property_writes_of_file[$file] ?? [[], false];
+        if ($is_parsed_again || \array_key_exists($key, $writes)) {
+            return $writes[$key] ?? null;
+        }
+        $class_node = AssignedPropertyIntersectionTypes::getClassNodeBeingAnalyzed($class);
+        if ($class_node === null) {
+            return $this->getStaticPropertyWritesInFileParsedAgain($file, $key);
+        }
+        // (The names of its methods are collected once for the node, see getThisPropertyWritesOfBodyInQuickMode())
+        self::$method_nodes_of_class_node ??= new WeakMap();
+        $method_nodes = self::$method_nodes_of_class_node[$class_node] ?? null;
+        if ($method_nodes === null) {
+            $method_nodes = self::getMethodNodesOfClassNode($class_node);
+            self::$method_nodes_of_class_node[$class_node] = $method_nodes;
+        }
+        $method_node = $method_nodes[$name] ?? null;
+        // (So that this is the only reference to the array: it is then modified in place)
+        unset(self::$static_property_writes_of_file[$file]);
+        $writes[$key] = $method_node ? self::computeStaticPropertyWritesOfNode($method_node) : null;
+        self::$static_property_writes_of_file[$file] = [$writes, false];
+        return $writes[$key];
+    }
+
+    /**
+     * Quick mode: see getStaticPropertyWritesOfFunctionLike(), for a function or a closure (see getStaticPropertyWritesInFileParsedAgain()).
+     * @return ?array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>}
+     */
+    private function getStaticPropertyWritesOfFunctionInQuickMode(Func $func): ?array
+    {
+        $context = $func->getContext();
+        $file = $context->getFile();
+        // (See collectStaticPropertyWritesOfFile() for the keys. Func::fromNode() names a closure or arrow function `{closure}`:
+        // isClosure() is also true for a function named e.g. `closure_load()`)
+        $key = $func->getName() === '{closure}' ? $func->getFQSEN()->getName() : $context->getLineNumberStart() . ':' . \strtolower($func->getName());
+        $entry = self::$static_property_writes_of_file[$file] ?? null;
+        if ($entry === null || !$entry[1]) {
+            return $this->getStaticPropertyWritesInFileParsedAgain($file, $key);
+        }
+        return $entry[0][$key] ?? null;
+    }
+
+    /**
+     * Quick mode: parses the file $file again and looks at all of the methods, functions and closures in it (see collectStaticPropertyWritesOfFile()),
+     * so that it is parsed again once. What is found is kept, and the nodes are not. (A file that accesses no static property is not parsed)
+     * @return ?array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>} what was found for $key
+     */
+    private function getStaticPropertyWritesInFileParsedAgain(string $file, string $key): ?array
+    {
+        $writes = self::$static_property_writes_of_file[$file][0] ?? [];
+        // (So that this is the only reference to the array: it is then modified in place)
+        unset(self::$static_property_writes_of_file[$file]);
+        $root = AssignedPropertyIntersectionTypes::parseFile($this->code_base, $file, self::STATIC_PROPERTY_ACCESS_PATTERN);
+        if ($root !== null) {
+            self::collectStaticPropertyWritesOfFile($root, $file, $writes);
+        }
+        self::$static_property_writes_of_file[$file] = [$writes, true];
+        return $writes[$key] ?? null;
+    }
+
+    /**
+     * Adds what computeStaticPropertyWritesOfNode() finds for the methods, functions and closures in $node (a node of the file $file) to $writes,
+     * by key: the line and declaration id of the class and the lowercase name for a method (`12:3::name`, as AssignedPropertyIntersectionTypes::findClassNode()
+     * finds a class), the line and the lowercase name for a function (`12:name`, null for one with the same line and name as another one, e.g. in another namespace),
+     * and the name for a closure (see FullyQualifiedFunctionName::getNameOfClosureNode()). (Not for a method or closure that writes nothing: most of them)
+     * @param array<string,?array{0:list<array{0:Node,1:bool}>,1:list<array{0:Node,1:?array<string,bool>}>}> $writes
+     */
+    private static function collectStaticPropertyWritesOfFile(Node $node, string $file, array &$writes): void
+    {
+        foreach ($node->children as $child) {
+            if (!$child instanceof Node) {
+                continue;
+            }
+            switch ($child->kind) {
+                case ast\AST_CLASS:
+                    $class_key = $child->lineno . ':' . $child->children['__declId'] . '::';
+                    foreach (self::getMethodNodesOfClassNode($child) as $name => $method_node) {
+                        if (!isset($writes[$class_key . $name])) {
+                            $method_writes = self::computeStaticPropertyWritesOfNode($method_node);
+                            if ($method_writes !== self::NO_STATIC_PROPERTY_WRITES) {
+                                $writes[$class_key . $name] = $method_writes;
+                            }
+                        }
+                    }
+                    break;
+                case ast\AST_FUNC_DECL:
+                    $key = $child->lineno . ':' . \strtolower((string)$child->children['name']);
+                    $writes[$key] = \array_key_exists($key, $writes) ? null : self::computeStaticPropertyWritesOfNode($child);
+                    break;
+                case ast\AST_CLOSURE:
+                case ast\AST_ARROW_FUNC:
+                    $closure_writes = self::computeStaticPropertyWritesOfNode($child);
+                    if ($closure_writes !== self::NO_STATIC_PROPERTY_WRITES) {
+                        $writes[FullyQualifiedFunctionName::getNameOfClosureNode($file, $child)] = $closure_writes;
+                    }
+                    break;
+            }
+            self::collectStaticPropertyWritesOfFile($child, $file, $writes);
+        }
+    }
+
+    /**
+     * Forgets what was found in the files in quick mode (for the daemon and the language server, when files changed)
+     */
+    public static function resetStaticPropertyWritesOfFiles(): void
+    {
+        self::$static_property_writes_of_file = [];
     }
 
     /**
@@ -4305,11 +4490,11 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
         if (!$context->getScope()->hasVariableWithName(Context::VAR_NAME_STATIC_PROPERTIES) || $function_like->isPHPInternal()) {
             return [];
         }
-        $function_node = $function_like->getNode();
-        if (!$function_node instanceof Node) {
+        $writes = $this->getStaticPropertyWritesOfFunctionLike($context, $function_like);
+        if ($writes === null) {
             return [];
         }
-        [$nodes, $object_writes] = self::getStaticPropertyWritesOfNode($function_node);
+        [$nodes, $object_writes] = $writes;
         if ($object_writes) {
             $this->widenPropertyOverridesOfStaticReceiversWrittenByCallee($context, $function_like, $object_writes);
         }
