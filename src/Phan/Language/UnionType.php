@@ -4411,8 +4411,9 @@ class UnionType implements Serializable, Stringable
                 continue;
             }
             $key_union_type = $type->iterableKeyUnionType($code_base);
-            if ($key_union_type === null) {
+            if ($key_union_type === null || (!$key_union_type->hasRealTypeSet() && !$type->isIterable($code_base))) {
                 // Not certain of the real type. It could be a subclass of Traversable with unknown keys.
+                // (Also for a class that is not final and not a Traversable: the keys are property names unless a subclass is a Traversable)
                 $new_real_type_builder->clearTypeSet();
                 break;
             }

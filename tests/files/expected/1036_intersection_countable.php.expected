@@ -5,7 +5,7 @@
 %s:14 PhanTypeMismatchReturn Returning $x of type iterable but test_iterable941() is declared to return object
 %s:18 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Countable&\Traversable<string,\stdClass>)|array<string,\stdClass>(real=(\Countable&\Traversable)|array)
 %s:20 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type \Countable&\Traversable<string,\stdClass>(real=\Countable&\Traversable)
-%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type string(real=string)
+%s:22 PhanDebugAnnotation @phan-debug-var requested for variable $key - it has union type string
 %s:22 PhanDebugAnnotation @phan-debug-var requested for variable $value - it has union type \stdClass
 %s:24 PhanTypeMismatchArgumentInternal Argument 1 ($num1) is $key of type string but \intdiv() takes int
 %s:24 PhanTypeMismatchArgumentInternal Argument 2 ($num2) is $value of type \stdClass but \intdiv() takes int

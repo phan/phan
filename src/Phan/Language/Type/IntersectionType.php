@@ -770,7 +770,7 @@ final class IntersectionType extends Type
         // TODO: Split out into a common helper method
         $values = [];
         $real_values = [];
-        foreach ($this->type_parts as $part) {
+        foreach ($this->getTypePartsForIteration($code_base) as $part) {
             $value = $part->iterableValueUnionType($code_base);
             if ($value === null) {
                 continue;
@@ -808,7 +808,7 @@ final class IntersectionType extends Type
     {
         $values = [];
         $real_values = [];
-        foreach ($this->type_parts as $part) {
+        foreach ($this->getTypePartsForIteration($code_base) as $part) {
             $value = $part->iterableKeyUnionType($code_base);
             if ($value === null) {
                 continue;
@@ -836,6 +836,22 @@ final class IntersectionType extends Type
             [self::createFromTypes($values, $code_base, null)],
             $real_type_set
         );
+    }
+
+    /**
+     * Returns the parts that give the keys and values of foreach: the iterable parts, or all parts if none is iterable.
+     * (The keys and values of `\Countable&\Traversable<int,\stdClass>` are those of the `\Traversable`)
+     * @return non-empty-list<Type>
+     */
+    private function getTypePartsForIteration(CodeBase $code_base): array
+    {
+        $iterable_parts = [];
+        foreach ($this->type_parts as $part) {
+            if ($part->isIterable($code_base)) {
+                $iterable_parts[] = $part;
+            }
+        }
+        return $iterable_parts ?: $this->type_parts;
     }
 
     private function anyTypePartsMatchMethod(string $method_name): bool
