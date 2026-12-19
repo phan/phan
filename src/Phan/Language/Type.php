@@ -3229,6 +3229,7 @@ class Type implements Stringable
             return $code_base->getClassByFQSEN($fqsen)->isFinal() ? $string_type->asRealUnionType() : $string_type->asPHPDocUnionType();
         }
         $iterator_type = $this;
+        $is_real_iterator_type = true;
         // Given an IteratorAggregate implementation with getIterator, determine the class of the Iterator if possible.
         if ($expanded_types->hasTypeWithFQSEN($iterator_aggregate_fqsen)) {
             $class = $code_base->getClassByFQSEN($fqsen);
@@ -3261,6 +3262,11 @@ class Type implements Stringable
             if (!$new_expanded_types || !$iterator_type) {
                 return null;
             }
+            // The class of the iterator may come from the phpdoc return type of getIterator() only
+            // (e.g. `@return MyIterator` on `getIterator(): \Traversable` or on `getIterator(): MyIterator|\ArrayIterator`):
+            // the real types of its methods are then not real here.
+            $real_method_type = $method_type->getRealUnionType();
+            $is_real_iterator_type = $real_method_type->typeCount() === 1 && $real_method_type->hasTypeWithFQSEN($iterator_type);
             if ($iterator_type->getNamespace() === '\\') {
                 $inner_name = strtolower($iterator_type->getName());
                 if ($inner_name === 'traversable' || $inner_name === 'iterator') {
@@ -3282,6 +3288,9 @@ class Type implements Stringable
             }
             $method = $class->getMethodByName($code_base, 'key');
             $result = $method->getUnionType();
+            if (!$is_real_iterator_type) {
+                $result = $result->eraseRealTypeSet();
+            }
             if ($result->hasTemplateTypeRecursive()) {
                 $result = $result->withTemplateParameterTypeMap(
                     $iterator_type->getTemplateParameterTypeMap($code_base)
@@ -3362,6 +3371,7 @@ class Type implements Stringable
         }
         $expanded_types = $this->asExpandedTypes($code_base);
         $iterator_type = $this;
+        $is_real_iterator_type = true;
         // Given an IteratorAggregate implementation with getIterator, determine the class of the Iterator if possible.
         if ($expanded_types->hasTypeWithFQSEN($iterator_aggregate_fqsen)) {
             $class = $code_base->getClassByFQSEN($fqsen);
@@ -3394,6 +3404,11 @@ class Type implements Stringable
             if (!$new_expanded_types || !$iterator_type) {
                 return null;
             }
+            // The class of the iterator may come from the phpdoc return type of getIterator() only
+            // (e.g. `@return MyIterator` on `getIterator(): \Traversable` or on `getIterator(): MyIterator|\ArrayIterator`):
+            // the real types of its methods are then not real here.
+            $real_method_type = $method_type->getRealUnionType();
+            $is_real_iterator_type = $real_method_type->typeCount() === 1 && $real_method_type->hasTypeWithFQSEN($iterator_type);
             if ($iterator_type->getNamespace() === '\\') {
                 $inner_name = strtolower($iterator_type->getName());
                 if ($inner_name === 'traversable' || $inner_name === 'iterator') {
@@ -3430,7 +3445,7 @@ class Type implements Stringable
                         );
                     }
 
-                    return $value_type->asRealUnionType();
+                    return $is_real_iterator_type ? $value_type->asRealUnionType() : $value_type->eraseRealTypeSet();
                 }
             }
 
@@ -3441,6 +3456,9 @@ class Type implements Stringable
             }
             $method = $class->getMethodByName($code_base, 'current');
             $result = $method->getUnionType();
+            if (!$is_real_iterator_type) {
+                $result = $result->eraseRealTypeSet();
+            }
             if ($result->hasStaticType()) {
                 // e.g. SimpleXMLElement::current() returns an instance of the class of the iterated object.
                 $result = $result->withStaticResolvedTo($iterator_type->withIsNullable(false));
