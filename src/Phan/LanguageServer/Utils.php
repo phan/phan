@@ -55,7 +55,6 @@ class Utils
     /**
      * Transforms URI into an absolute file path
      *
-     * @param string $uri
      * @throws InvalidArgumentException
      */
     public static function uriToPath(string $uri): string

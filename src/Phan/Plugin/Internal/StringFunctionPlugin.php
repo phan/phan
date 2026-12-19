@@ -51,7 +51,6 @@ final class StringFunctionPlugin extends PluginV3 implements
     ];
 
     /**
-     * @param Node|string|float|int|null $arg
      * @return bool whether this is a string literal that lists characters, which is searched for a character:
      * `str_contains('0123456789', $character)`, `strpos('+-=', $operator)`, `strpos('abcdefABCDEF', $digit)`.
      *
@@ -115,7 +114,6 @@ final class StringFunctionPlugin extends PluginV3 implements
     ];
 
     /**
-     * @param Node|string|float|int|null $arg
      * @param bool $is_subject whether $arg is in the place of the text that is searched or matched
      * @return bool true if the expression is simple to look up.
      */

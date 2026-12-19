@@ -133,7 +133,6 @@ final class PossiblyStaticMethodPlugin extends PluginV3 implements
      * @param CodeBase $code_base
      * The code base in which the method exists
      *
-     * @param Node|int|string|float|null $node
      * @return bool - returns true if the node allows its method to be static
      */
     private static function nodeCanBeStatic(CodeBase $code_base, FunctionInterface $method, Node|float|int|null|string $node): bool

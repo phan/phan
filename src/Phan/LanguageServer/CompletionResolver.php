@@ -343,7 +343,6 @@ class CompletionResolver
     ];
 
     /**
-     * @param string $incomplete_constant_name
      * @param list<Node> $parent_node_list
      * @suppress PhanUnusedPrivateMethodParameter
      */
@@ -396,7 +395,6 @@ class CompletionResolver
     }
 
     /**
-     * @param string $incomplete_constant_name
      * @suppress PhanUnusedPrivateMethodParameter
      */
     private static function locateGlobalConstantCompletion(

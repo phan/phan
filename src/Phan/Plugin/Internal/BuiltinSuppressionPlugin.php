@@ -48,8 +48,6 @@ final class BuiltinSuppressionPlugin extends PluginV3 implements
      * 1. Phan's file and element-based suppressions did not suppress the issue
      * 2. Earlier plugins didn't suppress the issue.
      *
-     * @param CodeBase $code_base
-     *
      * @param string $issue_type
      * The type of issue to emit such as Issue::ParentlessClass
      *

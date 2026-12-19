@@ -34,7 +34,6 @@ class ASTHasher
     private static $node_hashes = null;
 
     /**
-     * @param Node|string|int|float|null $node
      * @return string a 16-byte binary key for the Node which is unlikely to overlap for ordinary code
      */
     public static function hash(Node|float|int|null|string $node): string

@@ -259,7 +259,6 @@ final class VariableTrackerElementVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @param associative-array<int, int> $id_set
      */
     private static function extractNodeIdSetInner(Node|float|int|null|string $node, array &$id_set): void

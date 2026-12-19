@@ -78,7 +78,6 @@ final class RelationReader
 
     /**
      * Returns true if $node is a literal: a string, a number, `true`, `false`, `null`, `Foo::class` (not `static::class`), or an array of them.
-     * @param Node|string|int|float|bool|null $node
      */
     public static function isLiteral(Node|string|int|float|bool|null $node): bool
     {

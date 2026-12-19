@@ -841,7 +841,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     /**
      * Check for redundant boolean type combinations in union types
      * @param list<Type> $types
-     * @param int $lineno
      */
     private function checkRedundantBoolCombinations(array $types, int $lineno): void
     {
@@ -1186,7 +1185,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @param bool $is_dead true if $node cannot run on any targeted PHP version (its issues are not reported)
      */
     private function unionTypeOfConditionalSide(Context $context, Node|string|int|float|null $node, bool $is_dead): UnionType
@@ -3013,7 +3011,6 @@ class UnionTypeVisitor extends AnalysisVisitor
      * (visitDim() would otherwise fall back to genericArrayElementTypes(), which includes the types of the unrelated fields of the shapes.)
      *
      * Returns null in other cases.
-     * @param int|string|float|bool|null $dim_value
      */
     private static function getElementTypeOfMissingShapeOffsetOfMixed(UnionType $union_type, bool|float|int|null|string $dim_value, CodeBase $code_base): ?UnionType
     {
@@ -5734,8 +5731,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param int|string|float|Node $node the node to fetch CallableType instances for.
      * @param bool $log_error whether or not to log errors while searching
      * @return list<FunctionInterface>
@@ -5792,7 +5787,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     /**
      * Fetch known classes for a place where a class name was provided as a string or string expression.
      * Warn if this is an invalid class name.
-     * @param \ast\Node|string|int|float $node
      * @param bool $log_error whether or not to log errors while searching
      * @return list<Clazz>
      */
@@ -5845,8 +5839,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param CodeBase $code_base
-     * @param Context $context
      * @param string|Node $node the node to fetch CallableType instances for.
      * @return list<FullyQualifiedFunctionLikeName>
      * @suppress PhanUnreferencedPublicMethod may be used in the future.
@@ -5994,9 +5986,6 @@ class UnionTypeVisitor extends AnalysisVisitor
         }
     }
 
-    /**
-     * @param \ast\Node|bool|float|int|null|string $method_name
-     */
     private function emitDeprecatedPartiallySupportedCallable(string $class_name, Node|bool|float|int|null|string $method_name): void
     {
         // Only emit this warning if targeting PHP 8.2+ (where this was deprecated)
@@ -6015,9 +6004,6 @@ class UnionTypeVisitor extends AnalysisVisitor
             \var_representation($method_name)
         );
     }
-    /**
-     * @param \ast\Node|bool|float|int|null|string $class_name
-     */
     private function emitDeprecatedPartiallySupportedCallableAlternateScope(Node|bool|float|int|null|string $class_name, string $method_name): void
     {
         // Only emit this warning if targeting PHP 8.2+ (where this was deprecated)
@@ -6032,9 +6018,6 @@ class UnionTypeVisitor extends AnalysisVisitor
         );
     }
 
-    /**
-     * @param \ast\Node|bool|float|int|null|string $method_name
-     */
     private function emitNonObjectContextInCallableIssue(string $class_name, Node|bool|float|int|null|string $method_name): void
     {
         if (!is_string($method_name)) {
@@ -6226,7 +6209,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param int|float|string|Node $node
      * @param bool $log_error whether or not to log errors while searching
      *
      * @return list<FullyQualifiedFunctionLikeName>
@@ -6335,7 +6317,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|bool|int|float|null $node
      * @param bool $log_error whether or not to log errors while searching
      * @return iterable<FunctionInterface>
      */
@@ -6433,7 +6414,6 @@ class UnionTypeVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|array|string|bool|float|int|null $node
      * @return ?string - One of the values for the LiteralStringType, or null
      */
     public static function anyStringLiteralForNode(

@@ -256,7 +256,6 @@ class PropertyHookAnalyzer
      * unless the issue type is suppressed on the property.
      *
      * @param int $lineno the line to use if $class itself declares the property. An issue for the property of a trait is reported for the class that uses it.
-     * @param int|string ...$args
      */
     private static function emitIssue(CodeBase $code_base, Clazz $class, Property $property, string $issue_type, int $lineno, int|string ...$args): void
     {

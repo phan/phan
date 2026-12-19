@@ -1367,7 +1367,6 @@ class ParseVisitor extends ScopeVisitor
     }
 
     /**
-     * @param Node|string|float|int|null $default_node
      * @param list<Attribute> $attributes
      */
     private function addProperty(Clazz $class, string $property_name, Node|float|int|null|string $default_node, UnionType $real_union_type, ?Comment\Parameter $variable, int $lineno, int $flags, ?string $doc_comment, Comment $property_comment, array $attributes, bool $from_parameter): ?Property
@@ -2462,7 +2461,6 @@ class ParseVisitor extends ScopeVisitor
     /**
      * Collects the functions and classes that are declared in $node, outside of the functions and classes in it.
      *
-     * @param Node|string|int|float|null $node
      * @param string $namespace the namespace of the declarations, in lowercase, without a leading backslash
      * @param bool $is_direct whether $node is only inside of statement lists and `if` statements.
      * A declaration in a loop, `try`, `switch` etc. is collected to be counted, but not to be marked as guarded.
@@ -3497,8 +3495,6 @@ class ParseVisitor extends ScopeVisitor
      * Check for enum property access in constant expressions (PHP 8.2+ feature).
      * Emits compatibility warning if targeting PHP < 8.2.
      * Emits error if the left-hand side is not an enum.
-     *
-     * @param Node|string|float|int|bool|null $node
      */
     private function checkEnumPropertyAccessInConstExpr(Node|bool|float|int|null|string $node): void
     {
@@ -3587,8 +3583,6 @@ class ParseVisitor extends ScopeVisitor
     /**
      * Check for closures, casts and first-class callables in constant expressions (PHP 8.5+ features).
      * Emits compatibility warnings if targeting PHP < 8.5.
-     *
-     * @param Node|string|float|int|bool|null $node
      */
     private function checkClosureInConstExpr(Node|bool|float|int|null|string $node): void
     {
@@ -3599,7 +3593,6 @@ class ParseVisitor extends ScopeVisitor
      * Emits the compatibility issues for the forms of a valid constant expression that need a newer PHP version than the target:
      * closures, casts and first-class callables (PHP 8.5+).
      *
-     * @param Node|string|float|int|bool|null $node
      * @internal
      */
     public static function emitCompatibilityIssuesForConstExpr(CodeBase $code_base, Context $context, Node|bool|float|int|null|string $node): void
@@ -3656,8 +3649,6 @@ class ParseVisitor extends ScopeVisitor
     /**
      * This is meant to avoid causing errors in Phan where Phan expects a constant to be found.
      *
-     * @param Node|string|float|int|bool|null $n
-     *
      * @return void - If this doesn't throw, then $n is a valid constant AST.
      *
      * @throws InvalidArgumentException if this is not allowed in a constant expression
@@ -3677,7 +3668,6 @@ class ParseVisitor extends ScopeVisitor
      * Finds the first node of $n that is not allowed in a constant expression, without the cost of throwing an exception
      * and describing the node (most of the expressions that isConstExpr() is called on are not constant expressions).
      *
-     * @param Node|string|float|int|bool|null $n
      * @param 1|2 $const_expr_context
      */
     private static function findNodeNotAllowedInConstExpr(Node|bool|float|int|null|string $n, int $const_expr_context): ?Node
@@ -3782,16 +3772,12 @@ class ParseVisitor extends ScopeVisitor
         return false;
     }
 
-    /**
-     * @param Node|string|float|int|bool|null $n
-     */
     private static function isNodeOfKind(Node|bool|float|int|null|string $n, int $kind): bool
     {
         return $n instanceof Node && $n->kind === $kind;
     }
 
     /**
-     * @param Node|string|float|int|bool|null $class_node
      * @return bool whether $class_node is a class name that can be used in a constant expression (not `static` or an expression)
      */
     private static function isClassNameAllowedInConstExpr(Node|bool|float|int|null|string $class_node): bool
@@ -3807,7 +3793,6 @@ class ParseVisitor extends ScopeVisitor
     }
 
     /**
-     * @param Node|string|float|int|bool|null $n
      * @return bool whether PHP evaluates $n to a value at compile time: a literal, or operators, arrays and offsets of literals
      * (e.g. `'str' . 'len'`, `['stdClass'][0]`), or `Name::class`.
      * Constants such as PHP_VERSION are not evaluated there.
@@ -3838,7 +3823,6 @@ class ParseVisitor extends ScopeVisitor
     }
 
     /**
-     * @param Node|string|float|int|bool|null $n
      * @param 1|2 $const_expr_context
      * @param string &$error_message $error_message @phan-output-reference
      * @return bool - If true, then $n is a valid constant AST.
@@ -3893,8 +3877,6 @@ class ParseVisitor extends ScopeVisitor
     /**
      * This is meant to tell Phan expects an expression not depending on the current scope (e.g. global, loop) to be found.
      *
-     * @param Node|string|float|int|bool|null $n
-     *
      * @return void - If this doesn't throw, then $n is a valid constant AST.
      *
      * @throws InvalidArgumentException if this is not allowed in a constant expression
@@ -3921,7 +3903,6 @@ class ParseVisitor extends ScopeVisitor
     }
 
     /**
-     * @param Node|string|float|int|bool|null $n
      * @return bool - If true, then the inferred type for $n does not depend on the current scope, but isn't necessarily constant (e.g. static method invocation in loop, global)
      */
     public static function isNonVariableExpr(Node|bool|float|int|null|string $n): bool

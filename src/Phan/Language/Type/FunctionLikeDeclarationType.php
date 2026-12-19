@@ -85,7 +85,6 @@ abstract class FunctionLikeDeclarationType extends Type implements FunctionInter
 
     /**
      * @param list<ClosureDeclarationParameter> $params
-     * @param UnionType $return_type
      */
     public function __construct(FileRef $file_ref, array $params, UnionType $return_type, bool $returns_reference, bool $is_nullable)
     {
@@ -464,7 +463,6 @@ abstract class FunctionLikeDeclarationType extends Type implements FunctionInter
     }
 
     /**
-     * @param CodeBase $code_base
      * @override
      */
     public function ensureScopeInitialized(CodeBase $code_base): void

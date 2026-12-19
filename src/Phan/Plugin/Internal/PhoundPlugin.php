@@ -224,8 +224,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
     ];
 
     /**
-     * @param CodeBase $code_base
-     * @param Context  $context
      * @throws Exception
      */
     public function __construct(CodeBase $code_base, Context $context) {
@@ -278,7 +276,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param  int    $bulk_insert_size
      * @throws Exception
      */
     private static function createCallsitesBulkInsertPreparedStatement(int $bulk_insert_size): SQLite3Stmt {
@@ -441,7 +438,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
     /**
      * Helper function to add class elements to the DB
      * @param  list<ClassElement> $elements
-     * @param  string       $type
      * @throws Exception
      */
     public function genericVisitClassElements(array $elements, string $type): void {
@@ -457,7 +453,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param  SQLite3Stmt $stmt
      * @throws Exception
      */
     private static function doCallsitesBulkWrite(SQLite3Stmt $stmt): void {
@@ -603,7 +598,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
      * Bind any 2 values to a row for both tables and relationship tables, just because they have the same
      * # of columns. if base tables diverge in # of columns from relationship tables, this breaks.
      * @param list<array{string,string}> &$nodes - cleared after inserting successfully
-     * @param SQLite3Stmt $stmt
      * @throws Exception
      */
     private static function doHierarchyBulkWrite(array &$nodes, SQLite3Stmt $stmt): void {
@@ -620,7 +614,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
     }
 
     /**
-     * @param SQLite3Stmt $stmt
      * @throws Exception
      */
     private static function execStatement(SQLite3Stmt $stmt): void {
@@ -1158,7 +1151,6 @@ final class PhoundVisitor extends PluginAwarePostAnalysisVisitor
     /**
      * Collect parameter data into rows array for bulk insertion.
      * @param list<array{string,int,string,string,int,int,int,?string}> &$rows
-     * @param string $fqsen
      * @param list<\Phan\Language\Element\Parameter> $parameters
      */
     private static function collectParameters(array &$rows, string $fqsen, array $parameters): void

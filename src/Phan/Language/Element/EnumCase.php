@@ -22,7 +22,6 @@ class EnumCase extends ClassConstant
 
     /**
      * If the enum case value exists and could be evaluated, this contains that value
-     * @param int|string|null $value
      */
     public function setEnumCaseValue(int|null|string $value): void
     {
@@ -32,7 +31,6 @@ class EnumCase extends ClassConstant
     /**
      * Gets the value for this enum case, if one existed AND could be evaluated.
      * @see ClassConstant::getNodeForValue() for checking if the enum case has a value
-     * @return int|string|null
      * @suppress PhanUnreferencedPublicMethod made available for plugins. Can also be computed from getNodeForValue.
      */
     public function getEnumCaseValue() : int|null|string

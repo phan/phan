@@ -28,7 +28,6 @@ class ComparisonCondition implements BinaryCondition
     /**
      * Assert that this condition applies to the variable $var (i.e. $var < $expr)
      *
-     * @param Node $var
      * @param Node|int|string|float $expr
      * @override
      */
@@ -69,9 +68,6 @@ class ComparisonCondition implements BinaryCondition
         return null;
     }
 
-    /**
-     * @param bool|int|float|string|null $value
-     */
     private function assertsPositiveNumber(bool|float|int|null|string $value): bool
     {
         if ($this->flags === ast\flags\BINARY_IS_GREATER) {
@@ -87,8 +83,6 @@ class ComparisonCondition implements BinaryCondition
      * would only return true of that integer were 0.
      *
      * (e.g. to check if count($arr) implies $arr is the empty array)
-     *
-     * @param bool|int|float|string|null $value
      */
     private function assertsZeroOrLess(bool|float|int|null|string $value): bool
     {

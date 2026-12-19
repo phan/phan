@@ -26,7 +26,6 @@ class NotHasTypeCondition implements BinaryCondition
     /**
      * Assert that this condition applies to the variable $var (i.e. $var does not have type $union_type)
      *
-     * @param Node $var
      * @param Node|int|string|float $expr @unused-param
      * @override
      */

@@ -110,8 +110,6 @@ class Variable extends UnaddressableTypedElement implements TypedElementInterfac
      * @param Context $context
      * The context in which the variable is found
      *
-     * @param CodeBase $code_base
-     *
      * @return Variable
      * A variable begotten from a node
      *

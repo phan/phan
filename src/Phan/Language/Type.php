@@ -927,7 +927,6 @@ class Type implements Stringable
 
     /**
      * Get a type for the given object
-     * @param mixed $object
      * @throws AssertionError if the type was unexpected
      * @phan-side-effect-free
      */
@@ -959,7 +958,6 @@ class Type implements Stringable
     /**
      * Get a type for the given object.
      * If $object is an array, return an ArrayShapeType (with nested fields) instead of an ArrayType
-     * @param mixed $object
      * @throws AssertionError if the type was unexpected
      * @phan-side-effect-free
      */
@@ -1003,10 +1001,6 @@ class Type implements Stringable
      * false
      *
      * @param int $source Type::FROM_*
-     *
-     * @param ?CodeBase $code_base
-     *
-     * @param ?Context $context
      *
      * @param list<UnionType> $template_parameter_type_list used for static, etc. @phan-mandatory-param
      *
@@ -1746,9 +1740,7 @@ class Type implements Stringable
     }
 
     /**
-     * @param bool $is_closure_type
      * @param list<string> $shape_components
-     * @param bool $is_nullable
      * @throws AssertionError if creating a closure/callable from the arguments failed
      */
     private static function fromFullyQualifiedFunctionLike(
@@ -1777,7 +1769,6 @@ class Type implements Stringable
     }
     /**
      * @param list<UnionType> $template_parameter_type_list
-     * @param bool $is_nullable
      */
     private static function parseGenericArrayTypeFromTemplateParameterList(
         array $template_parameter_type_list,
@@ -1840,7 +1831,6 @@ class Type implements Stringable
 
     /**
      * @param list<UnionType> $template_parameter_type_list
-     * @param bool $is_nullable
      */
     private static function parseListTypeFromTemplateParameterList(
         array $template_parameter_type_list,
@@ -1896,7 +1886,6 @@ class Type implements Stringable
 
     /**
      * @param list<UnionType> $template_parameter_type_list
-     * @param bool $is_nullable
      */
     private static function parseGenericIterableTypeFromTemplateParameterList(
         array $template_parameter_type_list,
@@ -1916,7 +1905,6 @@ class Type implements Stringable
 
     /**
      * @param list<UnionType> $template_parameter_type_list
-     * @param bool $is_nullable
      */
     private static function parseIntersectionTypeFromTemplateParameterList(
         array $template_parameter_type_list,
@@ -1931,7 +1919,6 @@ class Type implements Stringable
 
     /**
      * @param list<UnionType> $template_parameter_type_list
-     * @param bool $is_nullable
      */
     private static function parseClassStringTypeFromTemplateParameterList(
         array $template_parameter_type_list,
@@ -2371,11 +2358,7 @@ class Type implements Stringable
     }
 
     /**
-     * @param bool $is_closure_type
      * @param list<string> $shape_components
-     * @param Context $context
-     * @param int $source
-     * @param bool $is_nullable
      * @throws AssertionError if the components were somehow invalid
      */
     private static function fromFunctionLikeInContext(
@@ -2403,8 +2386,6 @@ class Type implements Stringable
 
     /**
      * @param array<string|int,string> $shape_components Maps field keys (integers or strings) to the corresponding type representations
-     * @param Context $context
-     * @param int $source
      * @param ?CodeBase $code_base for resolving 'parent'
      * @return array<string|int,UnionType> The types for the representations of types, in the given $context
      */
@@ -2445,8 +2426,6 @@ class Type implements Stringable
 
     /**
      * @param list<string> $param_components Maps field keys (integers or strings) to the corresponding type representations
-     * @param Context $context
-     * @param int $source
      * @return list<ClosureDeclarationParameter> The representations of parameters of the closure, in the given $context
      *
      * @see Comment::magicParamFromMagicMethodParamString() - This is similar but has minor differences, such as references
@@ -3887,7 +3866,6 @@ class Type implements Stringable
 
     /**
      * @param Type[] $target_type_set 1 or more types
-     * @param CodeBase $code_base
      * @return bool
      * True if this Type can be cast to the given set of types cleanly.
      * This is overridden by ArrayShapeType to allow array{a:string,b:stdClass} to cast to string[]|stdClass[]
@@ -5041,9 +5019,6 @@ class Type implements Stringable
 
     /**
      * Perform the binary operation corresponding to $flags on $a OP $b
-     * @param array|int|string|float|bool|null $a
-     * @param int|string|float|bool|null $b
-     * @param int $flags
      * @internal
      * @phan-side-effect-free
      */

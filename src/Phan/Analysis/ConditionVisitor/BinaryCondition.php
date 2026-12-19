@@ -16,7 +16,6 @@ interface BinaryCondition
     /**
      * Assert that this condition applies to the variable $var (i.e. $var OPERATION $expr)
      *
-     * @param Node $var
      * @param Node|int|string|float $expr
      */
     public function analyzeVar(ConditionVisitorInterface $visitor, Node $var, $expr): Context;

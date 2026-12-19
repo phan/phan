@@ -90,8 +90,6 @@ class Analysis
      * @param string $file_path
      * The full path to a file we'd like to parse
      *
-     * @param bool $suppress_parse_errors
-     *
      * @param ?string $override_contents
      * If this is not null, this function will act as if $file_path's contents
      * were $override_contents

@@ -282,7 +282,6 @@ class Clazz extends AddressableElement
      * @param FullyQualifiedClassName $fqsen
      * A fully qualified name for this class
      *
-     * @param Type|null $parent_type
      * @param list<FullyQualifiedClassName> $interface_fqsen_list
      * @param list<FullyQualifiedClassName> $trait_fqsen_list
      */
@@ -1002,8 +1001,6 @@ class Clazz extends AddressableElement
      * A possibly defined type used to define template
      * parameter types when importing the property
      *
-     * @param bool $from_trait
-     *
      * @param bool $replace_copy
      * If true, $property (a copy for a `@mixin` of this class) replaces an existing copy for `@mixin` or `@require-*`
      * that this class inherited.
@@ -1220,7 +1217,6 @@ class Clazz extends AddressableElement
 
     /**
      * @param array<string,CommentProperty> $magic_property_map mapping from property name to property
-     * @param CodeBase $code_base
      * @return bool whether or not we defined the magic property map
      */
     public function setMagicPropertyMap(
@@ -1263,7 +1259,6 @@ class Clazz extends AddressableElement
 
     /**
      * @param array<string,\Phan\Language\Element\Comment\Method> $magic_method_map mapping from method name to this.
-     * @param CodeBase $code_base
      * @return bool whether or not we defined the magic method map
      */
     public function setMagicMethodMap(
@@ -1909,9 +1904,6 @@ class Clazz extends AddressableElement
         return null;
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function getPropName(Node|float|int|null|string $node): ?string
     {
         if (!$node instanceof Node) {
@@ -4671,9 +4663,6 @@ class Clazz extends AddressableElement
     }
 
     /**
-     * @param CodeBase $code_base
-     * @param Clazz $class
-     * @param TraitAdaptations $trait_adaptations
      * @param Option<Type> $type_option
      * A possibly defined ancestor type used to define template
      * parameter types when importing ancestor properties and

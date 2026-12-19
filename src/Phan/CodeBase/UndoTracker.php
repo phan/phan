@@ -202,7 +202,6 @@ class UndoTracker
 
     /**
      * @param CodeBase $code_base - code base owning this tracker
-     * @param string $file_path
      * @return bool - true if the file existed
      */
     public function beforeReplaceFileContents(CodeBase $code_base, string $file_path): bool

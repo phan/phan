@@ -101,7 +101,6 @@ class Func extends AddressableElement implements FunctionInterface
      * If a Closure overrides the scope(class) it will be executed in (via doc comment)
      * then return a context with the new scope instead.
      *
-     * @param CodeBase $code_base
      * @param Context $context - The outer context in which the closure was declared.
      *                           Either this (or a new context for the other class) will be returned.
      * @return ?FullyQualifiedClassName
@@ -161,8 +160,6 @@ class Func extends AddressableElement implements FunctionInterface
     /**
      * @param Context $context
      * The context in which the node appears
-     *
-     * @param CodeBase $code_base
      *
      * @param Node $node
      * An AST node representing a function

@@ -54,7 +54,6 @@ class Position
     /**
      * Returns the offset of the position in a string
      *
-     * @param string $content
      * @suppress PhanUnreferencedPublicMethod
      */
     public function toOffset(string $content): int

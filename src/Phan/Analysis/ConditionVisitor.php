@@ -1583,9 +1583,6 @@ class ConditionVisitor extends KindVisitorImplementation implements ConditionVis
         return false;
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function isFalseLiteral(Node|string|int|float|null $node): bool
     {
         if (!$node instanceof Node || $node->kind !== ast\AST_CONST) {

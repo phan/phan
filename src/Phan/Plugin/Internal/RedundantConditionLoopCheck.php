@@ -20,7 +20,6 @@ use function is_string;
 class RedundantConditionLoopCheck
 {
     /**
-     * @param Node|int|float|string|null $cond_node
      * @return associative-array<int|string,bool>
      *
      * Maps varName to a boolean
@@ -103,7 +102,6 @@ class RedundantConditionLoopCheck
 
     /**
      * Extract the directions in which this for loop increments variables
-     * @param Node|int|string|float|null $cond_node
      * @return associative-array<int|string,bool>
      */
     public static function extractIncrementDirections(CodeBase $code_base, Context $context, Node|float|int|null|string $cond_node): array
@@ -188,7 +186,6 @@ class RedundantConditionLoopCheck
     }
 
     /**
-     * @param Node|string|int|float|null $expr
      * @return associative-array<int|string,bool>
      */
     private static function extractIncrementDirectionForAssignOp(CodeBase $code_base, Context $context, string $var_name, Node|float|int|null|string $expr, bool $is_subtraction): array

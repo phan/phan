@@ -200,10 +200,6 @@ class Manifest
     /**
      * Update file metadata
      *
-     * @param string $file_path
-     * @param string $hash
-     * @param int $size
-     * @param int $mtime
      * @param array{declares:list<string>,extends:list<string>,implements:list<string>} $dependencies
      */
     public function updateFile(

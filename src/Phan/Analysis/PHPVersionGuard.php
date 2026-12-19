@@ -125,10 +125,6 @@ final class PHPVersionGuard
         }
     }
 
-    /**
-     * @param Node|string|int|float|null $left
-     * @param Node|string|int|float|null $right
-     */
     private static function evaluateComparison(CodeBase $code_base, Context $context, int $flags, Node|string|int|float|null $left, Node|string|int|float|null $right): ?bool
     {
         // Put the value being checked on the left and the integer on the right.
@@ -160,9 +156,6 @@ final class PHPVersionGuard
         return self::decide($possible, self::satisfyingComparisons($flags));
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function integerLiteral(Node|string|int|float|null $node): ?int
     {
         if (is_int($node)) {
@@ -456,9 +449,6 @@ final class PHPVersionGuard
         return null;
     }
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function isPHPVersionConstant(CodeBase $code_base, Context $context, Node|string|int|float|null $node): bool
     {
         if (!$node instanceof Node || $node->kind !== ast\AST_CONST) {

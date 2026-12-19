@@ -671,8 +671,6 @@ class Method extends ClassElement implements FunctionInterface
      * @param Context $context
      * The context in which the node appears
      *
-     * @param CodeBase $code_base
-     *
      * @param Node $node
      * An AST node representing a method
      *

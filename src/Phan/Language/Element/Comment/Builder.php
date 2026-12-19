@@ -3448,8 +3448,6 @@ final class Builder
      *
      * @param list<int|string|FQSEN|UnionType|Type> $parameters
      * Template parameters for the issue's error message
-     *
-     * @param ?Suggestion $suggestion
      */
     protected function emitIssueWithSuggestion(
         string $issue_type,

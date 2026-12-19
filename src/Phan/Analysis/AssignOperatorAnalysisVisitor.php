@@ -299,7 +299,6 @@ class AssignOperatorAnalysisVisitor extends FlagVisitorImplementation
     }
 
     /**
-     * @param Node $node
      * @param Closure(UnionType):UnionType $get_type
      */
     private function updateTargetWithType(Node $node, Closure $get_type): Context

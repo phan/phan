@@ -45,7 +45,6 @@ final class FilteringPrinter implements BufferedPrinterInterface
     }
 
     /**
-     * @param IssueInstance $instance
      * @override
      */
     public function print(IssueInstance $instance): void
@@ -58,7 +57,6 @@ final class FilteringPrinter implements BufferedPrinterInterface
     }
 
     /**
-     * @param OutputInterface $output
      * @override
      */
     public function configureOutput(OutputInterface $output): void

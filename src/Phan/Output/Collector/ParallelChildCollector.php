@@ -77,7 +77,6 @@ class ParallelChildCollector implements IssueCollectorInterface
 
     /**
      * Collect issue
-     * @param IssueInstance $issue
      * @throws AssertionError if the message failed to be sent to the parent process
      */
     public function collectIssue(IssueInstance $issue): void

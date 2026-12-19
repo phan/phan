@@ -1477,9 +1477,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
      * Returns true for `for ($i = 0; $i < 4; ...)`: the only init expression assigns a number literal to a variable,
      * and the only condition compares that variable with a number literal, which is true for the initial value.
      * The body of such a loop runs at least once.
-     *
-     * @param Node|string|int|float|null $init_node
-     * @param Node|string|int|float|null $condition_node
      */
     private static function isForConditionInitiallyTrue(Node|float|int|null|string $init_node, Node|float|int|null|string $condition_node): bool
     {
@@ -1561,7 +1558,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $loop_expr
      * @return array<string,bool>
      */
     private function collectLoopCounterVariableNames(Node|float|int|null|string $loop_expr): array
@@ -1603,7 +1599,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @return list<string>
      */
     private function extractLoopVarName(Node|float|int|null|string $node): array
@@ -2964,7 +2959,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     /**
      * @param ?Closure(Context, mixed): Context $match_variable_condition
      * @param ?Closure(Context, mixed): Context $match_variable_negated_condition
-     * @param Node|int|string|float $match_cond_node
      * @param ?UnionType $cond_type for impossible condition detection
      * @return array{0: Context, 1: Context} new values of [$child_context, $fallthrough_context]
      */
@@ -4106,7 +4100,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
 
     /**
      * @param list<Node> $catch_nodes
-     * @param Context $context
      */
     private function checkUnreachableCatch(array $catch_nodes, Context $context): void
     {

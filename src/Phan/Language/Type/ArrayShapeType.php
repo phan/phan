@@ -585,7 +585,6 @@ final class ArrayShapeType extends ArrayType implements GenericArrayInterface
 
     /**
      * @param array<string|int,UnionType|AnnotatedUnionType> $field_types
-     * @param bool $is_nullable
      * @return ArrayShapeType
      * TODO: deduplicate
      */

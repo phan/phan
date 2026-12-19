@@ -33,7 +33,6 @@ final class StdClassShapeType extends Type
 
     /**
      * @param array<string,UnionType|AnnotatedUnionType> $field_types
-     * @param bool $is_nullable
      */
     protected function __construct(array $field_types, bool $is_nullable)
     {

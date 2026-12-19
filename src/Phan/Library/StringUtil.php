@@ -15,8 +15,6 @@ class StringUtil
      * Encode a scalar value in a compact, unambiguous representation for emitted issues.
      * The encoder used by encodeValue may change.
      * This aims to fit on a single line.
-     *
-     * @param string|int|float|bool|null $value
      */
     public static function encodeValue(bool|float|int|null|string $value): string
     {

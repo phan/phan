@@ -401,9 +401,6 @@ class DuplicateArrayKeyVisitor extends PluginAwarePostAnalysisVisitor
         }
     }
 
-    /**
-     * @param int|string|float|bool|null $key
-     */
     private function warnAboutDuplicateArrayKey(Node $entry, bool|float|int|null|string $key, Node $old_entry): void
     {
         if (is_string($key) && strncmp($key, self::HASH_PREFIX, strlen(self::HASH_PREFIX)) === 0) {

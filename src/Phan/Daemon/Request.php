@@ -526,9 +526,7 @@ class Request
         return $new_file_mapping_contents;
     }
     /**
-     * @param CodeBase $code_base
      * @param \Closure $file_path_lister lists all files that will be parsed by Phan
-     * @param Responder $responder
      * @return ?Request - non-null if this is a worker process with work to do. null if request failed or this is the master.
      */
     public static function accept(CodeBase $code_base, Closure $file_path_lister, Responder $responder, bool $fork): ?Request

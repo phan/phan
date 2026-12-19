@@ -70,7 +70,6 @@ class RedundantCondition
     /**
      * Emit an issue. If this is in a loop, defer the check until more is known about possible types of the variable in the loop.
      *
-     * @param Node|int|string|float $node
      * @param list<mixed> $issue_args
      * @param Closure(UnionType):bool $is_still_issue
      */
@@ -118,7 +117,6 @@ class RedundantCondition
      * Returns a closure to fetch the type of an expression that depends on the variables in this loop scope.
      * Currently only supports regular variables
      *
-     * @param Node|string|int|float|null $node
      * @return ?Closure(Context):(?UnionType) A closure to fetch the type, or null if the inferred type isn't expected to vary.
      * @internal
      */
