@@ -71,7 +71,6 @@ class PhanAnnotationAdder
 
     /**
      * @param array<mixed,?(Node|string|float|int)> $children (should all be Nodes or null)
-     * @param int $bit_set
      */
     private static function markArrayElements(array $children, int $bit_set): void
     {
@@ -83,7 +82,6 @@ class PhanAnnotationAdder
     }
 
     /**
-     * @param Node $node
      * @param int $bit_set the bits to add to the flags
      */
     private static function markNode(Node $node, int $bit_set): void
@@ -129,9 +127,6 @@ class PhanAnnotationAdder
 
     private static function initInner(): void
     {
-        /**
-         * @param Node $node
-         */
         $binary_op_handler = static function (Node $node): void {
             if ($node->flags === flags\BINARY_COALESCE) {
                 $inner_node = $node->children['left'];
@@ -152,7 +147,6 @@ class PhanAnnotationAdder
             }
         };
         /**
-         * @param Node $node
          * @return void
          */
         $initializes_handler = static function (Node $node): void {
@@ -162,7 +156,6 @@ class PhanAnnotationAdder
             }
         };
         /**
-         * @param Node $node
          * @return void
          */
         $dim_handler = static function (Node $node): void {
@@ -177,7 +170,6 @@ class PhanAnnotationAdder
         $prop_handler = $dim_handler;
 
         /**
-         * @param Node $node
          * @return void
          */
         $ignore_nullable_and_undef_handler = static function (Node $node): void {
@@ -207,7 +199,6 @@ class PhanAnnotationAdder
             }
         };
         /**
-         * @param Node $node
          * @return void
          */
         $ast_array_elem_handler = static function (Node $node): void {
@@ -248,7 +239,7 @@ class PhanAnnotationAdder
     }
 
     /**
-     * @param Node|array|int|string|float|bool|null $node
+     * Adds the annotations to $node and all of its descendants.
      */
     public static function applyFull(Node|array|bool|float|int|null|string $node): void
     {
@@ -271,9 +262,6 @@ class PhanAnnotationAdder
         ast\AST_ARROW_FUNC,
     ];
 
-    /**
-     * @param Node|string|int|float|null $node
-     */
     private static function applyToScopeInner(Node|float|int|null|string $node): void
     {
         if ($node instanceof Node) {

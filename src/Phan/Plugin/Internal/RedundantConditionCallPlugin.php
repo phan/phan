@@ -49,7 +49,6 @@ final class RedundantConditionCallPlugin extends PluginV3 implements
     {
         /**
          * @param Closure(UnionType):int $checker returns _IS_IMPOSSIBLE/_IS_REDUNDANT/_IS_REASONABLE_CONDITION
-         * @param string $expected_type
          * @return Closure(CodeBase, Context, FunctionInterface, list<mixed>, ?Node):void
          */
         $make_first_arg_checker = static function (Closure $checker, string $expected_type, bool $fail_early_on_non_empty_mixed = true): Closure {
@@ -112,7 +111,6 @@ final class RedundantConditionCallPlugin extends PluginV3 implements
         };
         /**
          * @param Closure(UnionType, CodeBase):int $checker returns _IS_IMPOSSIBLE/_IS_REDUNDANT/_IS_REASONABLE_CONDITION
-         * @param string $expected_type
          * @return Closure(CodeBase, Context, FunctionInterface, list<mixed>, ?Node):void
          */
         $make_codebase_aware_first_arg_checker = static function (Closure $checker, string $expected_type) use ($make_first_arg_checker): Closure {
@@ -129,7 +127,6 @@ final class RedundantConditionCallPlugin extends PluginV3 implements
         };
         /**
          * @param Closure(UnionType, CodeBase, Context):int $checker returns _IS_IMPOSSIBLE/_IS_REDUNDANT/_IS_REASONABLE_CONDITION
-         * @param string $expected_type
          * @return Closure(CodeBase, Context, FunctionInterface, list<mixed>, ?Node):void
          */
         $make_context_aware_first_arg_checker = static function (Closure $checker, string $expected_type) use ($make_first_arg_checker): Closure {

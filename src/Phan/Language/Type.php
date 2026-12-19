@@ -979,9 +979,6 @@ class Type implements Stringable
     {
         return ArrayShapeType::fromFieldTypes(
             \array_map(
-                /**
-                 * @param mixed $value
-                 */
                 static function (mixed $value): UnionType {
                     // TODO: Look into how this is used and add real equivalent?
                     return self::fromObjectExtended($value)->asPHPDocUnionType();

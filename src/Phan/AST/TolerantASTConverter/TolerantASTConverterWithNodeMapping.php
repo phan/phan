@@ -353,7 +353,6 @@ final class TolerantASTConverterWithNodeMapping extends TolerantASTConverter
             // This is worked around by copying and pasting the parent implementation
             $callback_map = static::initHandleMap();
             /**
-             * @param PhpParser\Node|Token $n
              * @throws InvalidArgumentException for invalid token classes
              */
             $fallback_closure = static function (\Microsoft\PhpParser\Node|Token $n, int $unused_start_line): ast\Node {
@@ -388,7 +387,6 @@ final class TolerantASTConverterWithNodeMapping extends TolerantASTConverter
             // This is worked around by copying and pasting the parent implementation
             $callback_map = static::initHandleMap();
             /**
-             * @param PhpParser\Node|Token $n
              * @throws InvalidArgumentException for invalid token classes
              */
             $fallback_closure = static function (\Microsoft\PhpParser\Node|Token $n, int $unused_start_line): ast\Node {

@@ -911,7 +911,6 @@ class UnionType implements Serializable, Stringable
         $alternate_id = 0;
 
         /**
-         * @param string|null $type_name
          * @return UnionType|null
          */
         $get_for_global_context = static function (?string $type_name): ?UnionType {

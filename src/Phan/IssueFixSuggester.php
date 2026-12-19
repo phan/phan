@@ -59,9 +59,6 @@ class IssueFixSuggester
      */
     public static function createFQSENFilterFromClassFilter(CodeBase $code_base, Closure $class_closure): Closure
     {
-        /**
-         * @param FullyQualifiedClassName $alternate_fqsen
-         */
         return static function (FullyQualifiedClassName $alternate_fqsen) use ($code_base, $class_closure): bool {
             if (!$code_base->hasClassWithFQSEN($alternate_fqsen)) {
                 return false;
@@ -128,9 +125,6 @@ class IssueFixSuggester
             return null;
         }
 
-        /**
-         * @param string|FullyQualifiedFunctionName|FullyQualifiedClassName $fqsen
-         */
         $generate_type_representation = static function (FullyQualifiedClassName|FullyQualifiedFunctionName|string $fqsen): string {
             if ($fqsen instanceof FullyQualifiedClassName) {
                 return "new $fqsen()";
@@ -182,9 +176,6 @@ class IssueFixSuggester
             return null;
         }
 
-        /**
-         * @param FullyQualifiedClassName|string $fqsen
-         */
         $generate_type_representation = static function (FullyQualifiedClassName|string $fqsen) use ($code_base): string {
             if (is_string($fqsen)) {
                 return $fqsen;  // Not a class name, e.g. 'int', 'callable', etc.

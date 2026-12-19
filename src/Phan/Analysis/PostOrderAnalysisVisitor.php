@@ -5206,7 +5206,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @return ?Node the static property (a node of kind ast\AST_STATIC_PROP) if $node is one or is reached from one
      * through properties and offsets (`self::$a->b`, `self::$a['k']->b`), as getNameOfThisPropertyRoot() for `$this`
      */

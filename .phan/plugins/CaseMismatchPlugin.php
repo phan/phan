@@ -58,9 +58,6 @@ class CaseMismatchPlugin extends PluginV3 implements PostAnalyzeNodeCapability, 
      */
     public function getAnalyzeCallableArgumentClosure(CodeBase $code_base): \Closure
     {
-        /**
-         * @param Node|int|string|float $arg_node
-         */
         return static function (
             CodeBase $code_base,
             Context $context,

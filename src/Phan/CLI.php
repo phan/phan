@@ -2603,7 +2603,7 @@ EOB
             }
 
             $exclude_file_regex = Config::getValue('exclude_file_regex');
-            $filter_folder_or_file = /** @param mixed $unused_key */ static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex): bool {
+            $filter_folder_or_file = static function (SplFileInfo $file_info, mixed $unused_key, \RecursiveIterator $iterator) use ($file_extensions, $exclude_file_regex): bool {
                 try {
                     if (\in_array($file_info->getBaseName(), ['.', '..'], true)) {
                         // Exclude '.' and '..'

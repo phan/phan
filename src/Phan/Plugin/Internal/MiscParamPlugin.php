@@ -723,7 +723,6 @@ final class MiscParamPlugin extends PluginV3 implements
         };
 
         /**
-         * @param Node|int|string|float|null $node
          * @return ?Variable the variable
          */
         $get_variable = static function (

@@ -2854,9 +2854,6 @@ trait FunctionTrait
     private static function computeArgumentUnionTypes(CodeBase $code_base, Context $context, array $args): array
     {
         return \array_map(
-            /**
-             * @param mixed $node
-             */
             static function (mixed $node) use ($code_base, $context): UnionType {
                 if ($node instanceof UnionType) {
                     return $node;

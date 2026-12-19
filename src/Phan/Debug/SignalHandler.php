@@ -27,9 +27,6 @@ class SignalHandler
         }
         // https://wiki.php.net/rfc/async_signals allows handling OS signals without explicitly calling pcntl_dispatch everywhere.
         \pcntl_async_signals(true);
-        /**
-         * @param mixed $unused_signinfo
-         */
         $handler = static function (int $signo, mixed $unused_signinfo): void {
             $trace = \debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS);
             if ($signo === \SIGINT) {
