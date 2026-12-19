@@ -4400,8 +4400,9 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     {
         $context = $func->getContext();
         $file = $context->getFile();
-        // (See collectStaticPropertyWritesOfFile() for the keys)
-        $key = $func->isClosure() ? $func->getFQSEN()->getName() : $context->getLineNumberStart() . ':' . \strtolower($func->getName());
+        // (See collectStaticPropertyWritesOfFile() for the keys. Func::fromNode() names a closure or arrow function `{closure}`:
+        // isClosure() is also true for a function named e.g. `closure_load()`)
+        $key = $func->getName() === '{closure}' ? $func->getFQSEN()->getName() : $context->getLineNumberStart() . ':' . \strtolower($func->getName());
         $entry = self::$static_property_writes_of_file[$file] ?? null;
         if ($entry === null || !$entry[1]) {
             return $this->getStaticPropertyWritesInFileParsedAgain($file, $key);

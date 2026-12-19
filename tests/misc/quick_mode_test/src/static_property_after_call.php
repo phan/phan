@@ -138,3 +138,26 @@ final class Holder extends HolderBase {
         self::$label = null;
     }
 }
+
+// A function whose name starts with `closure_` is not a closure: it is found by its line and name, as other functions are.
+function closure_setItemId(): void {
+    Holder::$item->id = 'y';
+}
+
+function closure_clearItemId(): void {
+    Holder::$item->id = null;
+}
+
+final class OtherHolder extends HolderBase {
+    public static function staleNullFromFunctionNamedLikeClosure(): void {
+        self::$item->id = null;
+        closure_setItemId();
+        takesString(self::$item->id);
+    }
+
+    public static function functionNamedLikeClosure(): void {
+        self::$item->id = 'x';
+        closure_clearItemId();
+        takesString(self::$item->id);
+    }
+}
