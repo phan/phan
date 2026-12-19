@@ -340,3 +340,34 @@ function stringOrObjectToCallable(string|object $x): int {
     $x();
     return 0;
 }
+
+/** @psalm-assert callable|iterable<\stdClass> $value */
+function assertCallableOrAllStdClass(mixed $value): void {}
+
+// When the callable subtypes are not used and all that is left comes from the object rule, the asserted `callable` is kept.
+// Without it, a \Countable that is not a string would not be accepted as a callable.
+function stringOrCountableToCallableOrIterable(string|\Countable $x): void {
+    assertCallableOrAllStdClass($x);
+    '@phan-debug-var $x';
+    if (!\is_string($x)) {
+        takesCallable($x);
+    }
+}
+
+// The `callable` is kept only where nothing else relates to the asserted type: the \Closure is a callable, so nothing is added for the \Countable
+// and its use as a callable is reported, as it is for a plain `callable` assertion.
+function closureOrCountableToCallableOrIterable(\Closure|\Countable $x): void {
+    assertCallableOrAllStdClass($x);
+    '@phan-debug-var $x';
+    if (!($x instanceof \Closure)) {
+        takesCallable($x);
+    }
+}
+
+// Neither a float nor an array with string keys can be callable: no `callable` is added.
+/** @param float|array<string,int> $x */
+function nothingCallableToCallableOrIterable(float|array $x): void {
+    assertCallableOrAllStdClass($x);
+    '@phan-debug-var $x';
+    takesCallable($x);
+}

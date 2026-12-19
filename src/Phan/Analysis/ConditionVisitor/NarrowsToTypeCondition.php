@@ -84,6 +84,8 @@ class NarrowsToTypeCondition extends HasTypeCondition
      * - For a `callable` in $asserted_type: its callable subtype (`callable-string` for `string`), if every part of $old_type that gets here has one.
      *   Otherwise this gives nothing for any part: a part without a callable subtype (`int`, `\Countable`) would be missing from the type
      *   while it is still in the real type, and a later check such as `is_string()` would bring it back.
+     *   But if all that is left comes from the array rule above and the object rule below, and a part can be callable (`string` or `\Countable`, not `int`),
+     *   the asserted `callable` is kept: without these rules, $asserted_type would be returned as a whole.
      * - For an `iterable` or `iterable<K,V>` in $asserted_type, if $old_type has a real type: the intersection of an object with `\Traversable` or `\Traversable<K,V>`
      *   (a declared `\Countable` becomes a `\Countable&\Traversable<K,V>`), unless the object is of a final class that is not a `\Traversable`.
      *
@@ -112,7 +114,11 @@ class NarrowsToTypeCondition extends HasTypeCondition
         $new_type_set = [];
         // The callable subtypes of the parts of $old_type, used only if every part that is narrowed to `callable` has one
         $callable_type_set = [];
+        $asserted_callable_type_set = [];
         $has_part_without_callable_type = false;
+        $has_possibly_callable_part_without_callable_type = false;
+        // The number of types in $new_type_set that come from the array and object rules below
+        $narrowed_type_count = 0;
         foreach ($old_type->getTypeSet() as $type) {
             if ($type instanceof NullType) {
                 if ($allows_null) {
@@ -146,27 +152,39 @@ class NarrowsToTypeCondition extends HasTypeCondition
                     // An array of the same kind with the asserted element type, e.g. `list<\stdClass>` for `list<mixed>` and `iterable<\stdClass>`
                     foreach (self::combineArrayTypes($code_base, $context, $type, $asserted) as $combined) {
                         $new_type_set[] = $combined;
+                        $narrowed_type_count++;
                     }
                 } elseif ($asserted instanceof CallableType) {
                     // The values of this type that are callable, e.g. `callable-string` for `string`. These are used only if every part
                     // that gets here has such a type: a part without one (`int`, `\Countable`) would be left out of the type but not out of the real type,
                     // and a check such as `is_string()` would bring it back.
+                    if (!\in_array($asserted, $asserted_callable_type_set, true)) {
+                        $asserted_callable_type_set[] = $asserted;
+                    }
                     $callable_type = $type->asCallableType($code_base);
                     if ($callable_type) {
                         $callable_type_set[] = $callable_type;
                     } else {
                         $has_part_without_callable_type = true;
+                        // (a `\Countable` can be callable, an `int` cannot)
+                        if (!$type->isDefiniteNonCallableType($code_base)) {
+                            $has_possibly_callable_part_without_callable_type = true;
+                        }
                     }
                 } elseif ($old_real_type_set && $type->isObject() && $asserted instanceof IterableType && !($asserted instanceof ArrayType) && $type->isPossiblyIterable($code_base)) {
                     // An object can be a `\Traversable` without its declared type saying so, unless its class is final and is not one.
                     // It is then of both types. `\Traversable<\stdClass>` is the object type of `iterable<\stdClass>`: `\Countable&\Traversable<\stdClass>`
                     // has the methods of `\Countable`, is accepted by `foreach` and by `\Traversable` parameters, and has the asserted element type.
                     $new_type_set[] = IntersectionType::createFromTypes([$type, $asserted->asObjectType() ?? $asserted], $code_base, $context);
+                    $narrowed_type_count++;
                 }
             }
         }
         if (!$has_part_without_callable_type) {
             $new_type_set = \array_merge($new_type_set, $callable_type_set);
+        } elseif ($new_type_set && \count($new_type_set) === $narrowed_type_count && ($callable_type_set || $has_possibly_callable_part_without_callable_type)) {
+            // If all that is left comes from the array and object rules, $asserted_type would be returned as a whole without them: its `callable` is kept.
+            $new_type_set = \array_merge($new_type_set, $asserted_callable_type_set);
         }
         if (!$new_type_set) {
             if ($old_real_type_set && $asserted_type->isStrictSubtypeOf($code_base, UnionType::of($old_real_type_set))) {

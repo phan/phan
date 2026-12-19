@@ -38,3 +38,8 @@
 %s:316 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable
 %s:326 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable
 %s:335 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type callable-object|callable-string(real=object|string)
+%s:350 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Countable&\Traversable<\stdClass>)|callable(real=\Countable|string)
+%s:360 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type (\Countable&\Traversable<\stdClass>)|\Closure(real=\Closure|\Countable)
+%s:363 PhanTypeMismatchArgument Argument 1 ($c) is $x of type \Countable&\Traversable<\stdClass> but \NS6249\takesCallable() takes callable defined at %s:301
+%s:370 PhanDebugAnnotation @phan-debug-var requested for variable $x - it has union type array<string,\stdClass>(real=array|float)
+%s:372 PhanTypeMismatchArgument Argument 1 ($c) is $x of type array<string,\stdClass> but \NS6249\takesCallable() takes callable defined at %s:301
