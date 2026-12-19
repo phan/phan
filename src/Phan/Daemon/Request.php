@@ -8,6 +8,7 @@ use Closure;
 use Phan\Analysis;
 use Phan\Analysis\AssignedPropertyIntersectionTypes;
 use Phan\Analysis\CorrelatedDefinedness;
+use Phan\Analysis\PostOrderAnalysisVisitor;
 use Phan\AST\TolerantASTConverter\TolerantASTConverter;
 use Phan\CodeBase;
 use Phan\Config;
@@ -705,6 +706,7 @@ class Request
             Type::clearAllMemoizations();
             CorrelatedDefinedness::reset();
             AssignedPropertyIntersectionTypes::reset();
+            PostOrderAnalysisVisitor::resetStaticPropertyWritesOfFiles();
         }
         // A progress bar doesn't make sense in a daemon which can theoretically process multiple requests at once.
         foreach ($changed_or_added_files as $file_path) {
@@ -762,6 +764,7 @@ class Request
         Type::clearAllMemoizations();
         CorrelatedDefinedness::reset();
         AssignedPropertyIntersectionTypes::reset();
+        PostOrderAnalysisVisitor::resetStaticPropertyWritesOfFiles();
 
         foreach ($changes_to_add as $file_path => $new_contents) {
             // Kick out anything we read from the former version
