@@ -1460,7 +1460,7 @@ class UnionTypeVisitor extends AnalysisVisitor
                     // XXX decide how to deal with array components when the top level array is real
                     $array_shape_type = $this->createArrayShapeType($key_set);
                     if ($array_shape_type) {
-                        if ($this->unpacksOnlyRealArrayShapes($key_set)) {
+                        if ($this->unpacksOnlyRealArrayShapes($node)) {
                             return $array_shape_type->asRealUnionType();
                         }
                         // An unpacked value is an array shape only in phpdoc (e.g. `@param array{0:string} $x` on `array $x`):
@@ -1799,12 +1799,13 @@ class UnionTypeVisitor extends AnalysisVisitor
      * Returns true if the real type of each value unpacked in an array literal (`[...$x]`) is a packed array shape,
      * so that the keys of the array shape built from their phpdoc types are real.
      *
-     * @param array<int|string,Node> $key_set
+     * This checks the elements of the array literal, not the key set from getEquivalentArraySet():
+     * an explicit key (e.g. `[...$x, 0 => 'a']`) can replace an unpacked value there.
      */
-    private function unpacksOnlyRealArrayShapes(array $key_set): bool
+    private function unpacksOnlyRealArrayShapes(Node $node): bool
     {
-        foreach ($key_set as $child) {
-            if ($child->kind === ast\AST_UNPACK && $this->getPackedArrayFieldTypes($child->children['expr'], true) === null) {
+        foreach ($node->children as $child) {
+            if ($child instanceof Node && $child->kind === ast\AST_UNPACK && $this->getPackedArrayFieldTypes($child->children['expr'], true) === null) {
                 return false;
             }
         }

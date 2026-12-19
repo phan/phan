@@ -99,3 +99,61 @@ function array_iterator(AggArrayIterator $x): void {
         assert(\is_int($k));
     }
 }
+
+function takesArray(array $a): void {}
+
+class AggUnion implements \IteratorAggregate {
+    /** @return IntKeyIter */
+    public function getIterator(): IntKeyIter|\ArrayIterator { return new IntKeyIter(); }
+}
+
+// Not real: getIterator() can really return an \ArrayIterator, whose keys and values can be of any type.
+function union_iterator(AggUnion $x): void {
+    foreach ($x as $k => $v) {
+        '@phan-debug-var $k, $v';
+        takesString($k);
+        takesInt($v);
+        assert(\is_int($k));
+    }
+}
+
+// Not real: the values of $x are known only from phpdoc, so the value 1 of the array is not the real type of $v.
+function phpdoc_iterator_or_array(bool $b, AggPhpdoc $x): void {
+    foreach ($b ? $x : [1] as $v) {
+        '@phan-debug-var $v';
+        takesArray($v);
+    }
+}
+
+// Not real: the value of the array is known only from phpdoc.
+/** @param string $s */
+function phpdoc_value_or_array(bool $b, $s): void {
+    foreach ($b ? [$s] : [1] as $v) {
+        '@phan-debug-var $v';
+        takesArray($v);
+    }
+}
+
+// Real: getIterator() really returns IntKeyIter.
+function real_iterator_or_array(bool $b, AggReal $x): void {
+    foreach ($b ? $x : [1] as $v) {
+        '@phan-debug-var $v';
+        takesArray($v);
+    }
+}
+
+// Real: two arrays with real values.
+function two_arrays(bool $b, string $s): void {
+    foreach ($b ? [$s] : [1] as $v) {
+        '@phan-debug-var $v';
+        takesArray($v);
+    }
+}
+
+// Real: an empty array has no values.
+function empty_array_or_array(bool $b): void {
+    foreach ($b ? [] : [1] as $v) {
+        '@phan-debug-var $v';
+        takesArray($v);
+    }
+}

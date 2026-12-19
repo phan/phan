@@ -3263,8 +3263,10 @@ class Type implements Stringable
                 return null;
             }
             // The class of the iterator may come from the phpdoc return type of getIterator() only
-            // (e.g. `@return MyIterator` on `getIterator(): \Traversable`): the real types of its methods are then not real here.
-            $is_real_iterator_type = $method_type->getRealUnionType()->hasTypeWithFQSEN($iterator_type);
+            // (e.g. `@return MyIterator` on `getIterator(): \Traversable` or on `getIterator(): MyIterator|\ArrayIterator`):
+            // the real types of its methods are then not real here.
+            $real_method_type = $method_type->getRealUnionType();
+            $is_real_iterator_type = $real_method_type->typeCount() === 1 && $real_method_type->hasTypeWithFQSEN($iterator_type);
             if ($iterator_type->getNamespace() === '\\') {
                 $inner_name = strtolower($iterator_type->getName());
                 if ($inner_name === 'traversable' || $inner_name === 'iterator') {
@@ -3403,8 +3405,10 @@ class Type implements Stringable
                 return null;
             }
             // The class of the iterator may come from the phpdoc return type of getIterator() only
-            // (e.g. `@return MyIterator` on `getIterator(): \Traversable`): the real types of its methods are then not real here.
-            $is_real_iterator_type = $method_type->getRealUnionType()->hasTypeWithFQSEN($iterator_type);
+            // (e.g. `@return MyIterator` on `getIterator(): \Traversable` or on `getIterator(): MyIterator|\ArrayIterator`):
+            // the real types of its methods are then not real here.
+            $real_method_type = $method_type->getRealUnionType();
+            $is_real_iterator_type = $real_method_type->typeCount() === 1 && $real_method_type->hasTypeWithFQSEN($iterator_type);
             if ($iterator_type->getNamespace() === '\\') {
                 $inner_name = strtolower($iterator_type->getName());
                 if ($inner_name === 'traversable' || $inner_name === 'iterator') {

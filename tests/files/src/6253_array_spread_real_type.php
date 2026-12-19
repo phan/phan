@@ -177,3 +177,31 @@ function string_keys(array $x): array { $a = [...$x]; '@phan-debug-var $a'; retu
 // Unchanged: argument unpacking of a phpdoc list is not reported.
 /** @param list<int> $x */
 function argument_unpack(array $x): void { takesInts(...$x); }
+
+// Not a real array shape: the explicit key 0 replaces the element of the phpdoc array shape, but $x can have string keys.
+/** @param array{0:string} $x */
+function phpdoc_shape_and_explicit_key(array $x): void {
+    $a = [...$x, 0 => 'a'];
+    '@phan-debug-var $a';
+    if (\array_is_list($a)) { echo 1; }
+}
+
+// Not a real array shape: the same with two explicit keys.
+/** @param array{0:string} $x */
+function phpdoc_shape_and_explicit_keys(array $x): array { $a = [...$x, 1 => 'b', 0 => 'a']; '@phan-debug-var $a'; return $a; }
+
+// Real array shape: the array shape of $r is real, and the explicit key 0 replaces its element.
+function real_shape_and_explicit_key(string $s): void {
+    $r = [$s];
+    $a = [...$r, 0 => 'a'];
+    '@phan-debug-var $a';
+    if (\array_is_list($a)) { echo 1; }
+}
+
+class AggUnionIter implements \IteratorAggregate {
+    /** @return IntKeyIter */
+    public function getIterator(): IntKeyIter|\ArrayIterator { return new IntKeyIter(); }
+}
+
+// Not a real list: getIterator() can really return an \ArrayIterator, which can have string keys.
+function aggregate_union_iterator(AggUnionIter $x): array { $a = [...$x]; '@phan-debug-var $a'; return $a; }

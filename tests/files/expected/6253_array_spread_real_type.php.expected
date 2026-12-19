@@ -33,3 +33,8 @@
 %s:167 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type list<'a'>(real=list<'a'>)
 %s:171 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type non-empty-associative-array<1>|non-empty-associative-array<int>(real=non-empty-array<mixed,mixed>)
 %s:175 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type non-empty-array<string,int>(real=array)
+%s:184 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{0:'a'}(real=non-empty-array<mixed,mixed>)
+%s:191 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{0:'a',1:'b'}(real=non-empty-array<mixed,mixed>)
+%s:196 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type array{0:'a'}(real=array{0:'a'})
+%s:198 PhanRedundantCondition Redundant attempt to cast $a of type array{0:'a'} to list
+%s:207 PhanDebugAnnotation @phan-debug-var requested for variable $a - it has union type list<string>(real=array)
