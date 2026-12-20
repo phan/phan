@@ -150,6 +150,7 @@ Performance improvements:
 - Cache the hash of an AST node (`ASTHasher::hash()`) in a `WeakMap` instead of a dynamic property of the node, using less memory. ([#5638](https://github.com/phan/phan/issues/5638))
 
 Bug fixes:
+- Fix `directory_list` traversal with symlinked directories: keep files reachable through a path above the listed directory or with `..` segments, list subdirectories of `phar://` paths, and limit repeated traversal of directories symlinked to each other. ([#4842](https://github.com/phan/phan/issues/4842))
 - Fix false positive `PhanUndeclaredMethod` for a call on `$this->prop` that its declared class lacks when the class, a parent class or a local variable assigned once gives the property an intersection type that has the method, such as a PHPUnit mock (`MockObject&Foo`).
 - Report `PhanUndeclaredClassMethod` for the undeclared class of an intersection type, instead of `PhanUndeclaredMethod` for the declared class, when no declared class of the intersection has the called method.
 - Fix the search for class declarations used for names in `@phpstan-param`, `@phpstan-var` and `@phpstan-return` treating a word after `class` in a comment or string as a declared class.
