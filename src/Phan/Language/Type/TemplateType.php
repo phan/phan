@@ -285,9 +285,6 @@ final class TemplateType extends Type
             return $left;
         }
 
-        /**
-         * @param mixed $params
-         */
         return static function (mixed $params, Context $context) use ($left, $right): UnionType {
             return $left($params, $context)->withUnionType($right($params, $context));
         };

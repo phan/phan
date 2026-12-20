@@ -657,13 +657,9 @@ class TolerantASTConverter
     protected static function initHandleMap(): array
     {
         $closures = [
-            /** @return ?ast\Node */
             'Microsoft\PhpParser\Node\SourceFileNode' => static function (PhpParser\Node\SourceFileNode $n, int $start_line): ?\ast\Node {
                 return static::phpParserStmtlistToAstNode($n->statementList, $start_line, false);
             },
-            /**
-             * @return \ast\Node|string|int|float|null
-             */
             'Microsoft\PhpParser\Node\Expression\ArgumentExpression' => static function (PhpParser\Node\Expression\ArgumentExpression $n, int $start_line) : \ast\Node|float|int|null|string {
                 $expression = $n->expression;
                 if ($expression === null) {
@@ -968,7 +964,6 @@ class TolerantASTConverter
                     $start_line
                 );
             },
-            /** @return string|ast\Node */
             'Microsoft\PhpParser\Token' => static function (PhpParser\Token $token, int $start_line): \ast\Node|string {
                 $kind = $token->kind;
                 $str = static::tokenToString($token);
@@ -1065,9 +1060,6 @@ class TolerantASTConverter
                     $start_line
                 );
             },
-            /**
-             * @return ?ast\Node
-             */
             'Microsoft\PhpParser\Node\Expression\IssetIntrinsicExpression' => static function (PhpParser\Node\Expression\IssetIntrinsicExpression $n, int $start_line): ?\ast\Node {
                 $ast_issets = [];
                 foreach ($n->expressions->children ?? [] as $var) {
@@ -1151,7 +1143,6 @@ class TolerantASTConverter
                     'args' => static::phpParserArgListToAstArgList($n->argumentExpressionList, $args_line),
                 ], $start_line);
             },
-            /** @return mixed */
             'Microsoft\PhpParser\Node\Expression\ParenthesizedExpression' => static function (PhpParser\Node\Expression\ParenthesizedExpression $n, int $_) : mixed {
                 return static::phpParserNodeToAstNode($n->expression);
             },
@@ -1174,7 +1165,6 @@ class TolerantASTConverter
                     $expr_node->lineno ?? (self::getStartLine($n->expression) ?: $start_line)
                 );
             },
-            /** @return ?ast\Node */
             'Microsoft\PhpParser\Node\Expression\MemberAccessExpression' => static function (PhpParser\Node\Expression\MemberAccessExpression $n, int $start_line): ?\ast\Node {
                 return static::phpParserMemberAccessExpressionToAstProp($n, $start_line);
             },
@@ -1219,9 +1209,6 @@ class TolerantASTConverter
                 }
                 return new ast\Node(ast\AST_VAR, 0, ['name' => $name_node], $start_line);
             },
-            /**
-             * @return ast\Node|int|float|string
-             */
             'Microsoft\PhpParser\Node\Expression\BracedExpression' => static function (PhpParser\Node\Expression\BracedExpression $n, int $_): \ast\Node|float|int|string {
                 return static::phpParserNodeToAstNode($n->expression);
             },
@@ -1330,7 +1317,6 @@ class TolerantASTConverter
                     static::phpParserPropertyHookListToAstNode($n->hookList)
                 );
             },
-            /** @return int|float */
             'Microsoft\PhpParser\Node\NumericLiteral' => static function (PhpParser\Node\NumericLiteral $n, int $_): float|int {
                 // Support numeric literal separators. Ignore `_`.
                 $n = $n->children;
@@ -1619,9 +1605,6 @@ class TolerantASTConverter
                 }
                 return \count($ast_echos) === 1 ? $ast_echos[0] : $ast_echos;
             },
-            /**
-             * @return ?ast\Node
-             */
             'Microsoft\PhpParser\Node\ForeachKey' => static function (PhpParser\Node\ForeachKey $n, int $_): ?\ast\Node {
                 $result = static::phpParserNodeToAstNode($n->expression);
                 if (!$result instanceof ast\Node) {
@@ -1839,9 +1822,6 @@ class TolerantASTConverter
                 );
             },
 
-            /**
-             * @return ?ast\Node
-             */
             'Microsoft\PhpParser\Node\TraitSelectOrAliasClause' => static function (PhpParser\Node\TraitSelectOrAliasClause $n, int $start_line): ?\ast\Node {
                 // FIXME targetName phpdoc is wrong.
                 $name = $n->name;

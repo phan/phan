@@ -1858,8 +1858,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
-     *
      * Returns true if this is probably a loop variable without side effects
      * (e.g. not a reference, not modifying properties, etc)
      */
@@ -2703,16 +2701,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 }
                 return [
                     $switch_case_node,
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($switch_case_node): Context {
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->updateVariableToBeEqual($switch_case_node, $cond_node, $child_context);
                     },
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($switch_case_node): Context {
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->updateVariableToBeNotEqual($switch_case_node, $cond_node, $child_context);
@@ -2736,9 +2728,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                         }
                         return [
                             $switch_variable_node,
-                            /**
-                             * @param Node|string|int|float $cond_node
-                             */
                             function (Context $child_context, Node|float|int|string $cond_node) use ($switch_variable_node): Context {
                                 $visitor = new ConditionVisitor($this->code_base, $child_context);
                                 return $visitor->analyzeClassAssertion(
@@ -2756,9 +2745,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 // e.g. switch(true), switch(MY_CONST), switch(['x'])
                 return [
                     $switch_case_node,
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($switch_case_node): Context {
                         // Handle match(cond) { $x = constexpr => ... }. The assignment was already analyzed.
                         while ($cond_node instanceof Node && \in_array($cond_node->kind, [ast\AST_ASSIGN, ast\AST_ASSIGN_REF, ast\AST_ASSIGN_OP], true)) {
@@ -2767,9 +2753,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->analyzeAndUpdateToBeEqual($switch_case_node, $cond_node);
                     },
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($switch_case_node): Context {
                         // Handle match(cond) { $x = constexpr => ... }. The assignment was already analyzed.
                         while ($cond_node instanceof Node && \in_array($cond_node->kind, [ast\AST_ASSIGN, ast\AST_ASSIGN_REF, ast\AST_ASSIGN_OP], true)) {
@@ -3448,16 +3431,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 }
                 return [
                     $match_case_node,
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($match_case_node): Context {
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->updateVariableToBeIdentical($match_case_node, $cond_node, $child_context);
                     },
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($match_case_node): Context {
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->updateVariableToBeNotIdentical($match_case_node, $cond_node, $child_context);
@@ -3481,9 +3458,6 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                         }
                         return [
                             $match_variable_node,
-                            /**
-                             * @param Node|string|int|float $cond_node
-                             */
                             function (Context $child_context, Node|float|int|string $cond_node) use ($match_variable_node): Context {
                                 $visitor = new ConditionVisitor($this->code_base, $child_context);
                                 return $visitor->analyzeClassAssertion(
@@ -3500,16 +3474,10 @@ class BlockAnalysisVisitor extends AnalysisVisitor
                 // e.g. match(true), match(MY_CONST), match(['x'])
                 return [
                     $match_case_node,
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($match_case_node): Context {
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->analyzeAndUpdateToBeIdentical($match_case_node, $cond_node);
                     },
-                    /**
-                     * @param Node|string|int|float $cond_node
-                     */
                     function (Context $child_context, Node|float|int|string $cond_node) use ($match_case_node): Context {
                         $visitor = new ConditionVisitor($this->code_base, $child_context);
                         return $visitor->analyzeAndUpdateToBeNotIdentical($match_case_node, $cond_node);

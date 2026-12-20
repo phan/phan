@@ -5206,7 +5206,6 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
     }
 
     /**
-     * @param Node|string|int|float|null $node
      * @return ?Node the static property (a node of kind ast\AST_STATIC_PROP) if $node is one or is reached from one
      * through properties and offsets (`self::$a->b`, `self::$a['k']->b`), as getNameOfThisPropertyRoot() for `$this`
      */
@@ -8731,16 +8730,14 @@ class PostOrderAnalysisVisitor extends AnalysisVisitor
      * Replace the method's parameter types with the argument
      * types and re-analyze the method.
      *
+     * TODO: deduplicate code.
+     *
      * @param Node $argument_list_node
      * An AST node listing the arguments
      *
      * @param FunctionInterface $method
      * The method or function being called
      * Precondition: $method->needsRecursiveAnalysis() === false
-     *
-     * @return void
-     *
-     * TODO: deduplicate code.
      */
     private function analyzeMethodWithArgumentTypes(
         Node $argument_list_node,

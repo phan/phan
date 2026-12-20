@@ -979,9 +979,6 @@ class Type implements Stringable
     {
         return ArrayShapeType::fromFieldTypes(
             \array_map(
-                /**
-                 * @param mixed $value
-                 */
                 static function (mixed $value): UnionType {
                     // TODO: Look into how this is used and add real equivalent?
                     return self::fromObjectExtended($value)->asPHPDocUnionType();
@@ -3704,6 +3701,8 @@ class Type implements Stringable
      * and (when $preserving_template is false) non-generic types appear before generic types,
      * to give more intuitive results when iterating over it and using the first type that matches.
      *
+     * TODO: Add equivalent to preserve the real type
+     *
      * @param CodeBase $code_base
      * The code base to use in order to find super classes, etc.
      *
@@ -3717,10 +3716,6 @@ class Type implements Stringable
      * of it (similar to `$union_type->withUnionType($union_type->eraseTemplatesRecursive())`).
      * This is useful because some parts of Phan don't know what to do with generic types.
      * If true, do not do that.
-     *
-     * @return UnionType
-     *
-     * TODO: Add equivalent to preserve the real type
      */
     public function asExpandedTypes(
         CodeBase $code_base,

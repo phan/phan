@@ -23,9 +23,6 @@ use Phan\Plugin\Internal\IssueFixingPlugin\IssueFixer;
  */
 
 call_user_func(static function (): void {
-    /**
-     * @return ?FileEditSet
-     */
     $fix = static function (CodeBase $code_base, FileCacheEntry $contents, IssueInstance $instance): ?FileEditSet {
         $line = $instance->getLine();
         $expected_name = $instance->getTemplateParameters()[0];

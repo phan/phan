@@ -178,9 +178,6 @@ class IssueFixer
      */
     private static function createClosures(): array
     {
-        /**
-         * @return ?FileEditSet
-         */
         $handle_unreferenced_use = static function (
             CodeBase $unused_code_base,
             FileCacheEntry $file_contents,
@@ -267,9 +264,6 @@ class IssueFixer
             $closure = $closures[$type] ?? null;
             // self::debug("Found closure for $type: " . \json_encode((bool)$closure) . "\n");
             if ($closure) {
-                /**
-                 * @return ?FileEditSet
-                 */
                 $fixers_for_files[$instance->getFile()][] = static function (
                     CodeBase $code_base,
                     FileCacheEntry $file_contents

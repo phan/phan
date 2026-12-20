@@ -1222,7 +1222,6 @@ final class PhoundPlugin extends PluginV3 implements PostAnalyzeNodeCapability, 
     public function getAnalyzeCallableArgumentClosure(CodeBase $code_base): Closure
     {
         /**
-         * @param Node|int|string|float $arg_node
          * @throws \Exception
          */
         return static function (

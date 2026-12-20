@@ -303,9 +303,6 @@ final class ClosureReturnTypeOverridePlugin extends PluginV3 implements
     public static function createNormalArgumentCache(CodeBase $code_base, Context $context): Closure
     {
         $cache = [];
-        /**
-         * @param Node|int|string|float|null $argument
-         */
         return static function (Node|float|int|null|string $argument, int $i) use ($code_base, $context, &$cache): UnionType {
             $argument_type = $cache[$i] ?? null;
             if (isset($argument_type)) {

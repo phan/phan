@@ -194,7 +194,6 @@ final class CompletionRequest extends NodeInfoRequest
                 $result,
                 /**
                  * @param int|string $a usually strings
-                 * @param int|string $b
                  */
                 static function (int|string $a, int|string $b): int {
                     $a = \ltrim((string)$a, '$');
