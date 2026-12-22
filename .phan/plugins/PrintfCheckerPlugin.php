@@ -217,15 +217,6 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
             }
             $result_union_type = UnionType::empty();
             foreach ($format_strings as $format_string) {
-                $min_width = 0;
-                foreach (ConversionSpec::extractAll($format_string) as $spec_group) {
-                    foreach ($spec_group as $spec) {
-                        $min_width += ($spec->width ?: 0);
-                    }
-                }
-                if (!LiteralStringType::canRepresentStringOfLength($min_width)) {
-                    return $string_union_type;
-                }
                 $sprintf_args = [];
                 for ($i = 1; $i < count($args); $i++) {
                     $arg = UnionTypeVisitor::unionTypeFromNode($code_base, $context, $args[$i])->asSingleScalarValueOrNullOrSelf();
@@ -233,6 +224,17 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                         return $string_union_type;
                     }
                     $sprintf_args[] = $arg;
+                }
+                $min_width = 0;
+                foreach (ConversionSpec::extractAll($format_string) as $position => $spec_group) {
+                    foreach ($spec_group as $spec) {
+                        // With '*', the width is the argument. The directive itself then has a width such as '*1$', which is cast to 0.
+                        $width = $spec->arg_type === '*' ? ($sprintf_args[$position - 1] ?? 0) : $spec->width;
+                        $min_width += \max(0, (int)$width);
+                    }
+                }
+                if (!LiteralStringType::canRepresentStringOfLength($min_width)) {
+                    return $string_union_type;
                 }
                 try {
                     $result = \with_disabled_phan_error_handler(
@@ -556,7 +558,7 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                         self::ERR_UNTRANSLATED_NOT_PERCENT
                     );
                 }
-                if ($is_translated && $spec->width &&
+                if ($is_translated && $spec->width && $spec->width[0] !== '*' &&
                         ($spec->padding_char === '' || $spec->padding_char === ' ')
                 ) {
                     $intended_string = $spec->toCanonicalStringWithWidthAsPosition();
@@ -571,6 +573,8 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
             }
 
             $types_of_arg[$i] = $types;
+            // It makes sense to also print the width or precision, e.g. '%1$.*2$f (rounded to %2$d digits)'
+            unset($types['*' . $i . '$']);
             if (count($types) > 1) {
                 // May be an off by one error in the format string.
                 $emit_issue(
@@ -599,6 +603,11 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                 $expected_set = [];
                 foreach ($spec_group as $spec) {
                     $type_name = $spec->getExpectedUnionTypeName();
+                    if ($spec->arg_type === '*') {
+                        // PHP throws a ValueError if the width or precision is not an int, even if other directives accept the argument.
+                        $expected_set = [$type_name => true];
+                        break;
+                    }
                     $expected_set[$type_name] = true;
                 }
                 $expected_union_type = UnionType::empty();
