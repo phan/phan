@@ -226,10 +226,13 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                     $sprintf_args[] = $arg;
                 }
                 $min_width = 0;
-                foreach (ConversionSpec::extractAll($format_string) as $position => $spec_group) {
+                foreach (ConversionSpec::extractAll($format_string) as $spec_group) {
                     foreach ($spec_group as $spec) {
-                        // With '*', the width is the argument. The directive itself then has a width such as '*1$', which is cast to 0.
-                        $width = $spec->arg_type === '*' ? ($sprintf_args[$position - 1] ?? 0) : $spec->width;
+                        $width = $spec->width;
+                        if ($width !== '' && $width[0] === '*') {
+                            // The width is read from an argument, e.g. '*1$'. A precision can't make the result long, PHP limits it to 53 digits.
+                            $width = $sprintf_args[(int)\substr($width, 1) - 1] ?? 0;
+                        }
                         $min_width += \max(0, (int)$width);
                     }
                 }

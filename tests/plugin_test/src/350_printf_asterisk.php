@@ -37,4 +37,6 @@ function test_sprintf_literal(): void {
     '@phan-debug-var $formatted';
     $long = sprintf('%*d', 1000000000, 42);  // should not create the string
     '@phan-debug-var $long';
+    $short = sprintf('%.*s', 1000000000, 'abc');  // the precision only cuts the string
+    '@phan-debug-var $short';
 }
