@@ -20,3 +20,9 @@ src/350_printf_asterisk.php:38 PhanDebugAnnotation @phan-debug-var requested for
 src/350_printf_asterisk.php:38 PhanUnusedVariable Unused definition of variable $long
 src/350_printf_asterisk.php:40 PhanDebugAnnotation @phan-debug-var requested for variable $short - it has union type 'abc'(real=string)
 src/350_printf_asterisk.php:40 PhanUnusedVariable Unused definition of variable $short
+src/350_printf_asterisk.php:44 PhanUnreferencedFunction Possibly zero references to function \test_printf_asterisk_zero_padding_after_alignment()
+src/350_printf_asterisk.php:48 PhanPluginPrintfIncompatibleArgumentType Format string "%+0*d\n" refers to argument #1 as %+0*d, so type int is expected, but printf was passed incompatible type string
+src/350_printf_asterisk.php:49 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+0042'(real=string)
+src/350_printf_asterisk.php:49 PhanUnusedVariable Unused definition of variable $formatted
+src/350_printf_asterisk.php:51 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
+src/350_printf_asterisk.php:51 PhanUnusedVariable Unused definition of variable $long

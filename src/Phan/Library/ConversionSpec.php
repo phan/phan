@@ -59,6 +59,7 @@ class ConversionSpec
         . '(\d+\$)?'  // Optional n$ position specifier must go immediately after percent
         . '(' . self::PADDING_STRING_REGEX_PART . ')'  // optional padding specifier
         . '([+-]?)' // optional alignment specifier
+        . '(?:0(?=\*))?'  // Optional zero padding after the alignment specifier, e.g. '%+0*d'. Without '*', the 0 is parsed as part of the width.
         . '(\*(?:\d+\$)?|\d*)'  // optional width specifier. '*' or '*n$' reads the width from an argument.
         . '(\.(?:\*(?:\d+\$)?|\d*))?'   // Optional precision specifier in the form of a period followed by an optional decimal digit string, '*' or '*n$'
         . '(?:l)?' // Optional length specifier (ignored)

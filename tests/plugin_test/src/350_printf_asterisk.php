@@ -40,3 +40,14 @@ function test_sprintf_literal(): void {
     $short = sprintf('%.*s', 1000000000, 'abc');  // the precision only cuts the string
     '@phan-debug-var $short';
 }
+
+function test_printf_asterisk_zero_padding_after_alignment(int $width, string $string): void {
+    printf("%+0*d\n", $width, 42);
+    printf("%-0*d %s\n", $width, 42, $string);
+    printf('%2$+0*1$d', $width, 42);
+    printf("%+0*d\n", $string, 42);  // should warn, the width must be an int
+    $formatted = sprintf('%+0*d', 5, 42);
+    '@phan-debug-var $formatted';
+    $long = sprintf('%+0*d', 1000000000, 42);  // should not create the string
+    '@phan-debug-var $long';
+}
