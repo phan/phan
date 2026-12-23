@@ -1,0 +1,42 @@
+src/350_printf_asterisk.php:4 PhanUnreferencedFunction Possibly zero references to function \test_printf_h()
+src/350_printf_asterisk.php:7 PhanPluginPrintfIncompatibleArgumentType Format string "%h\n" refers to argument #1 as %h, so type float is expected, but printf was passed incompatible type string
+src/350_printf_asterisk.php:8 PhanPluginPrintfNonexistentArgument Format string "%s is 100% happy\n" refers to nonexistent argument #2 in "% h". This will be an ArgumentCountError in PHP 8.
+src/350_printf_asterisk.php:8 PhanPluginPrintfNotPercent Format string "%s is 100% happy\n" contains something that is not a percent sign, it will be treated as a format string '% h' with padding of " " and alignment of '' but no width. Use %% for a literal percent sign, or '%2$h' to be less ambiguous
+src/350_printf_asterisk.php:11 PhanUnreferencedFunction Possibly zero references to function \test_printf_asterisk()
+src/350_printf_asterisk.php:25 PhanUnreferencedFunction Possibly zero references to function \test_printf_asterisk_invalid()
+src/350_printf_asterisk.php:26 PhanPluginPrintfNonexistentArgument Format string "%*d\n" refers to nonexistent argument #2 in "%*d". This will be an ArgumentCountError in PHP 8.
+src/350_printf_asterisk.php:27 PhanPluginPrintfIncompatibleArgumentType Format string "%*.*f\n" refers to argument #2 as %*.*f, so type int is expected, but printf was passed incompatible type float
+src/350_printf_asterisk.php:27 PhanPluginPrintfNonexistentArgument Format string "%*.*f\n" refers to nonexistent argument #3 in "%*.*f". This will be an ArgumentCountError in PHP 8.
+src/350_printf_asterisk.php:28 PhanPluginPrintfUnusedArgument Format string "%.*f\n" does not use provided argument #3
+src/350_printf_asterisk.php:29 PhanPluginPrintfIncompatibleArgumentType Format string "%*d\n" refers to argument #1 as %*d, so type int is expected, but printf was passed incompatible type string
+src/350_printf_asterisk.php:30 PhanPluginPrintfIncompatibleArgumentType Format string "%.*f\n" refers to argument #1 as %.*f, so type int is expected, but printf was passed incompatible type float
+src/350_printf_asterisk.php:31 PhanPluginPrintfIncompatibleArgumentType Format string "%1$s %2$*1$d" refers to argument #1 as %1$s,%2$*1$d, so type int is expected, but printf was passed incompatible type string
+src/350_printf_asterisk.php:32 PhanPluginPrintfNonexistentArgument Format string "%1$*2$d" refers to nonexistent argument #2 in "%1$*2$d". This will be an ArgumentCountError in PHP 8.
+src/350_printf_asterisk.php:35 PhanPluginUseReturnValueNoopVoid The function/method \test_sprintf_literal() is declared to return void and it has no side effects
+src/350_printf_asterisk.php:35 PhanUnreferencedFunction Possibly zero references to function \test_sprintf_literal()
+src/350_printf_asterisk.php:36 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '   42\x7cab'(real=string)
+src/350_printf_asterisk.php:36 PhanUnusedVariable Unused definition of variable $formatted
+src/350_printf_asterisk.php:38 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
+src/350_printf_asterisk.php:38 PhanUnusedVariable Unused definition of variable $long
+src/350_printf_asterisk.php:40 PhanDebugAnnotation @phan-debug-var requested for variable $short - it has union type 'abc'(real=string)
+src/350_printf_asterisk.php:40 PhanUnusedVariable Unused definition of variable $short
+src/350_printf_asterisk.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $char - it has union type 'A\x7cB'(real=string)
+src/350_printf_asterisk.php:42 PhanUnusedVariable Unused definition of variable $char
+src/350_printf_asterisk.php:46 PhanUnreferencedFunction Possibly zero references to function \test_printf_asterisk_zero_padding_after_alignment()
+src/350_printf_asterisk.php:50 PhanPluginPrintfIncompatibleArgumentType Format string "%+0*d\n" refers to argument #1 as %+0*d, so type int is expected, but printf was passed incompatible type string
+src/350_printf_asterisk.php:51 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+0042'(real=string)
+src/350_printf_asterisk.php:51 PhanUnusedVariable Unused definition of variable $formatted
+src/350_printf_asterisk.php:53 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
+src/350_printf_asterisk.php:53 PhanUnusedVariable Unused definition of variable $long
+src/350_printf_asterisk.php:58 PhanUnreferencedFunction Possibly zero references to function \test_printf_flag_order()
+src/350_printf_asterisk.php:62 PhanPluginPrintfIncompatibleSpecifier Format string "%1$+0*2$d %1$+*2$d" refers to argument #1 in different ways: %1$0+*2$d,%1$+*2$d
+src/350_printf_asterisk.php:63 PhanPluginPrintfNonexistentArgument Format string "%s has a 50% - discount\n" refers to nonexistent argument #2 in "% - d". This will be an ArgumentCountError in PHP 8.
+src/350_printf_asterisk.php:63 PhanPluginPrintfNotPercent Format string "%s has a 50% - discount\n" contains something that is not a percent sign, it will be treated as a format string '% - d' with padding of " " and alignment of '-' but no width. Use %% for a literal percent sign, or '%2$d' to be less ambiguous
+src/350_printf_asterisk.php:64 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+42  \x7cxx+42'(real=string)
+src/350_printf_asterisk.php:64 PhanUnusedVariable Unused definition of variable $formatted
+src/350_printf_asterisk.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
+src/350_printf_asterisk.php:66 PhanUnusedVariable Unused definition of variable $long
+src/350_printf_asterisk.php:68 PhanDebugAnnotation @phan-debug-var requested for variable $long_literal - it has union type string(real=string)
+src/350_printf_asterisk.php:68 PhanUnusedVariable Unused definition of variable $long_literal
+src/350_printf_asterisk.php:71 PhanDebugAnnotation @phan-debug-var requested for variable $long_newline - it has union type string(real=string)
+src/350_printf_asterisk.php:71 PhanUnusedVariable Unused definition of variable $long_newline

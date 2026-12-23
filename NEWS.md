@@ -3,6 +3,12 @@
 Phan 6.1.2-dev
 --------------
 
+Bug fixes:
+- `PrintfCheckerPlugin` understands the additions of PHP 8.0 to `printf()` and related functions: the specifiers `%h` and `%H`, and `*` as the width or precision (`%*d`, `%.*f`, `%1$*2$.*3$f`), which reads it from an argument.
+  - Such format strings gave false positives such as `PhanPluginPrintfNoSpecifiers` and `PhanPluginPrintfUnusedArgument`. A missing argument, or a width or precision that is not an `int` (a `ValueError` in PHP), is now reported. ([#4129](https://github.com/phan/phan/issues/4129), [#4330](https://github.com/phan/phan/issues/4330), [#4331](https://github.com/phan/phan/issues/4331))
+  - Fix running out of memory for a `sprintf()` call with a large literal as the width for `*`.
+- `PrintfCheckerPlugin` accepts the padding, alignment and sign specifiers of a format string in any order and number, as PHP does (`%-+5d`, `%+'x5d`, `%+0*d`). Such format strings gave the same false positives, and a large width in them could make Phan run out of memory.
+
 Dec 19 2026, Phan 6.1.1
 -----------------------
 
