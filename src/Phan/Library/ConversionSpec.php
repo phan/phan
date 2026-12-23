@@ -27,11 +27,16 @@ class ConversionSpec
 
     /**
      * Create a conversion specifier from a match.
-     * @param array{0:string,1:string,2:string,3:string,4:string,5:string,6:string} $match groups in a match.
+     * @param array{0:string,1:string,2:string,3:string,4:string,5:string} $match groups in a match.
      */
     protected function __construct(array $match)
     {
-        [$this->directive, $position_str, $this->padding_char, $this->alignment, $this->width, $this->precision, $this->arg_type] = $match;
+        [$this->directive, $position_str, $flags, $this->width, $this->precision, $this->arg_type] = $match;
+        // PHP accepts the flags in any order. If there is more than one padding specifier, the last one is used.
+        \preg_match_all('/' . self::FLAG_REGEX_PART . '/', $flags, $flag_matches);
+        $padding_chars = \array_diff($flag_matches[0], ['-', '+']);
+        $this->padding_char = (string)\end($padding_chars);
+        $this->alignment = (\in_array('-', $flag_matches[0], true) ? '-' : '') . (\in_array('+', $flag_matches[0], true) ? '+' : '');
         if ($position_str !== "") {
             $this->position = \intval(\substr($position_str, 0, -1));
         }
@@ -44,12 +49,12 @@ class ConversionSpec
      */
     private static function fromAsterisk(string $directive, string $asterisk): self
     {
-        return new self([$directive, \ltrim($asterisk, '.*'), '', '', '', '', '*']);
+        return new self([$directive, \ltrim($asterisk, '.*'), '', '', '', '*']);
     }
 
-    // A padding string regex may be a space or 0.
+    // A flag is an alignment or sign specifier (- or +), or a padding specifier (a space or 0).
     // Alternate padding specifiers may be specified by prefixing it with a single quote.
-    public const PADDING_STRING_REGEX_PART = '[0 ]?|\'.';
+    private const FLAG_REGEX_PART = '[-+0 ]|\'.';
 
     /**
      * Based on https://secure.php.net/manual/en/function.sprintf.php
@@ -57,9 +62,7 @@ class ConversionSpec
     public const FORMAT_STRING_INNER_REGEX_PART =
         '%'  // Every format string begins with a percent
         . '(\d+\$)?'  // Optional n$ position specifier must go immediately after percent
-        . '(' . self::PADDING_STRING_REGEX_PART . ')'  // optional padding specifier
-        . '([+-]?)' // optional alignment specifier
-        . '(?:0(?=\*))?'  // Optional zero padding after the alignment specifier, e.g. '%+0*d'. Without '*', the 0 is parsed as part of the width.
+        . '((?:' . self::FLAG_REGEX_PART . ')*)'  // optional padding, alignment and sign specifiers, in any order
         . '(\*(?:\d+\$)?|\d*)'  // optional width specifier. '*' or '*n$' reads the width from an argument.
         . '(\.(?:\*(?:\d+\$)?|\d*))?'   // Optional precision specifier in the form of a period followed by an optional decimal digit string, '*' or '*n$'
         . '(?:l)?' // Optional length specifier (ignored)

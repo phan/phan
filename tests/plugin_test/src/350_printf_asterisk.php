@@ -51,3 +51,18 @@ function test_printf_asterisk_zero_padding_after_alignment(int $width, string $s
     $long = sprintf('%+0*d', 1000000000, 42);  // should not create the string
     '@phan-debug-var $long';
 }
+
+// PHP accepts the padding, alignment and sign specifiers in any order.
+function test_printf_flag_order(int $width, string $string): void {
+    printf("%+-*d|%-+5d|%+'x*d|%+ 5d\n", $width, 42, 42, $width, 42, 42);
+    printf('%1$+0*2$d %1$0+*2$d', 42, $width);  // both are the same
+    printf('%1$+05d %1$0+5d', 42);  // both are the same
+    printf('%1$+0*2$d %1$+*2$d', 42, $width);  // should warn, only one is padded with 0
+    printf("%s has a 50% - discount\n", $string);  // should warn, PHP parses "% - d" as a specifier
+    $formatted = sprintf("%+'x-0*d|%'x+5d", 5, 42, 42);
+    '@phan-debug-var $formatted';
+    $long = sprintf('%+-*d', 1000000000, 42);  // should not create the string
+    '@phan-debug-var $long';
+    $long_literal = sprintf("%+'x1000000000d", 42);  // should not create the string
+    '@phan-debug-var $long_literal';
+}
