@@ -39,6 +39,8 @@ function test_sprintf_literal(): void {
     '@phan-debug-var $long';
     $short = sprintf('%.*s', 1000000000, 'abc');  // the precision only cuts the string
     '@phan-debug-var $short';
+    $char = sprintf('%*c|%1000000000c', 1000000000, 65, 66);  // the width is ignored for %c
+    '@phan-debug-var $char';
 }
 
 function test_printf_asterisk_zero_padding_after_alignment(int $width, string $string): void {

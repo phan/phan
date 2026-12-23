@@ -20,19 +20,21 @@ src/350_printf_asterisk.php:38 PhanDebugAnnotation @phan-debug-var requested for
 src/350_printf_asterisk.php:38 PhanUnusedVariable Unused definition of variable $long
 src/350_printf_asterisk.php:40 PhanDebugAnnotation @phan-debug-var requested for variable $short - it has union type 'abc'(real=string)
 src/350_printf_asterisk.php:40 PhanUnusedVariable Unused definition of variable $short
-src/350_printf_asterisk.php:44 PhanUnreferencedFunction Possibly zero references to function \test_printf_asterisk_zero_padding_after_alignment()
-src/350_printf_asterisk.php:48 PhanPluginPrintfIncompatibleArgumentType Format string "%+0*d\n" refers to argument #1 as %+0*d, so type int is expected, but printf was passed incompatible type string
-src/350_printf_asterisk.php:49 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+0042'(real=string)
-src/350_printf_asterisk.php:49 PhanUnusedVariable Unused definition of variable $formatted
-src/350_printf_asterisk.php:51 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
-src/350_printf_asterisk.php:51 PhanUnusedVariable Unused definition of variable $long
-src/350_printf_asterisk.php:56 PhanUnreferencedFunction Possibly zero references to function \test_printf_flag_order()
-src/350_printf_asterisk.php:60 PhanPluginPrintfIncompatibleSpecifier Format string "%1$+0*2$d %1$+*2$d" refers to argument #1 in different ways: %1$0+*2$d,%1$+*2$d
-src/350_printf_asterisk.php:61 PhanPluginPrintfNonexistentArgument Format string "%s has a 50% - discount\n" refers to nonexistent argument #2 in "% - d". This will be an ArgumentCountError in PHP 8.
-src/350_printf_asterisk.php:61 PhanPluginPrintfNotPercent Format string "%s has a 50% - discount\n" contains something that is not a percent sign, it will be treated as a format string '% - d' with padding of " " and alignment of '-' but no width. Use %% for a literal percent sign, or '%2$d' to be less ambiguous
-src/350_printf_asterisk.php:62 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+42  \x7cxx+42'(real=string)
-src/350_printf_asterisk.php:62 PhanUnusedVariable Unused definition of variable $formatted
-src/350_printf_asterisk.php:64 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
-src/350_printf_asterisk.php:64 PhanUnusedVariable Unused definition of variable $long
-src/350_printf_asterisk.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $long_literal - it has union type string(real=string)
-src/350_printf_asterisk.php:66 PhanUnusedVariable Unused definition of variable $long_literal
+src/350_printf_asterisk.php:42 PhanDebugAnnotation @phan-debug-var requested for variable $char - it has union type 'A\x7cB'(real=string)
+src/350_printf_asterisk.php:42 PhanUnusedVariable Unused definition of variable $char
+src/350_printf_asterisk.php:46 PhanUnreferencedFunction Possibly zero references to function \test_printf_asterisk_zero_padding_after_alignment()
+src/350_printf_asterisk.php:50 PhanPluginPrintfIncompatibleArgumentType Format string "%+0*d\n" refers to argument #1 as %+0*d, so type int is expected, but printf was passed incompatible type string
+src/350_printf_asterisk.php:51 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+0042'(real=string)
+src/350_printf_asterisk.php:51 PhanUnusedVariable Unused definition of variable $formatted
+src/350_printf_asterisk.php:53 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
+src/350_printf_asterisk.php:53 PhanUnusedVariable Unused definition of variable $long
+src/350_printf_asterisk.php:58 PhanUnreferencedFunction Possibly zero references to function \test_printf_flag_order()
+src/350_printf_asterisk.php:62 PhanPluginPrintfIncompatibleSpecifier Format string "%1$+0*2$d %1$+*2$d" refers to argument #1 in different ways: %1$0+*2$d,%1$+*2$d
+src/350_printf_asterisk.php:63 PhanPluginPrintfNonexistentArgument Format string "%s has a 50% - discount\n" refers to nonexistent argument #2 in "% - d". This will be an ArgumentCountError in PHP 8.
+src/350_printf_asterisk.php:63 PhanPluginPrintfNotPercent Format string "%s has a 50% - discount\n" contains something that is not a percent sign, it will be treated as a format string '% - d' with padding of " " and alignment of '-' but no width. Use %% for a literal percent sign, or '%2$d' to be less ambiguous
+src/350_printf_asterisk.php:64 PhanDebugAnnotation @phan-debug-var requested for variable $formatted - it has union type '+42  \x7cxx+42'(real=string)
+src/350_printf_asterisk.php:64 PhanUnusedVariable Unused definition of variable $formatted
+src/350_printf_asterisk.php:66 PhanDebugAnnotation @phan-debug-var requested for variable $long - it has union type string(real=string)
+src/350_printf_asterisk.php:66 PhanUnusedVariable Unused definition of variable $long
+src/350_printf_asterisk.php:68 PhanDebugAnnotation @phan-debug-var requested for variable $long_literal - it has union type string(real=string)
+src/350_printf_asterisk.php:68 PhanUnusedVariable Unused definition of variable $long_literal

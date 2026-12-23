@@ -228,6 +228,10 @@ class PrintfCheckerPlugin extends PluginV3 implements AnalyzeFunctionCallCapabil
                 $min_width = 0;
                 foreach (ConversionSpec::extractAll($format_string) as $spec_group) {
                     foreach ($spec_group as $spec) {
+                        if ($spec->arg_type === 'c') {
+                            // PHP ignores the width for %c.
+                            continue;
+                        }
                         $width = $spec->width;
                         if ($width !== '' && $width[0] === '*') {
                             // The width is read from an argument, e.g. '*1$'. A precision can't make the result long, PHP limits it to 53 digits.
