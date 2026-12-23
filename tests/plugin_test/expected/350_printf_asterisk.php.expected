@@ -38,3 +38,5 @@ src/350_printf_asterisk.php:66 PhanDebugAnnotation @phan-debug-var requested for
 src/350_printf_asterisk.php:66 PhanUnusedVariable Unused definition of variable $long
 src/350_printf_asterisk.php:68 PhanDebugAnnotation @phan-debug-var requested for variable $long_literal - it has union type string(real=string)
 src/350_printf_asterisk.php:68 PhanUnusedVariable Unused definition of variable $long_literal
+src/350_printf_asterisk.php:71 PhanDebugAnnotation @phan-debug-var requested for variable $long_newline - it has union type string(real=string)
+src/350_printf_asterisk.php:71 PhanUnusedVariable Unused definition of variable $long_newline

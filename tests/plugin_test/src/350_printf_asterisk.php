@@ -67,4 +67,7 @@ function test_printf_flag_order(int $width, string $string): void {
     '@phan-debug-var $long';
     $long_literal = sprintf("%+'x1000000000d", 42);  // should not create the string
     '@phan-debug-var $long_literal';
+    printf("%'\n5d|%'\n*d\n", 42, $width, 42);  // a newline is a valid padding character
+    $long_newline = sprintf("%'\n1000000000d", 42);  // should not create the string
+    '@phan-debug-var $long_newline';
 }

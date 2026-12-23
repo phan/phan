@@ -53,8 +53,8 @@ class ConversionSpec
     }
 
     // A flag is an alignment or sign specifier (- or +), or a padding specifier (a space or 0).
-    // Alternate padding specifiers may be specified by prefixing it with a single quote.
-    private const FLAG_REGEX_PART = '[-+0 ]|\'.';
+    // Alternate padding specifiers may be specified by prefixing it with a single quote. Any byte is allowed, including a newline.
+    private const FLAG_REGEX_PART = '[-+0 ]|\'(?s:.)';
 
     /**
      * Based on https://secure.php.net/manual/en/function.sprintf.php
