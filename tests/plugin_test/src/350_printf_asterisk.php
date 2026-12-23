@@ -70,4 +70,5 @@ function test_printf_flag_order(int $width, string $string): void {
     printf("%'\n5d|%'\n*d\n", 42, $width, 42);  // a newline is a valid padding character
     $long_newline = sprintf("%'\n1000000000d", 42);  // should not create the string
     '@phan-debug-var $long_newline';
+    printf("%+0d|%00d|%-0d|%+0.2f\n", 42, 42, 42, 1.5);  // a width of 0, the same as no width
 }

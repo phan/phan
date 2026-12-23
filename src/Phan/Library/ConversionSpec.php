@@ -34,6 +34,11 @@ class ConversionSpec
         [$this->directive, $position_str, $flags, $this->width, $this->precision, $this->arg_type] = $match;
         // PHP accepts the flags in any order. If there is more than one padding specifier, the last one is used.
         \preg_match_all('/' . self::FLAG_REGEX_PART . '/', $flags, $flag_matches);
+        if ($this->width === '' && \count($flag_matches[0]) > 1 && \end($flag_matches[0]) === '0') {
+            // A 0 after other flags with no digits behind it is a width of 0, e.g. '%+0d' or '%00d'.
+            \array_pop($flag_matches[0]);
+            $this->width = '0';
+        }
         $padding_chars = \array_diff($flag_matches[0], ['-', '+']);
         $this->padding_char = (string)\end($padding_chars);
         $this->alignment = (\in_array('-', $flag_matches[0], true) ? '-' : '') . (\in_array('+', $flag_matches[0], true) ? '+' : '');
