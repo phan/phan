@@ -884,8 +884,18 @@ class Issue
      */
     private static function computeNoDedupArgumentSet(string $template_raw): array
     {
-        \preg_match_all('/{[A-Z_]+(:nodedup)?}|%[sdf]/', $template_raw, $matches);
-        return \array_fill_keys(\array_keys($matches[1], ':nodedup', true), true);
+        // Replace the marked arguments with a directive that templates don't use ('%s' padded with null bytes), to find their offsets.
+        $marked_directive = "%'\0s";
+        $format_string = self::templateToFormatString(\preg_replace('/{[A-Z_]+:nodedup}/', $marked_directive, $template_raw));
+        $argument_set = [];
+        foreach (ConversionSpec::extractAll($format_string) as $position => $specs) {
+            foreach ($specs as $spec) {
+                if ($spec->directive === $marked_directive) {
+                    $argument_set[$position - 1] = true;
+                }
+            }
+        }
+        return $argument_set;
     }
 
     /**

@@ -100,6 +100,37 @@ final class BufferingCollectorTest extends TestBase
         ]));
     }
 
+    /**
+     * @param string $directive the start of the template
+     * @param list<string|int> $directive_arguments the arguments used by $directive
+     * @dataProvider printfDirectiveProvider
+     */
+    public function testPluginTemplateWithPrintfDirective(string $directive, array $directive_arguments, string $expected_start): void
+    {
+        $template = $directive . ' {CODE} of type {TYPE:nodedup}';
+        $this->assertSame([
+            "a.php:7 $expected_start \$a of type int",
+            "a.php:7 $expected_start \$b of type int",
+        ], self::collect([
+            self::pluginIssue($template, [...$directive_arguments, '$a', 'int']),
+            self::pluginIssue($template, [...$directive_arguments, '$a', 'int|string']),
+            self::pluginIssue($template, [...$directive_arguments, '$b', 'int']),
+        ]));
+    }
+
+    /**
+     * @return array<string,array{0:string,1:list<string|int>,2:string}>
+     */
+    public static function printfDirectiveProvider(): array
+    {
+        return [
+            'padded' => ['Saw %02d', [3], 'Saw 03'],
+            'width from argument' => ['Saw %*s', [4, 'x'], 'Saw    x'],
+            'escaped percent sign' => ['Saw 5%%s', [], 'Saw 5%s'],
+            'same argument twice' => ['Saw %s, %1$s', ['x'], 'Saw x, x'],
+        ];
+    }
+
     public function testTypesAreNotIgnoredByDefault(): void
     {
         $this->assertCount(2, self::collect([
