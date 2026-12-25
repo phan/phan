@@ -31,7 +31,7 @@
         "ext-tokenizer": "*",
         "composer/semver": "^1.4|^2.0|^3.0",
         "composer/xdebug-handler": "^2.0|^3.0",
-        "danog/advanced-json-rpc": "^3.2.4",
+        "danog/advanced-json-rpc": "^3.0.4",
         "netresearch/jsonmapper": "^1.6.0|^2.0|^3.0|^4.0|^5.0",
         "phan/tolerant-php-parser": "v0.2.2",
         "phan/var_representation_polyfill": "^0.1.4",
