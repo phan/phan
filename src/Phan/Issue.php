@@ -842,6 +842,9 @@ class Issue
     /** @var int the expected number of arguments to the format string $this->template */
     private $argument_count;
 
+    /** @var array<int,true> the set of the 0-based offsets of the arguments marked with ':nodedup' in the template. */
+    private $nodedup_argument_set = [];
+
     /** @var int self::REMEDIATION_* */
     private $remediation_difficulty;
 
@@ -850,6 +853,8 @@ class Issue
      * @param int $category the category of this issue (self::CATEGORY_*)
      * @param int $severity the severity of this issue (self::SEVERITY_*)
      * @param string $template_raw the template string for issue messages. Contains a mix of {CLASS} and %s/%d annotations.
+     * An argument can be marked with ':nodedup' (e.g. {TYPE:nodedup}) if issues that differ only in that argument are duplicates.
+     * Only one of the issues with the same type, file and line is then reported.
      * @param int $remediation_difficulty self::REMEDIATION_*
      * @param int $type_id (unique integer id for $type)
      */
@@ -864,10 +869,33 @@ class Issue
         $this->type = $type;
         $this->category = $category;
         $this->severity = $severity;
+        if (\str_contains($template_raw, ':nodedup}')) {
+            $this->nodedup_argument_set = self::computeNoDedupArgumentSet($template_raw);
+            $template_raw = \str_replace(':nodedup}', '}', $template_raw);
+        }
         $this->template_raw = $template_raw;
         $this->template = self::templateToFormatString($template_raw);
         $this->remediation_difficulty = $remediation_difficulty;
         $this->type_id = $type_id;
+    }
+
+    /**
+     * @return array<int,true> the set of the 0-based offsets of the arguments marked with ':nodedup'
+     */
+    private static function computeNoDedupArgumentSet(string $template_raw): array
+    {
+        // Replace the marked arguments with a directive that templates don't use ('%s' padded with null bytes), to find their offsets.
+        $marked_directive = "%'\0s";
+        $format_string = self::templateToFormatString(\preg_replace('/{[A-Z_]+:nodedup}/', $marked_directive, $template_raw));
+        $argument_set = [];
+        foreach (ConversionSpec::extractAll($format_string) as $position => $specs) {
+            foreach ($specs as $spec) {
+                if ($spec->directive === $marked_directive) {
+                    $argument_set[$position - 1] = true;
+                }
+            }
+        }
+        return $argument_set;
     }
 
     /**
@@ -877,7 +905,7 @@ class Issue
         string $template
     ): string {
         /** @param list<string> $matches */
-        return \preg_replace_callback('/{([A-Z_]+)}/', static function (array $matches) use ($template): string {
+        return \preg_replace_callback('/{([A-Z_]+)(?::nodedup)?}/', static function (array $matches) use ($template): string {
             $key = $matches[1];
             $replacement_exists = \array_key_exists($key, self::UNCOLORED_FORMAT_STRING_FOR_TEMPLATE);
             if (!$replacement_exists) {
@@ -1663,7 +1691,7 @@ class Issue
                 self::TypeMismatchProperty,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Assigning {CODE} of type {TYPE} to property but {PROPERTY} is {TYPE}",
+                "Assigning {CODE} of type {TYPE:nodedup} to property but {PROPERTY} is {TYPE}",
                 self::REMEDIATION_B,
                 10001
             ),
@@ -1671,7 +1699,7 @@ class Issue
                 self::PartialTypeMismatchProperty,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Assigning {CODE} of type {TYPE} to property but {PROPERTY} is {TYPE} ({TYPE} is incompatible)",
+                "Assigning {CODE} of type {TYPE:nodedup} to property but {PROPERTY} is {TYPE} ({TYPE:nodedup} is incompatible)",
                 self::REMEDIATION_B,
                 10063
             ),
@@ -1679,7 +1707,7 @@ class Issue
                 self::PossiblyNullTypeMismatchProperty,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Assigning {CODE} of type {TYPE} to property but {PROPERTY} is {TYPE} ({TYPE} is incompatible)",
+                "Assigning {CODE} of type {TYPE:nodedup} to property but {PROPERTY} is {TYPE} ({TYPE} is incompatible)",
                 self::REMEDIATION_B,
                 10064
             ),
@@ -1687,7 +1715,7 @@ class Issue
                 self::PossiblyFalseTypeMismatchProperty,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Assigning {CODE} of type {TYPE} to property but {PROPERTY} is {TYPE} ({TYPE} is incompatible)",
+                "Assigning {CODE} of type {TYPE:nodedup} to property but {PROPERTY} is {TYPE} ({TYPE} is incompatible)",
                 self::REMEDIATION_B,
                 10065
             ),
@@ -1727,7 +1755,7 @@ class Issue
                 self::TypeMismatchArgument,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} defined at {FILE}:{LINE}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} defined at {FILE}:{LINE}',
                 self::REMEDIATION_B,
                 10003
             ),
@@ -1735,7 +1763,7 @@ class Issue
                 self::TypeMismatchArgumentProbablyReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE}{DETAILS} but {FUNCTIONLIKE} takes {TYPE}{DETAILS} defined at {FILE}:{LINE} (the inferred real argument type has nothing in common with the parameter\'s phpdoc type)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} takes {TYPE}{DETAILS} defined at {FILE}:{LINE} (the inferred real argument type has nothing in common with the parameter\'s phpdoc type)',
                 self::REMEDIATION_B,
                 10166
             ),
@@ -1743,7 +1771,7 @@ class Issue
                 self::TypeMismatchArgumentReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_CRITICAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE}{DETAILS} but {FUNCTIONLIKE} takes {TYPE}{DETAILS} defined at {FILE}:{LINE}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} takes {TYPE}{DETAILS} defined at {FILE}:{LINE}',
                 self::REMEDIATION_B,
                 10140
             ),
@@ -1751,7 +1779,7 @@ class Issue
                 self::TypeMismatchArgumentNullable,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_LOW,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} defined at {FILE}:{LINE} (expected type to be non-nullable)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} defined at {FILE}:{LINE} (expected type to be non-nullable)',
                 self::REMEDIATION_B,
                 10105
             ),
@@ -1759,7 +1787,7 @@ class Issue
                 self::TypeMismatchArgumentSuperType,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_LOW,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} defined at {FILE}:{LINE} (expected type to be the same or a subtype, but saw a supertype instead)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} defined at {FILE}:{LINE} (expected type to be the same or a subtype, but saw a supertype instead)',
                 self::REMEDIATION_B,
                 10186
             ),
@@ -1767,7 +1795,7 @@ class Issue
                 self::TypeMismatchArgumentInternal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE}',
                 self::REMEDIATION_B,
                 10004
             ),
@@ -1775,7 +1803,7 @@ class Issue
                 self::TypeMismatchArgumentInternalReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_CRITICAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE}{DETAILS} but {FUNCTIONLIKE} takes {TYPE}{DETAILS}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} takes {TYPE}{DETAILS}',
                 self::REMEDIATION_B,
                 10139
             ),
@@ -1783,7 +1811,7 @@ class Issue
                 self::TypeMismatchArgumentInternalProbablyReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE}{DETAILS} but {FUNCTIONLIKE} takes {TYPE}{DETAILS}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} takes {TYPE}{DETAILS}',
                 self::REMEDIATION_B,
                 10148
             ),
@@ -1791,7 +1819,7 @@ class Issue
                 self::TypeMismatchArgumentNullableInternal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_LOW,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} (expected type to be non-nullable)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} (expected type to be non-nullable)',
                 self::REMEDIATION_B,
                 10106
             ),
@@ -1799,7 +1827,7 @@ class Issue
                 self::TypeMismatchArgumentPropertyReference,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} is property {PROPERTY} with type {TYPE} but {FUNCTIONLIKE} takes a reference of type {TYPE}',
+                'Argument {INDEX} is property {PROPERTY} with type {TYPE:nodedup} but {FUNCTIONLIKE} takes a reference of type {TYPE}',
                 self::REMEDIATION_B,
                 10141
             ),
@@ -1807,7 +1835,7 @@ class Issue
                 self::TypeMismatchArgumentPropertyReferenceReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} is property {PROPERTY} with type {TYPE}{DETAILS} but {FUNCTIONLIKE} takes a reference of type {TYPE}{DETAILS}',
+                'Argument {INDEX} is property {PROPERTY} with type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} takes a reference of type {TYPE}{DETAILS}',
                 self::REMEDIATION_B,
                 10142
             ),
@@ -1839,7 +1867,7 @@ class Issue
                 self::PartialTypeMismatchArgument,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible) defined at {FILE}:{LINE}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} ({TYPE:nodedup} is incompatible) defined at {FILE}:{LINE}',
                 self::REMEDIATION_B,
                 10054
             ),
@@ -1847,7 +1875,7 @@ class Issue
                 self::PartialTypeMismatchArgumentInternal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} ({TYPE:nodedup} is incompatible)',
                 self::REMEDIATION_B,
                 10055
             ),
@@ -1855,7 +1883,7 @@ class Issue
                 self::PossiblyNullTypeArgument,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible) defined at {FILE}:{LINE}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible) defined at {FILE}:{LINE}',
                 self::REMEDIATION_B,
                 10056
             ),
@@ -1863,7 +1891,7 @@ class Issue
                 self::PossiblyNullTypeArgumentInternal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible)',
                 self::REMEDIATION_B,
                 10057
             ),
@@ -1871,7 +1899,7 @@ class Issue
                 self::PossiblyFalseTypeArgument,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible) defined at {FILE}:{LINE}',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible) defined at {FILE}:{LINE}',
                 self::REMEDIATION_B,
                 10058
             ),
@@ -1879,7 +1907,7 @@ class Issue
                 self::PossiblyFalseTypeArgumentInternal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible)',
+                'Argument {INDEX} (${PARAMETER}) is {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} takes {TYPE} ({TYPE} is incompatible)',
                 self::REMEDIATION_B,
                 10059
             ),
@@ -1887,7 +1915,7 @@ class Issue
                 self::TypeMismatchReturn,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Returning {CODE} of type {TYPE} but {FUNCTIONLIKE} is declared to return {TYPE}",
+                "Returning {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE}",
                 self::REMEDIATION_B,
                 10005
             ),
@@ -1895,7 +1923,7 @@ class Issue
                 self::TypeMismatchReturnNullable,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Returning {CODE} of type {TYPE} but {FUNCTIONLIKE} is declared to return {TYPE} (expected returned value to be non-nullable)",
+                "Returning {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE} (expected returned value to be non-nullable)",
                 self::REMEDIATION_B,
                 10107
             ),
@@ -1903,7 +1931,7 @@ class Issue
                 self::TypeMismatchReturnReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_CRITICAL,
-                "Returning {CODE} of type {TYPE}{DETAILS} but {FUNCTIONLIKE} is declared to return {TYPE}{DETAILS}",
+                "Returning {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE}{DETAILS}",
                 self::REMEDIATION_B,
                 10138
             ),
@@ -1911,7 +1939,7 @@ class Issue
                 self::TypeMismatchReturnProbablyReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Returning {CODE} of type {TYPE}{DETAILS} but {FUNCTIONLIKE} is declared to return {TYPE}{DETAILS} (the inferred real return type has nothing in common with the declared phpdoc return type)",
+                "Returning {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE}{DETAILS} (the inferred real return type has nothing in common with the declared phpdoc return type)",
                 self::REMEDIATION_B,
                 10167
             ),
@@ -1919,7 +1947,7 @@ class Issue
                 self::PartialTypeMismatchReturn,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Returning {CODE} of type {TYPE} but {FUNCTIONLIKE} is declared to return {TYPE} ({TYPE} is incompatible)",
+                "Returning {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE} ({TYPE:nodedup} is incompatible)",
                 self::REMEDIATION_B,
                 10060
             ),
@@ -1927,7 +1955,7 @@ class Issue
                 self::TypeMismatchReturnSuperType,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_LOW,
-                "Returning {CODE} of type {TYPE} but {FUNCTIONLIKE} is declared to return {TYPE} (saw a supertype instead of a subtype)",
+                "Returning {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE} (saw a supertype instead of a subtype)",
                 self::REMEDIATION_B,
                 10176
             ),
@@ -1935,7 +1963,7 @@ class Issue
                 self::PossiblyNullTypeReturn,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Returning {CODE} of type {TYPE} but {FUNCTIONLIKE} is declared to return {TYPE} ({TYPE} is incompatible)",
+                "Returning {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE} ({TYPE} is incompatible)",
                 self::REMEDIATION_B,
                 10061
             ),
@@ -1943,7 +1971,7 @@ class Issue
                 self::PossiblyFalseTypeReturn,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Returning {CODE} of type {TYPE} but {FUNCTIONLIKE} is declared to return {TYPE} ({TYPE} is incompatible)",
+                "Returning {CODE} of type {TYPE:nodedup} but {FUNCTIONLIKE} is declared to return {TYPE} ({TYPE} is incompatible)",
                 self::REMEDIATION_B,
                 10062
             ),
@@ -2785,7 +2813,7 @@ class Issue
                 self::TypeMismatchPropertyDefaultReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_CRITICAL,
-                "Default value for {TYPE} \${PROPERTY} can't be {CODE} of type {TYPE}",
+                "Default value for {TYPE} \${PROPERTY} can't be {CODE} of type {TYPE:nodedup}",
                 self::REMEDIATION_B,
                 10108
             ),
@@ -2793,7 +2821,7 @@ class Issue
                 self::TypeMismatchPropertyDefault,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Default value for {TYPE} \${PROPERTY} can't be {CODE} of type {TYPE} based on phpdoc types",
+                "Default value for {TYPE} \${PROPERTY} can't be {CODE} of type {TYPE:nodedup} based on phpdoc types",
                 self::REMEDIATION_B,
                 10159
             ),
@@ -2801,7 +2829,7 @@ class Issue
                 self::TypeMismatchPropertyReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_CRITICAL,
-                "Assigning {CODE} of type {TYPE}{DETAILS} to property but {PROPERTY} is {TYPE}{DETAILS}",
+                "Assigning {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} to property but {PROPERTY} is {TYPE}{DETAILS}",
                 self::REMEDIATION_B,
                 10137
             ),
@@ -2809,7 +2837,7 @@ class Issue
                 self::TypeMismatchPropertyProbablyReal,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "Assigning {CODE} of type {TYPE}{DETAILS} to property but {PROPERTY} is {TYPE}{DETAILS} (the inferred real assigned type has nothing in common with the declared phpdoc property type)",
+                "Assigning {CODE} of type {TYPE:nodedup}{DETAILS:nodedup} to property but {PROPERTY} is {TYPE}{DETAILS} (the inferred real assigned type has nothing in common with the declared phpdoc property type)",
                 self::REMEDIATION_B,
                 10168
             ),
@@ -2817,7 +2845,7 @@ class Issue
                 self::TypeMismatchPropertyRealByRef,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_NORMAL,
-                "{CODE} of type {TYPE} may end up assigned to property {PROPERTY} of type {TYPE} by reference at {FILE}:{LINE}",
+                "{CODE} of type {TYPE:nodedup} may end up assigned to property {PROPERTY} of type {TYPE} by reference at {FILE}:{LINE}",
                 self::REMEDIATION_B,
                 10150
             ),
@@ -2825,7 +2853,7 @@ class Issue
                 self::TypeMismatchPropertyByRef,
                 self::CATEGORY_TYPE,
                 self::SEVERITY_LOW,
-                "{CODE} of type {TYPE} may end up assigned to property {PROPERTY} of type {TYPE} by reference at {FILE}:{LINE}",
+                "{CODE} of type {TYPE:nodedup} may end up assigned to property {PROPERTY} of type {TYPE} by reference at {FILE}:{LINE}",
                 self::REMEDIATION_B,
                 10151
             ),
@@ -6208,6 +6236,14 @@ class Issue
     public function getTemplateRaw(): string
     {
         return $this->template_raw;
+    }
+
+    /**
+     * @return array<int,true> the set of the 0-based offsets of the arguments that are ignored when checking for duplicate issues.
+     */
+    public function getNoDedupArgumentSet(): array
+    {
+        return $this->nodedup_argument_set;
     }
 
     /**

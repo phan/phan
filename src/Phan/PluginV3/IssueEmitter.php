@@ -38,6 +38,8 @@ trait IssueEmitter
      * or 'class with fqsen %s is broken in some fashion'
      * The list of placeholders for between braces can be found
      * in \Phan\Issue::UNCOLORED_FORMAT_STRING_FOR_TEMPLATE.
+     * Issues that differ only in placeholders marked with ':nodedup'
+     * (e.g. '{TYPE:nodedup}') are duplicates, and only one of them is reported.
      *
      * @param list<string|int|float|Type|UnionType|FQSEN|TypedElement|UnaddressableTypedElement> $issue_message_args
      * The arguments for this issue format.
