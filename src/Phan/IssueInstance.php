@@ -217,6 +217,23 @@ class IssueInstance
         return $this->message;
     }
 
+    /**
+     * Returns the message used to check if this is a duplicate of another issue with the same type, file and line.
+     * This is the message without the arguments marked with ':nodedup' in the template of the issue.
+     */
+    public function getDeduplicationMessage(): string
+    {
+        $nodedup_argument_set = $this->issue->getNoDedupArgumentSet();
+        if (!$nodedup_argument_set) {
+            return $this->message;
+        }
+        // @phan-suppress-next-line PhanPluginPrintfVariableFormatString the template is provided by Phan/its plugins
+        return \vsprintf(
+            $this->issue->getTemplate(),
+            \array_replace($this->template_parameters, \array_fill_keys(\array_keys($nodedup_argument_set), ''))
+        );
+    }
+
     public function setBaselineSymbol(string $symbol): void
     {
         $this->baseline_symbol = $symbol;

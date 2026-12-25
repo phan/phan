@@ -1,0 +1,2 @@
+%s:6 PhanParamNameIndicatingUnused Saw a parameter named $unusedArgToForceReanalysis. If this was used to indicate that a parameter is unused to Phan, consider using @unused-param after a param comment, or suppressing unused parameter warnings, or renaming the parameter if backwards-compatibility for named parameters is not needed.
+%s:7 PhanTypeMismatchArgumentInternal Argument 1 ($string) is $this->p of type array|array{a:1} but \strlen() takes string

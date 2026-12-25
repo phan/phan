@@ -17,7 +17,7 @@ use Phan\Output\IssueFilterInterface;
 final class BufferingCollector implements IssueCollectorInterface
 {
 
-    /** @var array<string,IssueInstance> the issues that were collected */
+    /** @var array<string,IssueInstance> the issues that were collected, by deduplication key */
     private $issues = [];
 
     /** @var IssueFilterInterface used to prevent some issues from being output (based on config and CLI options) */
@@ -65,10 +65,26 @@ final class BufferingCollector implements IssueCollectorInterface
             }
         }
 
-        $this->issues[self::formatSortableKey($issue)] = $issue;
+        $key = self::formatKey($issue, $issue->getDeduplicationMessage());
+        $previous_issue = $this->issues[$key] ?? null;
+        if ($previous_issue && self::compareMessages($previous_issue, $issue) < 0) {
+            return;
+        }
+        $this->issues[$key] = $issue;
     }
 
-    private static function formatSortableKey(IssueInstance $issue): string
+    /**
+     * Of two duplicate issues, the one with the shorter message is kept.
+     * This does not depend on the order in which they were emitted, which can vary (e.g. with multiple processes).
+     */
+    private static function compareMessages(IssueInstance $a, IssueInstance $b): int
+    {
+        $a_message = $a->getMessage();
+        $b_message = $b->getMessage();
+        return (\strlen($a_message) <=> \strlen($b_message)) ?: \strcmp($a_message, $b_message);
+    }
+
+    private static function formatKey(IssueInstance $issue, string $message): string
     {
         // This needs to be a sortable key so that output
         // is in the expected order
@@ -76,7 +92,7 @@ final class BufferingCollector implements IssueCollectorInterface
             $issue->getFile(),
             \str_pad((string)$issue->getLine(), 5, '0', \STR_PAD_LEFT),
             $issue->getIssue()->getType(),
-            $issue->getMessage()
+            $message
         ]);
     }
 
@@ -85,8 +101,12 @@ final class BufferingCollector implements IssueCollectorInterface
      */
     public function getCollectedIssues(): array
     {
-        \ksort($this->issues);
-        return \array_values($this->issues);
+        $issues = [];
+        foreach ($this->issues as $issue) {
+            $issues[self::formatKey($issue, $issue->getMessage())] = $issue;
+        }
+        \ksort($issues);
+        return \array_values($issues);
     }
 
     /**

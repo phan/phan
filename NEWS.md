@@ -8,6 +8,8 @@ Bug fixes:
   - Such format strings gave false positives such as `PhanPluginPrintfNoSpecifiers` and `PhanPluginPrintfUnusedArgument`. A missing argument, or a width or precision that is not an `int` (a `ValueError` in PHP), is now reported. ([#4129](https://github.com/phan/phan/issues/4129), [#4330](https://github.com/phan/phan/issues/4330), [#4331](https://github.com/phan/phan/issues/4331))
   - Fix running out of memory for a `sprintf()` call with a large literal as the width for `*`.
 - `PrintfCheckerPlugin` accepts the padding, alignment and sign specifiers of a format string in any order and number, as PHP does (`%-+5d`, `%+'x5d`, `%+0*d`). Such format strings gave the same false positives, and a large width in them could make Phan run out of memory.
+- Report an issue such as `PhanTypeMismatchArgumentInternal` only once for the same expression, line and expected type when a method is analyzed again with other argument types and Phan infers another type for the expression. The issue with the shortest message is reported. ([#5750](https://github.com/phan/phan/issues/5750))
+  - Plugins can mark any part of an issue template to be ignored when Phan checks for duplicate issues, e.g. `{TYPE:nodedup}`.
 
 Dec 19 2026, Phan 6.1.1
 -----------------------
