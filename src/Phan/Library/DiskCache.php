@@ -56,10 +56,7 @@ class DiskCache implements Cache
     public function getIfExists(string $key)
     {
         $path = $this->getPath($key);
-        if (!\file_exists($path)) {
-            return null;
-        }
-        $contents = \file_get_contents($path);
+        $contents = self::ignoreFilesystemWarnings(static fn(): string|false => \file_exists($path) ? \file_get_contents($path) : false);
         if (!\is_string($contents)) {
             return null;
         }
@@ -79,12 +76,11 @@ class DiskCache implements Cache
     {
         if ($this->directory_exists === null) {
             $this->directory_exists = false;
-            if (!\is_dir($this->directory)) {
-                if (!\mkdir($this->directory, 0755, true)) {
-                    // @phan-suppress-next-line PhanPluginRemoveDebugCall
-                    \fwrite(\STDERR, "Failed to create AST cache directory $this->directory\n");
-                    return false;
-                }
+            $directory = $this->directory;
+            if (!self::ignoreFilesystemWarnings(static fn(): bool => \is_dir($directory) || \mkdir($directory, 0755, true) || \is_dir($directory))) {
+                // @phan-suppress-next-line PhanPluginRemoveDebugCall
+                \fwrite(\STDERR, "Failed to create AST cache directory $directory\n");
+                return false;
             }
             $this->directory_exists = true;
         }
@@ -116,6 +112,25 @@ class DiskCache implements Cache
         }
         $path = $this->getPath($key);
         // XXX save and rename to be atomic
-        return \file_put_contents($path, $contents) !== false;
+        return self::ignoreFilesystemWarnings(static fn(): bool => \file_put_contents($path, $contents) !== false);
+    }
+
+    /**
+     * Runs $operation without letting its warnings end the run: the cache is optional.
+     *
+     * This doesn't use '@', which would replace the tokenizer warning that Parser reads from error_get_last().
+     *
+     * @template TResult
+     * @param \Closure():TResult $operation
+     * @return TResult
+     */
+    private static function ignoreFilesystemWarnings(\Closure $operation): mixed
+    {
+        \set_error_handler(static fn(): bool => true);
+        try {
+            return $operation();
+        } finally {
+            \restore_error_handler();
+        }
     }
 }

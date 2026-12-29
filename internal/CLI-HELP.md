@@ -187,6 +187,11 @@ Usage: ./phan [options] [files...]
   Analyze signatures for methods that are overrides to ensure
   compatibility with what they're overriding.
 
+ --cache <folder>
+  Store cached ASTs from the polyfill/fallback in this folder.
+  Relative paths are resolved against the project root.
+  Phan unserializes these files, so only trusted users and jobs should be able to write to the folder.
+
  --disable-cache
   Don't cache any ASTs from the polyfill/fallback.
 

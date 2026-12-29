@@ -61,6 +61,7 @@ _arguments \
 	'(--redundant-condition-detection -t)'{--redundant-condition-detection,-t}'[emit issues for impossible/redundant conditions]' \
 	'(--processes -j)'{--processes=,-j+}'[the number of parallel processes to run during analysis]' \
 	'(--signature-compatibility -z)'{--signature-compatibility,-z}'[analyze signatures for methods that are overrides to ensure compatibility with what they override]' \
+	'(--cache)--cache=[directory for cached ASTs from the polyfill/fallback]:dir:_directories' \
 	'(--disable-cache)--disable-cache[don'\''t cache any ASTs from the polyfill/fallback]' \
 	'(--disable-plugins)--disable-plugins[don'\''t run any plugins]' \
 	'(1)*'{-P,--plugin}'[a name or path to a plugin to use]:file:->plugins' \

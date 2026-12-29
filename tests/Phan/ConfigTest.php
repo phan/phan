@@ -16,6 +16,16 @@ final class ConfigTest extends TestBase
         $this->assertSame([], Config::getConfigErrors(Config::DEFAULT_CONFIGURATION), 'default configuration should be valid');
     }
 
+    public function testCacheDirectoryType(): void
+    {
+        $this->assertSame([], Config::getConfigErrors(['cache_directory' => null]));
+        $this->assertSame([], Config::getConfigErrors(['cache_directory' => '.cache/phan']));
+        $this->assertSame(
+            ["Invalid config value for 'cache_directory': Expected a string, but got type 'integer'"],
+            Config::getConfigErrors(['cache_directory' => 42])
+        );
+    }
+
     public function testWarnsInvalid(): void
     {
         $config = \array_merge(

@@ -108,6 +108,7 @@ class CLI
         'assume-real-types-for-internal-functions',
         'automatic-fix',
         'baseline-summary-type:',
+        'cache:',
         'color',
         'color-scheme:',
         'config-file:',
@@ -797,6 +798,13 @@ class CLI
                         $value = [$value];
                     }
                     self::addPHPBinariesForSyntaxCheck($value);
+                    break;
+                case 'cache':
+                    // getopt() takes the next flag as the value when the folder is left out
+                    if (!is_string($value) || $value === '' || $value[0] === '-') {
+                        throw new UsageException('--cache expects a folder', EXIT_FAILURE);
+                    }
+                    Config::setValue('cache_directory', $value);
                     break;
                 case 'disable-cache':
                     Config::setValue('cache_polyfill_asts', false);
@@ -2020,6 +2028,11 @@ $init_help
  -z, --signature-compatibility
   Analyze signatures for methods that are overrides to ensure
   compatibility with what they're overriding.
+
+ --cache <folder>
+  Store cached ASTs from the polyfill/fallback in this folder.
+  Relative paths are resolved against the project root.
+  Phan unserializes these files, so only trusted users and jobs should be able to write to the folder.
 
  --disable-cache
   Don't cache any ASTs from the polyfill/fallback.

@@ -78,6 +78,7 @@ _phan() {
 -j
 --signature-compatibility
 -z
+--cache
 --disable-cache
 --disable-plugins
 -P
@@ -153,7 +154,8 @@ _phan() {
         -l | \
         --project-root-directory | \
         -d | \
-        --init-analyze-dir)
+        --init-analyze-dir | \
+        --cache)
             # Suggest directory completions
             COMPREPLY=( $(compgen -d "${cur}" ) )
             return 0

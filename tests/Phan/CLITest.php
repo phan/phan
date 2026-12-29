@@ -162,6 +162,14 @@ final class CLITest extends TestBase
                 ['processes' => '5', 'quick' => false],
             ],
             [
+                ['cache_directory' => \sys_get_temp_dir() . '/phan-cache'],
+                ['cache' => \sys_get_temp_dir() . '/phan-cache'],
+            ],
+            [
+                ['cache_directory' => '.cache/phan', 'cache_polyfill_asts' => false],
+                ['cache' => '.cache/phan', 'disable-cache' => false],
+            ],
+            [
                 [],
                 ['output-mode' => 'pylint'],
                 ['printer_class' => PylintPrinter::class],
@@ -267,6 +275,24 @@ final class CLITest extends TestBase
             '',
             CLI::getPluginSuggestionText('thisisnotsimilartoaplugin')
         );
+    }
+
+    /**
+     * @throws ExitException
+     * @throws UsageException
+     * @dataProvider invalidCacheProvider
+     */
+    public function testInvalidCacheDirectory(string $value): void
+    {
+        $this->expectException(UsageException::class);
+        $this->expectExceptionMessage('--cache expects a folder');
+        CLI::fromRawValues(['n' => false, 'cache' => $value], ['./phan', '-n', '--cache', $value]);
+    }
+
+    /** @return list<array{string}> */
+    public static function invalidCacheProvider(): array
+    {
+        return [[''], ['--disable-cache']];
     }
 
     /**
