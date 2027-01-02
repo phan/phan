@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Phan\Tests\AST;
 
+use ArrayObject;
 use Phan\AST\Parser;
 use Phan\AST\TolerantASTConverter\ParseException;
+use Phan\AST\TolerantASTConverter\ParseResult;
 use Phan\CodeBase;
 use Phan\Config;
 use Phan\Issue;
@@ -52,12 +54,23 @@ final class ParserTest extends TestBase
             \clearstatcache(true, $cache_file);
             $this->assertSame($mtime, \filemtime($cache_file));
 
-            // An empty entry is a cache miss.
-            $this->assertSame(0, \file_put_contents($cache_file, ''));
-            $cache_property->setValue(null, null);
-            $this->assertEquals($uncached, Parser::parseCodePolyfill($code_base, $context, 'test.php', $source, true, null));
-            \clearstatcache(true, $cache_file);
-            $this->assertGreaterThan(0, \filesize($cache_file));
+            $contents = \file_get_contents($cache_file);
+            $this->assertIsString($contents);
+            $truncated = \substr($contents, 0, \min(100, \strlen($contents) - 1));
+            $use_igbinary = \str_ends_with($cache_file, '-ig-ast');
+            $wrong_class = new ArrayObject([1]);
+            $serialized_wrong_class = $use_igbinary ? \igbinary_serialize($wrong_class) : \serialize($wrong_class);
+            $this->assertIsString($serialized_wrong_class);
+
+            // Empty, truncated, and wrong-class entries are cache misses.
+            foreach (['', $truncated, $serialized_wrong_class] as $invalid_contents) {
+                $this->assertSame(\strlen($invalid_contents), \file_put_contents($cache_file, $invalid_contents));
+                $cache_property->setValue(null, null);
+                $this->assertEquals($uncached, Parser::parseCodePolyfill($code_base, $context, 'test.php', $source, true, null));
+                $rewritten = \file_get_contents($cache_file);
+                $this->assertIsString($rewritten);
+                $this->assertInstanceOf(ParseResult::class, $use_igbinary ? \igbinary_unserialize($rewritten) : \unserialize($rewritten));
+            }
 
             // An unreadable entry is a cache miss.
             $this->assertTrue(\unlink($cache_file) && \mkdir($cache_file));

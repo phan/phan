@@ -56,20 +56,18 @@ class DiskCache implements Cache
     public function getIfExists(string $key)
     {
         $path = $this->getPath($key);
-        $contents = self::ignoreFilesystemWarnings(static fn(): string|false => \file_exists($path) ? \file_get_contents($path) : false);
-        if ($contents === false || $contents === '') {
+        $contents = self::ignoreWarnings(static fn(): string|false => \file_exists($path) ? \file_get_contents($path) : false);
+        if ($contents === false) {
             return null;
         }
-        if ($this->use_igbinary) {
-            if (\strncmp($contents, "\x00\x00\x00\x02", 4) !== 0) {
-                // @phan-suppress-next-line PhanPluginRemoveDebugCall
-                \fwrite(\STDERR, "Saw invalid igbinary serialized data at $path: wrong header\n");
-                return null;
-            }
-            return \igbinary_unserialize($contents);
-        } else {
-            return \unserialize($contents);
+        $use_igbinary = $this->use_igbinary;
+        if ($use_igbinary && \strncmp($contents, "\x00\x00\x00\x02", 4) !== 0) {
+            // @phan-suppress-next-line PhanPluginRemoveDebugCall
+            \fwrite(\STDERR, "Saw invalid igbinary serialized data at $path: wrong header\n");
+            return null;
         }
+        $value = self::ignoreWarnings(static fn(): mixed => $use_igbinary ? \igbinary_unserialize($contents) : \unserialize($contents));
+        return $value instanceof $this->class_name ? $value : null;
     }
 
     private function ensureDirectoryExists(): bool
@@ -77,7 +75,7 @@ class DiskCache implements Cache
         if ($this->directory_exists === null) {
             $this->directory_exists = false;
             $directory = $this->directory;
-            if (!self::ignoreFilesystemWarnings(static fn(): bool => \is_dir($directory) || \mkdir($directory, 0755, true) || \is_dir($directory))) {
+            if (!self::ignoreWarnings(static fn(): bool => \is_dir($directory) || \mkdir($directory, 0755, true) || \is_dir($directory))) {
                 // @phan-suppress-next-line PhanPluginRemoveDebugCall
                 \fwrite(\STDERR, "Failed to create AST cache directory $directory\n");
                 return false;
@@ -112,11 +110,11 @@ class DiskCache implements Cache
         }
         $path = $this->getPath($key);
         // XXX save and rename to be atomic
-        return self::ignoreFilesystemWarnings(static fn(): bool => \file_put_contents($path, $contents) !== false);
+        return self::ignoreWarnings(static fn(): bool => \file_put_contents($path, $contents) !== false);
     }
 
     /**
-     * Runs $operation without letting its warnings end the run: the cache is optional.
+     * Runs an optional cache operation without letting filesystem or deserialization warnings end the run.
      *
      * This doesn't use '@', which would replace the tokenizer warning that Parser reads from error_get_last().
      *
@@ -124,7 +122,7 @@ class DiskCache implements Cache
      * @param \Closure():TResult $operation
      * @return TResult
      */
-    private static function ignoreFilesystemWarnings(\Closure $operation): mixed
+    private static function ignoreWarnings(\Closure $operation): mixed
     {
         \set_error_handler(static fn(): bool => true);
         try {
