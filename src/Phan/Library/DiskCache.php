@@ -57,7 +57,7 @@ class DiskCache implements Cache
     {
         $path = $this->getPath($key);
         $contents = self::ignoreFilesystemWarnings(static fn(): string|false => \file_exists($path) ? \file_get_contents($path) : false);
-        if (!\is_string($contents)) {
+        if ($contents === false || $contents === '') {
             return null;
         }
         if ($this->use_igbinary) {

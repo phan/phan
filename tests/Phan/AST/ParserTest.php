@@ -52,6 +52,13 @@ final class ParserTest extends TestBase
             \clearstatcache(true, $cache_file);
             $this->assertSame($mtime, \filemtime($cache_file));
 
+            // An empty entry is a cache miss.
+            $this->assertSame(0, \file_put_contents($cache_file, ''));
+            $cache_property->setValue(null, null);
+            $this->assertEquals($uncached, Parser::parseCodePolyfill($code_base, $context, 'test.php', $source, true, null));
+            \clearstatcache(true, $cache_file);
+            $this->assertGreaterThan(0, \filesize($cache_file));
+
             // An unreadable entry is a cache miss.
             $this->assertTrue(\unlink($cache_file) && \mkdir($cache_file));
             $cache_property->setValue(null, null);
