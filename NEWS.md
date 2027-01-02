@@ -3,6 +3,9 @@
 Phan 6.1.2-dev
 --------------
 
+New features:
+- Add `--cache <folder>` and the `cache_directory` config setting to choose where Phan caches polyfill ASTs. Relative paths are resolved against the project root. ([#4739](https://github.com/phan/phan/issues/4739))
+
 Bug fixes:
 - `PrintfCheckerPlugin` understands the additions of PHP 8.0 to `printf()` and related functions: the specifiers `%h` and `%H`, and `*` as the width or precision (`%*d`, `%.*f`, `%1$*2$.*3$f`), which reads it from an argument.
   - Such format strings gave false positives such as `PhanPluginPrintfNoSpecifiers` and `PhanPluginPrintfUnusedArgument`. A missing argument, or a width or precision that is not an `int` (a `ValueError` in PHP), is now reported. ([#4129](https://github.com/phan/phan/issues/4129), [#4330](https://github.com/phan/phan/issues/4330), [#4331](https://github.com/phan/phan/issues/4331))

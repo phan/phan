@@ -78,10 +78,15 @@ class Parser
         $igbinary_version = \phpversion('igbinary') ?: '';
         $use_igbinary = \version_compare($igbinary_version, '2.0.5') >= 0;
 
-        $user = \getenv('USERNAME') ?: \getenv('USER');
-        $directory = \sys_get_temp_dir() . '/phan';
-        if (StringUtil::isNonZeroLengthString($user)) {
-            $directory .= "-$user";
+        $directory = Config::getValue('cache_directory');
+        if (\is_string($directory) && $directory !== '') {
+            $directory = Config::projectPath($directory);
+        } else {
+            $user = \getenv('USERNAME') ?: \getenv('USER');
+            $directory = \sys_get_temp_dir() . '/phan';
+            if (StringUtil::isNonZeroLengthString($user)) {
+                $directory .= "-$user";
+            }
         }
         return new DiskCache($directory, '-ast', ParseResult::class, $use_igbinary);
     }

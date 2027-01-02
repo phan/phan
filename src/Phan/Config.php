@@ -737,9 +737,14 @@ class Config
         //
         // Disabling this is faster when the cache won't be reused,
         // e.g. if this would be run in a docker image without mounting the cache as a volume.
-        //
-        // The cache can be found at `sys_get_tmp_dir() . "/phan-$USERNAME"`.
         'cache_polyfill_asts' => true,
+
+        // The directory used to cache ASTs when `cache_polyfill_asts` is enabled.
+        // Relative paths are resolved against the project root.
+        // If null or empty, the cache uses `sys_get_temp_dir() . '/phan'`, with `-$USERNAME` or `-$USER` appended if available.
+        // Phan unserializes the files in this directory, so only trusted users and jobs should be able to write to it.
+        // This can be overridden with `--cache <folder>`.
+        'cache_directory' => null,
 
         // If enabled, warn about throw statement where the exception types
         // are not documented in the PHPDoc of functions, methods, and closures.
@@ -1911,6 +1916,7 @@ class Config
             'force_full_analysis' => $is_bool,
             'baseline_path' => $is_string_or_null,
             'baseline_summary_type' => $is_string,
+            'cache_directory' => $is_string_or_null,
             'cache_polyfill_asts' => $is_bool,
             'check_docblock_signature_param_type_match' => $is_bool,
             'check_docblock_signature_return_type_match' => $is_bool,
